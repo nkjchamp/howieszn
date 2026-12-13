@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { LeagueState, ManagerCount } from '@howieszn/domain';
+import { draftOrderIssue, fixtureSeats, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import { SetupRound } from './SetupRound';
 import { SetupScoring, scoringIssue } from './SetupScoring';
@@ -12,6 +12,7 @@ interface Props {
   writable: boolean;
   pending: boolean;
   active: boolean;
+  orderPage: boolean;
   send: (command: Configuration, revision: number) => Promise<void>;
   onDirty: (dirty: boolean) => void;
   navigate: (view: 'home' | 'draft') => void;
@@ -20,7 +21,7 @@ interface Props {
 function readConfiguration(state: LeagueState): Configuration {
   return {
     type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
-    rules: state.rules, seconds: state.draft.clock?.seconds ?? 0,
+    draftOrder: state.draft.order, rules: state.rules, seconds: state.draft.clock?.seconds ?? 0,
   };
 }
 
@@ -33,12 +34,14 @@ function fingerprint(config: Configuration) {
 
 const last = STEPS.length - 1;
 
-export function Setup({ state, commissioner, writable, pending, active, send, onDirty, navigate }: Props) {
+export function Setup({ state, commissioner, writable, pending, active, orderPage, send, onDirty, navigate }: Props) {
   const saved = useMemo(() => readConfiguration(state), [state]);
   const [base, setBase] = useState(saved);
   const [value, setValue] = useState(saved);
   const [numeric, setNumeric] = useState<Record<string, string>>({});
-  const [step, setStep] = useState(0);
+  const orders = useRef(new Map<ManagerCount, string[]>());
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [step, setStep] = useState(orderPage ? 2 : 0);
   const [trial, setTrial] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [discard, setDiscard] = useState(false);
@@ -49,6 +52,11 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
   const saving = useRef(false);
   const awaitingReceipt = useRef(false);
   const live = commissioner && state.phase === 'setup' && state.draft.status === 'lobby';
+  const seating = useMemo(() => {
+    const { teams, managers } = value.managerCount === state.managers.length ? state : fixtureSeats(value.managerCount);
+    return { teams, managers, order: value.draftOrder };
+  }, [value.managerCount, value.draftOrder, state.teams, state.managers]);
+  const orderError = draftOrderIssue(seating.order, seating.teams, seating.managers);
   const invalidName = !value.name.trim();
   const scoreError = scoringIssue(value.rules, numeric);
   const currentKey = useMemo(() => fingerprint(value), [value]);
@@ -61,6 +69,7 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
   const changes = [
     value.name.trim() !== base.name && 'name',
     value.managerCount !== base.managerCount && 'managers',
+    value.draftOrder.some((id, i) => id !== base.draftOrder[i]) && 'draft order',
     value.seconds !== base.seconds && 'pick clock',
     value.rules.benchAllocation !== base.rules.benchAllocation && 'reserves',
     value.rules.benchAllocation === 'manager' && value.rules.assignmentLock !== base.rules.assignmentLock && 'assignment deadline',
@@ -69,6 +78,8 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
   ].filter(Boolean);
 
   function reset(config: Configuration) {
+    orders.current.clear();
+    setEditorRevision(i => i + 1);
     setBase(config);
     setValue(config);
     setNumeric({});
@@ -76,6 +87,13 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
     setDiscard(false);
     setConfirmed(false);
   }
+  // A direct link opens the editor privately if the league has already started.
+  useEffect(() => {
+    if (orderPage) {
+      setStep(2);
+      if (commissioner && !live) setTrial(true);
+    }
+  }, [orderPage]);
   useEffect(() => {
     if (!isPrivate && !dirty && baseKey !== savedKey) reset(saved);
   }, [saved, baseKey, savedKey, isPrivate, dirty]);
@@ -106,11 +124,20 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
     setError('');
     setConfirmed(false);
   }
+  function changeCount(managerCount: ManagerCount) {
+    orders.current.set(value.managerCount, value.draftOrder);
+    const draftOrder = orders.current.get(managerCount) ??
+      (managerCount === base.managerCount ? base.draftOrder : fixtureSeats(managerCount).draft.order);
+    change({ managerCount, draftOrder });
+  }
   function go(next: number) {
     setError('');
     if (next > 0 && invalidName) {
       setStep(0);
       setError('Enter a league name to continue.');
+    } else if (next > 2 && orderError) {
+      setStep(2);
+      setError(orderError);
     } else if (next > 4 && scoreError) {
       setStep(4);
       setError(scoreError);
@@ -124,7 +151,7 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
     top();
   }
   async function save() {
-    if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || scoreError) return;
+    if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || orderError || scoreError) return;
     const command = { ...value, name: value.name.trim() };
     saving.current = true;
     awaitingReceipt.current = false;
@@ -149,7 +176,7 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
       <p>The draft has started, so these settings are locked. You can try a different setup without changing the league.</p>
       <Button onClick={() => { reset(saved); setTrial(true); setStep(0); top(); }}>Try setup privately</Button>
     </div>}
-    <Review value={saved} complete={state.draft.status === 'complete'} />
+    <Review value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} complete={state.draft.status === 'complete'} />
   </section>;
 
   return <div className="su-layout">
@@ -196,24 +223,26 @@ export function Setup({ state, commissioner, writable, pending, active, send, on
             <LeagueIdentity name={value.name} onChange={name => change({ name })} />
           </form>}
           {step === 1 && <RosterStep rules={value.rules} onChange={rules => change({ rules })} />}
-          {step === 2 && <ManagersStep count={value.managerCount} savedCount={saved.managerCount} active={active}
-            privateRun={isPrivate} onChange={managerCount => change({ managerCount })} />}
+          {step === 2 && <ManagersStep editorRevision={editorRevision} count={value.managerCount}
+            savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
+            seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <TimingStep value={value} change={change} />}
           {step === 4 && <SetupScoring rules={value.rules} onChange={rules => change({ rules })} numeric={numeric}
             setNumeric={update => { setNumeric(update); setError(''); }} disabled={blocked} />}
-          {step === 5 && <SetupRound managerCount={value.managerCount} rules={value.rules} />}
+          {step === 5 && <SetupRound draftOrder={value.draftOrder} managerCount={value.managerCount} rules={value.rules} />}
           {step === last && <>
             {changes.length > 0 && <p className="su-diff">Changed settings · {changes.join(', ')}</p>}
-            <Review value={value} edit={go} />
+            <Review value={value} seating={seating} edit={go} />
             {!isPrivate && dirty && <p className="su-note">Saving updates the league for everyone. Invitations and the draft start are separate actions.</p>}
           </>}
         </fieldset>
       </div>
       <div className="su-actions">
         {step ? <Button disabled={blocked} onClick={() => go(step - 1)}>Back</Button> : <span>16 teams · 4 rounds</span>}
+        {step === 2 && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
         {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <span aria-hidden="true">→</span></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
-          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
+          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
           : <Button variant="primary" onClick={() => navigate('draft')}>Open draft room</Button>}
       </div>
     </section>

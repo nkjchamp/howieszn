@@ -6,12 +6,13 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useLeague } from '@howieszn/client';
 import {
-  canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
+  canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, draftOrderIssue, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
   type Command, type Draft, type LeagueState, type Matchup, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 import { tokens } from '@howieszn/tokens';
 import { getCaptureReceipt } from './components/rosterReceipt';
 import { readPickTimer } from './components/pickTimer';
+import { readDraftSeats } from './components/draftSeats';
 
 const C = tokens.colors;
 const SLOTS: Slot[] = ['SFLEX', 'WR', 'RB', 'TE', 'DEF/K', 'FLEX'];
@@ -104,8 +105,10 @@ function LeagueApp() {
   const [localError, setLocalError] = useState('');
 
   const ownTeams = state?.teams.filter(team => team.managerId === viewerId) || [];
-  const team = ownTeams.find(value => value.id === selectedTeamId) || ownTeams[0];
-  const currentTeam = state ? getCurrentDraftTeam(state) : null;
+  const firstSeat = state?.draft.order.find(id => ownTeams.some(value => value.id === id));
+  const team = ownTeams.find(value => value.id === (selectedTeamId || firstSeat)) || ownTeams[0];
+  const currentTeam = state && state.draft.status !== 'lobby' ? getCurrentDraftTeam(state) : null;
+  const seats = state && tab === 'Draft' ? readDraftSeats(state, viewerId) : [];
   const commissioner = state?.managers.find(manager => manager.id === viewerId)?.commissioner || false;
   const blocked = pending || uncertainCommand || status !== 'connected';
   const playerById = useMemo(() => new Map(state?.players.map(player => [player.id, player]) || []), [state?.players]);
@@ -121,10 +124,6 @@ function LeagueApp() {
     });
     return () => subscription.remove();
   }, [refresh]);
-
-  useEffect(() => {
-    if (ownTeams.length && !ownTeams.some(value => value.id === selectedTeamId)) setSelectedTeamId(ownTeams[0].id);
-  }, [ownTeams.map(value => value.id).join(','), selectedTeamId]);
 
   async function run(command: Command, revision = state?.revision) {
     setLocalError('');
@@ -192,6 +191,7 @@ function LeagueApp() {
       {ownTeams.map(value => <Pressable key={value.id} onPress={() => setSelectedTeamId(value.id)} accessibilityRole="button"
         accessibilityState={{ selected: team.id === value.id }} style={[styles.teamChip, team.id === value.id && styles.teamChipActive]}>
         <Text style={[styles.teamChipText, team.id === value.id && { color: C.green }]}>{value.name}</Text>
+        {tab === 'Draft' && <Text style={styles.note}>Seat {seats.find(row => row.team?.id === value.id)?.seat ?? '—'}</Text>}
       </Pressable>)}
     </ScrollView>
   </View>;
@@ -267,10 +267,17 @@ function LeagueApp() {
 
   function draftHeader() {
     if (!state) return null;
+    const lobby = state.draft.status === 'lobby';
+    const orderIssue = lobby && draftOrderIssue(state.draft.order, state.teams, state.managers);
+    const mine = seats.filter(row => row.mine).map(row => row.seat);
     return <View style={styles.stack}>
-      <View><Text style={styles.eyebrow}>DRAFT ROOM</Text><Text style={styles.heroSmall}>{state.draft.status === 'complete' ? 'Your teams are drafted.' : 'Make the next pick count.'}</Text></View>
+      <View><Text style={styles.eyebrow}>DRAFT ROOM</Text><Text style={styles.heroSmall}>{state.draft.status === 'complete' ? 'Your teams are drafted.' : lobby ? 'Plan your picks.' : 'Make the next pick count.'}</Text></View>
       <Card title={currentTeam?.name || (state.draft.status === 'complete' ? 'Draft complete' : 'Draft lobby')}>
         <View style={styles.chipRow}><Pill active>{state.draft.status}</Pill><Pill>{state.draft.picks.length}/96 picks</Pill></View>
+        {orderIssue && <Text accessibilityRole="alert" style={styles.note}>{orderIssue}</Text>}
+        {lobby && !orderIssue && <Text accessibilityLiveRegion="polite" style={styles.playerName}>
+          {mine.length === 1 ? 'Your seat' : 'Your seats'} · {mine.join(', ')}
+        </Text>}
         <Text style={styles.bodyMuted}>{currentTeam ? `${currentTeam.managerId === viewerId ? 'Your turn' : 'Another manager is picking'} · Pick ${Math.floor(state.draft.picks.length / 16) + 1}.${String(state.draft.picks.length % 16 + 1).padStart(2, '0')}` : 'Sixteen team seats. Six rounds. No initial bench.'}</Text>
         {commissioner && (state.draft.status === 'lobby' || state.draft.status === 'paused') && <View>
           <Text style={styles.eyebrow}>COMMISSIONER · TIME PER PICK</Text>
@@ -291,8 +298,8 @@ function LeagueApp() {
           ? <Text style={styles.note}>{state.draft.clock.seconds}s per pick, even with the app closed. At zero, the server picks the first eligible player in this team’s queue. If none qualify, it takes the highest-ranked eligible player.</Text>
           : <Text style={styles.note}>The pick destination follows the turn, independently of the team you are viewing.</Text>}
         <View style={styles.rowButtons}>
-          <Button title="Board" secondary onPress={() => openSheet({ kind: 'board' })} />
-          {commissioner && state.draft.status === 'lobby' && <Button title="Start draft" disabled={blocked} onPress={() => { void run({ type: 'draft.start' }); }} />}
+          <Button title={lobby ? 'Draft order' : 'Board'} secondary onPress={() => openSheet({ kind: 'board' })} />
+          {commissioner && state.draft.status === 'lobby' && <Button title="Start draft" disabled={blocked || !!orderIssue} onPress={() => { void run({ type: 'draft.start' }); }} />}
           {commissioner && ['running', 'paused'].includes(state.draft.status) && <Button title={state.draft.status === 'paused' ? 'Resume' : 'Pause'} secondary disabled={blocked}
             onPress={() => { void run({ type: state.draft.status === 'paused' ? 'draft.resume' : 'draft.pause' }); }} />}
         </View>
@@ -462,6 +469,17 @@ function LeagueApp() {
         {!queue.length && <Text style={styles.empty}>Your queue is empty. Add players from their detail sheet.</Text>}
       </View>;
     }
+    if (sheet.kind === 'board' && state.draft.status === 'lobby') return <View style={styles.stack}>
+      <Text style={styles.modalTitle} accessibilityRole="header">Draft order</Text>
+      <Text style={styles.bodyMuted}>Round one starts at seat 1. The order reverses each round.</Text>
+      <View>{seats.map(row => <View key={row.seat} accessible
+        accessibilityLabel={`Seat ${row.seat}, ${row.team?.name ?? 'Unassigned'}${row.mine ? ', your team' : ''}`}
+        style={styles.lineupRow}>
+        <Text style={styles.rank}>{row.seat}</Text>
+        <Text style={[styles.playerName, styles.flex]}>{row.team?.name ?? 'Unassigned'}</Text>
+        {row.mine && <Pill active>You</Pill>}
+      </View>)}</View>
+    </View>;
     if (sheet.kind === 'board') return <View style={styles.stack}><Text style={styles.modalTitle}>Confirmed picks</Text><Text style={styles.note}>{state.draft.picks.length} of 96 picks</Text>
       {state.draft.picks.slice().reverse().map(pick => <View key={pick.index} style={styles.lineupRow}><Text style={styles.rank}>{pick.round}.{String(pick.index % 16 + 1).padStart(2, '0')}</Text>
         <View style={styles.flex}><Text style={styles.playerName}>{playerById.get(pick.playerId || '')?.name || 'Passed'}</Text><Text style={styles.note}>{state.teams.find(value => value.id === pick.teamId)?.name} · {pick.source}</Text></View></View>)}

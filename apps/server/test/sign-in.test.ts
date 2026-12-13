@@ -157,7 +157,7 @@ test('practice sign-in requires the preview origin and accepts only the fixed pr
   }
 });
 
-for (const path of ['/setup', '/updates']) {
+for (const path of ['/setup', '/setup/order', '/updates']) {
   test(path + ' is protected and returns to the right page after sign-in', async t => {
     const { get, submit, password } = await fixture(t);
     const action = '/sign-in?next=' + path.slice(1);

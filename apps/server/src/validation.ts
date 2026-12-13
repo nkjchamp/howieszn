@@ -93,9 +93,14 @@ export function validateCommandRequest(value: unknown): CommandRequest {
   const command = object(envelope.command, 'Command'); string(command.type, 'Command type');
   switch (command.type) {
     case 'league.configure':
-      keys(command, ['type', 'name', 'managerCount', 'rules', 'seconds']);
+      keys(command, ['type', 'name', 'managerCount', 'rules', 'seconds'], ['draftOrder']);
       string(command.name, 'League name', 80);
       if (![2, 4, 8, 16].some(count => count === command.managerCount)) invalid('Choose 2, 4, 8 or 16 managers.');
+      if (Object.hasOwn(command, 'draftOrder')) {
+        strings(command.draftOrder, 'Draft order', 16);
+        if (command.draftOrder.length !== 16) invalid('Assign all 16 draft seats.');
+        if (new Set(command.draftOrder).size !== 16) invalid('Each team must appear exactly once in the draft order.');
+      }
       validateRules(command.rules);
       pickClock(command.seconds);
       break;

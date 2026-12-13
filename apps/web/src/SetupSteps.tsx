@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createFixtureLeague, DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
+import { useEffect, useState, type ReactNode } from 'react';
+import { DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
+import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
+import type { Seating } from './draftOrderModel';
 import { ScoringReview } from './SetupScoring';
 
-export type Configuration = Extract<Command, { type: 'league.configure' }>;
+export type Configuration = Extract<Command, { type: 'league.configure' }> & { draftOrder: string[] };
 export const STEPS = ['Set Up', 'Rosters & Draft', 'Managers', 'Timing', 'Scoring & Ties', 'See a round', 'Review'];
 export const clockText = (seconds: number) => seconds ? seconds + ' seconds per pick' : 'No pick clock';
 export const allocation = (count: number) => (16 / count) + (count === 16 ? ' team' : ' teams') + ' and ' + (96 / count) + ' picks each';
@@ -78,21 +80,17 @@ function useSeatCheck(enabled: boolean) {
   return enabled ? status : 'open';
 }
 
-export function ManagersStep({ count, savedCount, active, privateRun, onChange }: {
+export function ManagersStep({ count, savedCount, active, privateRun, onChange, seating, onOrder, editorRevision }: {
+  editorRevision: number; seating: Seating; onOrder: (order: string[]) => void;
   count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
 }) {
   const check = useSeatCheck(active && !privateRun);
-  const sample = useMemo(() => createFixtureLeague({ managerCount: count, now: 0 }), [count]);
-  const [selected, setSelected] = useState(0);
-  const current = Math.min(selected, count - 1);
-  const manager = sample.managers[current];
-  const ownedSeats = sample.teams.map((team, index) => team.managerId === manager.id ? index + 1 : null).filter(Boolean);
   return <>
     <fieldset className="su-choices su-count">
       <legend>How many managers will play?</legend>
       <div>{seats.map(n => <label key={n}>
         <input type="radio" name="count" value={n} aria-label={n + ' managers'} checked={count === n}
-          disabled={check === 'busy' && n !== savedCount} onChange={() => { setSelected(0); onChange(n); }} />
+          disabled={check === 'busy' && n !== savedCount} onChange={() => onChange(n)} />
         <strong>{n}</strong>
       </label>)}</div>
     </fieldset>
@@ -100,15 +98,8 @@ export function ManagersStep({ count, savedCount, active, privateRun, onChange }
       <b>{count} managers · 16 teams</b>
       <strong>{allocation(count)}</strong>
     </div>
-    <label className="su-caption" htmlFor="seat-preview">Preview a manager’s draft seats</label>
-    <select id="seat-preview" value={current} onChange={e => setSelected(Number(e.target.value))}>
-      {sample.managers.map((person, i) => <option key={person.id} value={i}>{person.name}{i === 0 ? ' · Commissioner' : ''}</option>)}
-    </select>
-    <ol className="su-seats" aria-label={manager.name + ' has seats ' + ownedSeats.join(', ')}>
-      {sample.teams.map((team, i) => <li key={team.id} className={team.managerId === manager.id ? 'selected' : ''}>{i + 1}</li>)}
-    </ol>
-    <p className="su-note">{manager.name} drafts from {ownedSeats.length > 1 ? 'seats' : 'seat'} {ownedSeats.join(', ')}. The order reverses every round.</p>
-    {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. Keep {savedCount} managers or review Manager access on League home.</p> :
+    <DraftOrderEditor key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
+    {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
       !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;
 }
@@ -142,7 +133,7 @@ export function TimingStep({ value, change }: { value: Configuration; change: (p
   </>;
 }
 
-export function Review({ value, edit, complete }: { value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
+export function Review({ value, edit, complete, seating }: { seating: Seating; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
   const { name, rules, managerCount, seconds } = value;
   const shared = rules.benchAllocation === 'manager';
   function row(index: number, title: string, content: ReactNode) {
@@ -157,7 +148,10 @@ export function Review({ value, edit, complete }: { value: Configuration; edit?:
       <p>Six snake rounds · SFLEX, WR, RB, TE, DEF/K, FLEX</p>
       <p>{shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster on its own team bench.'}</p>
     </>)}
-    {row(2, 'Managers', <p>{managerCount} managers · {allocation(managerCount)}</p>)}
+    {row(2, 'Managers', <>
+      <p>{managerCount} managers · {allocation(managerCount)}</p>
+      <DraftOrderSummary seating={seating} />
+    </>)}
     {row(3, 'Timing', <>
       <p>{!complete && clockText(seconds) + ' · '}Players lock at their NFL kickoff.</p>
       {shared && <p>Shared bench assignment closes at {rules.assignmentLock === 'round-start' ? 'the round’s first kickoff.' : 'each player’s kickoff.'}</p>}

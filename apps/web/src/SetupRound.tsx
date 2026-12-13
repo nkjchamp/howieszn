@@ -12,8 +12,9 @@ const lineups = [
   ['Jalen Hurts', 'Derrick Henry', 'Nico Collins', 'Trey McBride', 'Sample K 07', 'Amon-Ra St. Brown'],
 ];
 
-function replay(rules: LeagueRules, managerCount: ManagerCount) {
+function replay(rules: LeagueRules, managerCount: ManagerCount, draftOrder: string[]) {
   const fixture = createFixtureLeague({ id: 'setup-example', managerCount, now: 0 });
+  fixture.draft.order = [...draftOrder];
   const context = { actorId: fixture.managers[0].id, now: 1 };
   const byName = new Map(fixture.players.map(player => [player.name, player.id]));
   const queues = lineups.map(names => names.flatMap(name => byName.get(name) ?? []));
@@ -99,13 +100,13 @@ function NewRoster({ state, winner, captured }: { state: LeagueState; winner: Te
   </>;
 }
 
-export function SetupRound({ rules, managerCount }: { rules: LeagueRules; managerCount: ManagerCount }) {
+export function SetupRound({ rules, managerCount, draftOrder }: { rules: LeagueRules; managerCount: ManagerCount; draftOrder: string[] }) {
   const [side, setSide] = useState(0);
   const [roster, setRoster] = useState(false);
   const preview = useMemo(() => {
-    try { return replay(rules, managerCount); }
+    try { return replay(rules, managerCount, draftOrder); }
     catch { return null; }
-  }, [rules, managerCount]);
+  }, [rules, managerCount, draftOrder]);
   if (!preview) return <p role="alert" className="inline-error">
     This example needs valid scoring values. Check Scoring &amp; Ties and try again.
   </p>;

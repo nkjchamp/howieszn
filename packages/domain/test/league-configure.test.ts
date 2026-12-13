@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommand, createFixtureLeague, getPublicView, type Command, type LeagueState, type ManagerCount } from '../src/index.ts';
+import {
+  applyCommand, createFixtureLeague, draftOrderIssue, fixtureSeats, getCurrentDraftTeam, getPublicView,
+  type Command, type LeagueState, type ManagerCount,
+} from '../src/index.ts';
 
 const commissioner = { actorId: 'alex', now: 1000 };
 type Config = Extract<Command, { type: 'league.configure' }>;
@@ -87,7 +90,10 @@ test('same-count saves preserve private queues, while resizing cannot discard a 
 
 test('resizing protects existing teams, lineups, custom seats and the commissioner identity', () => {
   const changes: ((state: LeagueState) => void)[] = [
-    s => { s.managers[0].id = 'custom'; },
+    s => {
+      s.managers[0].id = 'custom';
+      for (const team of s.teams) if (team.managerId === 'alex') team.managerId = 'custom';
+    },
     s => { s.managers[2].name = 'Taylor'; },
     s => { s.managers[3].benchPlayerIds.push('player-1'); },
     s => { s.teams[4].playerIds.push('player-2'); },
@@ -110,7 +116,7 @@ test('resizing protects existing teams, lineups, custom seats and the commission
 
 test('only a commissioner can configure a league before the draft begins', () => {
   const state = createFixtureLeague();
-  const cmd = setup(state, { name: 'New league' });
+  const cmd = setup(state, { name: 'New league', draftOrder: [...state.draft.order].reverse() });
   assert.throws(() => applyCommand(state, cmd, { actorId: 'jordan', now: 1 }), { code: 'FORBIDDEN' });
   const started = applyCommand(state, { type: 'draft.start' }, commissioner);
   const paused = applyCommand(started, { type: 'draft.pause' }, commissioner);
@@ -118,6 +124,118 @@ test('only a commissioner can configure a league before the draft begins', () =>
   for (const locked of [started, paused, picked, { ...state, draft: { ...state.draft, picks: picked.draft.picks } }]) {
     assert.throws(() => applyCommand(locked, cmd, commissioner), { code: 'RULES_LOCKED' });
   }
+});
+
+test('custom seats preserve team ownership, bracket, clock and private queues and survive older clients', () => {
+  const lobby = applyCommand(createFixtureLeague(), { type: 'draft.clock', seconds: 60 }, commissioner);
+  const queued = applyCommand(lobby, { type: 'draft.queue', teamId: 'casey-4', playerIds: ['player-12'] },
+    { actorId: 'casey', now: 50 });
+  const draftOrder = [...queued.draft.order].reverse();
+  const command = setup(queued, { draftOrder });
+  const saved = applyCommand(queued, command, commissioner);
+  assert.equal(saved.revision, queued.revision + 1);
+  assert.equal(saved.audit.length, queued.audit.length + 1);
+  assert.deepEqual(saved.draft, { ...queued.draft, order: draftOrder });
+  assert.deepEqual(saved.managers, queued.managers);
+  assert.deepEqual(saved.teams, queued.teams);
+  assert.deepEqual(saved.matchups, queued.matchups);
+  assert.equal(getPublicView(saved, 'alex').draft.queues['casey-4'], undefined);
+  assert.equal(applyCommand(saved, command, commissioner), saved);
+  assert.equal(applyCommand(saved, setup(saved), commissioner), saved);
+  draftOrder.reverse();
+  assert.equal(queued.draft.order[0], 'alex-1');
+  assert.equal(saved.draft.order[0], 'casey-4');
+  const renamed = applyCommand(saved, setup(saved, { name: 'New name' }), commissioner);
+  assert.deepEqual(renamed.draft.order, saved.draft.order);
+  const started = applyCommand(renamed, { type: 'draft.start' }, commissioner);
+  assert.equal(getCurrentDraftTeam(started)?.id, 'casey-4');
+  const expired = applyCommand(started, { type: 'draft.expire' }, { actorId: 'alex', now: 61000 });
+  assert.equal(expired.draft.picks[0].teamId, 'casey-4');
+  assert.equal(expired.draft.picks[0].playerId, 'player-12');
+  const reset = applyCommand(saved, setup(saved, { draftOrder: queued.draft.order }), commissioner);
+  assert.deepEqual(reset.draft, queued.draft);
+});
+
+test('all manager counts support custom seats, consecutive picks and all six snake rounds', () => {
+  for (const managerCount of [2, 4, 8, 16] as const) {
+    const league = createFixtureLeague({ managerCount });
+    const draftOrder = league.managers.slice().reverse().flatMap(manager =>
+      league.teams.filter(team => team.managerId === manager.id).map(team => team.id));
+    assert.equal(draftOrderIssue(draftOrder, league.teams, league.managers), null);
+    const saved = applyCommand(league, setup(league, { draftOrder }), commissioner);
+    const started = applyCommand(saved, { type: 'draft.start' }, commissioner);
+    const player = { type: 'draft.pick', teamId: draftOrder[0], playerId: 'player-1', expectedPickIndex: 0 } as const;
+    assert.throws(() => applyCommand(started, player, commissioner), { code: 'FORBIDDEN' });
+    assert.throws(() => applyCommand(started, { ...player, teamId: 'alex-1' }, commissioner), { code: 'TURN_CHANGED' });
+    const picked = applyCommand(started, player, { actorId: league.managers.at(-1)!.id, now: 1001 });
+    const finished = applyCommand(picked, { type: 'fixture.draftRemaining' }, { actorId: 'alex', now: 1002 });
+    const pair = [...draftOrder, ...draftOrder.slice().reverse()];
+    assert.deepEqual(finished.draft.picks.map(p => p.teamId), [...pair, ...pair, ...pair]);
+    assert.ok(finished.teams.every(team => team.playerIds.length === 6));
+  }
+});
+
+test('missing, duplicate, unknown and malformed seats fail before saving or starting a draft', () => {
+  const league = createFixtureLeague();
+  const original = structuredClone(league);
+  const order = league.draft.order;
+  const sparse = [...order];
+  delete sparse[15];
+  for (const invalid of [
+    null, undefined, {}, order.join(','), [], order.slice(1), [...order, 'alex-1'], sparse,
+    ...[order[1], 'unknown', 'alex', '', ' ', 42, null, {}, [order[0]]].map(id => [id, ...order.slice(1)]),
+  ]) {
+    const draftOrder = invalid as string[];
+    assert.ok(draftOrderIssue(draftOrder, league.teams, league.managers));
+    const changed = setup(league, { name: 'Should fail', draftOrder, seconds: 30 });
+    assert.throws(() => applyCommand(league, changed, commissioner), { code: 'INVALID_DRAFT_ORDER' });
+    const broken = { ...league, draft: { ...league.draft, order: draftOrder } };
+    assert.throws(() => applyCommand(broken, setup(broken), commissioner), { code: 'INVALID_DRAFT_ORDER' });
+    assert.throws(() => applyCommand(broken, { type: 'draft.start' }, commissioner), { code: 'INVALID_DRAFT_ORDER' });
+  }
+  assert.deepEqual(league, original);
+});
+
+test('a valid order requires sixteen distinct teams evenly owned by known, distinct managers', () => {
+  const changes: ((state: LeagueState) => void)[] = [
+    s => { s.managers[0].id = 'custom'; },
+    s => { s.managers[2].id = s.managers[1].id; },
+    s => { s.managers.pop(); },
+    s => { s.teams[3].managerId = s.managers[0].id; },
+    s => { s.teams[1].id = s.teams[0].id; },
+    s => { s.teams.pop(); },
+    s => { delete s.teams[5]; },
+  ];
+  for (const change of changes) {
+    const state = createFixtureLeague();
+    change(state);
+    const actor = { ...commissioner, actorId: state.managers[0].id };
+    assert.ok(draftOrderIssue(state.draft.order, state.teams, state.managers));
+    assert.throws(() => applyCommand(state, setup(state, { managerCount: 16 }), actor), { code: 'MANAGER_COUNT_LOCKED' });
+    assert.throws(() => applyCommand(state, setup(state, { managerCount: 4 }), actor),
+      { code: state.managers.length === 4 ? 'INVALID_DRAFT_ORDER' : 'MANAGER_COUNT_LOCKED' });
+    assert.throws(() => applyCommand(state, { type: 'draft.start' }, actor), { code: 'INVALID_DRAFT_ORDER' });
+  }
+});
+
+test('resizing a custom order requires a replacement valid for the new manager count and keeps queue protections', () => {
+  const seed = createFixtureLeague();
+  const league = applyCommand(seed, setup(seed, { draftOrder: seed.draft.order.slice().reverse() }), commissioner);
+  const defaults = fixtureSeats(8).draft.order;
+  assert.throws(() => applyCommand(league, setup(league, { managerCount: 8 }), commissioner), { code: 'MANAGER_COUNT_LOCKED' });
+  const explicit = setup(league, { managerCount: 8, draftOrder: defaults });
+  assert.throws(() => applyCommand(league, { ...explicit, draftOrder: league.draft.order }, commissioner),
+    { code: 'INVALID_DRAFT_ORDER' });
+  for (const draftOrder of [defaults, defaults.slice().reverse()]) {
+    const resized = applyCommand(league, { ...explicit, draftOrder }, commissioner);
+    assert.equal(resized.managers.length, 8);
+    assert.deepEqual(resized.draft.order, draftOrder);
+    assert.deepEqual(resized.teams.map(t => t.id), defaults);
+    assert.equal(resized.revision, league.revision + 1);
+  }
+  const queued = applyCommand(league, { type: 'draft.queue', teamId: 'casey-4', playerIds: ['player-12'] },
+    { actorId: 'casey', now: 1001 });
+  assert.throws(() => applyCommand(queued, explicit, commissioner), { code: 'MANAGER_COUNT_LOCKED' });
 });
 
 test('invalid setup fields fail atomically, including disabled position rules and unsupported ownership', () => {

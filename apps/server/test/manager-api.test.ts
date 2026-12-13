@@ -89,6 +89,72 @@ test('setup validates the entire command, requires commissioner access and permi
   assert.equal((await post('/api/managers/invite', admin, { managerId: 'casey' })).status, 400);
 });
 
+test('invalid seat lists cannot partially change the league, its clock or the saved draft order', async t => {
+  const { admin, get, command } = await fixture(t);
+  const read = async () => (await (await get('/api/league', admin)).json() as LeagueEnvelope).state;
+  const initial = await read();
+  const order = initial.draft.order;
+  const setup = { type: 'league.configure', name: 'New name', managerCount: 4, rules: initial.rules, seconds: 60 };
+  for (const draftOrder of [
+    null, {}, order.join(','), [], order.slice(1), [...order, 'extra'],
+    ...[null, '  ', 0, { teamId: order[0] }, order[1]].map(id => [id, ...order.slice(1)]),
+  ]) {
+    const response = await command(admin, 0, { ...setup, draftOrder });
+    assert.equal(response.status, 400);
+    const body = await response.json() as LeagueEnvelope & { error: { code: string } };
+    assert.equal(body.error.code, 'INVALID_REQUEST');
+    assert.deepEqual(body.state, initial);
+  }
+  // Unique, well-formed strings still need to identify the correct teams.
+  const unknown = await command(admin, 0, { ...setup, draftOrder: ['unknown', ...order.slice(1)] });
+  assert.equal(unknown.status, 400);
+  const wrongSize = await command(admin, 0, { ...setup, managerCount: 8, draftOrder: order });
+  assert.equal(wrongSize.status, 400);
+  assert.deepEqual(await read(), initial);
+});
+
+test('only the commissioner can reorder seats and the snake follows the saved order with private team queues intact', async t => {
+  const { admin, get, command, invite, redeem } = await fixture(t);
+  const manager = await redeem(await invite());
+  const read = async (headers: Headers) => await (await get('/api/league', headers)).json() as LeagueEnvelope;
+  const queue = { type: 'draft.queue', teamId: 'jordan-1', playerIds: ['player-2'] };
+  assert.equal((await command(manager, 0, queue)).status, 200);
+  const before = (await read(admin)).state;
+  const order = before.draft.order;
+  const draftOrder = [...order.slice(1), order[0]];
+  const setup = { type: 'league.configure', name: before.name, managerCount: 4, rules: before.rules, seconds: 0 };
+  const reorder = { ...setup, draftOrder };
+  const denied = await command(manager, 1, reorder);
+  assert.equal(denied.status, 403);
+  assertJordanView(await denied.json() as LeagueEnvelope);
+  assert.deepEqual((await read(admin)).state, before);
+  const replacementLink = await invite();
+  assert.equal((await command(admin, 1, reorder)).status, 200);
+  const saved = (await read(admin)).state;
+  assert.deepEqual(saved.draft.order, draftOrder);
+  assert.deepEqual(saved.matchups, before.matchups);
+  assert.deepEqual(saved.teams, before.teams);
+  assert.equal(saved.draft.queues['jordan-1'], undefined);
+  assertJordanView(await read(manager));
+  assert.equal((await command(admin, 1, { ...setup, draftOrder: order })).status, 409);
+  // A settings save from a client that predates the editor keeps custom seats.
+  assert.equal((await command(admin, 2, { ...setup, name: 'January League' })).status, 200);
+  const newSession = await redeem(replacementLink);
+  const joined = await read(newSession);
+  assertJordanView(joined);
+  assert.deepEqual(joined.state.draft.order, draftOrder);
+
+  assert.equal((await command(admin, 3, { type: 'draft.start' })).status, 200);
+  assert.equal((await command(admin, 4, { ...setup, draftOrder: order })).status, 400);
+  const first = { type: 'draft.pick', teamId: 'jordan-1', playerId: 'player-2', expectedPickIndex: 0 };
+  assert.equal((await command(newSession, 4, first)).status, 200);
+  const finished = await command(admin, 5, { type: 'fixture.draftRemaining' });
+  assert.equal(finished.status, 200);
+  const picks = (await read(newSession)).state.draft.picks;
+  const pair = [...draftOrder, ...draftOrder.toReversed()];
+  assert.deepEqual(picks.map(pick => pick.teamId), [...pair, ...pair, ...pair]);
+});
+
 test('manager links are single-use, origin-bound and restricted to commissioner-issued seats', async t => {
   const { get, post, admin, invite, redeem } = await fixture(t);
   assert.equal((await get('/api/managers')).status, 401);

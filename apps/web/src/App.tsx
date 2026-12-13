@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { DraftOrderSummary } from './DraftOrder';
 import { Managers } from './Managers';
 import { Button, Modal, RecoveryContext } from './controls';
 import { Practice, usePracticeStorage } from './Practice';
@@ -8,7 +9,7 @@ import { ReleaseLog } from './ReleaseLog';
 import { usePages, type View } from './usePages';
 import { PickClock, PickClockSettings, usePickExpired } from './PickClock';
 import { ClientError, useLeague } from '@howieszn/client';
-import { canAssignLineup, computeMatchup, currentRoster, draftedRoster, draftTeamIdAt, eligibleSlots, fitRoster, getCurrentDraftTeam, hasPublishedResult, nflAlive, scorePlayer, scoreTeam, settledLineup } from '@howieszn/domain';
+import { canAssignLineup, computeMatchup, currentRoster, draftedRoster, draftOrderIssue, draftTeamIdAt, eligibleSlots, fitRoster, getCurrentDraftTeam, hasPublishedResult, nflAlive, scorePlayer, scoreTeam, settledLineup } from '@howieszn/domain';
 import type { Command, LeagueState, Matchup, Player, Position, ScorePart, Slot, Team } from '@howieszn/domain';
 
 type Send = (command: Command, expectedRevision?: number, commandId?: string) => Promise<void>;
@@ -30,7 +31,7 @@ function PositionBadge({ position }: { position: Position }) { return <span clas
 function Panel({ title, accessory, children, className = '' }: { title?: ReactNode; accessory?: ReactNode; children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{title && <div className="panel-heading"><h2>{title}</h2>{accessory}</div>}{children}</section>; }
 export function App() {
   const league = useLeague('');
-  const { view, navigate, backToLeague } = usePages();
+  const { view, orderPage, navigate, backToLeague } = usePages();
   const [setupDirty, setSetupDirty] = useState(false);
   const [teamId, setTeamId] = useState('');
   const [notice, setNotice] = useState('');
@@ -76,7 +77,9 @@ export function App() {
     onBack={backToLeague} timedLeague={state.draft.status === 'running' && !!state.draft.clock}
     onDraft={() => navigate('draft')}
     renderRoom={props => <DraftRoom {...props} practice commissioner={false} serverOffsetMs={0} pending={false} writable />} />}
-  {updates && <ReleaseLog onGo={path => navigate(path === '/' ? 'home' : path === '/practice' ? 'practice' : path === '/setup' ? 'setup' : 'updates')} />}
+  {updates && <ReleaseLog onGo={path => navigate(({
+    '/': 'home', '/practice': 'practice', '/setup': 'setup', '/setup/order': 'setup/order', '/updates': 'updates',
+  } as const)[path])} />}
   <div hidden={practicing || updates}>
   <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
     <div className="preview-bar">Product preview <span>Sample NFL data · No live feed</span> <button type="button" className="link-button" onClick={() => navigate('updates')}>What’s new</button></div>
@@ -87,8 +90,8 @@ export function App() {
     {notice && <div className={`notice ${view === 'draft' ? 'draft-notice' : ''}`} role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice('')}>×</button></div>}
     {!state ? <main className="loading-screen"><div className="eyebrow">Your league, your rules</div><h1>{league.loading ? 'Opening your league.' : 'Your league server is offline.'}</h1><p>{league.loading ? 'Getting the latest saved state.' : 'Start the local server, then reconnect. Your existing data stays saved.'}</p><Button variant="primary" onClick={() => { void league.refresh(); }}>Reconnect</Button></main> : <main className={`app-main ${view === 'draft' ? 'app-main-draft' : ''}`}>
       <div hidden={view !== 'home'}><Home {...shared!} active={view === 'home'} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
-      <div hidden={view !== 'setup'}><Setup {...shared!} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
-      <div hidden={view !== 'draft'}><DraftRoom {...shared!} setupDirty={setupDirty} onSetup={() => navigate('setup')} serverOffsetMs={league.serverOffsetMs} practiceAction={practiceAction} /></div>
+      <div hidden={view !== 'setup'}><Setup {...shared!} orderPage={orderPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
+      <div hidden={view !== 'draft'}><DraftRoom {...shared!} setupDirty={setupDirty} onSetup={() => navigate('setup')} onEditOrder={() => navigate('setup/order')} serverOffsetMs={league.serverOffsetMs} practiceAction={practiceAction} /></div>
       <div hidden={view !== 'teams'}><Roster {...shared!} teamId={teamId || state.teams.find(team => team.managerId === league.viewerId)?.id || ''} setTeamId={setTeamId} /></div>
       <div hidden={view !== 'matchups'}><Matchups {...shared!} onRoster={id => { setTeamId(id); navigate('teams'); }} /></div>
       {commissioner && view !== 'setup' && <ReplayTools {...shared!} />}
@@ -128,12 +131,13 @@ function Home({ state, viewerId, commissioner, active, practiceAction, navigate,
 }
 
 interface PickConfirmation { playerId: string; teamId: string; pickIndex: number; revision: number }
-function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, practiceAction, setupDirty, onSetup }: SharedProps & { serverOffsetMs: number; practice?: boolean; practiceAction?: ReactNode; setupDirty?: boolean; onSetup?: () => void }) {
+function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, practiceAction, setupDirty, onSetup, onEditOrder }: SharedProps & { serverOffsetMs: number; practice?: boolean; practiceAction?: ReactNode; setupDirty?: boolean; onSetup?: () => void; onEditOrder?: () => void }) {
   const boardId = practice ? 'practice-board' : 'draft-full-board';
   const selectId = practice ? 'practice-view-team' : 'draft-view-team';
-  const target = getCurrentDraftTeam(state);
+  const lobby = state.draft.status === 'lobby';
+  const target = lobby ? null : getCurrentDraftTeam(state);
   const recovery = useContext(RecoveryContext);
-  const [viewTeamId, setViewTeamId] = useState(() => practice && target ? target.id : state.teams.find(team => isOwn(team, viewerId))?.id ?? state.teams[0].id);
+  const [viewTeamId, setViewTeamId] = useState(practice ? target?.id : undefined);
   const [query, setQuery] = useState('');
   const [position, setPosition] = useState('ALL');
   const [availableOnly, setAvailableOnly] = useState(!practice || !!target);
@@ -173,12 +177,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   }, []);
 
   const ownTeams = state.teams.filter(team => isOwn(team, viewerId));
-  const viewed = teamById(state, viewTeamId) ?? ownTeams[0] ?? state.teams[0];
+  const firstSeat = state.draft.order.find(id => ownTeams.some(team => team.id === id));
+  const viewed = teamById(state, viewTeamId ?? firstSeat) ?? ownTeams[0] ?? state.teams[0];
   const selected = playerById(state, selectedId);
   const pickIndex = state.draft.picks.length;
   const complete = state.draft.status === 'complete';
   const paused = state.draft.status === 'paused';
-  const lobby = state.draft.status === 'lobby';
   const clock = state.draft.clock;
   const deadline = state.draft.status === 'running' && clock?.deadlineAt != null ? clock.deadlineAt - serverOffsetMs : null;
   const expired = usePickExpired(deadline);
@@ -198,7 +202,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const queueWritable = writable && !complete && ownViewedTeam;
   const picks = draftedRoster(state, viewed.id);
   const assignment = fitRoster(picks) ?? {};
-  const upcoming = Array.from({ length: Math.min(3, Math.max(0, 95 - pickIndex)) }, (_, offset) => {
+  const upcoming = lobby ? [] : Array.from({ length: Math.min(3, Math.max(0, 95 - pickIndex)) }, (_, offset) => {
     const index = pickIndex + offset + 1;
     return { index, team: teamById(state, draftTeamIdAt(state, index) ?? undefined)! };
   });
@@ -313,16 +317,20 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         <dl className="summary-list"><div><dt>Draft</dt><dd>6 snake rounds · 96 picks</dd></div><div><dt>Initial bench</dt><dd>None</dd></div></dl>
         {clockSettings}
         {commissioner && setupDirty ? <div className="callout">Save or discard your setup changes before starting the draft. <Button variant="quiet" onClick={onSetup}>Return to setup</Button></div>
-          : commissioner ? <Button variant="primary" onClick={() => { void act({ type: 'draft.start' }, 'Draft started.'); }} disabled={!writable}>Start draft</Button> : <p className="hint">Waiting for the commissioner to start the draft.</p>}
+          : commissioner ? <Button variant="primary" onClick={() => { void act({ type: 'draft.start' }, 'Draft started.'); }} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}>Start draft</Button> : <p className="hint">Waiting for the commissioner to start the draft.</p>}
       </div></Panel>
-      <Panel title="Managers"><div className="manager-list">{state.managers.map(manager => <div key={manager.id}><span className="avatar">{manager.name[0]}</span><div><h3>{manager.name}{manager.id === viewerId ? ' · You' : ''}</h3><p>{state.teams.filter(team => team.managerId === manager.id).length} teams{manager.commissioner ? ' · Commissioner' : ''}</p></div></div>)}</div></Panel>
+      <Panel title="Draft order" accessory={commissioner && <Button variant="quiet" onClick={onEditOrder}>Edit order</Button>}>
+        <div className="panel-body">
+          <DraftOrderSummary seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} viewerId={viewerId} />
+        </div>
+      </Panel>
     </div> : <>
       {paused && commissioner && clockSettings}
       <div className="dr-progress"><div className="dr-progress-count"><strong>{pickIndex}<span>/96</span></strong><span>picks made</span></div><progress value={pickIndex} max={96} aria-label="Draft picks completed" /><div className="dr-upcoming" aria-label="Upcoming picks">{upcoming.map(({ index, team }) => <div key={index} className={isOwn(team, viewerId) ? 'mine' : ''}><span>{pickLabel(index)}</span><b>{team.name}</b></div>)}</div><button type="button" className="button secondary dr-board-toggle" ref={boardTriggerRef} aria-expanded={boardVisible} aria-controls={boardId} onClick={toggleBoard}>{boardVisible ? 'Hide draft board' : 'View draft board'} <span aria-hidden="true">{boardVisible ? '−' : '+'}</span></button></div>
 
       <div className="dr-mobile-tabs" role="group" aria-label="Draft workspace">{(['players', 'queue', 'roster', 'board'] as const).map(tab => <button key={tab} ref={tab === 'players' ? mobilePlayersTabRef : undefined} aria-pressed={mobileTab === tab} onClick={() => setMobileTab(tab)}>{tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
 
-      <div className="dr-board-anchor"><section id={boardId} className="panel dr-board" aria-label="Draft board" hidden={!boardVisible} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeBoard(); } }}><div className="dr-board-header"><h2>Draft board</h2><span>16 teams · 6 snake rounds</span><button type="button" className="button quiet" onClick={closeBoard}>Close board</button></div><div className="dr-board-scroll" tabIndex={0} aria-label="Six-round draft board; scroll for all teams"><div className="board-grid"><div />{state.draft.order.map(id => { const team = teamById(state, id)!; return <button key={id} className={`board-team ${isOwn(team, viewerId) ? 'mine' : ''}`} onClick={() => setViewTeamId(id)}><b>{state.managers.find(manager => manager.id === team.managerId)?.name}</b><span>{practice ? `Seat ${state.draft.order.indexOf(team.id) + 1}` : `Team ${team.name.match(/\d+$/)?.[0]}`}</span></button>; })}{Array.from({ length: 6 }, (_, round) => <BoardRound key={round} state={state} round={round} pickIndex={pickIndex} onPlayer={selectBoardPlayer} />)}</div></div></section></div>
+      <div className="dr-board-anchor"><section id={boardId} className="panel dr-board" aria-label="Draft board" hidden={!boardVisible} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeBoard(); } }}><div className="dr-board-header"><h2>Draft board</h2><span>16 teams · 6 snake rounds</span><button type="button" className="button quiet" onClick={closeBoard}>Close board</button></div><div className="dr-board-scroll" tabIndex={0} aria-label="Six-round draft board; scroll for all teams"><div className="board-grid"><div />{state.draft.order.map((id, index) => { const team = teamById(state, id)!; return <button key={id} className={`board-team ${isOwn(team, viewerId) ? 'mine' : ''}`} onClick={() => setViewTeamId(id)}><b>{state.managers.find(manager => manager.id === team.managerId)?.name}</b><span>{practice ? `Seat ${index + 1}` : `#${index + 1} · Team ${team.name.match(/\d+$/)?.[0]}`}</span></button>; })}{Array.from({ length: 6 }, (_, round) => <BoardRound key={round} state={state} round={round} pickIndex={pickIndex} onPlayer={selectBoardPlayer} />)}</div></div></section></div>
 
       <div className="dr-workspace">
         <Panel title="Players" accessory={<span className="small">{available.length} shown</span>} className="dr-pool">
@@ -354,7 +362,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           <b>{teamById(state, confirmation.teamId)?.name}</b>
           {!turnAdvanced && timer}
         </div>
-        {viewTeamId !== confirmation.teamId && <p className="hint">You’re viewing {viewed.name}. This pick still goes to {teamById(state, confirmation.teamId)?.name}.</p>}
+        {viewed.id !== confirmation.teamId && <p className="hint">You’re viewing {viewed.name}. This pick still goes to {teamById(state, confirmation.teamId)?.name}.</p>}
         {turnAdvanced ? <p className="field-warning" role="status">The turn has advanced. Close this dialog to review the current pick.</p>
           : paused ? <p className="field-warning" role="status">The draft is paused. Your original pick is preserved.</p>
           : expired && <p className="field-warning" role="status">Time’s up. Waiting for the server to resolve this turn.</p>}

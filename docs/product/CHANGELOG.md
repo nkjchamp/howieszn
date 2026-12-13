@@ -4,6 +4,18 @@
 
 The web preview uses sample NFL data. Screenshots show example leagues.
 
+## 2026-12-13.7 · Custom draft order
+
+Commissioners can keep the evenly spaced default, swap any two teams or move a manager’s entire set of seats. The draft lobby shows everyone the saved order. Each team keeps its manager, queue and playoff matchup.
+
+**Try it** With four managers, tap seats 1 and 16. Alex now has 5, 9, 13 and 16, including consecutive picks 16 and 17. Open Manager order and move Jordan to first. Choose Review to check all 16 seats before saving.
+
+**Good to know** Each team appears once and every manager gets the same number of seats. Undo reverses a change. Reset to default restores even spacing. After the draft starts, the editor opens in a private preview and leaves the league unchanged.
+
+[Open draft order](https://howieszn-preview.onrender.com/setup/order)
+
+[Alex after swapping seats 1 and 16](../validation/draft-order/seats.png) · [Jordan moved to first in manager order](../validation/draft-order/managers.png)
+
 ## 2026-12-13.6 · Guided commissioner setup
 
 Commissioners can set up a league in seven steps. Choose how to divide 16 teams among 2, 4, 8 or 16 managers, set the pick clock and scoring, then see how a playoff round works. Review and save the settings together before drafting. This release also adds a downloadable log of product changes.

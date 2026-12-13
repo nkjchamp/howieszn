@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import changelog from '../../../docs/product/CHANGELOG.md?raw';
 import './release-log.css';
 
-type Destination = '/' | '/setup' | '/practice' | '/updates';
+type Destination = '/' | '/setup/order' | '/setup' | '/practice' | '/updates';
 type Props = { onGo: (path: Destination) => void };
 
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/draft-order/{seats,managers}.png',
   '../../../docs/validation/commissioner-setup/{setup,review}.png',
   '../../../docs/validation/practice-draft/{setup,board}.png',
   '../../../docs/validation/hosted-preview/mobile-sign-in.png',
@@ -33,7 +34,7 @@ const releases = changelog.split(/^## /m).slice(1).flatMap(entry => {
       if (url) screenshots.push({ url, caption: label });
     } else {
       const path = href.replace('https://howieszn-preview.onrender.com', '');
-      if (path === '/setup' || path === '/practice' || path === '/') action = { path, label };
+      if (path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/') action = { path, label };
     }
   }
   return {

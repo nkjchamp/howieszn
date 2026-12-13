@@ -33,7 +33,7 @@
 .su-layout :is(select, input:not([type=radio], [type=checkbox])) { font-size: 16px; }
 .su-layout :is(input, select, button, summary) { scroll-margin-block: 90px 120px; }
 .su-identity label, .su-caption, .su-choices legend { font-weight: 650; display: block; margin-bottom: 9px; padding: 0; }
-.su-identity input, #seat-preview { width: 100%; min-height: 48px; }
+.su-identity input { width: 100%; min-height: 48px; }
 .su-format {
   background: radial-gradient(ellipse at 89% 20%, #2a6147, transparent 48%), #1c332e;
   position: relative; isolation: isolate; overflow: hidden; margin-top: 24px; color: white; padding: 26px; border-radius: 14px;
@@ -54,6 +54,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px var(--pad);
   border-top: 1px solid var(--line); background: #fbfcf9;
 }
+.su-actions .link-button { font-size: 13px; min-height: 44px; }
 .su-actions > span { color: #5e6e63; font-size: 12px; }
 .su-actions .button { min-height: 46px; font-size: 14px; padding-inline: 22px; }
 .su-actions .primary { min-width: 138px; }
@@ -90,12 +91,9 @@
 .su-rule { padding-block: 22px; }
 .su-rule h2 { margin-bottom: 5px; }
 .su-rule + .su-info { margin-top: 0; }
-.su-share { padding: 21px 0; display: grid; }
+.su-share { padding: 14px 0; display: grid; }
 .su-share b { font-size: 12px; color: var(--green); }
 .su-share strong { font-size: 23px; letter-spacing: -.6px; }
-.su-seats { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; list-style: none; padding: 0; margin: 14px 0 0; }
-.su-seats li { min-height: 34px; border-radius: 6px; color: #53665c; display: grid; place-items: center; background: #eef1ea; font-size: 12px; }
-.su-seats li.selected { color: #fff; background: var(--green); font-weight: 700; }
 .su-review section { padding: 14px 0; overflow-wrap: anywhere; }
 .su-review section:last-child { padding-bottom: 0; }
 .su-review section + section { border-top: 1px solid var(--line); }
@@ -127,7 +125,6 @@
   .su-progress i { flex: 1; height: 4px; background: var(--line); border-radius: 2px; }
   .su-progress .filled { background: var(--green); }
   .su-readonly { padding: 18px; }
-  .su-seats { grid-template-columns: repeat(8, minmax(0,1fr)); }
   .su-format { padding: 20px 15px; margin-top: 18px; }
   .su-format h2 { font-size: 22px; }
   .su-format > div { max-width: 100%; }
@@ -163,6 +160,7 @@
   .su-format li { font-size: 8px; }
   .su-trophy { width: 29%; top: 60px; }
   .su-actions { gap: 6px; }
+  .su-layout .su-actions .button { padding-inline: 10px; }
 }
 
 /* Keep the action above the phone navigation, even in a short in-app browser. */

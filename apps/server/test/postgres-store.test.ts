@@ -100,6 +100,36 @@ test('PostgreSQL: manager access serializes with changing the manager count acro
   } finally { await f.cleanup(); }
 });
 
+test('PostgreSQL: a custom order survives resizing, restart and retries and drives the first timed pick', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const target = createFixtureLeague({ managerCount: 8, now: NOW });
+    const draftOrder = target.draft.order.toReversed();
+    const request = {
+      commandId: 'new-order', expectedRevision: 0,
+      command: { type: 'league.configure', name: target.name, managerCount: 8, rules: target.rules, seconds: 30, draftOrder },
+    } as const;
+    const saved = await f.store.command(request);
+    assert.equal(saved.changed, true);
+    await f.close(f.store);
+    const restored = await f.open();
+    const state = await restored.load();
+    assert.deepEqual(state.draft.order, draftOrder);
+    assert.deepEqual(state.teams, target.teams);
+    assert.equal((await restored.command(request)).envelope.duplicate, true);
+    await assert.rejects(restored.command({
+      ...request, command: { ...request.command, draftOrder: target.draft.order },
+    }), isCode('IDEMPOTENCY_CONFLICT'));
+    await restored.command({ commandId: 'start', expectedRevision: 1, command: { type: 'draft.start' } });
+    const clock = await f.open({ now: () => NOW + 30_000 });
+    await clock.command({ commandId: 'expire', expectedRevision: 2, command: { type: 'draft.expire' } });
+    const { draft } = await restored.load();
+    assert.equal(draft.picks[0].teamId, draftOrder[0]);
+    assert.equal(draft.picks[0].source, 'autopick');
+    assert.deepEqual(await f.counts(), { receipts: 3, events: 3 });
+  } finally { await f.cleanup(); }
+});
+
 test('PostgreSQL: concurrent independent stores commit only one command for a revision', pgOptions, async () => {
   const f = await fixture();
   try {

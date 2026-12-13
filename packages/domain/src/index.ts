@@ -1,8 +1,8 @@
 export * from './types.ts';
 export * from './scoring.ts';
-export { createFixtureLeague, SLOTS } from './fixtures.ts';
+export { createFixtureLeague, fixtureSeats, SLOTS } from './fixtures.ts';
 import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
-import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, Game, LeagueRules, LeagueState, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
+import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, Game, LeagueRules, LeagueState, Manager, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';
 import { fixtureGames, fixtureSeats, isManagerCount, newMatchup, SLOTS } from './fixtures.ts';
 
@@ -179,6 +179,48 @@ function sameData(left: unknown, right: unknown): boolean {
     entries.every(([key, value]) => Object.hasOwn(right, key) && sameData(value, (right as Record<string, unknown>)[key]));
 }
 
+// The array index is the first-round seat. Every team occupies exactly one seat,
+// and the draft reverses this same order on even rounds.
+export function draftOrderIssue(order: readonly string[], teams: readonly Team[], managers: readonly Manager[]): string | null {
+  if (!Array.isArray(order) || order.length !== 16) return 'Fill all 16 draft seats.';
+  if (!Array.isArray(teams) || teams.length !== 16) return 'The draft needs 16 teams.';
+  if (!Array.isArray(managers) || !isManagerCount(managers.length)) return 'Choose 2, 4, 8 or 16 managers.';
+  const counts = new Map<string, number>();
+  for (const manager of managers) {
+    if (typeof manager?.id !== 'string' || !manager.id.trim() || counts.has(manager.id)) {
+      return 'Each manager needs a unique ID.';
+    }
+    counts.set(manager.id, 0);
+  }
+  const ids = new Set<string>();
+  for (const team of teams) {
+    if (typeof team?.id !== 'string' || !team.id.trim() || ids.has(team.id)) return 'Each team needs a unique ID.';
+    ids.add(team.id);
+    const count = counts.get(team.managerId);
+    if (count === undefined) return 'Assign every team to a manager in this league.';
+    counts.set(team.managerId, count + 1);
+  }
+  const quota = 16 / managers.length;
+  if ([...counts.values()].some(count => count !== quota)) {
+    return `Each manager needs exactly ${quota} ${quota === 1 ? 'seat' : 'seats'}.`;
+  }
+  const assigned = new Map<string, number>();
+  for (let i = 0; i < order.length; i++) {
+    const id = order[i];
+    if (!Object.hasOwn(order, i) || typeof id !== 'string' || !id.trim()) return `Assign a team to seat ${i + 1}.`;
+    if (!ids.has(id)) return `Choose a team in this league for seat ${i + 1}.`;
+    const first = assigned.get(id);
+    if (first !== undefined) return `Seats ${first} and ${i + 1} have the same team. Assign each team once.`;
+    assigned.set(id, i + 1);
+  }
+  return null;
+}
+
+function assertDraftOrder(state: LeagueState, order: string[]) {
+  const issue = draftOrderIssue(order, state.teams, state.managers);
+  if (issue) fail('INVALID_DRAFT_ORDER', issue);
+}
+
 function configureLeague(state: LeagueState, command: Extract<Command, { type: 'league.configure' }>): boolean {
   check(state.phase === 'setup' && state.round === 1 && state.draft.status === 'lobby' && state.draft.picks.length === 0,
     'RULES_LOCKED', 'Save league setup before the draft begins.');
@@ -187,17 +229,29 @@ function configureLeague(state: LeagueState, command: Extract<Command, { type: '
   validateRules(command.rules);
 
   const countChanged = command.managerCount !== state.managers.length;
+  const explicitOrder = Object.hasOwn(command, 'draftOrder');
   if (countChanged) {
     // Only replace pristine seats. The store separately checks invitations and active sessions.
     const { managers, teams, matchups, draft } = state;
     const { clock: _clock, ...lobby } = draft;
-    check(state.fixture && isManagerCount(managers.length) &&
-      sameData({ managers, teams, matchups, draft: lobby }, fixtureSeats(managers.length)),
+    check(state.fixture && isManagerCount(managers.length), 'MANAGER_COUNT_LOCKED', 'Manager count is locked.');
+    const original = fixtureSeats(managers.length);
+    // Older clients do not send an order. A resize must never silently erase
+    // a customized order unless the commissioner supplies a replacement.
+    if (explicitOrder) {
+      assertDraftOrder(state, draft.order);
+      original.draft.order = draft.order;
+    }
+    check(sameData({ managers, teams, matchups, draft: lobby }, original),
       'MANAGER_COUNT_LOCKED', 'Manager count can only change with unmodified seats and empty queues.');
     Object.assign(state, fixtureSeats(command.managerCount));
   }
+  const order = explicitOrder ? command.draftOrder ?? [] : state.draft.order;
+  assertDraftOrder(state, order);
+  const orderChanged = !sameData(state.draft.order, order);
+  if (orderChanged) state.draft.order = [...order];
   const clockChanged = configureClock(state.draft, command.seconds);
-  if (!countChanged && !clockChanged && name === state.name && sameData(state.rules, command.rules)) return false;
+  if (!countChanged && !orderChanged && !clockChanged && name === state.name && sameData(state.rules, command.rules)) return false;
   state.name = name;
   state.rules = copy(command.rules);
   return true;
@@ -291,6 +345,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       assertCommissioner(next, context.actorId);
       check(next.draft.status === 'lobby' && next.phase === 'setup', 'DRAFT_ALREADY_STARTED', 'Draft has already started');
       validateRules(next.rules);
+      assertDraftOrder(next, next.draft.order);
       next.draft.status = 'running';
       next.phase = 'draft';
       startPickClock(next.draft, context.now);
