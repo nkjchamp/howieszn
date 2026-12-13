@@ -1,5 +1,7 @@
 # Commissioner setup: screen-by-screen walkthrough
 
+The [working setup flow](https://howieszn-preview.onrender.com/setup) now has seven steps. See [current features and validation](13-build-status-and-decisions.md#guided-commissioner-setup) for saved settings, manager protection and the scoring example.
+
 Historical setup study v0.2. This documents the standalone commissioner concept; its controls and screenshots are not the current application or a complete rule engine. The [working React app](../../apps/web/src/App.tsx), [shared rules implementation](../../packages/domain/src/index.ts), and [current format rules](07-playoff-absorption.md) are the current references.
 
 Related: [product brief](01-product-brief.md), [format rules](07-playoff-absorption.md), [decisions](06-decisions.md), and [clickable design prototype](../prototypes/commissioner-setup/index.html).

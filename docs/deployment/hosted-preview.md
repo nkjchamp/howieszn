@@ -2,13 +2,13 @@
 
 The selected architecture is one Render Node application serving React, HTTP commands, and WebSockets, with a managed PostgreSQL database. The user approved this approach to keep setup straightforward and preserve a path to background workers and real leagues. Local development retains SQLite. Both adapters share the same rules, command/revision contracts, and clients.
 
-This protected preview uses fictional NFL data. The preview password signs in Alex, the commissioner. Jordan, Sam and Casey each have a separate seat. Use [private web invitations](../../README.md#invite-a-manager-on-web) to test them without sharing the password. Personal accounts, live sports and production worker coordination remain future work.
+This protected preview uses fictional NFL data. The preview password signs in Alex, the commissioner. The default four-manager layout also includes Jordan, Sam and Casey. Before inviting the other managers, the commissioner can change the layout in [Set Up](https://howieszn-preview.onrender.com/setup). Use [private web invitations](../../README.md#invite-a-manager-on-web) to test them without sharing the password. Personal accounts, live sports and production worker coordination remain future work.
 
 ## Live preview and verification
 
-[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Practice a draft](https://howieszn-preview.onrender.com/practice) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
+[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Practice a draft](https://howieszn-preview.onrender.com/practice) · [Release log](https://howieszn-preview.onrender.com/updates) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
 
-Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all five releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. After release 2026-12-13.4, fresh requests to both the homepage and `/sign-in` returned HTTP 200 with the commissioner sign-in form. The user confirmed access after that release. After release 2026-12-13.5, fresh requests to the homepage, `/sign-in` and `/practice` all returned HTTP 200 with the sign-in form. Authenticated practice checks used a separate local PostgreSQL rehearsal.
+Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all six releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. After release 2026-12-13.4, fresh requests to both the homepage and `/sign-in` returned HTTP 200 with the commissioner sign-in form. The user confirmed access after that release. After release 2026-12-13.5, fresh requests to the homepage, `/sign-in` and `/practice` all returned HTTP 200 with the sign-in form. Release 2026-12-13.6 also returned the form and HTTP 200 at those three addresses and at `/setup` and `/updates`. Authenticated checks for practice, commissioner setup and the release log used a separate local PostgreSQL rehearsal.
 
 | Release | Running commit | Change |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 
 | 2026-12-13.3 | `e2b55a803a16` | Optional pick clocks, server autopicks and recovery after a restart |
 | 2026-12-13.4 | `388929c74de0` | [Mobile browser sign-in](../validation/hosted-preview/mobile-sign-in.png) and independent commissioner sessions |
 | 2026-12-13.5 | `71eeb679bcd2` | [Private practice drafts](../product/15-draft-room-hierarchy.md#private-practice) with one or four teams, undo, tab resume and a team recap |
+| 2026-12-13.6 | `56eef7ce9d95` | [Guided commissioner setup](../product/13-build-status-and-decisions.md#guided-commissioner-setup) and the [downloadable release log](../product/CHANGELOG.md) |
 
 The user deployed revision `97e2c10` through Render and confirmed the following live browser checks on November 11, 2026:
 
@@ -30,10 +31,10 @@ These user-reported checks predate the December releases. Live persistence after
 ## Publish a reviewed milestone
 
 1. Use Node 24.22.1. Run `npm ci`, `npm run typecheck`, `npm run test:postgres` with a disposable test database, and `npm run build`. Run `npm run export:native` for shared or native changes. Rehearse affected flows on desktop and mobile web using isolated data.
-2. Update only the `HOWIESZN_RELEASE` value in [render.yaml](../../render.yaml) for a normal release. Use the UTC date and next sequence, such as `2026-12-13.2`. Commit that label with the tested changes.
+2. Use the UTC date and next sequence for `HOWIESZN_RELEASE` in [render.yaml](../../render.yaml). Add the same label and a plain-language entry at the top of the [release log](../product/CHANGELOG.md). Use the existing heading, description, **Try it**, **Good to know** and link format. Include only reviewed screenshots from disposable leagues. Add any new screenshot paths to the allowlist in [ReleaseLog.tsx](../../apps/web/src/ReleaseLog.tsx). Run the tests and web build with the final entry and check the gallery and download. Commit the label, entry and tested changes together.
 3. Fast-forward `preview/protected-hosting` using `git push origin HEAD:refs/heads/preview/protected-hosting`. Render's [Blueprint sync](https://render.com/docs/infrastructure-as-code) applies the changed environment value and redeploys the service. Application auto-deploy stays off for ordinary source and documentation pushes.
 4. Read a fresh `/healthz` response. Check HTTP 200, `ok`, the release label and the first 12 characters of the release commit before sharing the link. A successful push alone cannot confirm deployment. If the service still reports the old build, check Blueprint sync and service build logs.
-5. Check the public entry point in a fresh browser session. Verify the home page, `/sign-in` and `/practice` show the commissioner form without a browser prompt, HTTP error text or private league data. Give commissioners the direct `/sign-in` URL or use `/practice` to return them to practice after sign-in. Managers use their own private invite links.
+5. Check the public entry point in a fresh browser session. Verify the home page, `/sign-in`, `/practice`, `/setup` and `/updates` show the commissioner form without a browser prompt, HTTP error text or private league data. Give commissioners the direct `/sign-in` URL or use `/practice` to return them to practice after sign-in. Managers use their own private invite links.
 
 ## Resources and cost boundary
 

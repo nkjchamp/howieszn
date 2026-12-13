@@ -6,6 +6,7 @@ The first audience is established friends leagues with unusual rules. Native mob
 
 | Artifact | Purpose |
 | --- | --- |
+| [Release log](CHANGELOG.md) | Dated changes, screenshots and walkthroughs. Also available in the [web preview](https://howieszn-preview.onrender.com/updates) |
 | [01 — Product brief](01-product-brief.md) | Audience, product promise, platform responsibilities, and success |
 | [02 — League and rules model](02-league-rules-model.md) | Vocabulary, composition, lifecycle, and worked rule examples |
 | [03 — Core experiences](03-core-experiences.md) | Three journeys, low-fidelity layouts, and failure states |
@@ -34,6 +35,8 @@ Start with the brief, then review the worked QB rule and import prototype. Those
 The import prototype uses fictional data; no importer has been implemented. The local application has automated domain/HTTP/WebSocket tests, fixture scoring/replay, browser scenario checks, and iOS/Android bundle exports; [13](13-build-status-and-decisions.md) records exact scope. No customer interviews, usability sessions, live provider integration, migration execution, production performance test, or physical-native-device interaction test has been conducted. WTII's actual rules have not been supplied. The linked Reddit discussion was inaccessible during the earlier planning session; no ideas here are attributed to it.
 
 ## Working practice
+
+For each shipped milestone, add a dated entry to [the release log](CHANGELOG.md) in the release commit. Include the user impact, one device walkthrough, important limits and relevant screenshots. The protected web page and downloaded log both use that file. See the [deployment guide](../deployment/hosted-preview.md#publish-a-reviewed-milestone).
 
 Keep rules, experience designs, and acceptance criteria aligned when a decision changes. Record substantive decisions in [06](06-decisions.md), including why and what evidence supported them. Preserve open questions rather than silently converting them into defaults. Completed planning work is distinct from validated product behavior.
 

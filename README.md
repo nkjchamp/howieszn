@@ -1,6 +1,8 @@
 # Howieszn
 
-Commissioner-first fantasy football, with React web and Expo/React Native clients sharing a TypeScript rules engine. Local development uses SQLite; the protected hosted preview uses PostgreSQL. Both use fictional NFL fixtures. The web preview supports one commissioner and three invited manager seats. A live feed and personal accounts remain future work.
+Commissioner-first fantasy football, with React web and Expo/React Native clients sharing a TypeScript rules engine. Local development uses SQLite; the protected hosted preview uses PostgreSQL. Both use fictional NFL fixtures. The web preview supports 2, 4, 8 or 16 managers, including the commissioner. A live feed and personal accounts remain future work.
+
+[Open commissioner setup](https://howieszn-preview.onrender.com/setup) · [What’s new](https://howieszn-preview.onrender.com/updates) · [Release log in this repository](docs/product/CHANGELOG.md)
 
 ## Run locally
 
@@ -37,9 +39,17 @@ The native launcher stores Expo's local settings under `.local/expo-settings` wi
 
 The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render Node application with managed PostgreSQL and a generated preview password. [render.yaml](render.yaml) is the deployment recipe. `npm run preview` serves the built website, API, and WebSockets together and requires `DATABASE_URL` plus its password/origin settings before startup. The host supplies the database connection privately; it never belongs in the client bundle. Creating these files does not deploy or create billable resources.
 
+## Set up the league on web
+
+[Open Set Up](https://howieszn-preview.onrender.com/setup) as commissioner. Choose a name, bench, manager count, timing and scoring. **See a round** uses sample players and your proposed scoring to show a playoff result. **Review** lets you edit each group. **Save setup** applies changes together. You can leave the screen and return in the same open app. Reloading before saving can lose edits.
+
+Before inviting anyone, choose how 16 teams are split across 2, 4, 8 or 16 managers. Active invitations, manager sessions and saved queues protect the existing seats. Once drafting starts, use **Try setup privately** to explore another configuration. Managers can always read the saved rules.
+
+Open **What’s new** for dated changes, screenshots and device walkthroughs. **Download log** saves the [release log](docs/product/CHANGELOG.md) in Markdown. Screenshot links in the download require a signed-in preview browser.
+
 ## Invite a manager on web
 
-1. Sign in as the commissioner. On **League home**, expand **Manager access** and create a link for Jordan, Sam or Casey.
+1. Sign in as the commissioner. On **League home**, expand **Manager access** and create a link for an available manager seat.
 2. Send that link privately. To test both roles yourself, open it in a different browser or private window and tap **Join league**. Anyone with an unused link can claim that seat for up to 24 hours.
 3. Open **My teams** or the **Draft room**. Managers can inspect public rosters, edit their own eligible starters, manage private queues and pick on their turns. The commissioner controls setup and replay.
 4. Return to **Manager access** and refresh status or revoke access. Each seat has one seven-day session. Creating a replacement link invalidates earlier unused links. Redeeming it replaces the previous session.
@@ -64,7 +74,7 @@ Practice leaves the shared league untouched. To continue, use **Resume practice*
 4. Use **Local replay controls** to play the sample round. **Matchups** explains points and pending facts; settling a replay requires a recorded reason.
 5. Review the post-win roster receipt. Both lineups lock when their matchup settles. Settle the remaining fixtures and advance to edit the next lineup. **My teams** shows the expanded roster, while **Draft room** keeps the original picks. Historical receipts remain intact after later elimination.
 
-The local default has four managers controlling four teams each. The domain supports 2/4/8/16-manager fixtures; the UI does not yet expose a complete manager-count/invitation wizard. Shared-bench capture is implemented and tested in the domain, but ongoing manager-owned draft/assignment is outside this first client slice.
+The default splits sixteen teams among four managers. Each team drafts individually. Commissioners can choose a team bench or a shared manager bench. Drafting directly into a manager pool remains future work.
 
 ## Try a timed draft
 
@@ -81,7 +91,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **117 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite has **130 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 

@@ -10,7 +10,7 @@ The subsequent [draft hierarchy revision](15-draft-room-hierarchy.md) reorganize
 
 | Journey | Current behavior | Boundary |
 | --- | --- | --- |
-| Configure | Persist league name, fifteen scoring statistics, fractional yardage, Base/position overrides, and a 24–48-hour correction setting | Team-owned fixture; full seven-step commissioner wizard remains a design study. Settings lock once drafting begins; live change governance is not decided |
+| Configure | Seven-step web setup with manager count, bench allocation, pick clock, assignment timing, fifteen scoring statistics, fractional yardage, Base/position overrides, correction window and an interactive round | Team-owned draft. Manager pools and advanced bonuses remain open. Settings lock at draft start. A paused draft still allows clock changes. |
 | Invite | Commissioner creates and revokes single-use web invitations. Managers have separate sessions and private queues. | Existing fixture seats only. Native invitation handling, personal accounts and email delivery remain open |
 | Draft | Sixteen team seats, six snake rounds, per-team private queues, explicit player/team confirmation, eligible autopick, pause/resume | Invited managers draft for their teams on web. The commissioner can enable timed picks or simulate untimed picks. Distributed scheduling and manager-owned pool assignment remain open |
 | Practice | Pick a seat, control one or four teams, undo picks, finish automatically, review the board and draft again | Private to the browser tab. Simulated opponents and sample rankings. Web only |
@@ -20,6 +20,16 @@ The subsequent [draft hierarchy revision](15-draft-room-hierarchy.md) reorganize
 | Recover | Durable command receipts on both database adapters, revision checks, private queue filtering, restart recovery, reconnect snapshots, and uncertain-delivery confirmation | No production manager authentication, push service, horizontal fanout, or operational outbox delivery |
 
 Capture depends on bench allocation, independently of ownership. Team-specific benches transfer with the whole defeated roster. Shared manager benches transfer only defeated starters; unstarted reserves remain with the manager. Core regressions cover both scopes, same-manager outcomes, and conservation of all ninety-six drafted assets. Historical receipt views use settlement snapshots rather than a team's changing current roster.
+
+## Guided commissioner setup
+
+The [web flow](https://howieszn-preview.onrender.com/setup) starts with the league name and playoff format on [desktop](../validation/commissioner-setup/setup.png) and [phone](../validation/commissioner-setup/phone.png). Each of sixteen teams drafts six starters. Team benches transfer the entire defeated roster. With shared manager benches, defeated starters join the winner’s shared reserves. Commissioners can close shared assignment at round kickoff or at each player’s kickoff.
+
+Splitting the teams among 2, 4, 8 or 16 managers gives each manager 48, 24, 12 or 6 picks respectively. Seat changes require an untouched draft lobby with empty queues and no active invitations or manager sessions. Other settings can still be saved before drafting. The client keeps unsaved edits during in-app navigation and blocks starting a draft with pending setup changes in that tab. If another device saves different settings, the stale editor preserves its entries and offers to load the latest configuration.
+
+[See a round](../validation/commissioner-setup/round.png) runs a separate sample draft and playoff matchup. With default scoring Jordan beats Alex 77.38 to 73.24. Under **Scoring & Ties**, select **QB**, enable **NFL team wins** in **Team results** and set the value to five. In the same sample, Alex now wins 78.24 to 77.38. Inspect individual scoring plays or the inherited players. A [single save after review](../validation/commissioner-setup/review.png) updates the league. It sends no invitations and starts no draft.
+
+After drafting begins, the saved rules remain visible. A commissioner can try a different setup privately. The example uses fictional games and eligibility. Manager-owned drafting, adding scoring categories, custom starter counts and alternate tiebreaker sequences remain outside this release.
 
 ## Private practice drafts
 
@@ -69,13 +79,14 @@ The table includes prior local rehearsals and the current automated suite.
 | Check | Result and scope |
 | --- | --- |
 | Workspace TypeScript checks | All six packages/apps pass |
-| Domain tests | 44 covering private simulation, mixed sample ranks, replay, undo, timer rules, draft history, legal matching, published lineups, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
+| Domain tests | 51 covering atomic setup, seat changes, private simulation, mixed sample ranks, replay, undo, timer rules, draft history, legal matching, published lineups, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
 | Shared client tests | 10 covering session termination, refresh retries, reconnect ordering, response validation, uncertain acknowledgements, exact command identity, malformed WebSocket frames, and response-body timeout |
-| Server tests | 55 covering protected practice navigation, browser sign-in, device-specific revocation, pick expiry, restart, invitation expiry and replacement, manager permissions, settlement locks, local and protected HTTP/WS behavior, async lifecycle, PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
+| Server tests | 60 covering atomic settings, concurrent invitations and seating, protected setup, updates and practice navigation, browser sign-in, device-specific revocation, pick expiry, restart, invitation expiry and replacement, manager permissions, settlement locks, local and protected HTTP/WS behavior, async lifecycle, PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
 | Native tests | 5 covering active and paused countdowns, later-loss history, shared-bench destination, and changed-winner guard |
-| Hosted launcher tests | 3: invalid configuration cannot fall back to SQLite, database failures do not print credentials, and the PostgreSQL launcher preserves protected accepted state through restart |
+| Hosted preview tests | 4 covering the release log, startup and persistence. Invalid configuration cannot fall back to SQLite, database failures do not print credentials, and the PostgreSQL launcher preserves protected accepted state through restart |
 | Web build | Production bundle generated successfully |
 | Native exports | Android and iOS Metro/Hermes bundles generated successfully; no physical-device/simulator interaction test or signed distribution build |
+| Commissioner setup and release log | Chromium over local HTTPS/WSS with PostgreSQL exercised all seven steps, 320px and 390px mobile widths, desktop, scoring overrides, stale sessions, saved seat counts, manager read-only access and a locked-draft walkthrough. Dropping the save response and retrying advanced the league exactly once. All nine gallery images opened and the six-entry log downloaded. |
 | [Practice on web](15-draft-room-hierarchy.md#private-practice) | Local Chromium over HTTPS/WSS with PostgreSQL. At 390px and 1366px, the shared league snapshot was identical before and after practice. Mobile request tracking recorded zero practice API writes. At 320px an invited manager saw a commissioner start the timed draft, returned to the untouched first pick and resumed the private recap. A separate tab started fresh and manager sign-out cleared the saved run. |
 | Actual browser/API scenarios | Desktop and 390px mobile-web layouts, immutable pick targets, cross-tab updates without refresh, stale form preservation/conflicts, correction comparisons, and shared/historical capture receipts |
 | Lost acknowledgement | Browser intercepted a POST after server commit and WebSocket advancement, then dropped its HTTP response. Recovery reused the original command ID and revision; exactly one pick existed. Repeated for the mobile pick dialog with inputs preserved |
@@ -85,7 +96,7 @@ An independent engineering review reproduced and verified fixes for unrelated sh
 
 Representative screenshots of the actual app are in [local validation](../validation/local-foundation/README.md). Earlier HTML prototypes remain separate design studies; their state does not flow into this app.
 
-The complete suite comprises 117 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
+The complete suite comprises 130 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
 
 ## Decisions and external gates
 
