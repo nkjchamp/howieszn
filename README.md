@@ -43,7 +43,9 @@ The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render
 
 [Open Set Up](https://howieszn-preview.onrender.com/setup) as commissioner. Choose a name, bench, manager count, timing and scoring. **See a round** uses sample players and your proposed scoring to show a playoff result. **Review** lets you edit each group. **Save setup** applies changes together. You can leave the screen and return in the same open app. Reloading before saving can lose edits.
 
-Before inviting anyone, choose how 16 teams are split across 2, 4, 8 or 16 managers. Active invitations, manager sessions and saved queues protect the existing seats. Once drafting starts, use **Try setup privately** to explore another configuration. Managers can always read the saved rules.
+Before inviting anyone, choose how 16 teams are split across 2, 4, 8 or 16 managers. Active invitations, manager sessions and saved queues lock the manager count. Once drafting starts, use **Try setup privately** to explore another configuration. Managers can always read the saved rules.
+
+Open [Draft order](https://howieszn-preview.onrender.com/setup/order) under **Set Up → Managers**. Keep the evenly spaced default or tap any two seats to exchange their teams. **Manager order** moves all of a manager’s seats together. **Review → Save setup** shares the order with the league before the draft. Each team keeps its manager, private queue and playoff matchup. Everyone can check their seats in the draft lobby.
 
 Open **What’s new** for dated changes, screenshots and device walkthroughs. **Download log** saves the [release log](docs/product/CHANGELOG.md) in Markdown. Screenshot links in the download require a signed-in preview browser.
 
@@ -91,7 +93,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **130 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite has **143 checks** across domain rules, the web draft order editor, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 

@@ -2,6 +2,10 @@
 
 Implemented in the React web client after the user's review of the hosted foundation. The feedback was that core drafting worked, while the data hierarchy and page structure needed substantial improvement. This revision covers desktop and responsive mobile web. The [earlier HTML study](09-draft-room-walkthrough.md) remains a separate historical prototype.
 
+## Lobby and draft order
+
+The lobby lists each manager’s first-round seats, with the viewer’s seats highlighted. Expand **All 16 teams by seat** to see individual teams. Commissioners can [edit the order](13-build-status-and-decisions.md#custom-draft-order) until the draft starts. The draft board labels each column with the saved seat and team. Even rounds run from seat 16 back to seat 1. The roster and queue open on the viewer’s earliest team in the saved order. A manual team selection stays in place as the draft advances.
+
 ## Primary workspace
 
 The current turn, player choice, and pick action take priority. A compact header identifies the league, draft state, fixed picking team, round, and pick. Commissioner pause/resume stays beside that context. There is no decorative countdown or unsupported player projection.
