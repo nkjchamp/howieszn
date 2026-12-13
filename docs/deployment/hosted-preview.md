@@ -6,9 +6,9 @@ This protected preview uses fictional NFL data. The preview password signs in Al
 
 ## Live preview and verification
 
-[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
+[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Practice a draft](https://howieszn-preview.onrender.com/practice) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
 
-Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all four releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. After release 2026-12-13.4, fresh requests to both the homepage and `/sign-in` returned HTTP 200 with the commissioner sign-in form. All authenticated checks for that release used a separate local PostgreSQL rehearsal.
+Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all five releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. After release 2026-12-13.4, fresh requests to both the homepage and `/sign-in` returned HTTP 200 with the commissioner sign-in form. The user confirmed access after that release. After release 2026-12-13.5, fresh requests to the homepage, `/sign-in` and `/practice` all returned HTTP 200 with the sign-in form. Authenticated practice checks used a separate local PostgreSQL rehearsal.
 
 | Release | Running commit | Change |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 
 | 2026-12-13.2 | `728883ba9834` | Private manager invitations, seat permissions and revocation |
 | 2026-12-13.3 | `e2b55a803a16` | Optional pick clocks, server autopicks and recovery after a restart |
 | 2026-12-13.4 | `388929c74de0` | [Mobile browser sign-in](../validation/hosted-preview/mobile-sign-in.png) and independent commissioner sessions |
+| 2026-12-13.5 | `71eeb679bcd2` | [Private practice drafts](../product/15-draft-room-hierarchy.md#private-practice) with one or four teams, undo, tab resume and a team recap |
 
 The user deployed revision `97e2c10` through Render and confirmed the following live browser checks on November 11, 2026:
 
@@ -32,7 +33,7 @@ These user-reported checks predate the December releases. Live persistence after
 2. Update only the `HOWIESZN_RELEASE` value in [render.yaml](../../render.yaml) for a normal release. Use the UTC date and next sequence, such as `2026-12-13.2`. Commit that label with the tested changes.
 3. Fast-forward `preview/protected-hosting` using `git push origin HEAD:refs/heads/preview/protected-hosting`. Render's [Blueprint sync](https://render.com/docs/infrastructure-as-code) applies the changed environment value and redeploys the service. Application auto-deploy stays off for ordinary source and documentation pushes.
 4. Read a fresh `/healthz` response. Check HTTP 200, `ok`, the release label and the first 12 characters of the release commit before sharing the link. A successful push alone cannot confirm deployment. If the service still reports the old build, check Blueprint sync and service build logs.
-5. Check the public entry point in a fresh browser session. Verify the home page and `/sign-in` show the commissioner form without a browser prompt, HTTP error text or private league data. Give device testers the direct `/sign-in` URL. Managers use their own private invite links.
+5. Check the public entry point in a fresh browser session. Verify the home page, `/sign-in` and `/practice` show the commissioner form without a browser prompt, HTTP error text or private league data. Give commissioners the direct `/sign-in` URL or use `/practice` to return them to practice after sign-in. Managers use their own private invite links.
 
 ## Resources and cost boundary
 
