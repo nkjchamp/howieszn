@@ -16,6 +16,9 @@ export interface LeagueStorage {
   load(): Awaitable<LeagueState>;
   envelope(state?: LeagueState, actorId?: string): Awaitable<LeagueEnvelope>;
   command(request: CommandRequest, actorId?: string, sessionHash?: string): Awaitable<CommandResult>;
+  createCommissionerSession?(sessionHash: string, expiresAt: number): Awaitable<void>;
+  commissionerSessionExpiry?(sessionHash: string): Awaitable<number | null>;
+  endCommissionerSession?(sessionHash: string): Awaitable<void>;
   issueInvite?(managerId: string, inviteHash: string, expiresAt: number): Awaitable<void>;
   redeemInvite?(inviteHash: string, sessionHash: string, expiresAt: number): Awaitable<string>;
   resolveSession?(sessionHash: string): Awaitable<string | null>;

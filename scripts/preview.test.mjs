@@ -106,6 +106,15 @@ test('actual PostgreSQL hosted launcher uses the host URL, protects the site, an
     assert.match(unauthorized.headers.get('www-authenticate'), /^Basic /);
     assert.equal(Object.hasOwn(await unauthorized.json(), 'state'), false);
     assert.match(await (await fetch(origin, { headers })).text(), /Protected fixture/);
+    const signIn = await fetch(origin, { headers: { Accept: 'text/html' } });
+    assert.equal(signIn.status, 200);
+    assert.match(await signIn.text(), /action="\/sign-in"/);
+    const submitted = await fetch(origin + '/sign-in', {
+      method: 'POST', redirect: 'manual', headers: { Origin: origin },
+      body: new URLSearchParams({ username: 'preview', password }),
+    });
+    assert.equal(submitted.status, 303);
+    const Cookie = submitted.headers.get('set-cookie').split(';')[0];
     const before = await (await fetch(`${origin}/api/league`, { headers })).json();
     assert.equal(before.capabilities.storage, 'postgres');
     const accepted = await fetch(`${origin}/api/commands`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId: randomUUID(), expectedRevision: before.state.revision, command: { type: 'league.rename', name: 'Hosted restart rehearsal' } }) });
@@ -116,6 +125,13 @@ test('actual PostgreSQL hosted launcher uses the host URL, protects the site, an
     const restored = await (await fetch(`${origin}/api/league`, { headers })).json();
     assert.equal(restored.state.name, 'Hosted restart rehearsal');
     assert.equal(restored.state.revision, saved.state.revision);
+    const reopened = await (await fetch(origin + '/api/league', { headers: { Cookie } })).json();
+    assert.equal(reopened.commissionerSession, true);
+    assert.equal(reopened.state.revision, saved.state.revision);
+    await stop(child);
+    child = await launch({ ...configured, PREVIEW_PASSWORD: randomBytes(32).toString('base64url') }, origin);
+    assert.equal((await fetch(origin + '/api/league', { headers: { Cookie } })).status, 401);
+    assert.match(await (await fetch(origin, { headers: { Cookie, Accept: 'text/html' } })).text(), /action="\/sign-in"/);
   } finally {
     if (child) await stop(child);
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });

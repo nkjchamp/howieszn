@@ -74,9 +74,14 @@ export function App() {
   const pendingCorrections = state?.matchups.filter(matchup => matchup.correction?.status === 'pending') ?? [];
   const changedCaptures = state?.matchups.filter(matchup => matchup.correction?.status === 'applied' && matchup.correction.requiresLineupReview) ?? [];
   const shared = state ? { commissioner, state, viewerId: league.viewerId, pending: league.pending, writable, send: league.send, notify: setNotice } : null;
+  const canSignOut = !commissioner || league.commissionerSession;
+  const wasCommissioner = league.commissionerSession || league.viewerId === 'alex';
   if (signedOut || league.error?.code === 'INVALID_SESSION') return <main className="loading-screen">
-    <div className="eyebrow">Howieszn</div><h1>{signedOut ? 'Signed out' : 'Manager access ended'}</h1>
-    <p>Ask the commissioner for a new private link. Your teams and picks are saved.</p>
+    <div className="eyebrow">Howieszn</div><h1>{signedOut ? 'Signed out' : wasCommissioner ? 'Session ended' : 'Manager access ended'}</h1>
+    {wasCommissioner ? <>
+      <p>Your league is saved. Sign in again to continue.</p>
+      <a href="/sign-in" className="button primary">Sign in</a>
+    </> : <p>Ask the commissioner for a new private link. Your teams and picks are saved.</p>}
   </main>;
   return <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
     <div className="preview-bar">Product preview <span>Fixture NFL data · Changes are saved · No live league or sports feed</span></div>
@@ -93,10 +98,10 @@ export function App() {
       <div hidden={view !== 'matchups'}><Matchups {...shared!} onRoster={id => { setTeamId(id); navigate('teams'); }} /></div>
       {commissioner && <ReplayTools {...shared!} />}
       <footer className="app-footer"><span>{state.name} · Round {state.round} · Revision {state.revision}</span><span>{identity}</span>
-        {!commissioner && <Button variant="quiet" disabled={league.pending} onClick={() => setLeaving(true)}>Sign out</Button>}
+        {canSignOut && <Button variant="quiet" disabled={league.pending} onClick={() => setLeaving(true)}>Sign out</Button>}
       </footer>
-      {leaving && !commissioner && <Modal title="Sign out of this browser?" onClose={() => setLeaving(false)}>
-        <div className="modal-body">Your teams and picks stay saved. You’ll need a new private link to sign in again.
+      {leaving && canSignOut && <Modal title="Sign out of this browser?" onClose={() => setLeaving(false)}>
+        <div className="modal-body">{commissioner ? 'Your league stays saved. Other devices stay signed in.' : 'Your teams and picks stay saved. You’ll need a new private link to sign in again.'}
           {signOutError && <p role="alert" className="inline-error">{signOutError}</p>}
         </div>
         <div className="modal-actions">

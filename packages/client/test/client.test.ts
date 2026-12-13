@@ -144,15 +144,15 @@ test('a response that sends headers but never finishes its body also times out s
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
-test('revoked and expired manager sessions stop reconnecting and reject late state', async t => {
+test('revoked, expired and missing browser sessions stop reconnecting and reject late state', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const source of ['socket', 'http']) {
+  for (const source of ['socket', 'INVALID_SESSION', 'PREVIEW_AUTH_REQUIRED']) {
     const { Socket, status, errors, revisions, refresh } = subscribe();
     const active = Socket.last;
     active.snapshot(1);
     if (source === 'socket') active.onclose?.({ code: 4001 });
     else {
-      globalThis.fetch = async () => json({ error: { code: 'INVALID_SESSION' } }, 401);
+      globalThis.fetch = async () => json({ error: { code: source } }, 401);
       await refresh();
     }
     t.mock.timers.tick(10000);

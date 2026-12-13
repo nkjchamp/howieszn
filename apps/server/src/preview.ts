@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { realpathSync, statSync } from 'node:fs';
@@ -55,8 +55,20 @@ export function preparePreview(options: PreviewOptions) {
     if (!within(root, index) || hiddenOrSecret(relative(root, index)) || !statSync(index).isFile()) throw new Error('unsafe index');
   } catch { throw new Error('Preview staticDir must contain a built application with a safe index.html.'); }
   const expected = createHash('sha256').update(`${options.username}:${options.password}`, 'utf8').digest();
+  function matches(candidate: Buffer): boolean {
+    return timingSafeEqual(expected, createHash('sha256').update(candidate).digest());
+  }
 
   return {
+    username: options.username,
+    acceptsCredentials(username: string, password: string): boolean {
+      // Do not allow a colon in the username to change the credential boundary.
+      return !username.includes(':') && matches(Buffer.from(`${username}:${password}`, 'utf8'));
+    },
+    // Credential rotation also invalidates outstanding commissioner cookies.
+    commissionerHash(token: string): string {
+      return createHmac('sha256', expected).update('commissioner-session:').update(token).digest('hex');
+    },
     authenticated(request: IncomingMessage): boolean {
       const header = request.headers.authorization;
       let candidate = Buffer.alloc(0), valid = false;
@@ -70,8 +82,7 @@ export function preparePreview(options: PreviewOptions) {
           } catch { candidate = Buffer.alloc(0); }
         }
       }
-      const actual = createHash('sha256').update(candidate).digest();
-      const equal = timingSafeEqual(expected, actual);
+      const equal = matches(candidate);
       return valid && equal;
     },
     allowsOrigin(value: string | undefined): boolean { return value === undefined || allowed.has(value); },
@@ -110,7 +121,7 @@ export function preparePreview(options: PreviewOptions) {
   };
 }
 
-function wantsHtml(value: string | undefined): boolean {
+export function wantsHtml(value: string | undefined): boolean {
   return Boolean(value?.split(',').some(item => {
     const [type, ...parameters] = item.trim().toLowerCase().split(';');
     return type === 'text/html' && !parameters.some(parameter => /^q\s*=\s*0(?:\.0*)?$/.test(parameter.trim()));

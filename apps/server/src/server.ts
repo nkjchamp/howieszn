@@ -5,12 +5,13 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { managerAccess, type Viewer } from './access.ts';
+import { browserAccess, type Viewer } from './access.ts';
 import { serveJoin } from './join.ts';
+import { serveSignIn } from './sign-in.ts';
 import { createDraftClock } from './draft-clock.ts';
-import { LeagueStore } from './store.ts';
+import { LeagueStore, VIEWER_ID } from './store.ts';
 import { RequestError, validateCommandRequest } from './validation.ts';
-import { preparePreview, previewPath, PREVIEW_CHALLENGE } from './preview.ts';
+import { preparePreview, previewPath, PREVIEW_CHALLENGE, wantsHtml } from './preview.ts';
 import type { PreviewOptions } from './preview.ts';
 import type { LeagueStorage } from './storage.ts';
 export type { PreviewOptions } from './preview.ts';
@@ -33,27 +34,54 @@ function json(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(status === 413 || status === 401 ? { Connection: 'close' } : {}) });
   response.end(JSON.stringify(body));
 }
-async function readJson(request: IncomingMessage): Promise<unknown> {
-  if (!request.headers['content-type']?.toLowerCase().startsWith('application/json')) throw new RequestError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use application/json for commands.');
-  if (Number(request.headers['content-length'] ?? 0) > MAX_BODY) { request.resume(); throw new RequestError(413, 'BODY_TOO_LARGE', 'Command body exceeds 256 KiB.'); }
+async function readBody(request: IncomingMessage, maxBytes: number): Promise<string> {
+  const tooLarge = () => new RequestError(413, 'BODY_TOO_LARGE', 'The submitted request is too large.');
+  if (Number(request.headers['content-length'] ?? 0) > maxBytes) { request.resume(); throw tooLarge(); }
   return new Promise((resolve, reject) => {
     let length = 0, finished = false;
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => {
       if (finished) return;
       length += chunk.length;
-      if (length > MAX_BODY) { finished = true; chunks.length = 0; reject(new RequestError(413, 'BODY_TOO_LARGE', 'Command body exceeds 256 KiB.')); return; }
+      if (length > maxBytes) { finished = true; chunks.length = 0; reject(tooLarge()); return; }
       chunks.push(chunk);
     });
     request.on('end', () => {
       if (finished) return;
       finished = true;
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-      catch { reject(new RequestError(400, 'INVALID_JSON', 'The command body must be valid JSON.')); }
+      resolve(Buffer.concat(chunks).toString('utf8'));
     });
     request.on('error', error => { if (!finished) { finished = true; reject(error); } });
     request.on('aborted', () => { if (!finished) { finished = true; reject(new RequestError(400, 'REQUEST_ABORTED', 'The command was interrupted.')); } });
   });
+}
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new RequestError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use application/json for commands.');
+  const body = await readBody(request, MAX_BODY);
+  try { return JSON.parse(body); }
+  catch { throw new RequestError(400, 'INVALID_JSON', 'The command body must be valid JSON.'); }
+}
+
+async function readSignIn(request: IncomingMessage) {
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/x-www-form-urlencoded') {
+    throw new RequestError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use the sign-in form to continue.');
+  }
+  const form = new URLSearchParams(await readBody(request, 4096));
+  const username = form.get('username'), password = form.get('password');
+  if (form.size !== 2 || !username || !password) throw new RequestError(400, 'INVALID_REQUEST', 'Enter your username and password.');
+  return { username, password };
+}
+
+function browserPage(request: IncomingMessage) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  const path = request.url?.split('?')[0];
+  if (path === '/sign-in') return true;
+  return (path === '/' || path === '/index.html') &&
+    (wantsHtml(request.headers.accept) || request.headers['sec-fetch-mode'] === 'navigate' || request.headers['sec-fetch-dest'] === 'document');
+}
+
+function sessionInfo(viewer: Viewer) {
+  return viewer.id === VIEWER_ID && viewer.sessionHash ? { commissionerSession: true } : {};
 }
 
 export interface ServerOptions { dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
@@ -77,15 +105,16 @@ export function createServer(options: ServerOptions): ServerApplication {
   if (!options.store && !options.dbPath) throw new Error('A database path or initialized league store is required.');
   const store: LeagueStorage = options.store ?? new LeagueStore(options.dbPath!, { now: options.now, seed: options.seed });
   const now = options.now ?? Date.now;
-  const access = managerAccess(store, Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://'))), now);
+  const access = browserAccess(store, preview, Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://'))), now);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   let closing = false;
   let closePromise: Promise<void> | undefined;
   const socketViews = new WeakMap<WebSocket, { viewer: Viewer; ready: boolean; latestRevision: number }>();
   const pendingSnapshots = new Set<Promise<void>>();
-  function endSessions(managerId: string) {
+  function endSessions(managerId: string, sessionHash?: string) {
     for (const client of sockets.clients) {
-      if (socketViews.get(client)?.viewer.id === managerId) client.close(4001, 'Manager access ended');
+      const viewer = socketViews.get(client)?.viewer;
+      if (viewer?.id === managerId && (!sessionHash || sessionHash === viewer.sessionHash)) client.close(4001, 'Session ended');
     }
   }
   function notifyChanged(client: WebSocket, revision: number): void {
@@ -108,19 +137,18 @@ export function createServer(options: ServerOptions): ServerApplication {
       const events = await store.events(since);
       const envelope = await store.envelope(undefined, viewer.id);
       if (viewer.sessionHash) {
-        const sessions = await store.accessList?.();
-        const expires = sessions?.find(entry => entry.managerId === viewer.id)?.sessionExpiresAt;
-        if (!expires || await store.resolveSession?.(viewer.sessionHash) !== viewer.id || expires <= now()) {
-          client.close(4001, 'Manager access ended');
+        const expires = await access.expiresAt(viewer);
+        if (!expires || expires <= now()) {
+          client.close(4001, 'Session ended');
           return;
         }
         if (client.readyState !== WebSocket.OPEN) return;
-        const expiry = setTimeout(() => client.close(4001, 'Manager access ended'), expires - now());
+        const expiry = setTimeout(() => client.close(4001, 'Session ended'), expires - now());
         client.once('close', () => clearTimeout(expiry));
       }
       if (closing || client.readyState !== WebSocket.OPEN) return;
       if (since < envelope.state.revision) client.send(JSON.stringify({ type: 'events', ...events }));
-      client.send(JSON.stringify({ type: 'snapshot', ...envelope }));
+      client.send(JSON.stringify({ type: 'snapshot', ...envelope, ...sessionInfo(viewer) }));
       const view = socketViews.get(client)!;
       view.ready = true;
       if (view.latestRevision > envelope.state.revision) notifyChanged(client, view.latestRevision);
@@ -148,11 +176,20 @@ export function createServer(options: ServerOptions): ServerApplication {
         return;
       }
       const joining = target === '/api/join' && request.method === 'POST';
-      if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin');
-      if (!joining) viewer = await access.viewer(request, !preview || preview.authenticated(request));
+      const signingIn = preview && target === '/sign-in' && request.method === 'POST';
+      if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin, Accept');
+      if (!joining && !signingIn) viewer = await access.viewer(request);
       const url = new URL(target, 'http://localhost');
       const pathname = preview ? previewPath(target) : url.pathname;
       const origin = request.headers.origin;
+      if (signingIn) {
+        if (!origin || !preview.allowsOrigin(origin)) throw new RequestError(403, 'ORIGIN_NOT_ALLOWED', 'Open the preview in your browser and sign in again.');
+        const { username, password } = await readSignIn(request);
+        const cookie = await access.signIn(request, username, password);
+        response.writeHead(303, { 'Set-Cookie': cookie, 'Cache-Control': 'no-store', Location: '/' });
+        response.end();
+        return;
+      }
       if (!(preview ? preview.allowsOrigin(origin) : loopbackOrigin(origin))) throw new RequestError(403, 'ORIGIN_NOT_ALLOWED', preview ? 'This origin is not allowed for the protected preview.' : 'The local preview API accepts only loopback browser origins.');
       if (origin) { response.setHeader('Access-Control-Allow-Origin', origin); response.setHeader('Vary', preview ? 'Authorization, Cookie, Origin' : 'Cookie, Origin'); }
       if (joining) {
@@ -165,15 +202,20 @@ export function createServer(options: ServerOptions): ServerApplication {
         return;
       }
       if (!viewer) throw new RequestError(401, 'INVALID_SESSION', 'Sign in to access this league.');
+      if (preview && pathname === '/sign-in' && browserPage(request)) {
+        response.writeHead(303, { 'Cache-Control': 'no-store', Location: '/' });
+        response.end();
+        return;
+      }
       if (request.method === 'POST' && pathname === '/api/sign-out') {
         if (!origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Sign out from the league page.');
         response.setHeader('Set-Cookie', await access.signOut(viewer));
-        endSessions(viewer.id);
+        endSessions(viewer.id, viewer.sessionHash);
         json(response, 200, { ok: true });
         return;
       }
       if (pathname === '/api/managers' || pathname.startsWith('/api/managers/')) {
-        if (viewer.sessionHash) throw new RequestError(403, 'FORBIDDEN', 'Only the commissioner can manage access.');
+        if (viewer.id !== VIEWER_ID) throw new RequestError(403, 'FORBIDDEN', 'Only the commissioner can manage access.');
         if (request.method === 'GET' && pathname === '/api/managers') {
           json(response, 200, { access: await store.accessList?.() ?? [] });
           return;
@@ -191,8 +233,12 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (request.method === 'OPTIONS') {
         response.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS', 'Access-Control-Allow-Headers': preview ? 'Content-Type, Authorization' : 'Content-Type', 'Access-Control-Max-Age': '600' }); response.end(); return;
       }
-      if (request.method === 'GET' && pathname === '/api/health') { json(response, 200, { ok: true, mode: preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: viewer.id, authentication: viewer.sessionHash ? 'manager-session' : preview ? 'commissioner-preview-gate' : 'fixed-local-preview-identity', liveProvider: false }); return; }
-      if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, await store.envelope(undefined, viewer.id)); return; }
+      if (request.method === 'GET' && pathname === '/api/health') {
+        const authentication = viewer.id !== VIEWER_ID ? 'manager-session' : viewer.sessionHash ? 'commissioner-session' : preview ? 'commissioner-preview-gate' : 'fixed-local-preview-identity';
+        json(response, 200, { ok: true, mode: preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: viewer.id, authentication, liveProvider: false });
+        return;
+      }
+      if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, { ...await store.envelope(undefined, viewer.id), ...sessionInfo(viewer) }); return; }
       if (request.method === 'GET' && pathname === '/api/events') { json(response, 200, await store.events(cursor(url.searchParams.get('since')))); return; }
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
@@ -201,7 +247,7 @@ export function createServer(options: ServerOptions): ServerApplication {
           clock.schedule(result.envelope.state);
           broadcast(result.envelope.state.revision);
         }
-        json(response, 200, result.envelope);
+        json(response, 200, { ...result.envelope, ...sessionInfo(viewer) });
         return;
       }
       if (preview && await preview.serve(request, response, pathname)) return;
@@ -213,6 +259,16 @@ export function createServer(options: ServerOptions): ServerApplication {
       const status = error instanceof RequestError ? error.status : error instanceof DomainError ? (/FORBIDDEN|UNAUTHORIZED|NOT_OWNER|PERMISSION/.test(code) ? 403 : 400) : 500;
       const message = known ? error.message : 'The local server could not complete the action.';
       let envelope: Record<string, unknown> = {};
+      if (preview && request.method === 'POST' && request.url === '/sign-in') {
+        request.resume();
+        serveSignIn(response, { username: preview.username, status, error: known ? message : 'Sign-in is temporarily unavailable. Try again shortly.' });
+        return;
+      }
+      if (preview && browserPage(request) && (code === 'PREVIEW_AUTH_REQUIRED' || code === 'INVALID_SESSION')) {
+        serveSignIn(response, { username: preview.username,
+          error: code === 'INVALID_SESSION' ? 'Your session ended. Sign in again or use a new manager invitation.' : undefined });
+        return;
+      }
       if (code === 'PREVIEW_AUTH_REQUIRED') {
         request.resume();
         response.setHeader('WWW-Authenticate', PREVIEW_CHALLENGE);
@@ -223,7 +279,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         return;
       }
       if (viewer && request.method === 'POST' && request.url === '/api/commands' && status !== 413 && code !== 'ORIGIN_NOT_ALLOWED' && status !== 401) {
-        try { envelope = await store.envelope(undefined, viewer.id) as unknown as Record<string, unknown>; } catch { /* Preserve the original safe error. */ }
+        try { envelope = { ...await store.envelope(undefined, viewer.id), ...sessionInfo(viewer) }; } catch { /* Preserve the original safe error. */ }
       }
       json(response, status, { ...envelope, error: { code, message, details: known ? error.details : {} } });
     }
@@ -234,7 +290,7 @@ export function createServer(options: ServerOptions): ServerApplication {
     socket.on('error', () => { /* Rejected/incomplete preview handshakes must not crash the service. */ });
     try {
       if (closing) { socket.destroy(); return; }
-      const viewer = await access.viewer(request, !preview || preview.authenticated(request));
+      const viewer = await access.viewer(request);
       if (closing || socket.destroyed) { socket.destroy(); return; }
       const target = request.url ?? '/';
       const url = new URL(target, 'http://localhost');

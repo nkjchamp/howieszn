@@ -43,8 +43,10 @@ export function requireGrant(hash: string, expiresAt: number, now: number): void
 export function invalidInvite(): RequestError {
   return new RequestError(400, 'INVALID_INVITE', 'This invitation is invalid or has expired.');
 }
-export function invalidSession(): RequestError {
-  return new RequestError(401, 'INVALID_SESSION', 'Your manager session is no longer active. Ask the commissioner for a new invitation.');
+export function invalidSession(actorId?: string): RequestError {
+  return new RequestError(401, 'INVALID_SESSION', actorId === VIEWER_ID
+    ? 'Your commissioner session has ended. Sign in again.'
+    : 'Your manager session is no longer active. Ask the commissioner for a new invitation.');
 }
 
 export interface AccessRow {
@@ -71,7 +73,7 @@ export class LeagueStore {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version > 3) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
+    if (version.user_version > 4) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
     this.db.exec(`
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
@@ -89,6 +91,10 @@ export class LeagueStore {
         invite_hash TEXT, invite_expires_at INTEGER, session_hash TEXT, session_expires_at INTEGER,
         PRIMARY KEY (league_id, manager_id), UNIQUE (league_id, invite_hash), UNIQUE (league_id, session_hash)
       );
+      CREATE TABLE IF NOT EXISTS commissioner_sessions (
+        league_id TEXT NOT NULL REFERENCES leagues(id), session_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+        PRIMARY KEY (league_id, session_hash)
+      );
       COMMIT;
     `);
     // Preserve local fixture history and receipts when introducing the selected
@@ -100,7 +106,7 @@ export class LeagueStore {
         const state = JSON.parse(row.state_json) as LeagueState;
         if (addCorrectionDefault(state)) this.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(state), row.id);
       }
-      this.db.exec('PRAGMA user_version = 3; COMMIT;');
+      this.db.exec('PRAGMA user_version = 4; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
     if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(LEAGUE_ID)) {
       const seed = structuredClone(options.seed ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
@@ -123,6 +129,25 @@ export class LeagueStore {
       this.db.exec('COMMIT');
       return result;
     } catch (error) { try { this.db.exec('ROLLBACK'); } catch { /* Preserve the original transaction failure. */ } throw error; }
+  }
+  createCommissionerSession(sessionHash: string, expiresAt: number): void {
+    this.write(() => {
+      const now = this.now();
+      if (!sessionHash || !Number.isSafeInteger(expiresAt) || expiresAt <= now) throw invalidSession(VIEWER_ID);
+      this.db.prepare('DELETE FROM commissioner_sessions WHERE league_id = ? AND expires_at <= ?').run(LEAGUE_ID, now);
+      this.db.prepare('INSERT INTO commissioner_sessions (league_id, session_hash, expires_at) VALUES (?, ?, ?)')
+        .run(LEAGUE_ID, sessionHash, expiresAt);
+    });
+  }
+  commissionerSessionExpiry(sessionHash: string): number | null {
+    const row = this.db.prepare(`SELECT expires_at FROM commissioner_sessions
+      WHERE league_id = ? AND session_hash = ? AND expires_at > ?`).get(LEAGUE_ID, sessionHash, this.now());
+    return row ? row.expires_at as number : null;
+  }
+  endCommissionerSession(sessionHash: string): void {
+    this.write(() => {
+      this.db.prepare('DELETE FROM commissioner_sessions WHERE league_id = ? AND session_hash = ?').run(LEAGUE_ID, sessionHash);
+    });
   }
   issueInvite(managerId: string, inviteHash: string, expiresAt: number): void {
     this.write(state => {
@@ -170,7 +195,9 @@ export class LeagueStore {
     const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
     const key = receiptKey(actorId, request.commandId);
     return this.write(current => {
-      if (actorId !== VIEWER_ID) {
+      if (actorId === VIEWER_ID) {
+        if (sessionHash !== undefined && this.commissionerSessionExpiry(sessionHash) === null) throw invalidSession(actorId);
+      } else {
         if (!sessionHash || this.resolveSession(sessionHash) !== actorId) throw invalidSession();
         requireManager(current, actorId);
       }

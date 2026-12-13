@@ -222,7 +222,7 @@ test('PostgreSQL: concurrent boot seeds once and existing settings are not overw
     assert.equal((await stores[0].load()).rules.correctionWindowHours, 24);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4]);
   } finally { await f.cleanup(); }
 });
 
@@ -241,7 +241,7 @@ test('PostgreSQL: simultaneous first boot initializes an empty namespace without
     assert.equal(first.revision, 0);
     assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4]);
   } finally { await f.cleanup(); }
 });
 
@@ -257,7 +257,7 @@ test('PostgreSQL: fixture migration adds only missing correction defaults and re
     const duplicate = await migrated.command({ commandId: 'before-migration', expectedRevision: 0, command: { type: 'league.rename', name: 'Preserve legacy history' } });
     assert.equal(duplicate.envelope.duplicate, true);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
-    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (4, $1)`, [NOW]);
+    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (5, $1)`, [NOW]);
     await assert.rejects(f.open(), /newer than this application/);
     assert.deepEqual(await migrated.load(), before);
   } finally { await f.cleanup(); }
@@ -342,6 +342,41 @@ test('PostgreSQL: migrating and restarting preserve distinct manager receipts an
     await restored.revokeAccess('jordan');
     await assert.rejects(restored.command(jordan, 'jordan', 'session'), isCode('INVALID_SESSION'));
     assert.deepEqual(await f.counts(), { receipts: 2, events: 2 });
+  } finally { await f.cleanup(); }
+});
+
+test('PostgreSQL: version 4 retains existing access and validates independent commissioner sessions across processes', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const request = { commandId: 'legacy', expectedRevision: 0, command: { type: 'league.rename' as const, name: 'Saved league' } };
+    await f.store.command(request);
+    await f.store.issueInvite('jordan', 'invite', NOW + 100);
+    await f.store.redeemInvite('invite', 'manager', NOW + 200);
+    await f.close(f.store);
+    await f.admin.query(`DROP TABLE ${f.quoted}.commissioner_sessions; DELETE FROM ${f.quoted}.schema_migrations WHERE version = 4`);
+    const migrated = await f.open();
+    assert.equal(await migrated.resolveSession('manager'), 'jordan');
+    await assert.rejects(migrated.command(request, 'alex', 'manager'), isCode('INVALID_SESSION'));
+    await migrated.createCommissionerSession('phone', NOW + 10);
+    await migrated.createCommissionerSession('desktop', NOW + 20);
+    await f.close(migrated);
+    const restored = await f.open();
+    const other = await f.open();
+    assert.equal(await restored.commissionerSessionExpiry('phone'), NOW + 10);
+    assert.equal((await restored.command(request, 'alex', 'phone')).envelope.duplicate, true);
+    await other.endCommissionerSession('phone');
+    await other.endCommissionerSession('phone');
+    assert.equal(await restored.commissionerSessionExpiry('phone'), null);
+    await assert.rejects(restored.command(request, 'alex', 'phone'), isCode('INVALID_SESSION'));
+    assert.equal(await restored.commissionerSessionExpiry('desktop'), NOW + 20);
+    const later = await f.open({ now: () => NOW + 20 });
+    assert.equal(await later.commissionerSessionExpiry('desktop'), null);
+    await assert.rejects(later.command(request, 'alex', 'desktop'), isCode('INVALID_SESSION'));
+    await later.createCommissionerSession('tablet', NOW + 30);
+    assert.equal((await f.admin.query(`SELECT COUNT(*) AS n FROM ${f.quoted}.commissioner_sessions`)).rows[0].n, '1');
+    assert.equal(await later.resolveSession('manager'), 'jordan');
+    assert.equal((await later.command(request)).envelope.state.name, 'Saved league');
+    assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
   } finally { await f.cleanup(); }
 });
 

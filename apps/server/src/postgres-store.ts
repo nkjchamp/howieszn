@@ -10,7 +10,7 @@ import { canonical, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
 const LEAGUE_ID = 'demo-league';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -107,6 +107,13 @@ export class PostgresLeagueStore {
         )`);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [3, this.now()]);
       }
+      if (!applied.has(4)) {
+        await client.query(`CREATE TABLE IF NOT EXISTS ${this.namespace}.commissioner_sessions (
+          league_id TEXT NOT NULL REFERENCES ${this.namespace}.leagues(id), session_hash TEXT NOT NULL, expires_at BIGINT NOT NULL,
+          PRIMARY KEY (league_id, session_hash)
+        )`);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [4, this.now()]);
+      }
       const seed = structuredClone(initial ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
       addCorrectionDefault(seed);
       await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [LEAGUE_ID, seed.revision, JSON.stringify(seed)]);
@@ -129,7 +136,7 @@ export class PostgresLeagueStore {
     };
   }
 
-  // Commands and changes to manager access all lock this row first. A writer
+  // Commands and changes to session access all lock this row first. A writer
   // waiting for a revocation or session replacement must see the new identity.
   private async write<T>(operation: (client: PoolClient, state: LeagueState) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -143,6 +150,32 @@ export class PostgresLeagueStore {
       await rollback(client);
       throw error;
     } finally { client.release(); }
+  }
+
+  async createCommissionerSession(sessionHash: string, expiresAt: number): Promise<void> {
+    await this.write(async client => {
+      const now = this.now();
+      if (!sessionHash || !Number.isSafeInteger(expiresAt) || expiresAt <= now) throw invalidSession(VIEWER_ID);
+      await client.query(`DELETE FROM ${this.namespace}.commissioner_sessions WHERE league_id = $1 AND expires_at <= $2`, [LEAGUE_ID, now]);
+      await client.query(`INSERT INTO ${this.namespace}.commissioner_sessions (league_id, session_hash, expires_at) VALUES ($1, $2, $3)`,
+        [LEAGUE_ID, sessionHash, expiresAt]);
+    });
+  }
+
+  private async commissionerExpiry(client: Pool | PoolClient, sessionHash: string): Promise<number | null> {
+    const result = await client.query<{ expires_at: string }>(`SELECT expires_at FROM ${this.namespace}.commissioner_sessions
+      WHERE league_id = $1 AND session_hash = $2 AND expires_at > $3`, [LEAGUE_ID, sessionHash, this.now()]);
+    return result.rows[0] ? integer(result.rows[0].expires_at) : null;
+  }
+
+  async commissionerSessionExpiry(sessionHash: string): Promise<number | null> {
+    return this.commissionerExpiry(this.pool, sessionHash);
+  }
+
+  async endCommissionerSession(sessionHash: string): Promise<void> {
+    await this.write(async client => {
+      await client.query(`DELETE FROM ${this.namespace}.commissioner_sessions WHERE league_id = $1 AND session_hash = $2`, [LEAGUE_ID, sessionHash]);
+    });
   }
 
   async issueInvite(managerId: string, inviteHash: string, expiresAt: number): Promise<void> {
@@ -206,7 +239,9 @@ export class PostgresLeagueStore {
     const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
     const key = receiptKey(actorId, request.commandId);
     return this.write(async (client, current) => {
-      if (actorId !== VIEWER_ID) {
+      if (actorId === VIEWER_ID) {
+        if (sessionHash !== undefined && await this.commissionerExpiry(client, sessionHash) === null) throw invalidSession(actorId);
+      } else {
         if (!sessionHash || await this.sessionActor(client, sessionHash) !== actorId) throw invalidSession();
         requireManager(current, actorId);
       }

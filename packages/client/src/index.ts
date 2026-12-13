@@ -5,6 +5,7 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'of
 export interface LeagueEnvelope {
   state: LeagueState;
   viewerId: string;
+  commissionerSession?: boolean;
   serverTime: number;
   capabilities?: { fixture: boolean; liveProvider: boolean; storage: string };
   duplicate?: boolean;
@@ -92,7 +93,7 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         try { value = await request('/api/league'); }
         catch (cause) {
           if (stopped || id !== readId) return;
-          if (cause instanceof ClientError && cause.code === 'INVALID_SESSION') {
+          if (cause instanceof ClientError && (cause.code === 'INVALID_SESSION' || cause.code === 'PREVIEW_AUTH_REQUIRED')) {
             endAccess();
             return;
           }
@@ -163,7 +164,7 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
       function endAccess() {
         unsubscribe();
         onStatus('offline');
-        onReadError?.(new ClientError('INVALID_SESSION', 'Manager access ended. Ask your commissioner for a new link.'));
+        onReadError?.(new ClientError('INVALID_SESSION', 'This session ended. Sign in again or use a fresh invitation.'));
       }
       connect();
       return Object.assign(unsubscribe, { refresh });
@@ -175,6 +176,7 @@ export function useLeague(baseUrl: string) {
   const clientRef = useRef(client); clientRef.current = client;
   const [state, setState] = useState<LeagueState | null>(null);
   const [viewerId, setViewerId] = useState('alex');
+  const [commissionerSession, setCommissionerSession] = useState(false);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [loading, setLoading] = useState(true);
@@ -189,6 +191,7 @@ export function useLeague(baseUrl: string) {
     // Align the displayed clock with each accepted snapshot, including on reconnect.
     // The server checks the actual deadline under the write lock.
     setServerOffsetMs(value.serverTime - Date.now());
+    setCommissionerSession(value.commissionerSession === true);
     revision.current = value.state.revision; setState(value.state); setViewerId(value.viewerId); setLoading(false);
   }, []);
   const subscription = useRef<ReturnType<typeof client.subscribe> | null>(null);
@@ -244,5 +247,5 @@ export function useLeague(baseUrl: string) {
     const previous = uncertain.current;
     if (previous) await send(previous.command, previous.revision, previous.id);
   }, [send]);
-  return { state, viewerId, serverOffsetMs, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
+  return { state, viewerId, commissionerSession, serverOffsetMs, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
 }
