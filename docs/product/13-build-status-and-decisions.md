@@ -19,6 +19,12 @@ The subsequent [draft hierarchy revision](15-draft-room-hierarchy.md) reorganize
 
 Capture depends on bench allocation, independently of ownership. Team-specific benches transfer with the whole defeated roster. Shared manager benches transfer only defeated starters; unstarted reserves remain with the manager. Core regressions cover both scopes, same-manager outcomes, and conservation of all ninety-six drafted assets. Historical receipt views use settlement snapshots rather than a team's changing current roster.
 
+## Published lineups and draft history
+
+Settlement closes lineup editing for both teams in that matchup, including empty slots and players on a bye. This also applies while a correction awaits review. Other matchups retain normal game locks. The winner can inspect the expanded roster immediately and edit the next lineup after advancement. Scores, tiebreak counts, and matchup details use the lineup saved at settlement. Older results without that snapshot use the recorded round lineup.
+
+The web draft room reconstructs each team’s slots from accepted picks in draft order, skipping passes. My teams shows current ownership. A capture or elimination leaves draft history intact.
+
 ## Stat-correction contract and UX
 
 Automatic winner/transfer changes require **both** gates:
@@ -34,14 +40,18 @@ The local late-review action is **Keep published result**, with a required commi
 
 ## Validation evidence
 
-The following local checks passed during this implementation:
+On December 13, 2026, a local SQLite rehearsal at 1366 × 768 and 390 × 844 exercised setup, all 96 picks using fixture fill, eight settlements and round-two editing. An unsaved bye-week change in a second tab stayed out of the settled lineup. An unrelated team could still edit a slot for a player on a bye. All sixteen draft rosters matched their picks after advancement and reload.
+
+Two interrupted reads recovered through manual refresh and automatic retry while the socket stayed open. A dropped write acknowledgement required explicit confirmation and produced one revision. The shared client waits for a valid socket snapshot and current league data before restoring write access. Failed reads retry after 1, 2, 4 and then 8 seconds while the subscription is synchronized.
+
+The table includes prior local rehearsals and the current automated suite.
 
 | Check | Result and scope |
 | --- | --- |
 | Workspace TypeScript checks | All six packages/apps pass |
-| Domain tests | 23: draft/legal matching, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
-| Shared client tests | 5: response validation, uncertain acknowledgements, exact command identity, malformed WebSocket frames, and response-body timeout |
-| Server tests | 30: local and protected HTTP/WS behavior, async lifecycle, ten PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
+| Domain tests | 28 covering draft history, legal matching, published lineups, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
+| Shared client tests | 9 covering refresh retries, reconnect ordering, response validation, uncertain acknowledgements, exact command identity, malformed WebSocket frames, and response-body timeout |
+| Server tests | 31 covering settlement locks, local and protected HTTP/WS behavior, async lifecycle, ten PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
 | Native receipt tests | 3: later-loss history, shared-bench destination, and changed-winner guard |
 | Hosted launcher tests | 3: invalid configuration cannot fall back to SQLite, database failures do not print credentials, and the PostgreSQL launcher preserves protected accepted state through restart |
 | Web build | Production bundle generated successfully |
@@ -54,7 +64,7 @@ An independent engineering review reproduced and verified fixes for unrelated sh
 
 Representative screenshots of the actual app are in [local validation](../validation/local-foundation/README.md). Earlier HTML prototypes remain separate design studies; their state does not flow into this app.
 
-The complete suite comprises 64 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting; ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
+The complete suite comprises 74 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
 
 ## Decisions and external gates
 
@@ -66,4 +76,4 @@ The complete suite comprises 64 checks when `TEST_DATABASE_URL` points to a disp
 | Existing-league conversion | Authorized Yahoo/Sleeper/ESPN/niche samples and real pilot leagues' history acceptance sheets | Continue staged-import UX and [coverage investigation](04-history-migration.md); no importer exists yet |
 | Real multiuser/mobile release | Authentication/membership, durable private subscriptions, operational timers, notification delivery, measured recovery targets, physical-device UX, and distribution configuration | Continue client task testing and shared component patterns |
 
-The next useful product review is a full commissioner-to-draft-to-next-round rehearsal with this local build, followed by real commissioner usability sessions and authorized migration samples. Provider selection and a live pilot require their own evidence; a successful fixture replay does not establish readiness for a real season.
+Next, observe commissioners using the setup, draft, and next-round flows and obtain authorized migration samples. Provider selection and a live pilot require their own evidence; a successful fixture replay does not establish readiness for a real season.

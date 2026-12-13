@@ -35,6 +35,16 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C27 | Prepare a protected hosted preview reachable from the user's browser | User selected hosted preview after this chat's cloud viewer proved inaccessible; no current hosting account, prior Vercel experience. Hosting charges and account access remain external prerequisites |
 | C28 | Use Render with managed PostgreSQL for the first lasting cloud environment, initially serving React and the API together | User approved the architecture after comparing setup effort and future needs. The local SQLite workflow remains available; hosting account connection and displayed charges are user steps |
 
+## Implementation decisions · December 13, 2026
+
+| Decision | Reason and evidence |
+| --- | --- |
+| Lock both teams’ starting lineups when their matchup settles. Keep them locked during correction review. Open a separate lineup for advancing teams when the next round begins. | A winner could remove a starter on an NFL bye after publication, changing the survival count used for tiebreaks. Scores and survival counts now use the saved settlement lineups when available. Other matchups retain their normal game locks. |
+| Derive draft history from accepted picks. Show current ownership in My teams. | Absorption left winners showing 12/6 drafted and eliminated teams showing 0/6. The draft record preserves the original player destinations across transfers. |
+| Automatically retry failed reads while the real-time subscription is active. Require explicit confirmation of uncertain writes. | A failed refresh could leave both clients unable to make changes despite a working socket. [Recovery checks](13-build-status-and-decisions.md#validation-evidence) cover interrupted reads and a lost write acknowledgement. |
+
+These decisions apply to the working replay. The timing of initial live publication and the final tiebreak fallback remain open.
+
 ## Proposed decisions
 
 | ID | Recommendation | Rationale / evidence still needed |

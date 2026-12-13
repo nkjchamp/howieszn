@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyCommand, canAssignLineup, computeMatchup, createFixtureLeague, DomainError, fitRoster, getCurrentDraftTeam, getPublicView, playerGame, scorePlayer, scoreTeam } from '../src/index.ts';
+import { applyCommand, canAssignLineup, computeMatchup, createFixtureLeague, DomainError, fitRoster, getCurrentDraftTeam, getPublicView, hasPublishedResult, playerGame, scorePlayer, scoreTeam, settledLineup } from '../src/index.ts';
 import type { Command, LeagueState, ManagerCount, Matchup, Slot, StatKey } from '../src/index.ts';
 
 const context={actorId:'alex',now:100};
@@ -101,6 +101,60 @@ function correctionFixture(bench:'team'|'manager'='team'){
   return {state:s,matchupId:m.id,oldWinner:winner,newWinner:loser,fact:{...fact,sourceRevision:fact.sourceRevision+1,stats:{...fact.stats,receivingYards:(fact.stats.receivingYards||0)+1000}}};
 }
 
+test('publication locks even bye-week starters for that matchup until the next round', () => {
+  for (const bench of ['team', 'manager'] as const) {
+    const { state, oldWinner } = correctionFixture(bench);
+    const winner = state.teams.find(t => t.id === oldWinner)!;
+    const lineup = { ...winner.lineup };
+    const qb = state.players.find(p => p.id === lineup.SFLEX)!;
+    assert.ok(state.byeTeams!['1'].includes(qb.nflTeam));
+    delete lineup.SFLEX;
+    assert.equal(hasPublishedResult(state, oldWinner, 1), true);
+    assert.equal(canAssignLineup(state, oldWinner, lineup, 100).code, 'LINEUP_SETTLED');
+    expectCode(() => run(state, { type: 'lineup.set', teamId: oldWinner, lineup }), 'LINEUP_SETTLED');
+
+    const other = state.teams.find(t => t.id === 'alex-2')!;
+    const otherLineup = { ...other.lineup };
+    delete otherLineup.RB;
+    const edited = run(state, { type: 'lineup.set', teamId: other.id, lineup: otherLineup });
+    assert.deepEqual(edited.teams.find(t => t.id === other.id)!.lineup, otherLineup);
+
+    const advanced = run(settleAll(edited), { type: 'round.advance' });
+    assert.equal(hasPublishedResult(advanced, oldWinner, 2), false);
+    assert.equal(settledLineup(advanced, oldWinner, 2), undefined);
+    const next = run(advanced, { type: 'lineup.set', teamId: oldWinner, lineup });
+    assert.deepEqual(next.teams.find(t => t.id === oldWinner)!.lineup, lineup);
+    assert.deepEqual(settledLineup(next, oldWinner, 1), winner.lineup);
+  }
+});
+
+test('scores, starter survival and corrections use the frozen starters on both sides', () => {
+  const { state, matchupId, fact, newWinner } = correctionFixture();
+  const expected = computeMatchup(state, matchupId);
+  const matchup = state.matchups[0];
+  // Simulate an older save whose editable lineups drifted after settlement.
+  for (const id of matchup.teamIds) {
+    const team = state.teams.find(t => t.id === id)!;
+    team.lineups['1'] = {};
+    team.lineup = {};
+  }
+  assert.deepEqual(matchup.teamIds.map(id => scoreTeam(state, id, 1).total), expected.scores);
+  assert.deepEqual(computeMatchup(state, matchupId), expected);
+  const corrected = run(state, { type: 'feed.stats', fact }, 'alex', 200);
+  assert.equal(corrected.matchups[0].winnerTeamId, newWinner);
+  assert.deepEqual(corrected.matchups[0].lineupsAtSettlement, matchup.lineupsAtSettlement);
+});
+
+test('legacy results without a frozen lineup stay locked and score from the recorded round', () => {
+  const { state, oldWinner, matchupId } = correctionFixture();
+  const expected = computeMatchup(state, matchupId);
+  delete state.matchups[0].lineupsAtSettlement;
+  assert.equal(hasPublishedResult(state, oldWinner, 1), true);
+  assert.equal(settledLineup(state, oldWinner, 1), undefined);
+  assert.deepEqual(computeMatchup(state, matchupId), expected);
+  expectCode(() => run(state, { type: 'lineup.set', teamId: oldWinner, lineup: {} }), 'LINEUP_SETTLED');
+});
+
 test('early source correction reverses the old capture and applies the new capture exactly once',()=>{
   const fixture=correctionFixture();let s=run(fixture.state,{type:'feed.stats',fact:fixture.fact},'alex',200);const m=s.matchups.find(m=>m.id===fixture.matchupId)!;
   assert.equal(m.status,'settled');assert.equal(m.winnerTeamId,fixture.newWinner);assert.equal(m.correction?.status,'applied');assert.equal(m.correction?.previousWinnerTeamId,fixture.oldWinner);
@@ -127,9 +181,11 @@ test('correction must arrive strictly before cutoff; exact-deadline and later pr
   const fixture=correctionFixture(),end=100+48*3600000;
   const inside=run(fixture.state,{type:'feed.stats',fact:fixture.fact},'alex',end-1);assert.equal(inside.matchups[0].correction?.status,'applied');const atCutoff=run(fixture.state,{type:'feed.stats',fact:fixture.fact},'alex',end);assert.equal(atCutoff.matchups[0].correction?.status,'pending');assert.equal(atCutoff.matchups[0].winnerTeamId,fixture.oldWinner);assert.deepEqual(atCutoff.matchups[0].scoreAtSettlement,fixture.state.matchups[0].scoreAtSettlement);
   let late=run(fixture.state,{type:'feed.stats',fact:fixture.fact},'alex',end+1);const m=late.matchups[0];assert.equal(m.status,'review');assert.equal(m.winnerTeamId,fixture.oldWinner);assert.deepEqual(m.scoreAtSettlement,fixture.state.matchups[0].scoreAtSettlement);assert.equal(m.correction?.status,'pending');assert.equal(m.correction?.proposedWinnerTeamId,fixture.newWinner);assert.equal(m.correction?.nextRoundStarted,false);assert.equal(JSON.stringify(late.teams),JSON.stringify(fixture.state.teams));
-  assert.equal(canAssignLineup(late,fixture.oldWinner,late.teams.find(t=>t.id===fixture.oldWinner)!.lineup,end+1).ok,true);
+  const resave = { type: 'lineup.set', teamId: fixture.oldWinner, lineup: late.teams.find(t=>t.id===fixture.oldWinner)!.lineup } as const;
+  expectCode(() => run(late, resave, 'alex', end+1), 'LINEUP_SETTLED');
   expectCode(()=>run(late,{type:'matchup.keepPublished',matchupId:m.id,reason:''}),'REASON_REQUIRED');
   late=run(late,{type:'matchup.keepPublished',matchupId:m.id,reason:'Keep completed league result after the configured cutoff'},'alex',end+2);assert.equal(late.matchups[0].status,'settled');assert.equal(late.matchups[0].correction?.status,'kept');assert.equal(late.matchups[0].winnerTeamId,fixture.oldWinner);
+  expectCode(() => run(late, resave, 'alex', end+3), 'LINEUP_SETTLED');
   late=run(late,{type:'feed.stats',fact:{...fixture.fact,sourceRevision:fixture.fact.sourceRevision+1}},'alex',end+3);assert.equal(late.matchups[0].correction?.status,'kept');
 });
 
@@ -141,6 +197,8 @@ test('a newer source fact that restores publication clears the obsolete pending 
 test('starting the next NFL round prevents automatic reversal even inside the configured window',()=>{
   const fixture=correctionFixture();let s=run(settleAll(fixture.state),{type:'round.advance'});const next=s.games.find(g=>g.round===2)!;s=run(s,{type:'feed.game',game:{...next,startsAt:150,status:'live',sourceRevision:next.sourceRevision+1}},'alex',200);
   const ownership=JSON.stringify(s.teams.map(t=>[t.id,t.playerIds]));s=run(s,{type:'feed.stats',fact:fixture.fact},'alex',201);assert.equal(s.matchups[0].winnerTeamId,fixture.oldWinner);assert.equal(s.matchups[0].correction?.status,'pending');assert.equal(s.matchups[0].correction?.nextRoundStarted,true);assert.equal(JSON.stringify(s.teams.map(t=>[t.id,t.playerIds])),ownership);
+  const current = s.teams.find(t => t.id === fixture.oldWinner)!;
+  assert.equal(canAssignLineup(s, current.id, current.lineup, 202).ok, true);
 });
 
 test('a completed next round is not historically rewound by a late source correction',()=>{

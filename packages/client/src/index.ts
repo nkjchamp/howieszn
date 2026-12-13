@@ -61,35 +61,98 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
   return {
     load: () => request('/api/league'),
     send: (command: Command, expectedRevision: number, commandId = createCommandId()) => request('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId, expectedRevision, command }) }),
-    subscribe(onSnapshot: (envelope: LeagueEnvelope) => void, onStatus: (status: ConnectionStatus) => void, getRevision: () => number = () => -1) {
-      let stopped = false, socket: WebSocket | undefined, timer: ReturnType<typeof setTimeout> | undefined, attempt = 0;
+    subscribe(
+      onSnapshot: (envelope: LeagueEnvelope) => void,
+      onStatus: (status: ConnectionStatus) => void,
+      getRevision: () => number = () => -1,
+      onReadError?: (error: ClientError) => void,
+    ) {
+      let stopped = false, socket: WebSocket | undefined, synchronized = false;
+      let reconnectTimer: ReturnType<typeof setTimeout> | undefined, reloadTimer: ReturnType<typeof setTimeout> | undefined;
+      let reconnects = 0, reloads = 0, readId = 0, requiredRevision = -1;
+      const backoff = (attempt: number) => 1000 * 2 ** Math.min(attempt, 3);
+
+      function accept(value: LeagueEnvelope): boolean {
+        if (value.state.revision < Math.max(requiredRevision, getRevision())) return false;
+        // A socket snapshot supersedes outstanding HTTP reads, including late failures.
+        readId++;
+        clearTimeout(reloadTimer);
+        requiredRevision = -1;
+        reloads = 0;
+        onSnapshot(value);
+        if (synchronized) onStatus('connected');
+        return true;
+      }
+
+      async function refresh() {
+        if (stopped) return;
+        clearTimeout(reloadTimer);
+        const id = ++readId;
+        let value: LeagueEnvelope;
+        try { value = await request('/api/league'); }
+        catch (cause) {
+          if (stopped || id !== readId) return;
+          onReadError?.(cause as ClientError);
+          retryRead();
+          return;
+        }
+        if (stopped || id !== readId) return;
+        if (!accept(value)) retryRead();
+      }
+      function retryRead() {
+        onStatus(requiredRevision < 0 ? 'offline' : 'reconnecting');
+        if (synchronized) reloadTimer = setTimeout(refresh, backoff(reloads++));
+      }
+
       function connect() {
         if (stopped) return;
-        onStatus(attempt ? 'reconnecting' : 'connecting');
+        onStatus(reconnects ? 'reconnecting' : 'connecting');
         const origin = baseUrl || (typeof location !== 'undefined' ? location.origin : '');
         if (!origin) { onStatus('offline'); return; }
         const url = new URL('/events', origin); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'; url.searchParams.set('since', String(getRevision()));
-        try { socket = new WebSocket(url.toString()); }
+        let current: WebSocket;
+        try { current = new WebSocket(url.toString()); }
         catch { retry(); return; }
-        socket.onopen = () => { if (!stopped) { attempt = 0; onStatus('connected'); } };
-        socket.onmessage = event => {
-          if (stopped) return;
+        socket = current;
+        // Opening the transport alone doesn't establish that we caught up.
+        current.onmessage = event => {
+          if (stopped || current !== socket) return;
           let data: unknown;
           try { data = JSON.parse(String(event.data)); } catch { return; }
           if (!record(data) || typeof data.type !== 'string') return;
-          if (data.type === 'snapshot' && isEnvelope(data)) onSnapshot(data);
-          if (data.type === 'changed') void request('/api/league').then(value => { if (!stopped) onSnapshot(value); }).catch(() => { if (!stopped) onStatus('reconnecting'); });
+          if (data.type === 'snapshot' && isEnvelope(data)) {
+            reconnects = 0;
+            synchronized = true;
+            if (!accept(data)) void refresh();
+          }
+          if (data.type === 'changed' && synchronized) {
+            requiredRevision = Math.max(requiredRevision, Number.isSafeInteger(data.revision) ? Number(data.revision) : 0);
+            void refresh();
+          }
         };
-        socket.onerror = () => { if (!stopped) onStatus('reconnecting'); };
-        socket.onclose = retry;
+        current.onerror = current.onclose = () => {
+          if (stopped || current !== socket) return;
+          retry();
+          current.close();
+        };
       }
       function retry() {
         if (stopped) return;
-        attempt += 1; onStatus('reconnecting');
-        timer = setTimeout(connect, Math.min(500 * 2 ** Math.min(attempt, 4), 8000));
+        socket = undefined;
+        if (synchronized) readId++;
+        synchronized = false;
+        clearTimeout(reloadTimer);
+        onStatus('reconnecting');
+        reconnectTimer = setTimeout(connect, backoff(reconnects++));
+      }
+      function unsubscribe() {
+        stopped = true;
+        clearTimeout(reconnectTimer);
+        clearTimeout(reloadTimer);
+        socket?.close();
       }
       connect();
-      return () => { stopped = true; if (timer) clearTimeout(timer); socket?.close(); };
+      return Object.assign(unsubscribe, { refresh });
     }
   };
 }
@@ -110,15 +173,19 @@ export function useLeague(baseUrl: string) {
     if (value.state.revision < revision.current) return;
     revision.current = value.state.revision; setState(value.state); setViewerId(value.viewerId); setLoading(false);
   }, []);
-  const refresh = useCallback(async () => {
-    try { const value = await client.load(); if (clientRef.current === client) { receive(value); if (!uncertain.current) setError(null); } }
-    catch (cause) { if (clientRef.current === client) { setError(cause as ClientError); setStatus('offline'); setLoading(false); } }
-  }, [client, receive]);
+  const subscription = useRef<ReturnType<typeof client.subscribe> | null>(null);
+  const refresh = useCallback(async () => { await subscription.current?.refresh(); }, []);
   useEffect(() => {
-    let active = true; revision.current = -1; uncertain.current = null; pendingRef.current = null; setPending(false); setUncertainCommand(false); setLoading(true); setState(null); setError(null);
-    void client.load().then(value => { if (active) receive(value); }).catch(cause => { if (active) { setError(cause as ClientError); setStatus('offline'); setLoading(false); } });
-    const unsubscribe = client.subscribe(value => { if (active) { receive(value); if (!uncertain.current) setError(null); } }, next => { if (active) setStatus(next); }, () => revision.current);
-    return () => { active = false; unsubscribe(); };
+    revision.current = -1; uncertain.current = null; pendingRef.current = null; setPending(false); setUncertainCommand(false); setLoading(true); setState(null); setError(null);
+    const active = client.subscribe(
+      value => { receive(value); if (!uncertain.current) setError(null); },
+      setStatus,
+      () => revision.current,
+      error => { if (!uncertain.current) setError(error); setLoading(false); },
+    );
+    subscription.current = active;
+    void active.refresh();
+    return () => { subscription.current = null; active(); };
   }, [client, receive]);
   const send = useCallback(async (command: Command, expectedRevision = revision.current, commandId?: string): Promise<void> => {
     if (pendingRef.current?.owner === client) throw new ClientError('COMMAND_PENDING', 'Wait for the current action to finish.');

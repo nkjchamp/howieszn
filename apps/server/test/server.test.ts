@@ -206,6 +206,44 @@ test('schema upgrade preserves an existing league and receipts while adding only
   } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
+test('a published winner can bench a bye-week starter only after round advancement', async () => {
+  const app = await fixture();
+  try {
+    let { state, viewerId } = await get(app.base);
+    const send = async (action: unknown) => {
+      const result = await command(app.base, `lineup-flow-${state.revision}`, state.revision, action);
+      assert.equal(result.status, 200, JSON.stringify(result.body.error));
+      state = result.body.state;
+    };
+    await send({ type: 'draft.start' });
+    await send({ type: 'fixture.draftRemaining' });
+    await send({ type: 'fixture.playRound' });
+    for (const match of state.matchups) {
+      await send({ type: 'matchup.settle', matchupId: match.id, reason: 'Publish the fixture result.' });
+    }
+
+    // No kickoff locks a bye-week starter, so only publication can block this edit.
+    const byes = new Set(state.players.filter(p => state.byeTeams?.['1'].includes(p.nflTeam)).map(p => p.id));
+    const winner = state.teams.find(t => t.managerId === viewerId && state.matchups.some(m => m.winnerTeamId === t.id)
+      && Object.values(t.lineup).some(id => byes.has(id)));
+    assert.ok(winner, 'Fixture needs an owned winner with a bye-week starter.');
+    const lineup = Object.fromEntries(Object.entries(winner.lineup).filter(([, id]) => !byes.has(id)));
+    const edit = { type: 'lineup.set', teamId: winner.id, lineup };
+    const rejected = await command(app.base, 'edit-settled-lineup', state.revision, edit);
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.error?.code, 'LINEUP_SETTLED');
+    assert.deepEqual((await get(app.base)).state, state);
+    assert.equal(app.store.db.prepare('SELECT 1 FROM command_receipts WHERE command_id = ?').get('edit-settled-lineup'), undefined);
+    assert.deepEqual(app.store.events(state.revision).events, []);
+
+    await send({ type: 'round.advance' });
+    await send(edit);
+    const updated = state.teams.find(t => t.id === winner.id)!;
+    assert.deepEqual(updated.lineups['1'], winner.lineup);
+    assert.deepEqual(updated.lineups['2'], lineup);
+  } finally { await app.cleanup(); }
+});
+
 test('late correction review can retain the published winner through an attributed idempotent API command', async () => {
   let now = 1_800_000_000_000;
   const app = await fixture({ now: () => now });

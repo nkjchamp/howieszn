@@ -6,7 +6,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useLeague } from '@howieszn/client';
 import {
-  canAssignLineup, computeMatchup, getCurrentDraftTeam, scorePlayer, scoreTeam,
+  canAssignLineup, computeMatchup, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
   type Command, type LeagueState, type Matchup, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 import { tokens } from '@howieszn/tokens';
@@ -262,9 +262,9 @@ function LeagueApp() {
       </Pressable>} />;
   }
 
-  function rosterRows(source: Team, editable: boolean) {
+  function rosterRows(source: Team, lineup: Team['lineup'], editable: boolean) {
     return SLOTS.map(slot => {
-      const player = playerById.get(source.lineup[slot] || '');
+      const player = playerById.get(lineup[slot] || '');
       return <Pressable key={slot} accessibilityRole={editable ? 'button' : undefined} disabled={!editable || blocked}
         onPress={() => state && openSheet({ kind: 'lineup', teamId: source.id, slot, revision: state.revision })}
         style={styles.lineupRow}>
@@ -276,7 +276,12 @@ function LeagueApp() {
   }
   function teamScreen() {
     if (!state || !team) return null;
-    const score = scoreTeam(state, team.id), starters = new Set(Object.values(team.lineup));
+    const published = hasPublishedResult(state, team.id, state.round);
+    const lineup = settledLineup(state, team.id, state.round) ?? team.lineup;
+    const score = scoreTeam(state, team.id), starters = new Set(Object.values(lineup));
+    const lineupNote = published
+      ? 'This round’s lineup is locked.' + (!team.eliminatedRound && state.round < 4 ? ' You can set starters once the next round opens.' : '')
+      : 'Players whose games have started cannot be moved. Server validation determines final eligibility.';
     const shared = state.rules.benchAllocation === 'manager';
     const benchIds = shared ? state.managers.find(value => value.id === viewerId)?.benchPlayerIds || [] : team.playerIds.filter(id => !starters.has(id));
     const bench = benchIds.map(id => playerById.get(id)).filter((p): p is Player => Boolean(p));
@@ -287,8 +292,8 @@ function LeagueApp() {
         {team.eliminatedRound && <Text style={styles.warning}>This team was eliminated in round {team.eliminatedRound}. Historical results remain available.</Text>}
         {score.issues.map((issue, i) => <Text key={i} style={styles.note}>{issue}</Text>)}
       </Card>
-      <Card title="Starting lineup" note="Players whose games have started cannot be moved. Server validation determines final eligibility.">
-        {rosterRows(team, state.phase === 'active' && !team.eliminatedRound)}
+      <Card title="Starting lineup" note={lineupNote}>
+        {rosterRows(team, lineup, !published && state.phase === 'active' && !team.eliminatedRound)}
       </Card>
       <Card title={`${shared ? 'Manager-shared bench' : 'Team bench'} · ${bench.length}`}>
         {bench.length ? bench.map(player => <Pressable key={player.id} onPress={() => openSheet({ kind: 'player', playerId: player.id })}
@@ -402,6 +407,9 @@ function LeagueApp() {
       {!state.draft.picks.length && <Text style={styles.empty}>No accepted picks yet.</Text>}</View>;
     if (sheet.kind === 'lineup') {
       const source = state.teams.find(value => value.id === sheet.teamId); if (!source) return null;
+      if (hasPublishedResult(state, source.id, state.round)) {
+        return <Text style={styles.warning}>This matchup has settled. The lineup is locked for this round.</Text>;
+      }
       const stale = state.revision !== sheet.revision;
       const sharedIds = state.rules.benchAllocation === 'manager' ? state.managers.find(value => value.id === source.managerId)?.benchPlayerIds || [] : [];
       const candidateIds = [...new Set([...source.playerIds, ...sharedIds])];

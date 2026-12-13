@@ -2,13 +2,14 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setImmediate } from 'node:timers/promises';
 import { createFixtureLeague } from '@howieszn/domain';
 import { ClientError, createLeagueClient } from '../src/index.ts';
 
 const originalFetch = globalThis.fetch;
 const websocketDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
 afterEach(() => { globalThis.fetch = originalFetch; if (websocketDescriptor) Object.defineProperty(globalThis, 'WebSocket', websocketDescriptor); });
-const envelope = () => ({ state: createFixtureLeague({ now: 0 }), viewerId: 'alex', serverTime: 0 });
+const envelope = (revision = 0) => ({ state: { ...createFixtureLeague({ now: 0 }), revision }, viewerId: 'alex', serverTime: 0 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 test('reads complete snapshots and rejects malformed success bodies without leaking TypeErrors', async () => {
@@ -34,20 +35,105 @@ test('revision conflicts retain the authoritative snapshot and exact command ide
   await assert.rejects(createLeagueClient('http://local').send({ type: 'draft.start' }, 3, 'command-123'), (error: unknown) => error instanceof ClientError && error.code === 'REVISION_CONFLICT' && error.envelope?.state.revision === 0);
   assert.deepEqual(JSON.parse(sent), { commandId: 'command-123', expectedRevision: 3, command: { type: 'draft.start' } });
 });
-test('malformed realtime frames are ignored; a valid reconnect snapshot is delivered', () => {
+function subscribe() {
   class Socket {
     static last: Socket;
     onopen?: () => void; onclose?: () => void; onerror?: () => void; onmessage?: (event: { data: string }) => void;
     constructor(_url: string) { Socket.last = this; }
     close() { this.onclose?.(); }
+    frame(data: unknown) { this.onmessage?.({ data: JSON.stringify(data) }); }
+    snapshot(revision: number) { this.frame({ type: 'snapshot', ...envelope(revision) }); }
+    changed(revision: number) { this.frame({ type: 'changed', revision }); }
   }
   Object.defineProperty(globalThis, 'WebSocket', { configurable: true, writable: true, value: Socket });
-  const snapshots: unknown[] = [], statuses: string[] = [];
-  const stop = createLeagueClient('http://127.0.0.1:4000').subscribe(value => snapshots.push(value), status => statuses.push(status));
+  const revisions: number[] = [], statuses: string[] = [];
+  const stop = createLeagueClient('http://127.0.0.1:4000').subscribe(
+    value => revisions.push(value.state.revision), status => statuses.push(status), () => revisions.at(-1) ?? -1,
+  );
   Socket.last.onopen?.();
+  return { Socket, revisions, status: () => statuses.at(-1), stop, refresh: stop.refresh };
+}
+test('malformed realtime frames are ignored; a valid reconnect snapshot is delivered', () => {
+  const { Socket, revisions, status, stop } = subscribe();
   for (const body of ['not json', 'null', '[]', '{}', JSON.stringify({ type: 'snapshot', state: {} })]) assert.doesNotThrow(() => Socket.last.onmessage?.({ data: body }));
-  Socket.last.onmessage?.({ data: JSON.stringify({ type: 'snapshot', ...envelope() }) });
-  assert.equal(snapshots.length, 1); assert.ok(statuses.includes('connected')); stop();
+  assert.equal(status(), 'connecting');
+  Socket.last.snapshot(0);
+  assert.deepEqual(revisions, [0]); assert.equal(status(), 'connected'); stop();
+});
+test('a failed read on a live subscription recovers via HTTP, a snapshot, or a change notification', async t => {
+  const { Socket, revisions, status, stop, refresh } = subscribe();
+  t.after(stop);
+  Socket.last.snapshot(0);
+  for (const revision of [1, 2, 3]) {
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    await refresh();
+    assert.equal(status(), 'offline');
+    globalThis.fetch = async () => json(envelope(revision));
+    if (revision === 1) await refresh();
+    if (revision === 2) Socket.last.snapshot(revision);
+    if (revision === 3) { Socket.last.changed(revision); await setImmediate(); }
+    assert.equal(status(), 'connected');
+  }
+  assert.deepEqual(revisions, [0, 1, 2, 3]);
+});
+test('a failed foreground refresh recovers without further socket activity', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { Socket, revisions, status, stop, refresh } = subscribe();
+  t.after(stop);
+  Socket.last.snapshot(1);
+  globalThis.fetch = async () => { throw new Error('transient read failure'); };
+  await refresh();
+  assert.equal(status(), 'offline');
+  globalThis.fetch = async () => json(envelope(2));
+  t.mock.timers.tick(1000); await setImmediate();
+  assert.equal(status(), 'connected');
+  assert.deepEqual(revisions, [1, 2]);
+});
+test('a missed change retries until caught up and cancels the retry on unsubscribe', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { Socket, revisions, status, stop } = subscribe();
+  let reads = 0;
+  globalThis.fetch = async () => {
+    reads++;
+    if (reads === 1 || reads === 4) throw new Error('unavailable');
+    return json(envelope(reads - 1));
+  };
+  Socket.last.snapshot(0);
+  Socket.last.changed(2);
+  await setImmediate();
+  assert.equal(status(), 'reconnecting');
+  t.mock.timers.tick(1000); await setImmediate();
+  assert.equal(status(), 'reconnecting');
+  t.mock.timers.tick(2000); await setImmediate();
+  assert.equal(status(), 'connected');
+  assert.deepEqual(revisions, [0, 2]);
+  Socket.last.changed(3); await setImmediate();
+  stop();
+  t.mock.timers.tick(10_000); await setImmediate();
+  assert.equal(reads, 4);
+});
+test('late requests and old sockets cannot override a newer snapshot or complete a reconnect', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { Socket, revisions, status, stop, refresh } = subscribe();
+  t.after(stop);
+  const old = Socket.last;
+  old.snapshot(1);
+  globalThis.fetch = async () => { await setImmediate(); throw new Error('stale failure'); };
+  const pending = refresh();
+  old.snapshot(2);
+  await pending;
+  assert.equal(status(), 'connected');
+  old.close();
+  globalThis.fetch = async () => json(envelope(3));
+  await refresh();
+  assert.equal(status(), 'reconnecting');
+  t.mock.timers.tick(1000);
+  Socket.last.onopen?.();
+  old.snapshot(99);
+  assert.equal(status(), 'reconnecting');
+  Socket.last.snapshot(4);
+  assert.equal(status(), 'connected');
+  assert.deepEqual(revisions, [1, 2, 3, 4]);
 });
 test('a response that sends headers but never finishes its body also times out safely', async () => {
   const server = createServer((_request, response) => { response.writeHead(200, { 'Content-Type': 'application/json' }); response.write('{'); });

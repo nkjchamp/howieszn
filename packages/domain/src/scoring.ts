@@ -42,6 +42,19 @@ export function nflAlive(state:LeagueState,afterRound:number):Set<string>{
 }
 export function playerGame(state:LeagueState,player:Player,roundNumber=state.round):Game|undefined{return state.games.find(g=>g.round===roundNumber&&g.nflTeams.includes(player.nflTeam));}
 export function roundLineup(team:Team,roundNumber:number):Partial<Team['lineup']>{return team.lineups[String(roundNumber)]||{};}
+
+function publishedMatchup(state: LeagueState, teamId: string, round: number) {
+  // A pending correction puts the matchup in review but leaves its winner published.
+  return state.matchups.find(m => m.round === round && m.winnerTeamId && m.teamIds.includes(teamId));
+}
+export function hasPublishedResult(state: LeagueState, teamId: string, round: number): boolean {
+  return Boolean(publishedMatchup(state, teamId, round));
+}
+export function settledLineup(state: LeagueState, teamId: string, round: number): Team['lineup'] | undefined {
+  const matchup = publishedMatchup(state, teamId, round);
+  return matchup?.lineupsAtSettlement?.[matchup.teamIds.indexOf(teamId)];
+}
+
 export function scorePlayer(state:LeagueState,playerId:string,roundNumber=state.round):Score {
   const player=state.players.find(p=>p.id===playerId);
   if(!player)return {total:0,parts:[],provisional:true,issues:['Unknown player']};
@@ -75,7 +88,8 @@ export function scoreTeam(state:LeagueState,teamId:string,roundNumber=state.roun
   const team=state.teams.find(t=>t.id===teamId);
   if(!team)return {total:0,parts:[],provisional:true,issues:['Unknown team']};
   if(team.eliminatedRound!==null&&roundNumber>team.eliminatedRound)return {total:0,parts:[],provisional:false,issues:[]};
-  const results=Object.values(roundLineup(team,roundNumber)).map(id=>scorePlayer(state,id,roundNumber));
+  const lineup = settledLineup(state, teamId, roundNumber) ?? roundLineup(team, roundNumber);
+  const results=Object.values(lineup).map(id=>scorePlayer(state,id,roundNumber));
   const total=round(results.reduce((sum,s)=>add(sum,fraction(s.total)),[0n,1n] as Fraction));
   return {total,parts:results.flatMap(s=>s.parts),provisional:results.some(s=>s.provisional),issues:results.flatMap(s=>s.issues)};
 }

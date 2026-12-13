@@ -26,6 +26,8 @@ Confirmation freezes player, team, pick index, and revision. A changed turn cann
 
 An uncertain acknowledgement retains the shared client's original command identity and revision. Recovery remains accessible inside dialogs, and new mutations remain blocked until reconciliation. Picks, scoring, storage, ownership, and queue privacy rules are unchanged.
 
+After draft completion, **Draft roster** shows the team’s accepted picks in their original slot arrangement. Roster transfers and elimination leave this history intact. **My teams** shows current ownership and starters.
+
 ## Mobile web
 
 At widths of 900px and below, Players, Queue, Roster, and Board are separate workspaces beneath the turn context. The board scrolls within its own region. Player details open in a bottom sheet with the destination and action together. Opening confirmation closes the research sheet first, avoiding stacked dialogs. Widening the browser closes only the mobile research sheet and retains the selection and any confirmation.

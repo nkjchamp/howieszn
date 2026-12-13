@@ -3,7 +3,7 @@ export * from './scoring.ts';
 export { createFixtureLeague, SLOTS } from './fixtures.ts';
 import { DomainError } from './types.ts';
 import type { Command, CommandContext, CorrectionMetadata, Game, LeagueRules, LeagueState, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
-import { copy, nflAlive, playerGame, roundLineup, scoreTeam, STAT_DEFINITIONS } from './scoring.ts';
+import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';
 import { fixtureGames, newMatchup, SLOTS } from './fixtures.ts';
 
 function fail(code:string,message:string,details:Record<string,unknown>={}):never {throw new DomainError(code,message,details);}
@@ -22,6 +22,12 @@ export function getDraftPickIndex(state:LeagueState):number{return state.draft.p
 export function draftTeamIdAt(state:LeagueState,index:number):string|null {if(index<0||index>=96)return null;const round=Math.floor(index/16),seat=index%16;return state.draft.order[round%2?15-seat:seat];}
 export function getCurrentDraftTeam(state:LeagueState):Team|null {const id=draftTeamIdAt(state,getDraftPickIndex(state));return id?team(state,id):null;}
 export function currentRoster(state:LeagueState,teamId:string):Player[]{return team(state,teamId).playerIds.map(id=>player(state,id));}
+// Preserve pick order for deterministic slot assignment, even after roster transfers.
+export function draftedRoster(state: LeagueState, teamId: string): Player[] {
+  return state.draft.picks.flatMap(pick =>
+    pick.teamId === teamId && pick.playerId !== null ? [player(state, pick.playerId)] : []
+  );
+}
 function alreadyOwned(state:LeagueState,id:string):boolean{return state.teams.some(t=>t.playerIds.includes(id))||state.managers.some(m=>m.benchPlayerIds.includes(id));}
 function assertCommissioner(state:LeagueState,actorId:string){check(state.managers.some(m=>m.id===actorId&&m.commissioner),'FORBIDDEN','Commissioner access required');}
 function assertManager(t:Team,actorId:string){check(t.managerId===actorId,'FORBIDDEN','This action belongs to that team’s manager');}
@@ -60,7 +66,10 @@ function setGame(state:LeagueState,game:Game):boolean {const i=state.games.findI
 export function computeMatchup(state:LeagueState,matchupId:string):MatchupComputation {
   const m=state.matchups.find(m=>m.id===matchupId);if(!m)fail('NOT_FOUND','Matchup not found');
   const scores=m.teamIds.map(id=>scoreTeam(state,id,m.round)),games=state.games.filter(g=>g.round===m.round),alive=nflAlive(state,m.round);
-  const counts=m.teamIds.map(id=>Object.values(roundLineup(team(state,id),m.round)).filter(pid=>alive.has(player(state,pid).nflTeam)).length) as [number,number];
+  const counts = m.teamIds.map(id => {
+    const lineup = settledLineup(state, id, m.round) ?? roundLineup(team(state, id), m.round);
+    return Object.values(lineup).filter(pid => alive.has(player(state, pid).nflTeam)).length;
+  }) as [number, number];
   const scheduleComplete=games.length===[0,6,4,2,1][m.round];
   const provisional=!scheduleComplete||games.some(g=>g.status!=='final')||scores.some(s=>s.provisional),totals=scores.map(s=>s.total) as [number,number];
   let winner:string|null=null;if(!provisional){if(totals[0]!==totals[1])winner=m.teamIds[totals[0]>totals[1]?0:1];else if(counts[0]!==counts[1])winner=m.teamIds[counts[0]>counts[1]?0:1];}
@@ -132,6 +141,7 @@ function locked(state:LeagueState,p:Player,now:number):boolean {const game=playe
 export function canAssignLineup(state:LeagueState,teamId:string,lineup:Partial<Record<Slot,string>>,now:number):{ok:boolean;error?:string;code?:string} {
   try{
     const t=team(state,teamId);assertActiveTeam(state,t);
+    check(!hasPublishedResult(state, teamId, state.round), 'LINEUP_SETTLED', 'This lineup is locked because the matchup result has been published.');
     check(lineup&&typeof lineup==='object'&&!Array.isArray(lineup),'INVALID_LINEUP','Lineup must be a slot-to-player map');
     const ids=Object.values(lineup);check(ids.every(id=>typeof id==='string')&&new Set(ids).size===ids.length,'DUPLICATE_PLAYER','A player can start only once per round');
     for(const [slot,id] of Object.entries(lineup)){check((SLOTS as readonly string[]).includes(slot),'INVALID_SLOT','Unknown lineup slot');const p=player(state,id);check(eligibleSlots(p).includes(slot as Slot),'INELIGIBLE_POSITION','Player is not eligible for this slot');const manager=state.managers.find(m=>m.id===t.managerId)!;check(t.playerIds.includes(id)||(state.rules.benchAllocation==='manager'&&manager.benchPlayerIds.includes(id)),'FOREIGN_PLAYER','Player does not belong to this team or its manager’s shared bench');}

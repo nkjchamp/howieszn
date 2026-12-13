@@ -43,7 +43,7 @@ The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render
 2. Start the **Draft room**, inspect the sixteen-team board, manage Alex's per-team queues, and confirm a player for the displayed team. Local replay controls can autopick or fill the other fixture teams.
 3. In **My teams**, manage SFLEX/WR/RB/TE/DEF-K/FLEX and empty slots. Eligibility, duplicates, ownership, and game locks are checked by the server.
 4. Use **Local replay controls** to play the sample round. **Matchups** explains points and pending facts; settling a replay requires a recorded reason.
-5. Review the post-win roster receipt, then settle the remaining fixtures and advance. The expanded roster survives refresh and reconnect. Historical receipts remain intact after later elimination.
+5. Review the post-win roster receipt. Both lineups lock when their matchup settles. Settle the remaining fixtures and advance to edit the next lineup. **My teams** shows the expanded roster, while **Draft room** keeps the original picks. Historical receipts remain intact after later elimination.
 
 The local default has four managers controlling four teams each. The domain supports 2/4/8/16-manager fixtures; the UI does not yet expose a complete manager-count/invitation wizard. Shared-bench capture is implemented and tested in the domain, but ongoing manager-owned draft/assignment is outside this first client slice.
 
@@ -56,7 +56,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **64 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite; this command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite has **74 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 
