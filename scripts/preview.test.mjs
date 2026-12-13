@@ -95,12 +95,12 @@ test('actual PostgreSQL hosted launcher uses the host URL, protects the site, an
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const password = randomBytes(32).toString('base64url');
-  const configured = { ...env, DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(port), RENDER_EXTERNAL_URL: origin, PREVIEW_PASSWORD: password };
+  const configured = { ...env, DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(port), RENDER_EXTERNAL_URL: origin, PREVIEW_PASSWORD: password, HOWIESZN_RELEASE: '2026-12-13.1', RENDER_GIT_COMMIT: 'a'.repeat(40) };
   const headers = { Authorization: `Basic ${Buffer.from(`preview:${password}`).toString('base64')}`, Origin: origin };
   let child;
   try {
     child = await launch(configured, origin);
-    assert.deepEqual(await (await fetch(`${origin}/healthz`)).json(), { ok: true });
+    assert.deepEqual(await (await fetch(`${origin}/healthz`)).json(), { ok: true, release: '2026-12-13.1', commit: 'aaaaaaaaaaaa' });
     const unauthorized = await fetch(origin);
     assert.equal(unauthorized.status, 401);
     assert.match(unauthorized.headers.get('www-authenticate'), /^Basic /);

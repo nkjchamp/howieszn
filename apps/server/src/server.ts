@@ -108,7 +108,16 @@ export function createServer(options: ServerOptions): ServerApplication {
     let allowLeagueEnvelope = preview === null;
     try {
       const target = request.url ?? '/';
-      if (preview && target.split('?')[0] === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) { json(response, 200, { ok: true }); return; }
+      if (preview && target.split('?')[0] === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) {
+        const release = process.env.HOWIESZN_RELEASE;
+        const commit = process.env.RENDER_GIT_COMMIT;
+        json(response, 200, {
+          ok: true,
+          release: release && /^\d{4}-\d{2}-\d{2}\.\d+$/.test(release) ? release : undefined,
+          commit: commit && /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 12) : undefined,
+        });
+        return;
+      }
       if (preview) {
         response.setHeader('Vary', 'Authorization, Origin');
         if (!preview.authenticated(request)) {
