@@ -7,6 +7,7 @@ import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { managerAccess, type Viewer } from './access.ts';
 import { serveJoin } from './join.ts';
+import { createDraftClock } from './draft-clock.ts';
 import { LeagueStore } from './store.ts';
 import { RequestError, validateCommandRequest } from './validation.ts';
 import { preparePreview, previewPath, PREVIEW_CHALLENGE } from './preview.ts';
@@ -96,6 +97,10 @@ export function createServer(options: ServerOptions): ServerApplication {
     }
     client.send(JSON.stringify({ type: 'changed', revision }), error => { if (error) client.terminate(); });
   }
+  function broadcast(revision: number) {
+    for (const socket of sockets.clients) notifyChanged(socket, revision);
+  }
+  const clock = createDraftClock(store, now, broadcast);
   async function initializeSocket(client: WebSocket, since: number, viewer: Viewer): Promise<void> {
     try {
       // A change committed while these reads are pending is retained separately
@@ -192,10 +197,11 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
         const result = await store.command(input, viewer.id, viewer.sessionHash);
-        json(response, 200, result.envelope);
         if (result.changed) {
-          for (const socket of sockets.clients) notifyChanged(socket, result.envelope.state.revision);
+          clock.schedule(result.envelope.state);
+          broadcast(result.envelope.state.revision);
         }
+        json(response, 200, result.envelope);
         return;
       }
       if (preview && await preview.serve(request, response, pathname)) return;
@@ -253,17 +259,19 @@ export function createServer(options: ServerOptions): ServerApplication {
     async listen(): Promise<AddressInfo> {
       if (closing) throw new Error('The server is closing.');
       // A hosted listener must not advertise readiness while storage is down.
-      await store.load();
+      const initial = await store.load();
       if (closing) throw new Error('The server is closing.');
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
         server.listen(options.port ?? 4000, options.host ?? '127.0.0.1', () => { server.off('error', reject); resolve(); });
       });
+      clock.schedule(initial);
       return server.address() as AddressInfo;
     },
     async close(): Promise<void> {
       closePromise ??= (async () => {
         closing = true;
+        await clock.close();
         for (const socket of sockets.clients) socket.terminate();
         await new Promise<void>(resolve => sockets.close(() => resolve()));
         if (server.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

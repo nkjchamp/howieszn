@@ -24,7 +24,7 @@ export function createCommandId(): string {
 function apiUrl(baseUrl: string, path: string): string { return baseUrl.replace(/\/$/, '') + path; }
 function record(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function isEnvelope(value: unknown): value is LeagueEnvelope {
-  if (!record(value) || !record(value.state) || typeof value.viewerId !== 'string') return false;
+  if (!record(value) || !record(value.state) || typeof value.viewerId !== 'string' || !Number.isSafeInteger(value.serverTime)) return false;
   const state = value.state;
   return typeof state.id === 'string' && typeof state.name === 'string' && Number.isSafeInteger(state.revision) && Number(state.revision) >= 0
     && ['setup', 'draft', 'active', 'archived'].includes(String(state.phase)) && Number.isInteger(state.round)
@@ -175,6 +175,7 @@ export function useLeague(baseUrl: string) {
   const clientRef = useRef(client); clientRef.current = client;
   const [state, setState] = useState<LeagueState | null>(null);
   const [viewerId, setViewerId] = useState('alex');
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -185,6 +186,9 @@ export function useLeague(baseUrl: string) {
   const uncertain = useRef<{ payload: string; command: Command; revision: number; id: string } | null>(null);
   const receive = useCallback((value: LeagueEnvelope) => {
     if (value.state.revision < revision.current) return;
+    // Align the displayed clock with each accepted snapshot, including on reconnect.
+    // The server checks the actual deadline under the write lock.
+    setServerOffsetMs(value.serverTime - Date.now());
     revision.current = value.state.revision; setState(value.state); setViewerId(value.viewerId); setLoading(false);
   }, []);
   const subscription = useRef<ReturnType<typeof client.subscribe> | null>(null);
@@ -240,5 +244,5 @@ export function useLeague(baseUrl: string) {
     const previous = uncertain.current;
     if (previous) await send(previous.command, previous.revision, previous.id);
   }, [send]);
-  return { state, viewerId, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
+  return { state, viewerId, serverOffsetMs, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
 }

@@ -6,11 +6,12 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useLeague } from '@howieszn/client';
 import {
-  canAssignLineup, computeMatchup, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
-  type Command, type LeagueState, type Matchup, type Player, type Slot, type Team,
+  canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
+  type Command, type Draft, type LeagueState, type Matchup, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 import { tokens } from '@howieszn/tokens';
 import { getCaptureReceipt } from './components/rosterReceipt';
+import { readPickTimer } from './components/pickTimer';
 
 const C = tokens.colors;
 const SLOTS: Slot[] = ['SFLEX', 'WR', 'RB', 'TE', 'DEF/K', 'FLEX'];
@@ -46,6 +47,37 @@ function Card({ title, children, note }: { title?: string; children: React.React
 function Pill({ children, active = false }: { children: React.ReactNode; active?: boolean }) {
   return <View style={[styles.pill, active && { backgroundColor: C.lime }]}><Text style={styles.pillText}>{children}</Text></View>;
 }
+
+// Keep ticks local to this strip so the player list and confirmation stay mounted.
+function PickTimer({ draft, teamName, serverOffsetMs, connected, action }: {
+  draft: Draft; teamName: string; serverOffsetMs: number; connected: boolean; action?: React.ComponentProps<typeof Button>;
+}) {
+  const { clock, status } = draft;
+  const [time, setTime] = useState(() => readPickTimer(draft, Date.now(), serverOffsetMs));
+  useEffect(() => {
+    if (!connected) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function tick() {
+      const next = readPickTimer({ clock, status }, Date.now(), serverOffsetMs);
+      setTime(next);
+      if (next?.nextTickMs) timer = setTimeout(tick, next.nextTickMs);
+    }
+    tick();
+    return () => clearTimeout(timer);
+  }, [clock, status, connected, serverOffsetMs]);
+  const paused = status === 'paused';
+  const synced = connected && time !== null;
+  const label = !synced ? 'Waiting for the server' : paused ? 'Paused' : time.seconds === 0 ? 'Waiting for the pick' : 'Time left';
+  const urgent = synced && !paused && time.seconds <= 10;
+  return <>
+    <View style={[styles.between, styles.clock, urgent && { backgroundColor: '#fbf2df' }]}>
+      <View style={styles.flex}><Text style={styles.playerName}>{teamName}</Text><Text style={styles.note}>{label}</Text></View>
+      <Text accessibilityRole="timer" accessibilityLabel={synced ? `${time.seconds} seconds remaining` : 'Clock unavailable'}
+        style={[styles.score, { color: urgent ? C.warning : C.green }]}>{synced ? time.display : '—'}</Text>
+    </View>
+    {action && <Button {...action} disabled={action.disabled || !synced || paused || time.seconds === 0} />}
+  </>;
+}
 function formatScore(value: number) { return Number.isFinite(value) ? value.toFixed(2) : '—'; }
 function matchLabel(round: number) { return ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'][round - 1] || `Round ${round}`; }
 function correctionTime(value: number) {
@@ -60,7 +92,7 @@ function LeagueApp() {
   const initialAddress = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:4000';
   const [address, setAddress] = useState(initialAddress);
   const [addressDraft, setAddressDraft] = useState(initialAddress);
-  const { state, viewerId, status, loading, pending, error, send, refresh, uncertainCommand, retryLastCommand } = useLeague(address);
+  const { state, viewerId, status, serverOffsetMs, loading, pending, error, send, refresh, uncertainCommand, retryLastCommand } = useLeague(address);
   const [tab, setTab] = useState<Tab>('Home');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -164,14 +196,23 @@ function LeagueApp() {
     </ScrollView>
   </View>;
 
+  function pickTimer(action?: React.ComponentProps<typeof Button>) {
+    const draft = state?.draft;
+    if (!draft?.clock || !currentTeam || (draft.status !== 'running' && draft.status !== 'paused')) {
+      return action ? <Button {...action} /> : null;
+    }
+    return <PickTimer key={draft.picks.length} draft={draft} teamName={currentTeam.name}
+      serverOffsetMs={serverOffsetMs} connected={status === 'connected'} action={action} />;
+  }
+
   function replayTools() {
-    if (!state || !commissioner) return null;
+    if (!state || !commissioner || state.draft.clock || state.draft.status === 'paused') return null;
     return <Card>
       <Pressable accessibilityRole="button" onPress={() => setShowReplay(value => !value)} style={styles.disclosure}>
         <Text style={styles.link}>Local replay tools</Text><Text style={styles.muted}>{showReplay ? '−' : '+'}</Text>
       </Pressable>
       {showReplay && <View style={styles.stack}>
-        <Text style={styles.note}>Fixture actions exercise the configured league rules. They do not supply live NFL results or a live draft clock.</Text>
+        <Text style={styles.note}>Fixture actions use the configured league rules and sample NFL results.</Text>
         {state.draft.status === 'lobby' && <Button title="Start fixture draft" disabled={blocked} onPress={() => { void run({ type: 'draft.start' }); }} />}
         {state.draft.status === 'running' && <>
           <Button title="Autopick current team" secondary disabled={blocked} onPress={() => { void run({ type: 'draft.autopick' }); }} />
@@ -194,9 +235,10 @@ function LeagueApp() {
       <Card title={state.name} note="Fixture league · Persistent local server state">
         <View style={styles.chipRow}><Pill active>{state.phase}</Pill><Pill>{state.teams.length} teams</Pill><Pill>Round {state.round}</Pill></View>
         <Text style={styles.bodyMuted}>{state.phase === 'setup' ? 'Review the league, then enter the draft.'
-          : state.phase === 'draft' ? `${currentTeam?.name || 'The league'} is on the clock.`
+          : state.phase === 'draft' ? (state.draft.status === 'paused' ? 'The draft is paused.' : `${currentTeam?.name || 'The league'} is picking.`)
           : state.phase === 'archived' ? 'The replay competition is complete. Your league history stays intact.'
           : 'Set your starters, follow matchups, and review each round’s outcome.'}</Text>
+        {!sheet && pickTimer()}
         <Button title={state.draft.status === 'complete' ? 'Manage my teams' : 'Open draft room'} onPress={() => setTab(state.draft.status === 'complete' ? 'Team' : 'Draft')} />
       </Card>
       {pendingCorrections.length > 0 && <Card title={`${pendingCorrections.length} correction${pendingCorrections.length === 1 ? '' : 's'} need review`}>
@@ -230,7 +272,24 @@ function LeagueApp() {
       <Card title={currentTeam?.name || (state.draft.status === 'complete' ? 'Draft complete' : 'Draft lobby')}>
         <View style={styles.chipRow}><Pill active>{state.draft.status}</Pill><Pill>{state.draft.picks.length}/96 picks</Pill></View>
         <Text style={styles.bodyMuted}>{currentTeam ? `${currentTeam.managerId === viewerId ? 'Your turn' : 'Another manager is picking'} · Pick ${Math.floor(state.draft.picks.length / 16) + 1}.${String(state.draft.picks.length % 16 + 1).padStart(2, '0')}` : 'Sixteen team seats. Six rounds. No initial bench.'}</Text>
-        <Text style={styles.note}>The pick destination follows the turn, independently of the team you are viewing.</Text>
+        {commissioner && (state.draft.status === 'lobby' || state.draft.status === 'paused') && <View>
+          <Text style={styles.eyebrow}>COMMISSIONER · TIME PER PICK</Text>
+          <View style={styles.rowButtons} accessibilityRole="radiogroup" accessibilityLabel="Time per pick">
+            {DRAFT_CLOCK_SECONDS.map(seconds => {
+              const selected = (state.draft.clock?.seconds ?? 0) === seconds;
+              return <Pressable key={seconds} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: blocked || selected }}
+                accessibilityLabel={seconds ? `${seconds} seconds per pick` : 'Turn off the pick timer'}
+                style={[styles.teamChip, styles.clockOption, selected && styles.teamChipActive]}
+                disabled={blocked || selected} onPress={() => { void run({ type: 'draft.clock', seconds }); }}>
+                <Text style={styles.teamChipText}>{seconds ? `${seconds}s` : 'Off'}</Text>
+              </Pressable>;
+            })}
+          </View>
+          {state.draft.status === 'paused' && <Text style={styles.note}>Choosing a new time gives this team the full interval when you resume.</Text>}
+        </View>}
+        {state.draft.clock
+          ? <Text style={styles.note}>{state.draft.clock.seconds}s per pick, even with the app closed. At zero, the server picks the first eligible player in this team’s queue. If none qualify, it takes the highest-ranked eligible player.</Text>
+          : <Text style={styles.note}>The pick destination follows the turn, independently of the team you are viewing.</Text>}
         <View style={styles.rowButtons}>
           <Button title="Board" secondary onPress={() => openSheet({ kind: 'board' })} />
           {commissioner && state.draft.status === 'lobby' && <Button title="Start draft" disabled={blocked} onPress={() => { void run({ type: 'draft.start' }); }} />}
@@ -251,7 +310,7 @@ function LeagueApp() {
     </View>;
   }
   function draft() {
-    return <FlatList data={available} keyExtractor={player => player.id} contentContainerStyle={styles.content}
+    return <>{pickTimer()}<FlatList data={available} keyExtractor={player => player.id} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled" ListHeaderComponent={draftHeader() || undefined}
       ListFooterComponent={<View style={{ marginTop: 16 }}>{replayTools()}</View>}
       ListEmptyComponent={<Text style={styles.empty}>No available players match.</Text>}
@@ -259,7 +318,7 @@ function LeagueApp() {
         onPress={() => openSheet({ kind: 'player', playerId: item.id })}>
         <Text style={styles.rank}>{item.rank}</Text><View style={styles.flex}><Text style={styles.playerName}>{item.name}</Text><Text style={styles.note}>{item.position} · {item.nflTeam}</Text></View>
         <Text style={styles.link}>View</Text>
-      </Pressable>} />;
+      </Pressable>} /></>;
   }
 
   function rosterRows(source: Team, lineup: Team['lineup'], editable: boolean) {
@@ -372,8 +431,8 @@ function LeagueApp() {
         {score.parts.map((part, index) => <View key={index} style={styles.between}><Text style={styles.body}>{part.label}</Text><Text style={styles.body}>{formatScore(part.points)}</Text></View>)}
         {score.issues.map((issue, index) => <Text key={index} style={styles.note}>{issue}</Text>)}
         {!picked && currentTeam && <Card title="Pick destination"><Text style={styles.playerName}>{currentTeam.name}</Text><Text style={styles.note}>Viewing another team does not redirect this pick.</Text></Card>}
-        {!picked && <Button title={currentTeam?.managerId === viewerId ? `Draft for ${currentTeam.name}` : 'Waiting for your turn'}
-          disabled={blocked || state.draft.status !== 'running' || currentTeam?.managerId !== viewerId} onPress={() => pickConfirmation(player)} />}
+        {!picked && pickTimer({ title: currentTeam?.managerId === viewerId ? `Draft for ${currentTeam.name}` : 'Waiting for your turn',
+          disabled: blocked || state.draft.status !== 'running' || currentTeam?.managerId !== viewerId, onPress: () => pickConfirmation(player) })}
         {!picked && team && <Button title={`${(state.draft.queues[team.id] || []).includes(player.id) ? 'Remove from queue' : 'Queue'} · ${team.name}`}
           secondary disabled={blocked || state.draft.status === 'complete'} onPress={() => { void toggleQueue(player.id); }} />}
         {picked && <Text style={styles.note}>Already drafted · {state.draft.picks.find(value => value.playerId === player.id)?.source}</Text>}
@@ -385,7 +444,9 @@ function LeagueApp() {
         <View style={styles.destination}><Text style={styles.note}>DRAFTING FOR</Text><Text style={styles.heroSmall}>{destination?.name}</Text></View>
         {team?.id !== sheet.teamId && <Text style={styles.note}>You are viewing {team?.name}. This pick belongs to {destination?.name}.</Text>}
         {stale && <Text style={styles.warning}>The league changed while you reviewed. Check the current player and destination before confirming again.</Text>}
-        <Button title={pending ? 'Submitting…' : 'Confirm pick'} disabled={blocked || stale} onPress={() => { void confirmDraft(); }} />
+        {state.draft.picks.length === sheet.pickIndex && currentTeam?.id === sheet.teamId
+          ? pickTimer({ title: pending ? 'Submitting…' : 'Confirm pick', disabled: blocked || stale || state.draft.status !== 'running', onPress: () => { void confirmDraft(); } })
+          : <Text style={styles.note}>This turn has ended.</Text>}
         <Button title="Review current player" secondary onPress={() => openSheet({ kind: 'player', playerId: sheet.playerId })} />
       </View>;
     }
@@ -514,6 +575,7 @@ function LeagueApp() {
     <Modal visible={Boolean(sheet)} animationType="slide" transparent onRequestClose={() => setSheet(null)}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <SafeAreaView edges={['bottom']} style={styles.modalCard}><View style={styles.modalHeader}><Text style={styles.eyebrow}>{state?.name || 'HOWIESZN PREVIEW'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close sheet" onPress={() => setSheet(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View>
+          {(sheet?.kind === 'queue' || sheet?.kind === 'board') && pickTimer()}
           {uncertainPrompt()}
           {localError && !uncertainCommand && <Text accessibilityRole="alert" style={styles.modalError}>{localError}</Text>}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>{sheetContent()}</ScrollView>
@@ -538,6 +600,8 @@ const styles = StyleSheet.create({
   secondaryButton: { backgroundColor: C.white, borderColor: C.line }, buttonText: { color: C.white, fontSize: 13, fontWeight: '600', textAlign: 'center' }, link: { color: C.green, fontWeight: '600', fontSize: 12 },
   input: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line, color: C.ink, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 12, minHeight: 46, fontSize: 14 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, score: { color: C.ink, fontSize: 24, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  clock: { backgroundColor: '#eaf2df', paddingHorizontal: 18, paddingVertical: 9 },
+  clockOption: { minWidth: 44, minHeight: 44, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center' },
   rowButtons: { gap: 8, flexDirection: 'row', flexWrap: 'wrap' }, teamSelector: { gap: 5 }, teamChip: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9 },
   teamChipActive: { backgroundColor: '#eaf2df', borderColor: C.green }, teamChipText: { color: C.ink, fontSize: 12, fontWeight: '600' }, filterChip: { backgroundColor: C.white, borderColor: C.line, borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
   playerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }, rank: { color: C.muted, fontSize: 11, minWidth: 23 }, playerName: { fontSize: 14, lineHeight: 20, color: C.ink, fontWeight: '600' },

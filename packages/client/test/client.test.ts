@@ -15,7 +15,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 test('reads complete snapshots and rejects malformed success bodies without leaking TypeErrors', async () => {
   globalThis.fetch = async () => json(envelope());
   assert.equal((await createLeagueClient('http://local').load()).state.teams.length, 16);
-  for (const body of [null, [], {}, { state: {}, viewerId: 'alex' }]) {
+  for (const body of [null, [], {}, { state: {}, viewerId: 'alex' }, { ...envelope(), serverTime: 'invalid' }]) {
     globalThis.fetch = async () => json(body);
     await assert.rejects(createLeagueClient('http://local').load(), (error: unknown) => error instanceof ClientError && error.code === 'INVALID_RESPONSE');
   }

@@ -1,6 +1,6 @@
 # Technical plan and first implementation boundary
 
-Working implementation plan. React Native mobile and React web are confirmed, and the local foundation is implemented. The user subsequently selected Render with managed PostgreSQL for a protected hosted preview. Its adapter and deployment recipe are implemented and tested locally; account connection and live provisioning remain pending. Validation results belong in the implementation report. Nothing here establishes production launch, native-store distribution, purchased infrastructure, or live provider access.
+Working implementation plan. React Native mobile and React web are confirmed, and the local foundation is implemented. The user subsequently selected Render with managed PostgreSQL for a protected hosted preview. The service is provisioned. See the [deployment guide](../deployment/hosted-preview.md) for release verification. Production launch, native-store distribution and live provider access remain separate work.
 
 Read with the [rules model](02-league-rules-model.md), [playoff format](07-playoff-absorption.md), [draft walkthrough](09-draft-room-walkthrough.md), and [decision register](06-decisions.md).
 
@@ -21,19 +21,19 @@ Domain functions receive explicit inputs, rule versions, and authoritative facts
 
 ## Commands and durable state
 
-The local adapter uses Node 24's SQLite support for league snapshots, command receipts, and a durable public event log, committed in one transaction. The hosted adapter uses PostgreSQL JSONB snapshots and async storage calls, preserving the same command contract. Both retain history and explicit settings through non-destructive migrations. A real PostgreSQL 18 instance validated hosted persistence, concurrent commands, retries, and rollback. A managed cloud database has not yet been provisioned.
+The local adapter uses Node 24's SQLite support for league snapshots, command receipts, and a durable public event log, committed in one transaction. The hosted adapter uses PostgreSQL JSONB snapshots and async storage calls, preserving the same command contract. Both retain history and explicit settings through non-destructive migrations. A real PostgreSQL 18 instance validated hosted persistence, concurrent commands, retries, and rollback. Render hosts the managed preview database.
 
 PostgreSQL is the selected durable cloud store. Its commands acquire a league row lock, check existing receipts before stale revisions, and atomically write the next snapshot, receipt, and event. A schema-scoped advisory lock serializes migrations and seed creation across processes. Operational outbox delivery and shared fanout remain future work; current WebSocket broadcasts are process-local, so the preview runs one API instance. Redis may later support presence/fanout and must not be the only record of an accepted pick or ownership transfer.
 
-Every mutation carries a command ID, expected version, and typed payload with its target. The local server selects a fixed fixture identity; production must derive the actor from authentication. Validate permissions/rules and record one outcome. Retries return the accepted receipt without another mutation; a reused ID with a different payload is rejected. A stale version returns a conflict and current state reference.
+Each league command carries a command ID, expected version, and typed payload with its target. The server derives the actor from the commissioner login or a manager session. Local development defaults to Alex. One-time invitations and sessions use separate database records and leave league revisions untouched. Validate permissions/rules and record one outcome. Retries return the accepted receipt without another mutation; a reused ID with a different payload is rejected. A stale version returns a conflict and current state reference.
 
 The local transaction commits state, receipt, and public event before broadcasting. Responses identify the committed revision. Reconnect can recover from durable revisions rather than relying on a previous broadcast. The production outbox must provide reliable delivery/retry across process failure. Consumers deduplicate; a timeout never proves a pick failed.
 
 ## Draft and realtime contract
 
-The local domain enforces turn, team destination, player availability, and roster fit. Operational timing must also be server-authoritative. A pick references its displayed turn/destination; it cannot redirect when that context changes. Roster inspection and queue editing have separate targets. Validate complete SFLEX/FLEX matching rather than greedy placement.
+The local domain enforces turn, team destination, player availability, and roster fit. The optional pick clock uses server time. A pick references its displayed turn/destination; it cannot redirect when that context changes. Roster inspection and queue editing have separate targets. Validate complete SFLEX/FLEX matching rather than greedy placement.
 
-Production timer expiry and manager picks must compete through that transaction boundary. A worker resumes deadlines after restart; pause/resume stores authoritative remaining time. Clients display a deadline/clock offset and never award picks from their own timer. A local manual-autopick control does not prove this timer service exists.
+The preview stores an absolute pick deadline or a paused remainder in the league snapshot. A single server timer wakes at the deadline, reloads the active turn and submits an internal expiry command. The transaction checks revision and time under the same write lock as a manual pick. The HTTP API rejects direct expiry commands. If storage fails, the scheduler reloads before trying again. On restart an overdue turn resolves once and the next team gets its full time. Web and native use server timestamps for display. A separate multi-league worker and shared notification delivery remain future work.
 
 Use authenticated HTTP commands and WebSocket subscriptions for updates. Snapshots include entity versions, server time, and subscription cursors. Events include stream ID, sequence, entity version, and payload. Reconnect requests events after the last applied cursor; expired history requires a fresh snapshot. Apply duplicates once and detect gaps. Separate public league streams from manager-private queue streams so subscriptions cannot expose another manager's queue.
 

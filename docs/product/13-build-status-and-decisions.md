@@ -1,23 +1,30 @@
 # Local foundation: implementation and next decisions
 
-Status: working fixture product with React web, Expo/React Native, shared TypeScript rules, local SQLite, and a protected hosted PostgreSQL backend. The user deployed the [Render preview](https://howieszn-preview.onrender.com) and confirmed sign-in, Connected status, two-tab updates, and persistence after browser reload on November 11, 2026. This is user-reported live verification; automated live checks were blocked by the workspace's network policy. The [deployment guide](../deployment/hosted-preview.md) separates those results from the real PostgreSQL 18 local rehearsal. No production launch or environment publication is part of this work.
+The [protected Render preview](https://howieszn-preview.onrender.com) runs React web and PostgreSQL with fictional NFL data. Local development uses SQLite. Expo/React Native shares the TypeScript rules. The user verified sign-in, Connected status, two-tab updates and reload persistence on November 11, 2026. Public checks on December 13 verified the releases listed in the [deployment guide](../deployment/hosted-preview.md). Authenticated rehearsals of the new features used isolated data.
 
 Run instructions are in the [repository README](../../README.md). The [technical plan](11-technical-plan.md) describes architectural boundaries; this report distinguishes executable behavior from future product scope.
 
-The subsequent [draft hierarchy revision](15-draft-room-hierarchy.md) reorganizes the React workspace while preserving the draft command contract. It passed focused browser checks and web build/type checks locally. It requires a manual Render application deployment before live visual review; the user-verified results above refer to the preceding hosted revision.
+The subsequent [draft hierarchy revision](15-draft-room-hierarchy.md) reorganizes the React workspace while preserving the draft command contract. It passed focused browser checks and web build/type checks locally. Release 2026-12-13.1 includes this layout. The earlier user verification predates this revision.
 
 ## What works
 
 | Journey | Current behavior | Boundary |
 | --- | --- | --- |
 | Configure | Persist league name, fifteen scoring statistics, fractional yardage, Base/position overrides, and a 24–48-hour correction setting | Team-owned fixture; full seven-step commissioner wizard remains a design study. Settings lock once drafting begins; live change governance is not decided |
-| Draft | Sixteen team seats, six snake rounds, per-team private queues, explicit player/team confirmation, eligible autopick, pause/resume | Single fixed commissioner identity. Replay controls stand in for other managers. No production timer worker or manager-owned pool assignment |
+| Invite | Commissioner creates and revokes single-use web invitations. Managers have separate sessions and private queues. | Existing fixture seats only. Native invitation handling, personal accounts and email delivery remain open |
+| Draft | Sixteen team seats, six snake rounds, per-team private queues, explicit player/team confirmation, eligible autopick, pause/resume | Invited managers draft for their teams on web. The commissioner can enable timed picks or simulate untimed picks. Distributed scheduling and manager-owned pool assignment remain open |
 | Manage teams | Six starting slots, legal flex matching, natural positions, empty slots, bench, and per-game locks | Native and web use the same rules. Rich cross-team shared-pool assignment is pending |
 | Follow scoring | Replayed facts update scores through WebSocket snapshots; score explanations reconcile, including rounding | Fifteen normalized statistics, fictional participation/outcome facts, no live vendor integration |
 | Advance and absorb | Explicit reasoned fixture settlement, atomic capture, historical lineup/score snapshots, immutable roster receipt, and four-round replay | Final unresolved ties need an explicit local replay winner/reason. That does not select a production tie fallback |
 | Recover | Durable command receipts on both database adapters, revision checks, private queue filtering, restart recovery, reconnect snapshots, and uncertain-delivery confirmation | No production manager authentication, push service, horizontal fanout, or operational outbox delivery |
 
 Capture depends on bench allocation, independently of ownership. Team-specific benches transfer with the whole defeated roster. Shared manager benches transfer only defeated starters; unstarted reserves remain with the manager. Core regressions cover both scopes, same-manager outcomes, and conservation of all ninety-six drafted assets. Historical receipt views use settlement snapshots rather than a team's changing current roster.
+
+## Timed snake draft
+
+The commissioner can enable a pick clock in the lobby or while paused. Existing drafts stay untimed. Pausing preserves milliseconds remaining. A different duration starts a fresh interval when play resumes. The server rejects picks, queue edits and pauses at or after the deadline until it resolves that turn. Manual replay shortcuts are unavailable during timed drafts.
+
+At expiry, take the first eligible player from the team's private queue, otherwise the best eligible player by fixture rank. Pass only when no player fits. Attribute the pick to the system. Never charge the next manager for server downtime. Every subsequent turn gets a fresh deadline, even when the snake gives one team consecutive picks. An unpaused timed draft runs with all clients disconnected.
 
 ## Published lineups and draft history
 
@@ -44,15 +51,19 @@ On December 13, 2026, a local SQLite rehearsal at 1366 × 768 and 390 × 844 exe
 
 Two interrupted reads recovered through manual refresh and automatic retry while the socket stayed open. A dropped write acknowledgement required explicit confirmation and produced one revision. The shared client waits for a valid socket snapshot and current league data before restoring write access. Failed reads retry after 1, 2, 4 and then 8 seconds while the subscription is synchronized.
 
+A second local rehearsal used the built site with PostgreSQL 18 behind HTTPS and WSS. Separate browser profiles exercised a commissioner inviting Jordan, a manager joining at 390px, reload persistence, a private queue, consecutive picks from different managers, immediate revocation, rejoining as Sam, and sign-out. The commissioner controls also worked at 360px.
+
+A timed browser run used a 360px manager browser set three minutes ahead. Both clients showed the same frozen remainder and resumed together. A manual pick reset the next clock. At 30 seconds the server selected the queued player, the mobile confirmation for a different player became unavailable and the commissioner could pause and disable the clock. A separate PostgreSQL race between two expiry attempts and a late manager submission committed one pick.
+
 The table includes prior local rehearsals and the current automated suite.
 
 | Check | Result and scope |
 | --- | --- |
 | Workspace TypeScript checks | All six packages/apps pass |
-| Domain tests | 28 covering draft history, legal matching, published lineups, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
-| Shared client tests | 9 covering refresh retries, reconnect ordering, response validation, uncertain acknowledgements, exact command identity, malformed WebSocket frames, and response-body timeout |
-| Server tests | 31 covering settlement locks, local and protected HTTP/WS behavior, async lifecycle, ten PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
-| Native receipt tests | 3: later-loss history, shared-bench destination, and changed-winner guard |
+| Domain tests | 34 covering timer rules, draft history, legal matching, published lineups, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
+| Shared client tests | 10 covering session termination, refresh retries, reconnect ordering, response validation, uncertain acknowledgements, exact command identity, malformed WebSocket frames, and response-body timeout |
+| Server tests | 46 covering pick expiry, restart, invitation expiry and replacement, manager permissions, settlement locks, local and protected HTTP/WS behavior, async lifecycle, PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
+| Native tests | 5 covering active and paused countdowns, later-loss history, shared-bench destination, and changed-winner guard |
 | Hosted launcher tests | 3: invalid configuration cannot fall back to SQLite, database failures do not print credentials, and the PostgreSQL launcher preserves protected accepted state through restart |
 | Web build | Production bundle generated successfully |
 | Native exports | Android and iOS Metro/Hermes bundles generated successfully; no physical-device/simulator interaction test or signed distribution build |
@@ -64,7 +75,7 @@ An independent engineering review reproduced and verified fixes for unrelated sh
 
 Representative screenshots of the actual app are in [local validation](../validation/local-foundation/README.md). Earlier HTML prototypes remain separate design studies; their state does not flow into this app.
 
-The complete suite comprises 74 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
+The complete suite comprises 98 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
 
 ## Decisions and external gates
 
@@ -74,6 +85,6 @@ The complete suite comprises 74 checks when `TEST_DATABASE_URL` points to a disp
 | Live competition rules | Final tie fallback, survival measurement time, position participation rules for NFL win points, and late-review remedies | Use explicit fixture eligibility and reasoned replay decisions without claiming live defaults |
 | Commissioner governance | Who can change strategic rules during competition, approvals, effective boundaries, appeals, and member notice | Preserve pre-draft rule editing and visible attributed local actions |
 | Existing-league conversion | Authorized Yahoo/Sleeper/ESPN/niche samples and real pilot leagues' history acceptance sheets | Continue staged-import UX and [coverage investigation](04-history-migration.md); no importer exists yet |
-| Real multiuser/mobile release | Authentication/membership, durable private subscriptions, operational timers, notification delivery, measured recovery targets, physical-device UX, and distribution configuration | Continue client task testing and shared component patterns |
+| Real multiuser/mobile release | Authentication/membership, durable private subscriptions, distributed timer operation, notification delivery, measured recovery targets, physical-device UX, and distribution configuration | Continue client task testing and shared component patterns |
 
 Next, observe commissioners using the setup, draft, and next-round flows and obtain authorized migration samples. Provider selection and a live pilot require their own evidence; a successful fixture replay does not establish readiness for a real season.

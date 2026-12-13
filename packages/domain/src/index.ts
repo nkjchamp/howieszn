@@ -1,8 +1,8 @@
 export * from './types.ts';
 export * from './scoring.ts';
 export { createFixtureLeague, SLOTS } from './fixtures.ts';
-import { DomainError } from './types.ts';
-import type { Command, CommandContext, CorrectionMetadata, Game, LeagueRules, LeagueState, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
+import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
+import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, Game, LeagueRules, LeagueState, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';
 import { fixtureGames, newMatchup, SLOTS } from './fixtures.ts';
 
@@ -150,16 +150,48 @@ export function canAssignLineup(state:LeagueState,teamId:string,lineup:Partial<R
     return {ok:true};
   }catch(error){if(error instanceof DomainError)return {ok:false,error:error.message,code:error.code};throw error;}
 }
-function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'manager'|'autopick'|'fixture'){
+function configureClock(draft: Draft, seconds: DraftClockSeconds): boolean {
+  check(draft.status === 'lobby' || draft.status === 'paused', 'CLOCK_LOCKED', 'Change the clock in the lobby or while the draft is paused.');
+  check(DRAFT_CLOCK_SECONDS.includes(seconds), 'INVALID_CLOCK', 'Choose 30, 60, 90 or 120 seconds, or turn the clock off.');
+  // Reapplying the same setting must not refill a paused turn.
+  if ((draft.clock?.seconds ?? 0) === seconds) return false;
+  if (seconds === 0) delete draft.clock;
+  else draft.clock = { seconds, deadlineAt: null, remainingMs: draft.status === 'paused' ? seconds * 1000 : null };
+  return true;
+}
+
+function startPickClock(draft: Draft, now: number) {
+  const clock = draft.clock;
+  if (!clock) return;
+  clock.deadlineAt = now + (clock.remainingMs ?? clock.seconds * 1000);
+  clock.remainingMs = null;
+}
+
+// Once a turn expires its queue must stay fixed until the server resolves the pick.
+function timeLeftForAction(draft: Draft, now: number): number | null {
+  if (!draft.clock || draft.status !== 'running') return null;
+  const deadline = draft.clock.deadlineAt;
+  check(deadline !== null && now < deadline, 'PICK_EXPIRED', 'Time is up. Wait for the automatic pick to finish.');
+  return deadline - now;
+}
+
+function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'manager'|'autopick'|'fixture',now:number){
   const target=getCurrentDraftTeam(state);check(target&&target.id===teamId,'TURN_CHANGED','The displayed team is no longer on the clock');
   if(playerId){const p=player(state,playerId);check(!alreadyOwned(state,p.id),'PLAYER_UNAVAILABLE','That player was already drafted');const lineup=fitRoster([...currentRoster(state,teamId),p]);check(lineup,'ROSTER_FULL','No eligible starting slot; initial bench picks are not supported');target.playerIds.push(p.id);target.lineup=lineup;target.lineups['1']=copy(lineup);for(const id of Object.keys(state.draft.queues))state.draft.queues[id]=state.draft.queues[id].filter(p=>p!==playerId);}
   const index=state.draft.picks.length;state.draft.picks.push({index,round:Math.floor(index/16)+1,teamId,playerId,source});
-  if(state.draft.picks.length===96){state.draft.status='complete';state.phase='active';refreshMatchups(state);}
+  if (state.draft.picks.length === 96) {
+    delete state.draft.clock;
+    state.draft.status = 'complete';
+    state.phase = 'active';
+    refreshMatchups(state);
+  } else {
+    startPickClock(state.draft, now);
+  }
 }
-function autopick(state:LeagueState,source:'autopick'|'fixture'){
+function autopick(state:LeagueState,source:'autopick'|'fixture',now:number){
   const t=getCurrentDraftTeam(state);check(t,'DRAFT_COMPLETE','All picks are complete');const available=(p:Player)=>!alreadyOwned(state,p.id)&&fitRoster([...currentRoster(state,t.id),p])!==null;
   const queued=(state.draft.queues[t.id]||[]).map(id=>player(state,id)).find(available),p=queued||state.players.slice().sort((a,b)=>a.rank-b.rank).find(available);
-  draftPick(state,t.id,p?.id||null,source);
+  draftPick(state,t.id,p?.id||null,source,now);
 }
 function applyLineup(state:LeagueState,t:Team,lineup:Partial<Record<Slot,string>>,now:number){
   const validation=canAssignLineup(state,t.id,lineup,now);check(validation.ok,validation.code||'INVALID_LINEUP',validation.error||'Invalid lineup');
@@ -202,13 +234,86 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   switch(command.type){
     case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this fixture before drafting');check(typeof command.name==='string'&&command.name.trim().length>0&&command.name.length<=80,'INVALID_NAME','Use a league name between 1 and 80 characters');next.name=command.name.trim();summary='League renamed';break;
     case 'rules.update':assertCommissioner(next,context.actorId);check(next.draft.picks.length===0&&next.draft.status==='lobby','RULES_LOCKED','In-competition rule-change governance is not selected; edit rules before drafting');validateRules(command.rules);next.rules=copy(command.rules);summary='Scoring and reserve rules updated before drafting';break;
-    case 'draft.start':assertCommissioner(next,context.actorId);check(next.draft.status==='lobby'&&next.phase==='setup','DRAFT_ALREADY_STARTED','Draft has already started');validateRules(next.rules);next.draft.status='running';next.phase='draft';summary='Team-owned snake draft started';break;
-    case 'draft.pick':{assertDraftRunning(next);const t=team(next,command.teamId);assertManager(t,context.actorId);check(command.expectedPickIndex===getDraftPickIndex(next),'TURN_CHANGED','The draft advanced while this pick was being reviewed');draftPick(next,t.id,command.playerId,'manager');summary=`Pick ${next.draft.picks.length} confirmed for ${t.name}`;break;}
-    case 'draft.queue':{const t=team(next,command.teamId);assertManager(t,context.actorId);check(next.draft.status!=='complete','DRAFT_COMPLETE','The draft is complete');check(Array.isArray(command.playerIds)&&command.playerIds.length<=next.players.length&&new Set(command.playerIds).size===command.playerIds.length,'INVALID_QUEUE','Queue contains duplicate or invalid entries');for(const id of command.playerIds){player(next,id);check(!alreadyOwned(next,id),'PLAYER_UNAVAILABLE','A queued player was already drafted');}next.draft.queues[t.id]=[...command.playerIds];summary=`Private queue updated for ${t.name}`;break;}
-    case 'draft.pause':assertCommissioner(next,context.actorId);assertDraftRunning(next);next.draft.status='paused';summary='Draft paused';break;
-    case 'draft.resume':assertCommissioner(next,context.actorId);check(next.draft.status==='paused','DRAFT_NOT_PAUSED','Draft is not paused');next.draft.status='running';summary='Draft resumed';break;
-    case 'draft.autopick':assertCommissioner(next,context.actorId);assertDraftRunning(next);autopick(next,'autopick');summary='Fixture timeout autopick resolved';break;
-    case 'fixture.draftRemaining':assertCommissioner(next,context.actorId);assertDraftRunning(next);while(next.draft.status==='running')autopick(next,'fixture');summary='Remaining fixture picks simulated';break;
+    case 'draft.clock':
+      assertCommissioner(next, context.actorId);
+      changed = configureClock(next.draft, command.seconds);
+      summary = command.seconds ? `Draft clock set to ${command.seconds} seconds per pick` : 'Draft clock turned off';
+      break;
+    case 'draft.start':
+      assertCommissioner(next, context.actorId);
+      check(next.draft.status === 'lobby' && next.phase === 'setup', 'DRAFT_ALREADY_STARTED', 'Draft has already started');
+      validateRules(next.rules);
+      next.draft.status = 'running';
+      next.phase = 'draft';
+      startPickClock(next.draft, context.now);
+      summary = 'Team-owned snake draft started';
+      break;
+    case 'draft.pick': {
+      assertDraftRunning(next);
+      const t = team(next, command.teamId);
+      assertManager(t, context.actorId);
+      timeLeftForAction(next.draft, context.now);
+      check(command.expectedPickIndex === getDraftPickIndex(next), 'TURN_CHANGED', 'The draft advanced while this pick was being reviewed');
+      draftPick(next, t.id, command.playerId, 'manager', context.now);
+      summary = `Pick ${next.draft.picks.length} confirmed for ${t.name}`;
+      break;
+    }
+    case 'draft.queue': {
+      const t = team(next, command.teamId);
+      assertManager(t, context.actorId);
+      check(next.draft.status !== 'complete', 'DRAFT_COMPLETE', 'The draft is complete');
+      timeLeftForAction(next.draft, context.now);
+      check(Array.isArray(command.playerIds) && command.playerIds.length <= next.players.length && new Set(command.playerIds).size === command.playerIds.length, 'INVALID_QUEUE', 'Queue contains duplicate or invalid entries');
+      for (const id of command.playerIds) {
+        player(next, id);
+        check(!alreadyOwned(next, id), 'PLAYER_UNAVAILABLE', 'A queued player was already drafted');
+      }
+      next.draft.queues[t.id] = [...command.playerIds];
+      summary = `Private queue updated for ${t.name}`;
+      break;
+    }
+    case 'draft.pause': {
+      assertCommissioner(next, context.actorId);
+      assertDraftRunning(next);
+      const remaining = timeLeftForAction(next.draft, context.now);
+      if (next.draft.clock) {
+        next.draft.clock.remainingMs = remaining;
+        next.draft.clock.deadlineAt = null;
+      }
+      next.draft.status = 'paused';
+      summary = 'Draft paused';
+      break;
+    }
+    case 'draft.resume':
+      assertCommissioner(next, context.actorId);
+      check(next.draft.status === 'paused', 'DRAFT_NOT_PAUSED', 'Draft is not paused');
+      next.draft.status = 'running';
+      startPickClock(next.draft, context.now);
+      summary = 'Draft resumed';
+      break;
+    case 'draft.expire': {
+      assertCommissioner(next, context.actorId);
+      assertDraftRunning(next);
+      const clock = next.draft.clock;
+      check(clock, 'CLOCK_DISABLED', 'The draft clock is off.');
+      check(clock.deadlineAt !== null && context.now >= clock.deadlineAt, 'PICK_NOT_EXPIRED', 'This pick still has time remaining.');
+      autopick(next, 'autopick', context.now);
+      summary = `Time expired. Pick ${next.draft.picks.length} resolved automatically.`;
+      break;
+    }
+    case 'draft.autopick':
+    case 'fixture.draftRemaining':
+      assertCommissioner(next, context.actorId);
+      assertDraftRunning(next);
+      check(!next.draft.clock, 'CLOCK_ENABLED', 'Pause and turn off the clock before simulating picks.');
+      if (command.type === 'draft.autopick') {
+        autopick(next, 'autopick', context.now);
+        summary = 'Fixture timeout autopick resolved';
+      } else {
+        while (next.draft.status === 'running') autopick(next, 'fixture', context.now);
+        summary = 'Remaining fixture picks simulated';
+      }
+      break;
     case 'lineup.set':{check(next.phase==='active','NOT_ACTIVE','Lineups become editable when the draft finishes');const t=team(next,command.teamId);assertManager(t,context.actorId);applyLineup(next,t,command.lineup,context.now);summary=`Lineup updated for ${t.name}`;break;}
     case 'feed.game':assertCommissioner(next,context.actorId);validGame(next,command.game);changed=setGame(next,command.game);if(changed)refreshMatchups(next,context.now);summary='Revised fixture game fact applied';break;
     case 'feed.stats':assertCommissioner(next,context.actorId);validFact(next,command.fact);changed=setFact(next,command.fact);if(changed)refreshMatchups(next,context.now);summary='Revised fixture player statistics applied';break;
@@ -219,5 +324,8 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     default:fail('INVALID_COMMAND','Unknown command type');
   }
   if(!changed)return state;
-  next.revision=state.revision+1;next.audit.push({id:`${next.id}-event-${next.revision}`,revision:next.revision,at:context.now,actorId:context.actorId,type:command.type,summary});return next;
+  const actorId = command.type === 'draft.expire' ? 'system' : context.actorId;
+  next.revision = state.revision + 1;
+  next.audit.push({ id: `${next.id}-event-${next.revision}`, revision: next.revision, at: context.now, actorId, type: command.type, summary });
+  return next;
 }

@@ -1,6 +1,6 @@
 # Howieszn
 
-Commissioner-first fantasy football, with React web and Expo/React Native clients sharing a TypeScript rules engine. Local development uses SQLite; the protected hosted preview uses PostgreSQL. Both use fictional NFL fixtures and a fixed commissioner identity, Alex. There is no live sports feed or production manager authentication.
+Commissioner-first fantasy football, with React web and Expo/React Native clients sharing a TypeScript rules engine. Local development uses SQLite; the protected hosted preview uses PostgreSQL. Both use fictional NFL fixtures. The web preview supports one commissioner and three invited manager seats. A live feed and personal accounts remain future work.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ SQLite state, command receipts, and public activity persist in `.local/howieszn.
 HOWIESZN_DB_PATH=/tmp/howieszn-another-preview.sqlite npm run dev
 ```
 
-The API is a single-league local preview. Its actor is fixed on the server; changing a request body cannot impersonate a different manager. Keep this development API within the intended local development network.
+The API is a single-league local preview. Without a manager cookie the development server grants commissioner access. Keep it on loopback. Use the protected hosted preview to test on a phone.
 
 ## Native app
 
@@ -33,19 +33,34 @@ The native launcher stores Expo's local settings under `.local/expo-settings` wi
 
 ## Protected hosted preview
 
-Live preview: [howieszn-preview.onrender.com](https://howieszn-preview.onrender.com). The user verified sign-in, Connected status, two-tab updates, and saved state after reload. Access requires the preview credentials stored in Render.
+Live preview: [howieszn-preview.onrender.com](https://howieszn-preview.onrender.com). The user verified sign-in, Connected status, two-tab updates, and saved state after reload. The preview password grants commissioner access. Keep it private.
 
 The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render Node application with managed PostgreSQL and a generated preview password. [render.yaml](render.yaml) is the deployment recipe. `npm run preview` serves the built website, API, and WebSockets together and requires `DATABASE_URL` plus its password/origin settings before startup. The host supplies the database connection privately; it never belongs in the client bundle. Creating these files does not deploy or create billable resources.
+
+## Invite a manager on web
+
+1. Sign in as the commissioner. On **League home**, expand **Manager access** and create a link for Jordan, Sam or Casey.
+2. Send that link privately. To test both roles yourself, open it in a different browser or private window and tap **Join league**. Anyone with an unused link can claim that seat for up to 24 hours.
+3. Open **My teams** or the **Draft room**. Managers can inspect public rosters, edit their own eligible starters, manage private queues and pick on their turns. The commissioner controls setup and replay.
+4. Return to **Manager access** and refresh status or revoke access. Each seat has one seven-day session. Creating a replacement link invalidates earlier unused links. Redeeming it replaces the previous session.
+
+The native app still targets the development API. Use mobile web for invitations. These sessions represent existing fixture managers, with no email delivery or account recovery.
 
 ## Try the working journey
 
 1. In **Set Up**, save the league name, scoring, position overrides, and a 24–48-hour correction window. NFL team-win scoring starts disabled and is available to every natural position.
-2. Start the **Draft room**, inspect the sixteen-team board, manage Alex's per-team queues, and confirm a player for the displayed team. Local replay controls can autopick or fill the other fixture teams.
+2. Start the **Draft room**, inspect the sixteen-team board, manage Alex's per-team queues, and confirm a player for the displayed team. For an untimed draft, replay controls can autopick or fill the other teams.
 3. In **My teams**, manage SFLEX/WR/RB/TE/DEF-K/FLEX and empty slots. Eligibility, duplicates, ownership, and game locks are checked by the server.
 4. Use **Local replay controls** to play the sample round. **Matchups** explains points and pending facts; settling a replay requires a recorded reason.
 5. Review the post-win roster receipt. Both lineups lock when their matchup settles. Settle the remaining fixtures and advance to edit the next lineup. **My teams** shows the expanded roster, while **Draft room** keeps the original picks. Historical receipts remain intact after later elimination.
 
 The local default has four managers controlling four teams each. The domain supports 2/4/8/16-manager fixtures; the UI does not yet expose a complete manager-count/invitation wizard. Shared-bench capture is implemented and tested in the domain, but ongoing manager-owned draft/assignment is outside this first client slice.
+
+## Try a timed draft
+
+In **Draft room**, the commissioner can set **Pick clock** to 30, 60, 90 or 120 seconds before starting or while paused. The default is **Off**. To test, queue an eligible player for the team on the clock and let its timer expire. The server picks from that team's queue first, then by eligible rank. It keeps drafting even with every browser closed. Pause before leaving if you want to keep the turn open.
+
+Pausing saves the remaining time. Selecting a different limit gives the current turn the full new interval. Turn the clock off while paused and resume to use manual replay controls. Completed drafts stay intact.
 
 ## Validation
 
@@ -56,7 +71,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **74 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite has **98 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 
@@ -73,6 +88,6 @@ Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stal
 | `docs/product` | Brief, rules, UX walkthroughs, migration coverage, decisions, and build status |
 | `docs/prototypes` | Earlier independent HTML design studies, separate from persisted app state |
 
-Start with the [product index](docs/product/README.md), [technical plan](docs/product/11-technical-plan.md), and [current build status](docs/product/13-build-status-and-decisions.md). The larger scoring catalog, imports, social features, engagement currency, power-ups, invitations, auth, operational draft timers, production hosting, and live provider integration remain future work.
+Start with the [product index](docs/product/README.md), [technical plan](docs/product/11-technical-plan.md), and [current build status](docs/product/13-build-status-and-decisions.md). The larger scoring catalog, imports, social features, engagement currency, power-ups, personal accounts, distributed draft scheduling, production hosting, and live provider integration remain future work.
 
 Provider selection is deliberately open. The [evaluation matrix](docs/product/14-sports-data-evaluation.md) records blocked official-page access and the evidence needed to compare coverage, rights, and pricing.

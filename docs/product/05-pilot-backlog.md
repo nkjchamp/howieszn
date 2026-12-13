@@ -1,6 +1,6 @@
 # Discovery and pilot backlog
 
-Working draft v0.1. This is an ordered planning backlog, not a sprint commitment. Target readiness before the 2027 NFL season and participating leagues' drafts; consider an optional January 2027 NFL playoffs pilot. Exact release dates and delivery estimates are unset. Readiness takes precedence over either window. All items are **not started** unless explicitly described as a document produced in this foundation set; no product acceptance criteria have been tested.
+Working draft v0.1. This is an ordered planning backlog, not a sprint commitment. Target readiness before the 2027 NFL season and participating leagues' drafts; consider an optional January 2027 NFL playoffs pilot. Exact release dates and delivery estimates are unset. Readiness takes precedence over either window. The [implementation report](13-build-status-and-decisions.md) records the parts exercised with fixtures. The pilot acceptance criteria below still require real league evidence.
 
 ## Delivery windows and scope
 

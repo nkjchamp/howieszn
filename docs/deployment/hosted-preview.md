@@ -2,11 +2,18 @@
 
 The selected architecture is one Render Node application serving React, HTTP commands, and WebSockets, with a managed PostgreSQL database. The user approved this approach to keep setup straightforward and preserve a path to background workers and real leagues. Local development retains SQLite. Both adapters share the same rules, command/revision contracts, and clients.
 
-This is a protected review environment with fictional data and a shared Alex identity. It does not implement personal manager accounts, league membership, live sports ingestion, or production worker coordination.
+This protected preview uses fictional NFL data. The preview password signs in Alex, the commissioner. Jordan, Sam and Casey each have a separate seat. Use [private web invitations](../../README.md#invite-a-manager-on-web) to test them without sharing the password. Personal accounts, live sports and production worker coordination remain future work.
 
 ## Live preview and verification
 
-Preview URL: [https://howieszn-preview.onrender.com](https://howieszn-preview.onrender.com)
+[Open the protected preview](https://howieszn-preview.onrender.com) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
+
+Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for both releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. Authenticated manager and draft checks used a separate local PostgreSQL rehearsal.
+
+| Release | Running commit | Change |
+| --- | --- | --- |
+| 2026-12-13.1 | `3ed677b8a1c6` | Draft layout, published lineup locks, draft history and connection recovery |
+| 2026-12-13.2 | `728883ba9834` | Private manager invitations, seat permissions and revocation |
 
 The user deployed revision `97e2c10` through Render and confirmed the following live browser checks on November 11, 2026:
 
@@ -15,7 +22,14 @@ The user deployed revision `97e2c10` through Render and confirmed the following 
 - Saving a league-name change updates a second tab without refreshing.
 - The saved name remains after reloading.
 
-This is user-reported live verification. The assistant's direct request to `/healthz` was blocked by the workspace proxy at CONNECT with HTTP 403, so no automated live health response or authenticated live browser test is claimed. Backend restart, scoring, and capture were tested in the local PostgreSQL/HTTPS/WSS rehearsal described below; a live backend restart has not been verified.
+These user-reported checks predate the December releases. Live persistence after a restart remains unverified.
+
+## Publish a reviewed milestone
+
+1. Use Node 24.22.1. Run `npm ci`, `npm run typecheck`, `npm run test:postgres` with a disposable test database, and `npm run build`. Run `npm run export:native` for shared or native changes. Rehearse affected flows on desktop and mobile web using isolated data.
+2. Update only the `HOWIESZN_RELEASE` value in [render.yaml](../../render.yaml) for a normal release. Use the UTC date and next sequence, such as `2026-12-13.2`. Commit that label with the tested changes.
+3. Fast-forward `preview/protected-hosting` using `git push origin HEAD:refs/heads/preview/protected-hosting`. Render's [Blueprint sync](https://render.com/docs/infrastructure-as-code) applies the changed environment value and redeploys the service. Application auto-deploy stays off for ordinary source and documentation pushes.
+4. Read a fresh `/healthz` response. Check HTTP 200, `ok`, the release label and the first 12 characters of the release commit before sharing the link. A successful push alone cannot confirm deployment. If the service still reports the old build, check Blueprint sync and service build logs.
 
 ## Resources and cost boundary
 
@@ -30,7 +44,7 @@ These are billable-plan identifiers, not price quotes. The user created the appl
 
 The application has no persistent local disk requirement. Its database connection comes from Render's private `fromDatabase.connectionString` binding. `ipAllowList: []` disables external database connections while allowing Render's internal connection. Keep the application and database in the same region.
 
-## Account and deployment steps
+## Initial account and deployment setup
 
 1. Create a Render account at [the official registration page](https://dashboard.render.com/register), using GitHub sign-in if available.
 2. Authorize access to `nkjchamp/howieszn` once the prepared branch is available. The deployment branch is `preview/protected-hosting`.
@@ -39,7 +53,7 @@ The application has no persistent local disk requirement. Its database connectio
 5. After deployment, open the application's HTTPS URL. The preview username is `preview`; the password is generated in the application environment settings. Obtain it there and keep it private. Do not paste it or a database URL into chat.
 6. Confirm that the page shows Connected. Share the public application URL and any sanitized error text if assistance is needed.
 
-The Render account/GitHub connection is a user step: no hosting credentials or deployment-control tool are connected to this chat. The Blueprint disables automatic application redeployment; intentionally deploy reviewed revisions. The PostgreSQL adapter performs non-destructive schema initialization before the application starts listening.
+The existing preview already has these resources. Keep the application and database bindings intact when releasing updates. The PostgreSQL adapter performs additive schema initialization before the application starts listening.
 
 ## Startup contract
 
@@ -53,9 +67,10 @@ Build with `npm ci --include=dev && npm run build`. Development tools are requir
 | Allowed origin | Render's `RENDER_EXTERNAL_URL`; an exact `PREVIEW_ORIGIN` can override it |
 | `HOWIESZN_DB_SCHEMA` | Defaults to `howieszn`; tests use their own namespaces |
 | `PORT` / `HOST` | Host-provided port, bind address `0.0.0.0` |
-| `/healthz` | Minimal unauthenticated liveness response with no league data |
+| `HOWIESZN_RELEASE` | Reviewed release label set by the Blueprint |
+| `/healthz` | Public liveness, optional release label and shortened Render commit ID. No league or credential data |
 
-The preview gate, exact origin, and built web directory are validated before connecting to PostgreSQL or running migrations. Invalid database URLs and database initialization errors produce safe messages without logging credentials. Browser credentials protect HTML, assets, API requests, and the WebSocket handshake. Every reviewer still acts as the same demo commissioner.
+The preview gate, exact origin, and built web directory are validated before connecting to PostgreSQL or running migrations. Invalid database URLs and database initialization errors produce safe messages without logging credentials. Commissioner credentials or a valid manager session protect the application, assets, league API and WebSocket handshake. Only the health check and the exact `/api/join` invitation route are public. Opening the page does not redeem an invitation. The browser reads a one-time token from the URL fragment and clears it. The explicit join action exchanges it via a same-origin POST for a Secure, HttpOnly cookie. Keep invitation URLs out of logs, tickets and screenshots.
 
 Public allowed origins must use HTTPS and contain only scheme, hostname, and optional port, without a path or trailing slash. Loopback HTTP is supported for local testing. A custom domain requires updating the configured origin before using commands or WebSockets through that domain.
 
@@ -63,9 +78,11 @@ Public allowed origins must use HTTPS and contain only scheme, hostname, and opt
 
 PostgreSQL stores JSONB league snapshots, command receipts, revision events, and schema migrations. Every command locks the league row and atomically commits its accepted state, receipt, and event. Repeated command IDs resolve before stale-revision rejection; a failed transaction rolls back all related writes. Restarting preserves accepted state and original command identity.
 
+Schema version 3 adds manager access records. Only token hashes are stored. Legacy commissioner command IDs remain valid and manager receipts are scoped by actor. Earlier binaries reject the newer schema. For rollback, use a compatible build or forward fix and preserve the database.
+
 The cloud preview starts with a fresh fictional league. It does not copy or delete the existing local SQLite database. If actual SQLite records later need transferring, migrate snapshots, revisions, receipts, and events together through a reviewed paused-write cutover.
 
-Keep the preview application at one instance. PostgreSQL protects writes from independent stores, but current WebSocket broadcasts are process-local. Multiple API instances or a scoring worker will require shared delivery/fanout over the durable events, with reconnect recovery. Authentication, worker scheduling, and source ingestion remain separate product work.
+Keep the preview application at one instance. PostgreSQL protects writes from independent stores, but current WebSocket broadcasts are process-local. Multiple API instances or a scoring worker will require shared delivery/fanout over the durable events, with reconnect recovery. Production identity, distributed scheduling and source ingestion remain separate product work.
 
 ## Validation and live acceptance
 
@@ -79,7 +96,7 @@ Before calling the live preview ready, verify its HTTPS login prompt, Connected 
 
 ## Configuration evidence
 
-Official `render.com`/`vercel.com` pages were denied by the environment proxy, so current prices and exact signup/payment screens remain unverified. The following official public examples were successfully read through GitHub:
+Current prices and exact signup screens remain unverified. The following official examples document the configuration.
 
 - [Native Node service](https://github.com/render-examples/express-hello-world/blob/main/render.yaml): service and build/start keys.
 - [PostgreSQL connection binding](https://github.com/render-examples/django/blob/main/render.yaml): `fromDatabase` with `property: connectionString`.

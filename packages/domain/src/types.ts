@@ -15,7 +15,20 @@ export interface Manager { id: string; name: string; commissioner: boolean; benc
 export interface Player { id: string; name: string; position: Position; nflTeam: string; rank: number; fixture: true }
 export interface Team { id: string; name: string; managerId: string; playerIds: string[]; lineup: Partial<Record<Slot, string>>; lineups: Record<string, Partial<Record<Slot, string>>>; eliminatedRound: number | null }
 export interface DraftPick { index: number; round: number; teamId: string; playerId: string | null; source: 'manager' | 'autopick' | 'fixture' }
-export interface Draft { status: 'lobby' | 'running' | 'paused' | 'complete'; order: string[]; picks: DraftPick[]; queues: Record<string, string[]> }
+export const DRAFT_CLOCK_SECONDS = [0, 30, 60, 90, 120] as const;
+export type DraftClockSeconds = typeof DRAFT_CLOCK_SECONDS[number];
+export interface DraftClock {
+  seconds: Exclude<DraftClockSeconds, 0>;
+  deadlineAt: number | null;
+  remainingMs: number | null;
+}
+export interface Draft {
+  status: 'lobby' | 'running' | 'paused' | 'complete';
+  order: string[];
+  picks: DraftPick[];
+  queues: Record<string, string[]>;
+  clock?: DraftClock;
+}
 export interface Game { id: string; round: number; nflTeams: [string, string]; startsAt: number; completedAt?: number; status: 'scheduled' | 'live' | 'final'; winner: string | null; sourceRevision: number }
 export interface StatFact { gameId: string; playerId: string; sourceRevision: number; stats: Partial<Record<StatKey, number>>; winBonusEligible: boolean | null }
 export interface ScorePart { key: StatKey | 'roundingAdjustment'; label: string; raw: number; value: number; points: number }
@@ -56,11 +69,13 @@ export interface CommandContext { actorId: string; now: number }
 export type Command =
   | { type: 'league.rename'; name: string }
   | { type: 'rules.update'; rules: LeagueRules }
+  | { type: 'draft.clock'; seconds: DraftClockSeconds }
   | { type: 'draft.start' }
   | { type: 'draft.pick'; teamId: string; playerId: string; expectedPickIndex: number }
   | { type: 'draft.queue'; teamId: string; playerIds: string[] }
   | { type: 'draft.pause' }
   | { type: 'draft.resume' }
+  | { type: 'draft.expire' } // Internal server command only.
   | { type: 'draft.autopick' }
   | { type: 'fixture.draftRemaining' }
   | { type: 'lineup.set'; teamId: string; lineup: Partial<Record<Slot, string>> }

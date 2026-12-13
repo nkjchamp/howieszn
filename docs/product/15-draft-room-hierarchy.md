@@ -56,4 +56,4 @@ All browser mutations used disposable local fixtures; the hosted review league w
 - [Different inspected team](../validation/draft-hierarchy/queue-scope.png)
 - [Mobile players](../validation/draft-hierarchy/mobile.png), [player sheet](../validation/draft-hierarchy/mobile-player.png), and [queue](../validation/draft-hierarchy/mobile-queue.png)
 
-The source is intended for `preview/protected-hosting`. Application auto-deployment is disabled. To review it on Render, open the `howieszn-preview` web service and manually deploy the latest commit on that branch. This revision retains existing PostgreSQL data. Live visual verification follows that deployment; no automatic live result is claimed here.
+The draft hierarchy shipped to the protected Render preview in release 2026-12-13.1. See the [deployment guide](../deployment/hosted-preview.md) for verification and future release steps.

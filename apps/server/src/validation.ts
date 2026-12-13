@@ -1,4 +1,5 @@
 import type { Command, LeagueRules, Position, StatKey } from '@howieszn/domain';
+import { DRAFT_CLOCK_SECONDS } from '@howieszn/domain';
 
 export class RequestError extends Error {
   status: number;
@@ -90,6 +91,11 @@ export function validateCommandRequest(value: unknown): CommandRequest {
   switch (command.type) {
     case 'league.rename': keys(command, ['type', 'name']); string(command.name, 'League name', 100); break;
     case 'rules.update': keys(command, ['type', 'rules']); validateRules(command.rules); break;
+    // Only the server clock can issue draft.expire.
+    case 'draft.clock':
+      keys(command, ['type', 'seconds']);
+      if (!DRAFT_CLOCK_SECONDS.some(seconds => seconds === command.seconds)) invalid('Choose an available pick clock duration.');
+      break;
     case 'draft.start': case 'draft.pause': case 'draft.resume': case 'draft.autopick': case 'fixture.draftRemaining': case 'fixture.playRound': case 'round.advance': keys(command, ['type']); break;
     case 'draft.pick':
       keys(command, ['type', 'teamId', 'playerId', 'expectedPickIndex']);

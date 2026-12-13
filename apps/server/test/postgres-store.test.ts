@@ -74,6 +74,35 @@ test('PostgreSQL: concurrent independent stores commit only one command for a re
   } finally { await f.cleanup(); }
 });
 
+test('PostgreSQL: a late manager pick and two expiry workers resolve just one turn', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    await f.store.command({ commandId: 'clock', expectedRevision: 0, command: { type: 'draft.clock', seconds: 30 } });
+    await f.store.command({ commandId: 'start', expectedRevision: 1, command: { type: 'draft.start' } });
+    await f.close(f.store);
+    const deadline = NOW + 30_000;
+    const [first, second] = await Promise.all([f.open({ now: () => deadline }), f.open({ now: () => deadline })]);
+    const expiry = { expectedRevision: 2, command: { type: 'draft.expire' as const } };
+    const [late, ...workers] = await Promise.allSettled([
+      first.command({ commandId: 'late', expectedRevision: 2, command: {
+        type: 'draft.pick', teamId: 'alex-1', playerId: 'player-3', expectedPickIndex: 0,
+      } }),
+      second.command({ ...expiry, commandId: 'worker-1' }),
+      first.command({ ...expiry, commandId: 'worker-2' }),
+    ]);
+    assert.equal(late.status, 'rejected');
+    assert.ok(['PICK_EXPIRED', 'REVISION_CONFLICT'].includes(late.reason.code));
+    assert.equal(workers.filter(result => result.status === 'fulfilled').length, 1);
+    assert.ok(workers.some(result => result.status === 'rejected' && isCode('REVISION_CONFLICT')(result.reason)));
+    const state = await first.load();
+    assert.equal(state.draft.picks.length, 1);
+    assert.equal(state.draft.picks[0].source, 'autopick');
+    assert.equal(state.draft.clock?.deadlineAt, deadline + 30_000);
+    assert.equal(state.audit.at(-1)?.actorId, 'system');
+    assert.deepEqual(await f.counts(), { receipts: 3, events: 3 });
+  } finally { await f.cleanup(); }
+});
+
 test('PostgreSQL: concurrent duplicate deliveries share one durable receipt before revision checks', pgOptions, async () => {
   const f = await fixture();
   try {
