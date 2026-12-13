@@ -55,6 +55,8 @@ A second local rehearsal used the built site with PostgreSQL 18 behind HTTPS and
 
 A timed browser run used a 360px manager browser set three minutes ahead. Both clients showed the same frozen remainder and resumed together. A manual pick reset the next clock. At 30 seconds the server selected the queued player, the mobile confirmation for a different player became unavailable and the commissioner could pause and disable the clock. A separate PostgreSQL race between two expiry attempts and a late manager submission committed one pick.
 
+The [mobile sign-in](../validation/hosted-preview/mobile-sign-in.png) rehearsal used Chromium in an iPhone-sized viewport over local HTTPS. It covered incorrect credentials, retry, reload, WebSocket updates from a second browser, inviting a manager and signing out across two tabs. Both the desktop commissioner and the invited manager retained access. The launcher test also confirmed that restarting preserves the session and rotating credentials invalidates it. Testing on a physical iPhone is still pending.
+
 The table includes prior local rehearsals and the current automated suite.
 
 | Check | Result and scope |
@@ -62,7 +64,7 @@ The table includes prior local rehearsals and the current automated suite.
 | Workspace TypeScript checks | All six packages/apps pass |
 | Domain tests | 34 covering timer rules, draft history, legal matching, published lineups, position win bonuses, decimal reconciliation, locks, captures, early/late/boundary corrections, missing facts, schedule merge, and complete playoff replay |
 | Shared client tests | 10 covering session termination, refresh retries, reconnect ordering, response validation, uncertain acknowledgements, exact command identity, malformed WebSocket frames, and response-body timeout |
-| Server tests | 46 covering pick expiry, restart, invitation expiry and replacement, manager permissions, settlement locks, local and protected HTTP/WS behavior, async lifecycle, PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
+| Server tests | 53 covering browser sign-in, device-specific revocation, pick expiry, restart, invitation expiry and replacement, manager permissions, settlement locks, local and protected HTTP/WS behavior, async lifecycle, PostgreSQL adapter checks, and real PostgreSQL HTTP/WS integration. Covers migrations, concurrent writers, durable retries, rollback, privacy, and restart recovery |
 | Native tests | 5 covering active and paused countdowns, later-loss history, shared-bench destination, and changed-winner guard |
 | Hosted launcher tests | 3: invalid configuration cannot fall back to SQLite, database failures do not print credentials, and the PostgreSQL launcher preserves protected accepted state through restart |
 | Web build | Production bundle generated successfully |
@@ -75,7 +77,7 @@ An independent engineering review reproduced and verified fixes for unrelated sh
 
 Representative screenshots of the actual app are in [local validation](../validation/local-foundation/README.md). Earlier HTML prototypes remain separate design studies; their state does not flow into this app.
 
-The complete suite comprises 98 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
+The complete suite comprises 105 checks when `TEST_DATABASE_URL` points to a disposable PostgreSQL 18 instance. `npm run test:postgres` requires that setting. Ordinary `npm test` explicitly skips database integration cases if it is absent. PostgreSQL-backed [hosted rehearsal screenshots](../deployment/hosted-preview.md) are separate from a live hosting claim.
 
 ## Decisions and external gates
 

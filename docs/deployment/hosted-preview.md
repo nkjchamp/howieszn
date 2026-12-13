@@ -6,15 +6,16 @@ This protected preview uses fictional NFL data. The preview password signs in Al
 
 ## Live preview and verification
 
-[Open the protected preview](https://howieszn-preview.onrender.com) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
+[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
 
-Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all three releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. Authenticated manager and draft checks used a separate local PostgreSQL rehearsal.
+Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all four releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. After release 2026-12-13.4, fresh requests to both the homepage and `/sign-in` returned HTTP 200 with the commissioner sign-in form. All authenticated checks for that release used a separate local PostgreSQL rehearsal.
 
 | Release | Running commit | Change |
 | --- | --- | --- |
 | 2026-12-13.1 | `3ed677b8a1c6` | Draft layout, published lineup locks, draft history and connection recovery |
 | 2026-12-13.2 | `728883ba9834` | Private manager invitations, seat permissions and revocation |
 | 2026-12-13.3 | `e2b55a803a16` | Optional pick clocks, server autopicks and recovery after a restart |
+| 2026-12-13.4 | `388929c74de0` | [Mobile browser sign-in](../validation/hosted-preview/mobile-sign-in.png) and independent commissioner sessions |
 
 The user deployed revision `97e2c10` through Render and confirmed the following live browser checks on November 11, 2026:
 
@@ -31,6 +32,7 @@ These user-reported checks predate the December releases. Live persistence after
 2. Update only the `HOWIESZN_RELEASE` value in [render.yaml](../../render.yaml) for a normal release. Use the UTC date and next sequence, such as `2026-12-13.2`. Commit that label with the tested changes.
 3. Fast-forward `preview/protected-hosting` using `git push origin HEAD:refs/heads/preview/protected-hosting`. Render's [Blueprint sync](https://render.com/docs/infrastructure-as-code) applies the changed environment value and redeploys the service. Application auto-deploy stays off for ordinary source and documentation pushes.
 4. Read a fresh `/healthz` response. Check HTTP 200, `ok`, the release label and the first 12 characters of the release commit before sharing the link. A successful push alone cannot confirm deployment. If the service still reports the old build, check Blueprint sync and service build logs.
+5. Check the public entry point in a fresh browser session. Verify the home page and `/sign-in` show the commissioner form without a browser prompt, HTTP error text or private league data. Give device testers the direct `/sign-in` URL. Managers use their own private invite links.
 
 ## Resources and cost boundary
 
@@ -71,7 +73,11 @@ Build with `npm ci --include=dev && npm run build`. Development tools are requir
 | `HOWIESZN_RELEASE` | Reviewed release label set by the Blueprint |
 | `/healthz` | Public liveness, optional release label and shortened Render commit ID. No league or credential data |
 
-The preview gate, exact origin, and built web directory are validated before connecting to PostgreSQL or running migrations. Invalid database URLs and database initialization errors produce safe messages without logging credentials. Commissioner credentials or a valid manager session protect the application, assets, league API and WebSocket handshake. Only the health check and the exact `/api/join` invitation route are public. Opening the page does not redeem an invitation. The browser reads a one-time token from the URL fragment and clears it. The explicit join action exchanges it via a same-origin POST for a Secure, HttpOnly cookie. Keep invitation URLs out of logs, tickets and screenshots.
+The preview gate, exact origin, and built web directory are validated before connecting to PostgreSQL or running migrations. Invalid database URLs and database initialization errors produce safe messages without logging credentials. A valid session or existing commissioner Basic credentials protect the built application, league API and WebSocket handshake. The public routes serve only the health check, sign-in experience and invitation exchange.
+
+A signed-out browser navigating to the homepage sees the same form as [the direct sign-in URL](https://howieszn-preview.onrender.com/sign-in). The direct URL also works when an embedded browser omits HTML request headers. A standard form posts to `/sign-in` from the configured origin. Valid credentials create a seven-day HttpOnly, SameSite=Lax cookie with Secure enabled on the HTTPS preview. Signing out ends this browser's session across its open tabs. Other devices stay connected. Basic credentials remain supported for compatible clients. Unauthenticated API requests still return HTTP 401.
+
+Managers open the exact `/api/join` route. Opening the page does not redeem an invitation. The browser reads a one-time token from the URL fragment and clears it. The explicit join action exchanges it via a same-origin POST for a Secure, HttpOnly cookie. Keep invitation URLs out of logs, tickets and screenshots.
 
 Public allowed origins must use HTTPS and contain only scheme, hostname, and optional port, without a path or trailing slash. Loopback HTTP is supported for local testing. A custom domain requires updating the configured origin before using commands or WebSockets through that domain.
 
@@ -79,7 +85,7 @@ Public allowed origins must use HTTPS and contain only scheme, hostname, and opt
 
 PostgreSQL stores JSONB league snapshots, command receipts, revision events, and schema migrations. Every command locks the league row and atomically commits its accepted state, receipt, and event. Repeated command IDs resolve before stale-revision rejection; a failed transaction rolls back all related writes. Restarting preserves accepted state and original command identity.
 
-Schema version 3 adds manager access records. Only token hashes are stored. Legacy commissioner command IDs remain valid and manager receipts are scoped by actor. Earlier binaries reject the newer schema. For rollback, use a compatible build or forward fix and preserve the database.
+Schema version 3 adds manager access records. Version 4 adds separate commissioner sessions per browser. Only token hashes are stored. Changing the preview credentials invalidates existing commissioner cookies. Legacy commissioner command IDs remain valid and manager receipts are scoped by actor. Earlier binaries reject the newer schema. For rollback, use a compatible build or forward fix and preserve the database.
 
 The cloud preview starts with a fresh fictional league. It does not copy or delete the existing local SQLite database. If actual SQLite records later need transferring, migrate snapshots, revisions, receipts, and events together through a reviewed paused-write cutover.
 
@@ -93,7 +99,7 @@ Local integration checks used a real PostgreSQL 18 database. They cover simultan
 
 Chromium also exercised the PostgreSQL-backed application behind a local HTTPS terminator with real WSS connections. Two tabs synchronized without refresh. Custom position scoring, all ninety-six picks, final scores, and capture survived refresh and backend restart; the 390px view had no overflow or JavaScript errors. Temporary credentials, certificates, servers, and QA schemas were cleaned afterward. [Desktop capture](../validation/hosted-preview/postgres-capture.png), [after restart](../validation/hosted-preview/postgres-after-restart.png), and [mobile](../validation/hosted-preview/postgres-mobile.png) show that local rehearsal, not a live Render deployment.
 
-Before calling the live preview ready, verify its HTTPS login prompt, Connected status, two-tab updates, mobile layout, and persistence after one live restart or redeploy. A successful local rehearsal does not validate the actual hosting account, database binding, TLS routing, or current charges.
+Before calling the live preview ready, verify its HTTPS sign-in form, Connected status, two-tab updates, mobile layout, and persistence after one live restart or redeploy. A successful local rehearsal does not validate the actual hosting account, database binding, TLS routing, or current charges.
 
 ## Configuration evidence
 

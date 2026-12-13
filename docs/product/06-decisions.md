@@ -45,6 +45,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | Invite people to existing fixture seats by single-use links valid for 24 hours. Allow one seven-day browser session per manager. | This supports a small mobile and desktop rehearsal without distributing the commissioner password. A replacement takes effect on redemption. Revocation preserves teams, picks, queues and lineups. |
 | Publish tested preview milestones through the existing Render Blueprint and check the running commit. | The user requested periodic device testing. A release label change triggers a service sync while ordinary code pushes keep automatic application deployment off. |
 | Make the pick clock optional. Default to off and allow 30, 60, 90 or 120 seconds. Resolve deadlines on the server. | Existing drafts stay untimed. Timed turns reward queue preparation, then fall back to the best eligible rank. On restart only the overdue turn resolves, so the next manager gets the full interval. See [draft timing](13-build-status-and-decisions.md#timed-snake-draft). |
+| Give the commissioner a web sign-in form with independent seven-day browser sessions. Keep manager access invitation-only. | An iPhone in-app browser displayed a raw authentication error instead of a prompt. The form works without browser-specific prompts. [Mobile checks](13-build-status-and-decisions.md#validation-evidence) cover retry, persistence and sign-out. |
 
 These decisions apply to the working replay. The timing of initial live publication and the final tiebreak fallback remain open.
 

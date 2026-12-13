@@ -33,7 +33,7 @@ The native launcher stores Expo's local settings under `.local/expo-settings` wi
 
 ## Protected hosted preview
 
-Live preview: [howieszn-preview.onrender.com](https://howieszn-preview.onrender.com). The user verified sign-in, Connected status, two-tab updates, and saved state after reload. The preview password grants commissioner access. Keep it private.
+[Sign in to Howieszn](https://howieszn-preview.onrender.com/sign-in) as the preview commissioner. The username defaults to `preview`. Use the existing password from **Render → howieszn-preview → Environment → PREVIEW_PASSWORD**. Keep that password private. Browser sessions last seven days and survive preview deployments. Use **Sign out** at the bottom of the page to end access on that browser.
 
 The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render Node application with managed PostgreSQL and a generated preview password. [render.yaml](render.yaml) is the deployment recipe. `npm run preview` serves the built website, API, and WebSockets together and requires `DATABASE_URL` plus its password/origin settings before startup. The host supplies the database connection privately; it never belongs in the client bundle. Creating these files does not deploy or create billable resources.
 
@@ -71,7 +71,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **98 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite has **105 checks** across domain rules, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 
