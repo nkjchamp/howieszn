@@ -32,8 +32,8 @@ async function fixture(t: TestContext) {
   const post = (path: string, Cookie: string, body: unknown) => fetch(base + path, {
     method: 'POST', headers: { Cookie, Origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  function submit(origin: string | null, suppliedPassword = password, contentType = 'application/x-www-form-urlencoded') {
-    return fetch(base + '/sign-in', {
+  function submit(origin: string | null, suppliedPassword = password, { action = '/sign-in', contentType = 'application/x-www-form-urlencoded' } = {}) {
+    return fetch(base + action, {
       method: 'POST', redirect: 'manual',
       headers: { ...html, 'Content-Type': contentType, ...(origin ? { Origin: origin } : {}) },
       body: new URLSearchParams({ username, password: suppliedPassword }),
@@ -94,7 +94,7 @@ test('sign-in rejects missing or foreign origins and reports bad credentials wit
     assert.equal(denied.status, 403);
     assert.equal(denied.headers.has('set-cookie'), false);
   }
-  const unsupported = await submit(Origin, password, 'text/plain');
+  const unsupported = await submit(Origin, password, { contentType: 'text/plain' });
   assert.ok(unsupported.status === 415 || unsupported.status === 400);
   assert.equal(unsupported.headers.has('set-cookie'), false);
   const wrong = randomBytes(32).toString('base64url');
@@ -106,6 +106,55 @@ test('sign-in rejects missing or foreign origins and reports bad credentials wit
   const body = await response.text();
   assert.match(body, /<form\b/i);
   assert.ok(!body.includes(wrong) && !body.includes(password) && !body.includes(appShell));
+});
+
+test('practice links retain their destination through sign-in and serve the protected app without requiring HTML Accept', async t => {
+  const { get, post, submit, password, basic } = await fixture(t);
+  const action = '/sign-in?next=practice';
+  const form = /<form\b[^>]*action="\/sign-in\?next=practice"/i;
+  for (const response of [await get('/practice'), await get('/practice?next=https://other.example', html)]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.has('www-authenticate'), false);
+    assert.match(response.headers.get('cache-control')!, /no-store/);
+    const page = await response.text();
+    assert.match(page, form);
+    assert.ok(!page.includes(appShell) && !page.includes('other.example'));
+  }
+  const wrong = randomBytes(16).toString('hex');
+  const failed = await submit(Origin, wrong, { action });
+  assert.equal(failed.status, 401);
+  assert.equal(failed.headers.has('set-cookie'), false);
+  const retry = await failed.text();
+  assert.match(retry, form);
+  assert.ok(!retry.includes(wrong) && !retry.includes(password));
+  const signedIn = await submit(Origin, password, { action });
+  assert.equal(signedIn.status, 303);
+  assert.equal(signedIn.headers.get('location'), '/practice');
+  const Cookie = signedIn.headers.get('set-cookie')!.split(';')[0];
+  assert.equal(await (await get('/practice', { Cookie })).text(), appShell);
+  assert.equal(await (await get('/practice?from=mobile', { ...basic, Accept: '*/*' })).text(), appShell);
+  const invite = await post('/api/managers/invite', Cookie, { managerId: 'jordan' });
+  const { token } = await invite.json() as { token: string };
+  const joined = await post('/api/join', '', { token });
+  const manager = { Cookie: joined.headers.get('set-cookie')!.split(';')[0] };
+  assert.equal(await (await get('/practice', manager)).text(), appShell);
+  assert.equal((await (await get('/api/league', manager)).json() as LeagueEnvelope).viewerId, 'jordan');
+});
+
+test('practice sign-in requires the preview origin and accepts only the fixed practice action', async t => {
+  const { submit, password } = await fixture(t);
+  for (const origin of [null, 'https://other.example']) {
+    const denied = await submit(origin, password, { action: '/sign-in?next=practice' });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.has('set-cookie'), false);
+    assert.equal(denied.headers.has('location'), false);
+  }
+  for (const action of ['/sign-in?next=https://other.example', '/sign-in?next=practice&next=//other.example']) {
+    const denied = await submit(Origin, password, { action });
+    assert.ok(denied.status >= 400);
+    assert.equal(denied.headers.has('set-cookie'), false);
+    assert.equal(denied.headers.has('location'), false);
+  }
 });
 
 test('a commissioner session opens the app, manages invitations and writes as Alex without switching seats', async t => {

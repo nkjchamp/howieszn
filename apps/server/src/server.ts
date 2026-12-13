@@ -7,7 +7,7 @@ import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { browserAccess, type Viewer } from './access.ts';
 import { serveJoin } from './join.ts';
-import { serveSignIn } from './sign-in.ts';
+import { PRACTICE_SIGN_IN, serveSignIn } from './sign-in.ts';
 import { createDraftClock } from './draft-clock.ts';
 import { LeagueStore, VIEWER_ID } from './store.ts';
 import { RequestError, validateCommandRequest } from './validation.ts';
@@ -75,7 +75,7 @@ async function readSignIn(request: IncomingMessage) {
 function browserPage(request: IncomingMessage) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
   const path = request.url?.split('?')[0];
-  if (path === '/sign-in') return true;
+  if (path === '/sign-in' || path === '/practice') return true;
   return (path === '/' || path === '/index.html') &&
     (wantsHtml(request.headers.accept) || request.headers['sec-fetch-mode'] === 'navigate' || request.headers['sec-fetch-dest'] === 'document');
 }
@@ -159,8 +159,11 @@ export function createServer(options: ServerOptions): ServerApplication {
   }
   const server = createHttpServer(async (request, response) => {
     let viewer: Viewer | undefined;
+    const target = request.url ?? '/';
+    // Only these two form actions can create sessions. Never redirect to a supplied URL.
+    const signingIn = preview && request.method === 'POST' && (target === '/sign-in' || target === PRACTICE_SIGN_IN);
+    const practice = target.split('?')[0] === '/practice' || target === PRACTICE_SIGN_IN;
     try {
-      const target = request.url ?? '/';
       if (preview && target.split('?')[0] === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) {
         const release = process.env.HOWIESZN_RELEASE;
         const commit = process.env.RENDER_GIT_COMMIT;
@@ -176,7 +179,6 @@ export function createServer(options: ServerOptions): ServerApplication {
         return;
       }
       const joining = target === '/api/join' && request.method === 'POST';
-      const signingIn = preview && target === '/sign-in' && request.method === 'POST';
       if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin, Accept');
       if (!joining && !signingIn) viewer = await access.viewer(request);
       const url = new URL(target, 'http://localhost');
@@ -186,7 +188,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (!origin || !preview.allowsOrigin(origin)) throw new RequestError(403, 'ORIGIN_NOT_ALLOWED', 'Open the preview in your browser and sign in again.');
         const { username, password } = await readSignIn(request);
         const cookie = await access.signIn(request, username, password);
-        response.writeHead(303, { 'Set-Cookie': cookie, 'Cache-Control': 'no-store', Location: '/' });
+        response.writeHead(303, { 'Set-Cookie': cookie, 'Cache-Control': 'no-store', Location: practice ? '/practice' : '/' });
         response.end();
         return;
       }
@@ -203,7 +205,7 @@ export function createServer(options: ServerOptions): ServerApplication {
       }
       if (!viewer) throw new RequestError(401, 'INVALID_SESSION', 'Sign in to access this league.');
       if (preview && pathname === '/sign-in' && browserPage(request)) {
-        response.writeHead(303, { 'Cache-Control': 'no-store', Location: '/' });
+        response.writeHead(303, { 'Cache-Control': 'no-store', Location: practice ? '/practice' : '/' });
         response.end();
         return;
       }
@@ -250,7 +252,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         json(response, 200, { ...result.envelope, ...sessionInfo(viewer) });
         return;
       }
-      if (preview && await preview.serve(request, response, pathname)) return;
+      if (preview && await preview.serve(request, response, pathname === '/practice' ? '/' : pathname)) return;
       throw new RequestError(404, 'NOT_FOUND', 'Unknown local API route.');
     } catch (error) {
       if (response.destroyed || response.writableEnded) return;
@@ -259,13 +261,13 @@ export function createServer(options: ServerOptions): ServerApplication {
       const status = error instanceof RequestError ? error.status : error instanceof DomainError ? (/FORBIDDEN|UNAUTHORIZED|NOT_OWNER|PERMISSION/.test(code) ? 403 : 400) : 500;
       const message = known ? error.message : 'The local server could not complete the action.';
       let envelope: Record<string, unknown> = {};
-      if (preview && request.method === 'POST' && request.url === '/sign-in') {
+      if (signingIn) {
         request.resume();
-        serveSignIn(response, { username: preview.username, status, error: known ? message : 'Sign-in is temporarily unavailable. Try again shortly.' });
+        serveSignIn(response, { username: preview.username, practice, status, error: known ? message : 'Sign-in is temporarily unavailable. Try again shortly.' });
         return;
       }
       if (preview && browserPage(request) && (code === 'PREVIEW_AUTH_REQUIRED' || code === 'INVALID_SESSION')) {
-        serveSignIn(response, { username: preview.username,
+        serveSignIn(response, { username: preview.username, practice,
           error: code === 'INVALID_SESSION' ? 'Your session ended. Sign in again or use a new manager invitation.' : undefined });
         return;
       }

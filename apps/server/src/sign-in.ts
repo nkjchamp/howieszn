@@ -1,13 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 
+export const PRACTICE_SIGN_IN = '/sign-in?next=practice';
+
 function escapeHtml(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 /** A standard form also works in mobile browsers without HTTP authentication prompts. */
-export function serveSignIn(response: ServerResponse, options: { username: string; error?: string; status?: number }): void {
+export function serveSignIn(response: ServerResponse, options: { username: string; error?: string; status?: number; practice?: boolean }): void {
   const nonce = randomBytes(18).toString('base64');
   response.writeHead(options.status ?? 200, {
     'Content-Type': 'text/html; charset=utf-8',
@@ -80,7 +82,7 @@ export function serveSignIn(response: ServerResponse, options: { username: strin
         </g>
       </svg>
     </header>
-    <form method="post" action="/sign-in" enctype="application/x-www-form-urlencoded" aria-labelledby="title">
+    <form method="post" action="${options.practice ? PRACTICE_SIGN_IN : '/sign-in'}" enctype="application/x-www-form-urlencoded" aria-labelledby="title">
       <small>Commissioner access</small>
       <h1 id="title">Sign in</h1>
       <p>Use your existing preview username and password.</p>
