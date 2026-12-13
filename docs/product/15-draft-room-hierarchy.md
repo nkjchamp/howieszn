@@ -34,7 +34,13 @@ At widths of 900px and below, Players, Queue, Roster, and Board are separate wor
 
 Queue reordering supports keyboard controls. A keyboard move restores focus to the same player's logical enabled move control after saving, including a fallback when the player reaches a boundary. Typing in search, changing teams, or focusing another row prevents focus restoration from interrupting that newer intent. Pointer moves do not trigger keyboard-only restoration.
 
-## Validation
+## Timed drafts on web
+
+The [commissioner](../validation/timed-draft/manager-access.png) can invite managers, then enable the clock in the [draft lobby](../validation/timed-draft/lobby.png). The [desktop header](../validation/timed-draft/desktop.png) shows the remaining time next to the team picking. On taller phones the turn stays visible while [browsing players](../validation/timed-draft/players.png). [Confirmation](../validation/timed-draft/confirmation.png) repeats the destination and countdown. If the server resolves the turn first, the open dialog blocks submission and asks the manager to review the new turn.
+
+These images come from the local PostgreSQL rehearsal on December 13, 2026. See the [timing rules](13-build-status-and-decisions.md#timed-snake-draft) for eligibility, pauses and server recovery.
+
+## Validation of the original layout
 
 | Viewport / scenario | Result |
 | --- | --- |

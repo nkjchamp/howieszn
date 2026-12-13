@@ -8,12 +8,13 @@ This protected preview uses fictional NFL data. The preview password signs in Al
 
 [Open the protected preview](https://howieszn-preview.onrender.com) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
 
-Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for both releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. Authenticated manager and draft checks used a separate local PostgreSQL rehearsal.
+Fresh public health checks via Firecrawl on December 13, 2026 returned HTTP 200 for all three releases below. The workspace shell cannot reach the service directly. The invitation page also returned HTTP 200 and showed guidance for a missing link without disclosing any league data. Authenticated manager and draft checks used a separate local PostgreSQL rehearsal.
 
 | Release | Running commit | Change |
 | --- | --- | --- |
 | 2026-12-13.1 | `3ed677b8a1c6` | Draft layout, published lineup locks, draft history and connection recovery |
 | 2026-12-13.2 | `728883ba9834` | Private manager invitations, seat permissions and revocation |
+| 2026-12-13.3 | `e2b55a803a16` | Optional pick clocks, server autopicks and recovery after a restart |
 
 The user deployed revision `97e2c10` through Render and confirmed the following live browser checks on November 11, 2026:
 
