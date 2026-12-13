@@ -80,11 +80,12 @@ function validateRules(value: unknown): asserts value is LeagueRules {
 }
 
 export interface CommandRequest { commandId: string; expectedRevision: number; command: Command }
+export const MAX_COMMAND_ID_LENGTH = 160;
 
 export function validateCommandRequest(value: unknown): CommandRequest {
   rejectUnsafe(value);
   const envelope = object(value, 'Request'); keys(envelope, ['commandId', 'expectedRevision', 'command']);
-  string(envelope.commandId, 'commandId', 160); integer(envelope.expectedRevision, 'expectedRevision');
+  string(envelope.commandId, 'commandId', MAX_COMMAND_ID_LENGTH); integer(envelope.expectedRevision, 'expectedRevision');
   const command = object(envelope.command, 'Command'); string(command.type, 'Command type');
   switch (command.type) {
     case 'league.rename': keys(command, ['type', 'name']); string(command.name, 'League name', 100); break;

@@ -34,7 +34,7 @@ try {
   app = createServer({ store, port, host: process.env.HOST || '0.0.0.0', preview });
   const address = await app.listen();
   console.log(`Howieszn protected PostgreSQL fixture preview listening on port ${address.port}.`);
-  console.log('Shared demo identity; HTTP, API, assets and WebSockets require preview credentials.');
+  console.log('Commissioner login and invited manager sessions protect league data.');
   let stopping = false;
   async function stop() {
     if (stopping) return;

@@ -38,7 +38,7 @@ test('revision conflicts retain the authoritative snapshot and exact command ide
 function subscribe() {
   class Socket {
     static last: Socket;
-    onopen?: () => void; onclose?: () => void; onerror?: () => void; onmessage?: (event: { data: string }) => void;
+    onopen?: () => void; onclose?: (event?: { code: number }) => void; onerror?: () => void; onmessage?: (event: { data: string }) => void;
     constructor(_url: string) { Socket.last = this; }
     close() { this.onclose?.(); }
     frame(data: unknown) { this.onmessage?.({ data: JSON.stringify(data) }); }
@@ -46,12 +46,12 @@ function subscribe() {
     changed(revision: number) { this.frame({ type: 'changed', revision }); }
   }
   Object.defineProperty(globalThis, 'WebSocket', { configurable: true, writable: true, value: Socket });
-  const revisions: number[] = [], statuses: string[] = [];
+  const revisions: number[] = [], statuses: string[] = [], errors: string[] = [];
   const stop = createLeagueClient('http://127.0.0.1:4000').subscribe(
-    value => revisions.push(value.state.revision), status => statuses.push(status), () => revisions.at(-1) ?? -1,
+    value => revisions.push(value.state.revision), status => statuses.push(status), () => revisions.at(-1) ?? -1, error => errors.push(error.code),
   );
   Socket.last.onopen?.();
-  return { Socket, revisions, status: () => statuses.at(-1), stop, refresh: stop.refresh };
+  return { Socket, revisions, errors, status: () => statuses.at(-1), stop, refresh: stop.refresh };
 }
 test('malformed realtime frames are ignored; a valid reconnect snapshot is delivered', () => {
   const { Socket, revisions, status, stop } = subscribe();
@@ -142,4 +142,24 @@ test('a response that sends headers but never finishes its body also times out s
     const address = server.address() as AddressInfo;
     await assert.rejects(createLeagueClient(`http://127.0.0.1:${address.port}`, { requestTimeoutMs: 50 }).send({ type: 'draft.start' }, 0), (error: unknown) => error instanceof ClientError && error.code === 'UNCERTAIN_DELIVERY');
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+});
+
+test('revoked and expired manager sessions stop reconnecting and reject late state', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const source of ['socket', 'http']) {
+    const { Socket, status, errors, revisions, refresh } = subscribe();
+    const active = Socket.last;
+    active.snapshot(1);
+    if (source === 'socket') active.onclose?.({ code: 4001 });
+    else {
+      globalThis.fetch = async () => json({ error: { code: 'INVALID_SESSION' } }, 401);
+      await refresh();
+    }
+    t.mock.timers.tick(10000);
+    active.snapshot(2);
+    assert.equal(Socket.last, active);
+    assert.equal(status(), 'offline');
+    assert.deepEqual(errors, ['INVALID_SESSION']);
+    assert.deepEqual(revisions, [1]);
+  }
 });

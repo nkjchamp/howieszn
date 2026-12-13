@@ -95,7 +95,7 @@ test('invalid or missing preview configuration fails before opening the database
   } finally { await rm(files.dir, { recursive: true, force: true }); }
 });
 
-test('only the minimal health probe is public; failures do not reveal league data', async () => {
+test('health probe and authentication failures do not reveal league data', async () => {
   const app = await previewFixture();
   try {
     const health = await fetch(`${app.base}/healthz`);

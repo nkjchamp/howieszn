@@ -4,19 +4,63 @@ import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { canonical, RequestError } from './validation.ts';
+import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
+import type { CommandResult, ManagerAccess } from './storage.ts';
 
 export const VIEWER_ID = 'alex';
 const LEAGUE_ID = 'demo-league';
 export interface PublicEvent { revision: number; type: string; summary: string; at: number }
 export interface LeagueEnvelope {
   state: LeagueState;
-  viewerId: typeof VIEWER_ID;
+  viewerId: string;
   serverTime: number;
   capabilities: { fixture: true; liveProvider: false; storage: 'sqlite' | 'postgres' };
 }
 export interface CommandEnvelope extends LeagueEnvelope { duplicate: boolean; committedRevision: number }
+
+// Legacy Alex receipts keep their original keys. The HTTP contract limits command
+// IDs to 160 characters, so a longer JSON tuple cannot alias any legacy ID.
+export function receiptKey(actorId: string, commandId: string): string {
+  if (commandId.length > MAX_COMMAND_ID_LENGTH) throw new RequestError(400, 'INVALID_REQUEST', 'Command ID is too long.');
+  return actorId === VIEWER_ID ? commandId : JSON.stringify([actorId, commandId]).padStart(MAX_COMMAND_ID_LENGTH + 1, '#');
+}
+
+function eligibleManagers(state: LeagueState) {
+  return state.managers.filter(manager => state.fixture && !manager.commissioner && manager.id !== VIEWER_ID
+    && state.teams.some(team => team.managerId === manager.id));
+}
+export function requireManager(state: LeagueState, managerId: string): void {
+  if (!eligibleManagers(state).some(manager => manager.id === managerId)) {
+    throw new RequestError(400, 'INVALID_MANAGER', 'Choose a non-commissioner manager in this fixture.');
+  }
+}
+export function requireGrant(hash: string, expiresAt: number, now: number): void {
+  if (!hash || !Number.isSafeInteger(expiresAt) || expiresAt <= now) {
+    throw new RequestError(400, 'INVALID_INVITE', 'Access must have a valid token and a future expiration.');
+  }
+}
+export function invalidInvite(): RequestError {
+  return new RequestError(400, 'INVALID_INVITE', 'This invitation is invalid or has expired.');
+}
+export function invalidSession(): RequestError {
+  return new RequestError(401, 'INVALID_SESSION', 'Your manager session is no longer active. Ask the commissioner for a new invitation.');
+}
+
+export interface AccessRow {
+  manager_id: string;
+  invite_expires_at: number | string | null;
+  session_expires_at: number | string | null;
+}
+export function accessSummary(state: LeagueState, rows: AccessRow[], now: number): ManagerAccess[] {
+  function active(value: number | string | null | undefined) {
+    return value != null && Number(value) > now ? Number(value) : null;
+  }
+  return eligibleManagers(state).map(({ id }) => {
+    const row = rows.find(entry => entry.manager_id === id);
+    return { managerId: id, inviteExpiresAt: active(row?.invite_expires_at), sessionExpiresAt: active(row?.session_expires_at) };
+  });
+}
 
 export class LeagueStore {
   readonly db: DatabaseSync;
@@ -27,7 +71,7 @@ export class LeagueStore {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version > 2) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
+    if (version.user_version > 3) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
     this.db.exec(`
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
@@ -40,6 +84,11 @@ export class LeagueStore {
         type TEXT NOT NULL, summary TEXT NOT NULL, created_at INTEGER NOT NULL,
         UNIQUE (league_id, revision)
       );
+      CREATE TABLE IF NOT EXISTS manager_access (
+        league_id TEXT NOT NULL REFERENCES leagues(id), manager_id TEXT NOT NULL,
+        invite_hash TEXT, invite_expires_at INTEGER, session_hash TEXT, session_expires_at INTEGER,
+        PRIMARY KEY (league_id, manager_id), UNIQUE (league_id, invite_hash), UNIQUE (league_id, session_hash)
+      );
       COMMIT;
     `);
     // Preserve local fixture history and receipts when introducing the selected
@@ -51,7 +100,7 @@ export class LeagueStore {
         const state = JSON.parse(row.state_json) as LeagueState;
         if (addCorrectionDefault(state)) this.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(state), row.id);
       }
-      this.db.exec('PRAGMA user_version = 2; COMMIT;');
+      this.db.exec('PRAGMA user_version = 3; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
     if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(LEAGUE_ID)) {
       const seed = structuredClone(options.seed ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
@@ -64,34 +113,85 @@ export class LeagueStore {
     if (!row) throw new Error('Local league is missing.');
     return JSON.parse(row.state_json) as LeagueState;
   }
-  envelope(state = this.load()): LeagueEnvelope {
-    return { state: getPublicView(state, VIEWER_ID), viewerId: VIEWER_ID, serverTime: this.now(), capabilities: { fixture: true, liveProvider: false, storage: 'sqlite' } };
+  envelope(state = this.load(), actorId = VIEWER_ID): LeagueEnvelope {
+    return { state: getPublicView(state, actorId), viewerId: actorId, serverTime: this.now(), capabilities: { fixture: true, liveProvider: false, storage: 'sqlite' } };
   }
-  command(request: CommandRequest): { envelope: CommandEnvelope; changed: boolean } {
-    const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
+  private write<T>(operation: (state: LeagueState) => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const previous = this.db.prepare('SELECT payload_hash, revision FROM command_receipts WHERE league_id = ? AND command_id = ?').get(LEAGUE_ID, request.commandId) as { payload_hash: string; revision: number } | undefined;
-      const current = this.load();
+      const result = operation(this.load());
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) { try { this.db.exec('ROLLBACK'); } catch { /* Preserve the original transaction failure. */ } throw error; }
+  }
+  issueInvite(managerId: string, inviteHash: string, expiresAt: number): void {
+    this.write(state => {
+      requireManager(state, managerId);
+      requireGrant(inviteHash, expiresAt, this.now());
+      this.db.prepare(`INSERT INTO manager_access (league_id, manager_id, invite_hash, invite_expires_at)
+        VALUES (?, ?, ?, ?) ON CONFLICT (league_id, manager_id) DO UPDATE SET
+        invite_hash = excluded.invite_hash, invite_expires_at = excluded.invite_expires_at`)
+        .run(LEAGUE_ID, managerId, inviteHash, expiresAt);
+    });
+  }
+  redeemInvite(inviteHash: string, sessionHash: string, expiresAt: number): string {
+    return this.write(state => {
+      const now = this.now();
+      requireGrant(sessionHash, expiresAt, now);
+      const row = this.db.prepare(`UPDATE manager_access SET invite_hash = NULL, invite_expires_at = NULL,
+        session_hash = ?, session_expires_at = ? WHERE league_id = ? AND invite_hash = ? AND invite_expires_at > ?
+        RETURNING manager_id`).get(sessionHash, expiresAt, LEAGUE_ID, inviteHash, now);
+      if (!row) throw invalidInvite();
+      const managerId = row.manager_id as string;
+      requireManager(state, managerId);
+      return managerId;
+    });
+  }
+  resolveSession(sessionHash: string): string | null {
+    const row = this.db.prepare(`SELECT manager_id FROM manager_access
+      WHERE league_id = ? AND session_hash = ? AND session_expires_at > ?`).get(LEAGUE_ID, sessionHash, this.now());
+    return row ? row.manager_id as string : null;
+  }
+  endSession(sessionHash: string): boolean {
+    return this.write(() => this.db.prepare(`UPDATE manager_access SET session_hash = NULL, session_expires_at = NULL
+      WHERE league_id = ? AND session_hash = ?`).run(LEAGUE_ID, sessionHash).changes === 1);
+  }
+  revokeAccess(managerId: string): void {
+    this.write(state => {
+      requireManager(state, managerId);
+      this.db.prepare('DELETE FROM manager_access WHERE league_id = ? AND manager_id = ?').run(LEAGUE_ID, managerId);
+    });
+  }
+  accessList(): ManagerAccess[] {
+    const rows = this.db.prepare('SELECT manager_id, invite_expires_at, session_expires_at FROM manager_access WHERE league_id = ?').all(LEAGUE_ID);
+    return accessSummary(this.load(), rows as unknown as AccessRow[], this.now());
+  }
+  command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string): CommandResult {
+    const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
+    const key = receiptKey(actorId, request.commandId);
+    return this.write(current => {
+      if (actorId !== VIEWER_ID) {
+        if (!sessionHash || this.resolveSession(sessionHash) !== actorId) throw invalidSession();
+        requireManager(current, actorId);
+      }
+      const previous = this.db.prepare('SELECT payload_hash, revision FROM command_receipts WHERE league_id = ? AND command_id = ?').get(LEAGUE_ID, key) as { payload_hash: string; revision: number } | undefined;
       if (previous) {
         if (previous.payload_hash !== hash) throw new RequestError(409, 'IDEMPOTENCY_CONFLICT', 'This command ID was already used for a different action.');
-        const envelope = this.envelope(current);
-        this.db.exec('COMMIT');
+        const envelope = this.envelope(current, actorId);
         return { envelope: { ...envelope, duplicate: true, committedRevision: previous.revision }, changed: false };
       }
       if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
-      const next = applyCommand(current, request.command, { actorId: VIEWER_ID, now: this.now() });
+      const next = applyCommand(current, request.command, { actorId, now: this.now() });
       const changed = next.revision !== current.revision;
       if (changed) {
         this.db.prepare('UPDATE leagues SET revision = ?, state_json = ? WHERE id = ? AND revision = ?').run(next.revision, JSON.stringify(next), LEAGUE_ID, current.revision);
         // Public summaries intentionally omit command payloads and private queue contents.
         this.db.prepare('INSERT INTO events (league_id, revision, type, summary, created_at) VALUES (?, ?, ?, ?, ?)').run(LEAGUE_ID, next.revision, request.command.type, publicSummary(request.command.type), this.now());
       }
-      this.db.prepare('INSERT INTO command_receipts (league_id, command_id, payload_hash, revision, created_at) VALUES (?, ?, ?, ?, ?)').run(LEAGUE_ID, request.commandId, hash, next.revision, this.now());
-      const envelope = this.envelope(next);
-      this.db.exec('COMMIT');
+      this.db.prepare('INSERT INTO command_receipts (league_id, command_id, payload_hash, revision, created_at) VALUES (?, ?, ?, ?, ?)').run(LEAGUE_ID, key, hash, next.revision, this.now());
+      const envelope = this.envelope(next, actorId);
       return { envelope: { ...envelope, duplicate: false, committedRevision: next.revision }, changed };
-    } catch (error) { try { this.db.exec('ROLLBACK'); } catch { /* Preserve the original transaction failure. */ } throw error; }
+    });
   }
   events(since: number, limit = 200): { events: PublicEvent[]; revision: number; truncated: boolean } {
     const rows = this.db.prepare('SELECT revision, type, summary, created_at AS at FROM events WHERE league_id = ? AND revision > ? ORDER BY revision LIMIT ?').all(LEAGUE_ID, since, limit + 1) as unknown as PublicEvent[];

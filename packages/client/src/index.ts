@@ -92,6 +92,10 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         try { value = await request('/api/league'); }
         catch (cause) {
           if (stopped || id !== readId) return;
+          if (cause instanceof ClientError && cause.code === 'INVALID_SESSION') {
+            endAccess();
+            return;
+          }
           onReadError?.(cause as ClientError);
           retryRead();
           return;
@@ -130,7 +134,12 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
             void refresh();
           }
         };
-        current.onerror = current.onclose = () => {
+        current.onclose = event => {
+          if (stopped || current !== socket) return;
+          if (event?.code === 4001) { endAccess(); return; }
+          retry();
+        };
+        current.onerror = () => {
           if (stopped || current !== socket) return;
           retry();
           current.close();
@@ -150,6 +159,11 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         clearTimeout(reconnectTimer);
         clearTimeout(reloadTimer);
         socket?.close();
+      }
+      function endAccess() {
+        unsubscribe();
+        onStatus('offline');
+        onReadError?.(new ClientError('INVALID_SESSION', 'Manager access ended. Ask your commissioner for a new link.'));
       }
       connect();
       return Object.assign(unsubscribe, { refresh });
@@ -181,7 +195,13 @@ export function useLeague(baseUrl: string) {
       value => { receive(value); if (!uncertain.current) setError(null); },
       setStatus,
       () => revision.current,
-      error => { if (!uncertain.current) setError(error); setLoading(false); },
+      error => {
+        if (error.code === 'INVALID_SESSION') {
+          setState(null);
+          setError(error);
+        } else if (!uncertain.current) setError(error);
+        setLoading(false);
+      },
     );
     subscription.current = active;
     void active.refresh();

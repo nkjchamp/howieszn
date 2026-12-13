@@ -193,7 +193,7 @@ test('PostgreSQL: concurrent boot seeds once and existing settings are not overw
     assert.equal((await stores[0].load()).rules.correctionWindowHours, 24);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3]);
   } finally { await f.cleanup(); }
 });
 
@@ -212,7 +212,7 @@ test('PostgreSQL: simultaneous first boot initializes an empty namespace without
     assert.equal(first.revision, 0);
     assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3]);
   } finally { await f.cleanup(); }
 });
 
@@ -228,9 +228,91 @@ test('PostgreSQL: fixture migration adds only missing correction defaults and re
     const duplicate = await migrated.command({ commandId: 'before-migration', expectedRevision: 0, command: { type: 'league.rename', name: 'Preserve legacy history' } });
     assert.equal(duplicate.envelope.duplicate, true);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
-    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (3, $1)`, [NOW]);
+    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (4, $1)`, [NOW]);
     await assert.rejects(f.open(), /newer than this application/);
     assert.deepEqual(await migrated.load(), before);
+  } finally { await f.cleanup(); }
+});
+
+test('PostgreSQL: only one process can redeem an invite, and replacing or revoking access invalidates the old session', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const second = await f.open();
+    for (const id of ['alex', 'missing']) {
+      await assert.rejects(f.store.issueInvite(id, 'invalid', NOW + 100), isCode('INVALID_MANAGER'));
+    }
+    await f.store.issueInvite('jordan', 'invite-a', NOW + 100);
+    const attempts = await Promise.allSettled([
+      f.store.redeemInvite('invite-a', 'session-a', NOW + 200),
+      second.redeemInvite('invite-a', 'session-b', NOW + 200),
+    ]);
+    const rejected = attempts.filter(result => result.status === 'rejected');
+    assert.equal(rejected.length, 1);
+    assert.ok(isCode('INVALID_INVITE')(rejected[0].reason));
+    const active = attempts[0].status === 'fulfilled' ? 'session-a' : 'session-b';
+    await second.issueInvite('jordan', 'invite-b', NOW + 100);
+    assert.equal(await f.store.resolveSession(active), 'jordan');
+    assert.deepEqual((await f.store.accessList()).find(row => row.managerId === 'jordan'),
+      { managerId: 'jordan', inviteExpiresAt: NOW + 100, sessionExpiresAt: NOW + 200 });
+    assert.equal(await f.store.redeemInvite('invite-b', 'session-c', NOW + 200), 'jordan');
+    assert.equal(await second.resolveSession(active), null);
+    await f.store.issueInvite('jordan', 'invite-c', NOW + 100);
+    const expired = await f.open({ now: () => NOW + 200 });
+    assert.equal(await expired.resolveSession('session-c'), null);
+    await assert.rejects(expired.redeemInvite('invite-c', 'expired', NOW + 300), isCode('INVALID_INVITE'));
+    await second.revokeAccess('jordan');
+    assert.equal(await f.store.resolveSession('session-c'), null);
+    await assert.rejects(f.store.redeemInvite('invite-c', 'revoked', NOW + 300), isCode('INVALID_INVITE'));
+    assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
+  } finally { await f.cleanup(); }
+});
+
+test('PostgreSQL: sign-out preserves outstanding invites and cannot clear a newer session from another process', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const second = await f.open();
+    await f.store.issueInvite('jordan', 'invite-a', NOW + 100);
+    await second.redeemInvite('invite-a', 'session-a', NOW + 200);
+    await f.store.issueInvite('jordan', 'invite-b', NOW + 100);
+    assert.equal(await second.endSession('session-a'), true);
+    assert.equal(await f.store.resolveSession('session-a'), null);
+    assert.deepEqual((await f.store.accessList())[0], { managerId: 'jordan', inviteExpiresAt: NOW + 100, sessionExpiresAt: null });
+    assert.equal(await f.store.redeemInvite('invite-b', 'session-b', NOW + 200), 'jordan');
+    assert.equal(await second.endSession('session-a'), false);
+    assert.equal(await f.store.resolveSession('session-b'), 'jordan');
+  } finally { await f.cleanup(); }
+});
+
+test('PostgreSQL: migrating and restarting preserve distinct manager receipts and private views', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const alex = { commandId: 'queue', expectedRevision: 0, command: { type: 'draft.queue' as const, teamId: 'alex-1', playerIds: ['player-1'] } };
+    await f.store.command(alex);
+    await f.close(f.store);
+    // Recreate the previous schema in this test's isolated namespace.
+    await f.admin.query(`DROP TABLE ${f.quoted}.manager_access; DELETE FROM ${f.quoted}.schema_migrations WHERE version = 3`);
+    const migrated = await f.open();
+    assert.equal((await migrated.command(alex)).envelope.duplicate, true);
+    await migrated.issueInvite('jordan', 'invite', NOW + 10);
+    await migrated.redeemInvite('invite', 'session', NOW + 100);
+    const jordan = { commandId: 'queue', expectedRevision: 1, command: { type: 'draft.queue' as const, teamId: 'jordan-1', playerIds: ['player-2'] } };
+    await assert.rejects(migrated.command(jordan, 'sam', 'session'), isCode('INVALID_SESSION'));
+    const accepted = await migrated.command(jordan, 'jordan', 'session');
+    assert.equal(accepted.envelope.viewerId, 'jordan');
+    assert.equal(accepted.envelope.state.draft.queues['alex-1'], undefined);
+    assert.equal(accepted.envelope.state.audit.at(-1)?.actorId, 'jordan');
+    await f.close(migrated);
+    const restored = await f.open();
+    assert.equal(await restored.resolveSession('session'), 'jordan');
+    const retry = await restored.command(jordan, 'jordan', 'session');
+    assert.equal(retry.envelope.duplicate, true);
+    assert.equal(retry.envelope.committedRevision, 2);
+    assert.deepEqual(retry.envelope.state.draft.queues['jordan-1'], ['player-2']);
+    assert.equal(retry.envelope.state.draft.queues['alex-1'], undefined);
+    assert.equal((await restored.command(alex)).envelope.state.draft.queues['jordan-1'], undefined);
+    await restored.revokeAccess('jordan');
+    await assert.rejects(restored.command(jordan, 'jordan', 'session'), isCode('INVALID_SESSION'));
+    assert.deepEqual(await f.counts(), { receipts: 2, events: 2 });
   } finally { await f.cleanup(); }
 });
 

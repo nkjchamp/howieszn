@@ -3,13 +3,14 @@ import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { addCorrectionDefault, publicSummary, VIEWER_ID } from './store.ts';
-import type { CommandEnvelope, LeagueEnvelope, PublicEvent } from './store.ts';
+import { accessSummary, addCorrectionDefault, invalidInvite, invalidSession, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
+import type { AccessRow, LeagueEnvelope, PublicEvent } from './store.ts';
+import type { CommandResult, ManagerAccess } from './storage.ts';
 import { canonical, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
 const LEAGUE_ID = 'demo-league';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -98,6 +99,14 @@ export class PostgresLeagueStore {
         }
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [2, this.now()]);
       }
+      if (!applied.has(3)) {
+        await client.query(`CREATE TABLE IF NOT EXISTS ${this.namespace}.manager_access (
+          league_id TEXT NOT NULL REFERENCES ${this.namespace}.leagues(id), manager_id TEXT NOT NULL,
+          invite_hash TEXT, invite_expires_at BIGINT, session_hash TEXT, session_expires_at BIGINT,
+          PRIMARY KEY (league_id, manager_id), UNIQUE (league_id, invite_hash), UNIQUE (league_id, session_hash)
+        )`);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [3, this.now()]);
+      }
       const seed = structuredClone(initial ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
       addCorrectionDefault(seed);
       await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [LEAGUE_ID, seed.revision, JSON.stringify(seed)]);
@@ -113,47 +122,115 @@ export class PostgresLeagueStore {
     return stateFrom(result.rows[0]);
   }
 
-  async envelope(state?: LeagueState): Promise<LeagueEnvelope> {
+  async envelope(state?: LeagueState, actorId = VIEWER_ID): Promise<LeagueEnvelope> {
     return {
-      state: getPublicView(state ?? await this.load(), VIEWER_ID), viewerId: VIEWER_ID, serverTime: this.now(),
+      state: getPublicView(state ?? await this.load(), actorId), viewerId: actorId, serverTime: this.now(),
       capabilities: { fixture: true, liveProvider: false, storage: 'postgres' },
     };
   }
 
-  async command(request: CommandRequest): Promise<{ envelope: CommandEnvelope; changed: boolean }> {
-    const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
+  // Commands and changes to manager access all lock this row first. A writer
+  // waiting for a revocation or session replacement must see the new identity.
+  private async write<T>(operation: (client: PoolClient, state: LeagueState) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      // Every writer, including a second process, serializes on this league row.
-      // Read the receipt after acquiring the lock, before checking stale revisions.
       const locked = await client.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1 FOR UPDATE`, [LEAGUE_ID]);
-      const current = stateFrom(locked.rows[0]);
-      const receipt = await client.query<ReceiptRow>(`SELECT payload_hash, revision FROM ${this.namespace}.command_receipts WHERE league_id = $1 AND command_id = $2`, [LEAGUE_ID, request.commandId]);
+      const result = await operation(client, stateFrom(locked.rows[0]));
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await rollback(client);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async issueInvite(managerId: string, inviteHash: string, expiresAt: number): Promise<void> {
+    await this.write(async (client, state) => {
+      requireManager(state, managerId);
+      requireGrant(inviteHash, expiresAt, this.now());
+      await client.query(`INSERT INTO ${this.namespace}.manager_access (league_id, manager_id, invite_hash, invite_expires_at)
+        VALUES ($1, $2, $3, $4) ON CONFLICT (league_id, manager_id) DO UPDATE SET
+        invite_hash = excluded.invite_hash, invite_expires_at = excluded.invite_expires_at`,
+        [LEAGUE_ID, managerId, inviteHash, expiresAt]);
+    });
+  }
+
+  async redeemInvite(inviteHash: string, sessionHash: string, expiresAt: number): Promise<string> {
+    return this.write(async (client, state) => {
+      const now = this.now();
+      requireGrant(sessionHash, expiresAt, now);
+      const result = await client.query<{ manager_id: string }>(`UPDATE ${this.namespace}.manager_access
+        SET invite_hash = NULL, invite_expires_at = NULL, session_hash = $1, session_expires_at = $2
+        WHERE league_id = $3 AND invite_hash = $4 AND invite_expires_at > $5 RETURNING manager_id`,
+        [sessionHash, expiresAt, LEAGUE_ID, inviteHash, now]);
+      if (!result.rows[0]) throw invalidInvite();
+      const managerId = result.rows[0].manager_id;
+      requireManager(state, managerId);
+      return managerId;
+    });
+  }
+
+  private async sessionActor(client: Pool | PoolClient, sessionHash: string): Promise<string | null> {
+    const result = await client.query<{ manager_id: string }>(`SELECT manager_id FROM ${this.namespace}.manager_access
+      WHERE league_id = $1 AND session_hash = $2 AND session_expires_at > $3`, [LEAGUE_ID, sessionHash, this.now()]);
+    return result.rows[0]?.manager_id ?? null;
+  }
+
+  async resolveSession(sessionHash: string): Promise<string | null> {
+    return this.sessionActor(this.pool, sessionHash);
+  }
+
+  async endSession(sessionHash: string): Promise<boolean> {
+    return this.write(async client => {
+      const result = await client.query(`UPDATE ${this.namespace}.manager_access SET session_hash = NULL, session_expires_at = NULL
+        WHERE league_id = $1 AND session_hash = $2`, [LEAGUE_ID, sessionHash]);
+      return result.rowCount === 1;
+    });
+  }
+
+  async revokeAccess(managerId: string): Promise<void> {
+    await this.write(async (client, state) => {
+      requireManager(state, managerId);
+      await client.query(`DELETE FROM ${this.namespace}.manager_access WHERE league_id = $1 AND manager_id = $2`, [LEAGUE_ID, managerId]);
+    });
+  }
+
+  async accessList(): Promise<ManagerAccess[]> {
+    const result = await this.pool.query<AccessRow>(`SELECT manager_id, invite_expires_at, session_expires_at
+      FROM ${this.namespace}.manager_access WHERE league_id = $1`, [LEAGUE_ID]);
+    return accessSummary(await this.load(), result.rows, this.now());
+  }
+
+  async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string): Promise<CommandResult> {
+    const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
+    const key = receiptKey(actorId, request.commandId);
+    return this.write(async (client, current) => {
+      if (actorId !== VIEWER_ID) {
+        if (!sessionHash || await this.sessionActor(client, sessionHash) !== actorId) throw invalidSession();
+        requireManager(current, actorId);
+      }
+      // Check the actor's receipt before checking stale revisions.
+      const receipt = await client.query<ReceiptRow>(`SELECT payload_hash, revision FROM ${this.namespace}.command_receipts WHERE league_id = $1 AND command_id = $2`, [LEAGUE_ID, key]);
       const previous = receipt.rows[0];
       if (previous) {
         if (previous.payload_hash !== hash) throw new RequestError(409, 'IDEMPOTENCY_CONFLICT', 'This command ID was already used for a different action.');
-        const envelope = await this.envelope(current);
-        await client.query('COMMIT');
+        const envelope = await this.envelope(current, actorId);
         return { envelope: { ...envelope, duplicate: true, committedRevision: integer(previous.revision) }, changed: false };
       }
       if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
       const commandTime = this.now();
-      const next = applyCommand(current, request.command, { actorId: VIEWER_ID, now: commandTime });
+      const next = applyCommand(current, request.command, { actorId, now: commandTime });
       const changed = next.revision !== current.revision;
       if (changed) {
         const update = await client.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`, [next.revision, JSON.stringify(next), LEAGUE_ID, current.revision]);
         if (update.rowCount !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
         await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`, [LEAGUE_ID, next.revision, request.command.type, publicSummary(request.command.type), commandTime]);
       }
-      await client.query(`INSERT INTO ${this.namespace}.command_receipts (league_id, command_id, payload_hash, revision, created_at) VALUES ($1, $2, $3, $4, $5)`, [LEAGUE_ID, request.commandId, hash, next.revision, commandTime]);
-      const envelope = await this.envelope(next);
-      await client.query('COMMIT');
+      await client.query(`INSERT INTO ${this.namespace}.command_receipts (league_id, command_id, payload_hash, revision, created_at) VALUES ($1, $2, $3, $4, $5)`, [LEAGUE_ID, key, hash, next.revision, commandTime]);
+      const envelope = await this.envelope(next, actorId);
       return { envelope: { ...envelope, duplicate: false, committedRevision: next.revision }, changed };
-    } catch (error) {
-      await rollback(client);
-      throw error;
-    } finally { client.release(); }
+    });
   }
 
   async events(since: number, limit = 200): Promise<{ events: PublicEvent[]; revision: number; truncated: boolean }> {

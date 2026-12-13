@@ -5,6 +5,8 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
+import { managerAccess, type Viewer } from './access.ts';
+import { serveJoin } from './join.ts';
 import { LeagueStore } from './store.ts';
 import { RequestError, validateCommandRequest } from './validation.ts';
 import { preparePreview, previewPath, PREVIEW_CHALLENGE } from './preview.ts';
@@ -73,11 +75,18 @@ export function createServer(options: ServerOptions): ServerApplication {
   const preview = options.preview === undefined ? null : preparePreview(options.preview);
   if (!options.store && !options.dbPath) throw new Error('A database path or initialized league store is required.');
   const store: LeagueStorage = options.store ?? new LeagueStore(options.dbPath!, { now: options.now, seed: options.seed });
+  const now = options.now ?? Date.now;
+  const access = managerAccess(store, Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://'))), now);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   let closing = false;
   let closePromise: Promise<void> | undefined;
-  const socketViews = new WeakMap<WebSocket, { ready: boolean; latestRevision: number }>();
+  const socketViews = new WeakMap<WebSocket, { viewer: Viewer; ready: boolean; latestRevision: number }>();
   const pendingSnapshots = new Set<Promise<void>>();
+  function endSessions(managerId: string) {
+    for (const client of sockets.clients) {
+      if (socketViews.get(client)?.viewer.id === managerId) client.close(4001, 'Manager access ended');
+    }
+  }
   function notifyChanged(client: WebSocket, revision: number): void {
     if (client.readyState !== WebSocket.OPEN) return;
     const view = socketViews.get(client);
@@ -87,12 +96,23 @@ export function createServer(options: ServerOptions): ServerApplication {
     }
     client.send(JSON.stringify({ type: 'changed', revision }), error => { if (error) client.terminate(); });
   }
-  async function initializeSocket(client: WebSocket, since: number): Promise<void> {
+  async function initializeSocket(client: WebSocket, since: number, viewer: Viewer): Promise<void> {
     try {
       // A change committed while these reads are pending is retained separately
       // and sent after the initial snapshot, so a slow read cannot hide it.
       const events = await store.events(since);
-      const envelope = await store.envelope();
+      const envelope = await store.envelope(undefined, viewer.id);
+      if (viewer.sessionHash) {
+        const sessions = await store.accessList?.();
+        const expires = sessions?.find(entry => entry.managerId === viewer.id)?.sessionExpiresAt;
+        if (!expires || await store.resolveSession?.(viewer.sessionHash) !== viewer.id || expires <= now()) {
+          client.close(4001, 'Manager access ended');
+          return;
+        }
+        if (client.readyState !== WebSocket.OPEN) return;
+        const expiry = setTimeout(() => client.close(4001, 'Manager access ended'), expires - now());
+        client.once('close', () => clearTimeout(expiry));
+      }
       if (closing || client.readyState !== WebSocket.OPEN) return;
       if (since < envelope.state.revision) client.send(JSON.stringify({ type: 'events', ...events }));
       client.send(JSON.stringify({ type: 'snapshot', ...envelope }));
@@ -105,7 +125,7 @@ export function createServer(options: ServerOptions): ServerApplication {
     }
   }
   const server = createHttpServer(async (request, response) => {
-    let allowLeagueEnvelope = preview === null;
+    let viewer: Viewer | undefined;
     try {
       const target = request.url ?? '/';
       if (preview && target.split('?')[0] === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -118,29 +138,60 @@ export function createServer(options: ServerOptions): ServerApplication {
         });
         return;
       }
-      if (preview) {
-        response.setHeader('Vary', 'Authorization, Origin');
-        if (!preview.authenticated(request)) {
-          request.resume();
-          response.setHeader('WWW-Authenticate', PREVIEW_CHALLENGE);
-          json(response, 401, { error: { code: 'PREVIEW_AUTH_REQUIRED', message: 'Preview access requires valid credentials.', details: {} } }); return;
-        }
+      if (target === '/api/join' && request.method === 'GET') {
+        serveJoin(response);
+        return;
       }
+      const joining = target === '/api/join' && request.method === 'POST';
+      if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin');
+      if (!joining) viewer = await access.viewer(request, !preview || preview.authenticated(request));
       const url = new URL(target, 'http://localhost');
       const pathname = preview ? previewPath(target) : url.pathname;
       const origin = request.headers.origin;
       if (!(preview ? preview.allowsOrigin(origin) : loopbackOrigin(origin))) throw new RequestError(403, 'ORIGIN_NOT_ALLOWED', preview ? 'This origin is not allowed for the protected preview.' : 'The local preview API accepts only loopback browser origins.');
-      if (origin) { response.setHeader('Access-Control-Allow-Origin', origin); response.setHeader('Vary', preview ? 'Authorization, Origin' : 'Origin'); }
-      allowLeagueEnvelope = true;
+      if (origin) { response.setHeader('Access-Control-Allow-Origin', origin); response.setHeader('Vary', preview ? 'Authorization, Cookie, Origin' : 'Cookie, Origin'); }
+      if (joining) {
+        if (!origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Open the invitation in your browser.');
+        if (preview?.authenticated(request)) throw new RequestError(409, 'COMMISSIONER_BROWSER', 'Open this link in a separate browser or private window.');
+        const { managerId, cookie } = await access.join(request, await readJson(request));
+        endSessions(managerId);
+        response.setHeader('Set-Cookie', cookie);
+        json(response, 200, { ok: true });
+        return;
+      }
+      if (!viewer) throw new RequestError(401, 'INVALID_SESSION', 'Sign in to access this league.');
+      if (request.method === 'POST' && pathname === '/api/sign-out') {
+        if (!origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Sign out from the league page.');
+        response.setHeader('Set-Cookie', await access.signOut(viewer));
+        endSessions(viewer.id);
+        json(response, 200, { ok: true });
+        return;
+      }
+      if (pathname === '/api/managers' || pathname.startsWith('/api/managers/')) {
+        if (viewer.sessionHash) throw new RequestError(403, 'FORBIDDEN', 'Only the commissioner can manage access.');
+        if (request.method === 'GET' && pathname === '/api/managers') {
+          json(response, 200, { access: await store.accessList?.() ?? [] });
+          return;
+        }
+        if (request.method === 'POST' && pathname === '/api/managers/invite') {
+          json(response, 200, await access.invite(await readJson(request)));
+          return;
+        }
+        if (request.method === 'POST' && pathname === '/api/managers/revoke') {
+          endSessions(await access.revoke(await readJson(request)));
+          json(response, 200, { ok: true });
+          return;
+        }
+      }
       if (request.method === 'OPTIONS') {
         response.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS', 'Access-Control-Allow-Headers': preview ? 'Content-Type, Authorization' : 'Content-Type', 'Access-Control-Max-Age': '600' }); response.end(); return;
       }
-      if (request.method === 'GET' && pathname === '/api/health') { json(response, 200, { ok: true, mode: preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: 'alex', authentication: preview ? 'shared-http-basic-preview-gate' : 'fixed-local-preview-identity', liveProvider: false }); return; }
-      if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, await store.envelope()); return; }
+      if (request.method === 'GET' && pathname === '/api/health') { json(response, 200, { ok: true, mode: preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: viewer.id, authentication: viewer.sessionHash ? 'manager-session' : preview ? 'commissioner-preview-gate' : 'fixed-local-preview-identity', liveProvider: false }); return; }
+      if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, await store.envelope(undefined, viewer.id)); return; }
       if (request.method === 'GET' && pathname === '/api/events') { json(response, 200, await store.events(cursor(url.searchParams.get('since')))); return; }
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
-        const result = await store.command(input);
+        const result = await store.command(input, viewer.id, viewer.sessionHash);
         json(response, 200, result.envelope);
         if (result.changed) {
           for (const socket of sockets.clients) notifyChanged(socket, result.envelope.state.revision);
@@ -156,19 +207,29 @@ export function createServer(options: ServerOptions): ServerApplication {
       const status = error instanceof RequestError ? error.status : error instanceof DomainError ? (/FORBIDDEN|UNAUTHORIZED|NOT_OWNER|PERMISSION/.test(code) ? 403 : 400) : 500;
       const message = known ? error.message : 'The local server could not complete the action.';
       let envelope: Record<string, unknown> = {};
-      if (allowLeagueEnvelope && request.method === 'POST' && request.url?.startsWith('/api/commands') && status !== 413) {
-        try { envelope = await store.envelope() as unknown as Record<string, unknown>; } catch { /* Preserve the original safe error. */ }
+      if (code === 'PREVIEW_AUTH_REQUIRED') {
+        request.resume();
+        response.setHeader('WWW-Authenticate', PREVIEW_CHALLENGE);
+      }
+      if (code === 'INVALID_SESSION' && request.method === 'GET' && request.headers.accept?.includes('text/html')) {
+        response.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        response.end('Howieszn · Manager access ended. Ask your commissioner for a new private link.');
+        return;
+      }
+      if (viewer && request.method === 'POST' && request.url === '/api/commands' && status !== 413 && code !== 'ORIGIN_NOT_ALLOWED' && status !== 401) {
+        try { envelope = await store.envelope(undefined, viewer.id) as unknown as Record<string, unknown>; } catch { /* Preserve the original safe error. */ }
       }
       json(response, status, { ...envelope, error: { code, message, details: known ? error.details : {} } });
     }
   });
   server.requestTimeout = 15_000;
   server.headersTimeout = 10_000;
-  server.on('upgrade', (request, socket, head) => {
+  server.on('upgrade', async (request, socket, head) => {
     socket.on('error', () => { /* Rejected/incomplete preview handshakes must not crash the service. */ });
     try {
       if (closing) { socket.destroy(); return; }
-      if (preview && !preview.authenticated(request)) { rejectUpgrade(socket, 401); return; }
+      const viewer = await access.viewer(request, !preview || preview.authenticated(request));
+      if (closing || socket.destroyed) { socket.destroy(); return; }
       const target = request.url ?? '/';
       const url = new URL(target, 'http://localhost');
       const pathname = preview ? previewPath(target) : url.pathname;
@@ -178,13 +239,13 @@ export function createServer(options: ServerOptions): ServerApplication {
       const since = cursor(url.searchParams.get('since'));
       sockets.handleUpgrade(request, socket, head, client => {
         client.on('error', () => { /* Transport errors trigger client snapshot recovery. */ });
-        socketViews.set(client, { ready: false, latestRevision: 0 });
-        const pending = initializeSocket(client, since);
+        socketViews.set(client, { viewer, ready: false, latestRevision: 0 });
+        const pending = initializeSocket(client, since, viewer);
         pendingSnapshots.add(pending);
         void pending.finally(() => pendingSnapshots.delete(pending));
         sockets.emit('connection', client, request);
       });
-    } catch { rejectUpgrade(socket, 400); }
+    } catch (error) { rejectUpgrade(socket, error instanceof RequestError && error.status === 401 ? 401 : 400); }
   });
   return {
     server, store,

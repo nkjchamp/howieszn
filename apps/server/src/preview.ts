@@ -100,7 +100,7 @@ export function preparePreview(options: PreviewOptions) {
       const headers = {
         'Content-Type': contentType, 'Content-Length': size,
         'Cache-Control': contentType.startsWith('text/html') ? 'no-store' : hashed ? 'private, max-age=31536000, immutable' : 'private, max-age=300',
-        'X-Content-Type-Options': 'nosniff', 'Vary': 'Authorization, Origin',
+        'X-Content-Type-Options': 'nosniff', 'Vary': 'Authorization, Cookie, Origin',
       };
       if (request.method === 'HEAD') { response.writeHead(200, headers); response.end(); return true; }
       // Read before sending headers so a file access failure returns a bounded error.

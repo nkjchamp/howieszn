@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { WebSocket } from 'ws';
+import { createServer } from '../src/server.ts';
+import type { LeagueEnvelope } from '../src/store.ts';
+import type { ManagerAccess } from '../src/storage.ts';
+
+const Origin = 'https://preview.example.test';
+type Headers = Record<string, string>;
+
+async function fixture(t: TestContext) {
+  const staticDir = await mkdtemp(join(tmpdir(), 'howieszn-managers-'));
+  t.after(() => rm(staticDir, { recursive: true, force: true }));
+  await writeFile(join(staticDir, 'index.html'), '<title>Protected league</title>');
+  const password = randomBytes(32).toString('base64url');
+  const preview = { username: 'preview', password, allowedOrigins: [Origin], staticDir };
+  const app = createServer({ dbPath: ':memory:', host: '127.0.0.1', port: 0, preview });
+  t.after(() => app.close());
+  const { port } = await app.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const admin = { Authorization: 'Basic ' + Buffer.from(`preview:${password}`).toString('base64') };
+  const get = (path: string, headers: Headers = {}) => fetch(base + path, { headers: { Origin, ...headers } });
+  const post = (path: string, headers: Headers, body: unknown) => fetch(base + path, {
+    method: 'POST', headers: { Origin, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+  const command = (headers: Headers, expectedRevision: number, command: unknown) =>
+    post('/api/commands', headers, { commandId: randomUUID(), expectedRevision, command });
+  async function invite() {
+    const response = await post('/api/managers/invite', admin, { managerId: 'jordan' });
+    assert.equal(response.ok, true);
+    const body = await response.json() as { token: string; expiresAt: number };
+    assert.ok(body.expiresAt > Date.now());
+    return body.token;
+  }
+  async function redeem(token: string) {
+    const response = await post('/api/join', {}, { token });
+    assert.equal(response.ok, true);
+    const cookie = response.headers.get('set-cookie');
+    assert.ok(cookie);
+    assert.match(cookie, /;\s*HttpOnly\b/i);
+    assert.match(cookie, /;\s*Secure\b/i);
+    assert.match(cookie, /;\s*SameSite=Lax\b/i);
+    return { Cookie: cookie.split(';')[0] };
+  }
+  return { get, post, admin, command, invite, redeem, endpoint: `ws://127.0.0.1:${port}/events` };
+}
+
+function assertJordanView(body: LeagueEnvelope) {
+  assert.equal(body.viewerId, 'jordan');
+  assert.deepEqual(Object.keys(body.state.draft.queues).sort(), ['jordan-1', 'jordan-2', 'jordan-3', 'jordan-4']);
+  assert.deepEqual(body.state.draft.queues['jordan-1'], ['player-2']);
+}
+
+test('manager links are single-use, origin-bound and restricted to commissioner-issued seats', async t => {
+  const { get, post, admin, invite, redeem } = await fixture(t);
+  assert.equal((await get('/api/managers')).status, 401);
+  const landing = await get('/api/join');
+  assert.equal(landing.status, 200);
+  assert.match(landing.headers.get('cache-control')!, /no-store/);
+  assert.doesNotMatch(await landing.text(), /Fourth & Friends/);
+  assert.equal((await post('/api/managers/invite', admin, { managerId: 'alex' })).ok, false);
+  const invalid = await post('/api/join', {}, { token: randomBytes(32).toString('base64url') });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.headers.has('set-cookie'), false);
+  const token = await invite();
+  const blocked = await post('/api/join', { Origin: 'https://untrusted.example' }, { token });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.has('set-cookie'), false);
+  const manager = await redeem(token);
+  assert.equal((await get('/', manager)).status, 200);
+  const repeated = await post('/api/join', {}, { token });
+  assert.equal(repeated.ok, false);
+  assert.equal(repeated.headers.has('set-cookie'), false);
+  assert.equal((await get('/api/managers', manager)).status, 403);
+  for (const action of ['invite', 'revoke']) {
+    const response = await post('/api/managers/' + action, manager, { managerId: 'sam' });
+    assert.equal(response.status, 403);
+  }
+  const { access } = await (await get('/api/managers', admin)).json() as { access: ManagerAccess[] };
+  const jordan = access.find(item => item.managerId === 'jordan');
+  assert.equal(jordan?.inviteExpiresAt, null);
+  assert.ok(jordan.sessionExpiresAt && jordan.sessionExpiresAt > Date.now());
+  assert.deepEqual(Object.keys(jordan).sort(), ['inviteExpiresAt', 'managerId', 'sessionExpiresAt']);
+});
+
+test('private queues and command authority follow the signed-in manager even on error responses', async t => {
+  const { admin, get, invite, redeem, command } = await fixture(t);
+  const manager = await redeem(await invite());
+  const update = (teamId: string, playerId: string) => ({ type: 'draft.queue', teamId, playerIds: [playerId] });
+  assert.equal((await command(admin, 0, update('alex-1', 'player-1'))).status, 200);
+  const saved = await command(manager, 1, update('jordan-1', 'player-2'));
+  assert.equal(saved.status, 200);
+  const result = await saved.json() as LeagueEnvelope;
+  assertJordanView(result);
+  assert.equal(result.state.audit.at(-1)?.actorId, 'jordan');
+  for (const action of [update('alex-1', 'player-3'), { type: 'draft.start' }]) {
+    const denied = await command(manager, 2, action);
+    assert.equal(denied.status, 403);
+    assertJordanView(await denied.json() as LeagueEnvelope);
+  }
+  const stale = await command(manager, 1, update('jordan-1', 'player-3'));
+  assert.equal(stale.status, 409);
+  assertJordanView(await stale.json() as LeagueEnvelope);
+  assertJordanView(await (await get('/api/league', manager)).json() as LeagueEnvelope);
+  const commissioner = await (await get('/api/league', admin)).json() as LeagueEnvelope;
+  assert.equal(commissioner.state.revision, 2);
+  assert.deepEqual(commissioner.state.draft.queues['alex-1'], ['player-1']);
+  assert.equal(commissioner.state.draft.queues['jordan-1'], undefined);
+
+  assert.equal((await command(admin, 2, { type: 'draft.start' })).status, 200);
+  const first = { type: 'draft.pick', teamId: 'alex-1', playerId: 'player-1', expectedPickIndex: 0 };
+  assert.equal((await command(manager, 3, first)).status, 403);
+  assert.equal((await command(admin, 3, first)).status, 200);
+  const second = { type: 'draft.pick', teamId: 'jordan-1', playerId: 'player-2', expectedPickIndex: 1 };
+  assert.equal((await command(manager, 4, second)).status, 200);
+  assert.equal((await command(admin, 5, { type: 'fixture.draftRemaining' })).status, 200);
+  const bench = { type: 'lineup.set', teamId: 'jordan-1', lineup: {} };
+  assert.equal((await command(manager, 6, { ...bench, teamId: 'alex-1' })).status, 403);
+  assert.equal((await command(manager, 6, bench)).status, 200);
+});
+
+test('manager WebSocket snapshots are private and revocation closes access to the league', async t => {
+  const { admin, get, post, invite, redeem, command, endpoint } = await fixture(t);
+  const manager = await redeem(await invite());
+  assert.equal((await command(manager, 0, { type: 'draft.queue', teamId: 'jordan-1', playerIds: ['player-2'] })).status, 200);
+  const headers = { Origin, ...manager };
+  const socket = new WebSocket(endpoint + '?since=1', { headers });
+  const [data] = await once(socket, 'message', { signal: AbortSignal.timeout(4000) });
+  const snapshot = JSON.parse(String(data));
+  assert.equal(snapshot.type, 'snapshot');
+  assertJordanView(snapshot);
+  const closed = once(socket, 'close', { signal: AbortSignal.timeout(4000) });
+  assert.equal((await post('/api/managers/revoke', admin, { managerId: 'jordan' })).ok, true);
+  await closed;
+  assert.equal((await get('/api/league', manager)).status, 401);
+  const write = await command(manager, 1, { type: 'draft.queue', teamId: 'jordan-1', playerIds: [] });
+  assert.equal(write.status, 401);
+  assert.equal(Object.hasOwn(await write.json() as object, 'state'), false);
+  const reconnect = new WebSocket(endpoint, { headers });
+  const [request, response] = await once(reconnect, 'unexpected-response', { signal: AbortSignal.timeout(4000) });
+  response.resume();
+  request.destroy();
+  assert.equal(response.statusCode, 401);
+});
+
+test('joining never switches an active browser and signing out preserves the next invitation', async t => {
+  const { admin, get, post, invite, redeem } = await fixture(t);
+  const token = await invite();
+  assert.equal((await post('/api/join', admin, { token })).status, 409);
+  const manager = await redeem(token);
+  const nextToken = await invite();
+  assert.equal((await post('/api/join', manager, { token: nextToken })).status, 409);
+  const signedOut = await post('/api/sign-out', manager, {});
+  assert.equal(signedOut.status, 200);
+  assert.match(signedOut.headers.get('set-cookie')!, /Max-Age=0/);
+  assert.equal((await get('/api/league', manager)).status, 401);
+  assert.equal((await get('/api/league', await redeem(nextToken))).status, 200);
+});
