@@ -1,0 +1,69 @@
+# Howieszn release log
+
+[Open the latest release log](https://howieszn-preview.onrender.com/updates)
+
+The web preview uses sample NFL data. Screenshots show example leagues.
+
+## 2026-12-13.6 · Guided commissioner setup
+
+Commissioners can set up a league in seven steps. Choose how to divide 16 teams among 2, 4, 8 or 16 managers, set the pick clock and scoring, then see how a playoff round works. Review and save the settings together before drafting. This release also adds a downloadable log of product changes.
+
+**Try it** Choose eight managers. Check that each has two teams and 12 picks, then see which players the winner inherits.
+
+**Good to know** Active manager links, manager sessions or saved queues lock the manager count. Once the draft begins, commissioners can explore setup privately without changing the league.
+
+[Open setup](https://howieszn-preview.onrender.com/setup)
+
+[Commissioner setup](../validation/commissioner-setup/setup.png) · [Saved settings](../validation/commissioner-setup/review.png)
+
+## 2026-12-13.5 · Private practice drafts
+
+Draft one team for a quick run or four teams for 24 picks. Simulated opponents pick between your turns. Undo a pick, finish automatically or compare your teams on the final board.
+
+**Try it** Select one team and seat 16. You get picks 16 and 17 back-to-back. Try a different second pick with Undo pick.
+
+**Good to know** Practice stays in the current browser tab. The shared draft clock keeps running while you practice.
+
+[Open practice](https://howieszn-preview.onrender.com/practice)
+
+[Choose a seat](../validation/practice-draft/setup.png) · [Completed practice board](../validation/practice-draft/board.png)
+
+## 2026-12-13.4 · Sign in from your phone
+
+The preview now shows a sign-in form even in mobile browsers that skip the usual password prompt. Commissioners can sign out on one device and stay signed in on another.
+
+**Try it** Open the preview on a second device, sign in and reload the page. Your league should reopen directly.
+
+**Good to know** Browser sessions last seven days. Managers join through their own private links.
+
+[Phone sign-in form](../validation/hosted-preview/mobile-sign-in.png)
+
+## 2026-12-13.3 · A pick clock that follows the queue
+
+Commissioners can give each team 30, 60, 90 or 120 seconds. At zero the server takes the first eligible player in that team’s queue, then falls back to the highest-ranked eligible player.
+
+**Try it** In the draft lobby, choose a time limit. During a timed draft, pause and resume to check that the team keeps its remaining time.
+
+**Good to know** The clock starts off by default. Once enabled, it keeps running even if everyone closes the draft room.
+
+[Timed pick confirmation](../validation/timed-draft/confirmation.png)
+
+## 2026-12-13.2 · Private manager invitations
+
+Commissioners can invite a manager to control their own teams and private queues. Revoking access preserves the manager’s teams, picks and lineups.
+
+**Try it** On League home, expand Manager access to see each seat and check whether its invitation or session is active.
+
+**Good to know** Each link works once and expires after 24 hours. Share it privately. Redeeming a replacement signs the previous browser out.
+
+[Manager access panel](../validation/timed-draft/manager-access.png)
+
+## 2026-12-13.1 · A clearer draft room and reliable history
+
+The draft room keeps the picking team in view while you inspect another roster. It preserves original picks after playoff transfers. Published matchups lock both lineups, and you can confirm a save if the connection drops.
+
+**Try it** After a playoff win, compare the original picks in Draft room with the expanded roster in My teams.
+
+**Good to know** An open slot or a player on a bye also locks when the commissioner settles that matchup.
+
+[Mobile draft room](../validation/draft-hierarchy/mobile.png) · [Full draft board](../validation/draft-hierarchy/board.png)

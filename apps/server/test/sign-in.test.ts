@@ -157,6 +157,29 @@ test('practice sign-in requires the preview origin and accepts only the fixed pr
   }
 });
 
+for (const path of ['/setup', '/updates']) {
+  test(path + ' is protected and returns to the right page after sign-in', async t => {
+    const { get, submit, password } = await fixture(t);
+    const action = '/sign-in?next=' + path.slice(1);
+    const form = await (await get(path + '?next=https://other.example')).text();
+    assert.ok(form.includes('action="' + action + '"'));
+    assert.ok(!form.includes(appShell) && !form.includes('other.example'));
+    const rejected = await submit(Origin, 'wrong', { action });
+    assert.equal(rejected.status, 401);
+    assert.ok((await rejected.text()).includes('action="' + action + '"'));
+    for (const invalid of [action + '&next=practice', action + '%2Fanything']) {
+      const result = await submit(Origin, password, { action: invalid });
+      assert.ok(result.status >= 400);
+      assert.ok(!result.headers.has('location') && !result.headers.has('set-cookie'));
+    }
+    const accepted = await submit(Origin, password, { action });
+    assert.equal(accepted.status, 303);
+    assert.equal(accepted.headers.get('location'), path);
+    const Cookie = accepted.headers.get('set-cookie')!.split(';')[0];
+    assert.equal(await (await get(path, { Cookie })).text(), appShell);
+  });
+}
+
 test('a commissioner session opens the app, manages invitations and writes as Alex without switching seats', async t => {
   const { get, post, signIn } = await fixture(t);
   const Cookie = await signIn();

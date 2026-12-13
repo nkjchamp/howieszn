@@ -43,6 +43,9 @@ export function requireGrant(hash: string, expiresAt: number, now: number): void
 export function invalidInvite(): RequestError {
   return new RequestError(400, 'INVALID_INVITE', 'This invitation is invalid or has expired.');
 }
+export function managerAccessActive(): RequestError {
+  return new RequestError(409, 'MANAGER_ACCESS_ACTIVE', 'Keep the current manager count or revoke active invitations and sessions in Manager access before changing it.');
+}
 export function invalidSession(actorId?: string): RequestError {
   return new RequestError(401, 'INVALID_SESSION', actorId === VIEWER_ID
     ? 'Your commissioner session has ended. Sign in again.'
@@ -208,7 +211,16 @@ export class LeagueStore {
         return { envelope: { ...envelope, duplicate: true, committedRevision: previous.revision }, changed: false };
       }
       if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
-      const next = applyCommand(current, request.command, { actorId, now: this.now() });
+      const commandTime = this.now();
+      const next = applyCommand(current, request.command, { actorId, now: commandTime });
+      // Invitations and sessions can change without advancing the league revision.
+      // Check them within the same BEGIN IMMEDIATE as the proposed seat change.
+      if (next.managers.length !== current.managers.length) {
+        const active = this.db.prepare(`SELECT 1 FROM manager_access
+          WHERE league_id = ? AND (invite_expires_at > ? OR session_expires_at > ?) LIMIT 1`)
+          .get(LEAGUE_ID, commandTime, commandTime);
+        if (active) throw managerAccessActive();
+      }
       const changed = next.revision !== current.revision;
       if (changed) {
         this.db.prepare('UPDATE leagues SET revision = ?, state_json = ? WHERE id = ? AND revision = ?').run(next.revision, JSON.stringify(next), LEAGUE_ID, current.revision);
@@ -235,7 +247,7 @@ export function addCorrectionDefault(state: LeagueState): boolean {
 
 export function publicSummary(type: string): string {
   const summaries: Record<string, string> = {
-    'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
+    'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
     'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.', 'draft.queue': 'A private team queue was updated.',
     'draft.clock': 'Pick clock updated.', 'draft.expire': 'Time expired. The server resolved the pick.',
     'draft.pause': 'Draft paused.', 'draft.resume': 'Draft resumed.', 'draft.autopick': 'Draft autopick confirmed.',

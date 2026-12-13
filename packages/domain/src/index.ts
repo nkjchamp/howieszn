@@ -4,7 +4,7 @@ export { createFixtureLeague, SLOTS } from './fixtures.ts';
 import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
 import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, Game, LeagueRules, LeagueState, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';
-import { fixtureGames, newMatchup, SLOTS } from './fixtures.ts';
+import { fixtureGames, fixtureSeats, isManagerCount, newMatchup, SLOTS } from './fixtures.ts';
 
 function fail(code:string,message:string,details:Record<string,unknown>={}):never {throw new DomainError(code,message,details);}
 function check(condition:unknown,code:string,message:string):asserts condition {if(!condition)fail(code,message);}
@@ -33,6 +33,11 @@ function assertCommissioner(state:LeagueState,actorId:string){check(state.manage
 function assertManager(t:Team,actorId:string){check(t.managerId===actorId,'FORBIDDEN','This action belongs to that team’s manager');}
 function assertActiveTeam(state:LeagueState,t:Team){check(t.eliminatedRound===null&&state.matchups.some(m=>m.round===state.round&&m.teamIds.includes(t.id)),'TEAM_ELIMINATED','This team is no longer active');check(!state.matchups.some(m=>m.status==='review'&&!(m.correction?.status==='pending'&&m.winnerTeamId)&&(m.teamIds.includes(t.id)||m.winnerTeamId===t.id)),'REVIEW_REQUIRED','An affected result must be reviewed first');}
 function assertDraftRunning(state:LeagueState){check(state.phase==='draft'&&state.draft.status==='running','DRAFT_NOT_RUNNING','The draft is not accepting picks');}
+function leagueName(name: string): string {
+  check(typeof name === 'string' && name.trim().length > 0 && name.length <= 80, 'INVALID_NAME', 'Use a league name between 1 and 80 characters');
+  return name.trim();
+}
+
 function validateRules(rules:LeagueRules){
   check(rules&&typeof rules==='object','INVALID_RULE','Rules are required');
   check(rules.ownership==='team','UNSUPPORTED_MODE','Manager-owned draft/round assignment is not implemented in the first local slice');
@@ -41,9 +46,12 @@ function validateRules(rules:LeagueRules){
   check(Number.isFinite(rules.correctionWindowHours)&&rules.correctionWindowHours>=24&&rules.correctionWindowHours<=48,'INVALID_RULE','Correction window must be between 24 and 48 hours');
   check(typeof rules.fractionalYardage==='boolean'&&rules.scoring?.base&&rules.scoring.positions,'INVALID_RULE','Scoring configuration is incomplete');
   const known=Object.keys(STAT_DEFINITIONS);
+  check(typeof rules.scoring.base === 'object' && !Array.isArray(rules.scoring.base) &&
+    Object.keys(rules.scoring.base).length === known.length && typeof rules.scoring.positions === 'object' &&
+    !Array.isArray(rules.scoring.positions), 'INVALID_RULE', 'Use the supported base and position scoring maps.');
   const validate=(key:string,r:unknown)=>{check(known.includes(key),'INVALID_RULE','Unknown scoring statistic');const v=r as {enabled?:unknown;value?:unknown;mode?:unknown};check(v&&typeof v.enabled==='boolean'&&typeof v.value==='number'&&Number.isFinite(v.value)&&Math.abs(v.value)<=1000000,'INVALID_RULE','Scoring values must be finite numbers within local limits');check(v.mode===STAT_DEFINITIONS[key as StatKey].rule.mode,'INVALID_RULE','Statistic units cannot be changed');if(v.mode==='yardsPerPoint')check(v.value>0,'INVALID_RULE','Yards per point must be positive');};
   for(const key of known)validate(key,rules.scoring.base[key as StatKey]);
-  for(const [pos,overrides] of Object.entries(rules.scoring.positions)){check(POSITIONS.includes(pos as Position),'INVALID_RULE','Scoring uses natural positions, not lineup slots');check(overrides&&typeof overrides==='object','INVALID_RULE','Position overrides must be an object');for(const [key,r] of Object.entries(overrides))validate(key,r);}
+  for(const [pos,overrides] of Object.entries(rules.scoring.positions)){check(POSITIONS.includes(pos as Position),'INVALID_RULE','Scoring uses natural positions, not lineup slots');check(overrides&&typeof overrides==='object'&&!Array.isArray(overrides),'INVALID_RULE','Position overrides must be an object');for(const [key,r] of Object.entries(overrides))validate(key,r);}
 }
 function validGame(state:LeagueState,g:Game){
   check(g&&typeof g.id==='string'&&g.id.length>0&&Number.isInteger(g.round)&&g.round>=1&&g.round<=4,'INVALID_FEED','Invalid game identity/round');
@@ -160,6 +168,41 @@ function configureClock(draft: Draft, seconds: DraftClockSeconds): boolean {
   return true;
 }
 
+// PostgreSQL jsonb can return object keys in a different order than the fixture.
+// Array order still matters for draft seats, matchups and queues.
+function sameData(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const entries = Object.entries(left);
+  return entries.length === Object.keys(right).length &&
+    entries.every(([key, value]) => Object.hasOwn(right, key) && sameData(value, (right as Record<string, unknown>)[key]));
+}
+
+function configureLeague(state: LeagueState, command: Extract<Command, { type: 'league.configure' }>): boolean {
+  check(state.phase === 'setup' && state.round === 1 && state.draft.status === 'lobby' && state.draft.picks.length === 0,
+    'RULES_LOCKED', 'Save league setup before the draft begins.');
+  const name = leagueName(command.name);
+  check(isManagerCount(command.managerCount), 'INVALID_MANAGER_COUNT', 'Choose 2, 4, 8 or 16 managers.');
+  validateRules(command.rules);
+
+  const countChanged = command.managerCount !== state.managers.length;
+  if (countChanged) {
+    // Only replace pristine seats. The store separately checks invitations and active sessions.
+    const { managers, teams, matchups, draft } = state;
+    const { clock: _clock, ...lobby } = draft;
+    check(state.fixture && isManagerCount(managers.length) &&
+      sameData({ managers, teams, matchups, draft: lobby }, fixtureSeats(managers.length)),
+      'MANAGER_COUNT_LOCKED', 'Manager count can only change with unmodified seats and empty queues.');
+    Object.assign(state, fixtureSeats(command.managerCount));
+  }
+  const clockChanged = configureClock(state.draft, command.seconds);
+  if (!countChanged && !clockChanged && name === state.name && sameData(state.rules, command.rules)) return false;
+  state.name = name;
+  state.rules = copy(command.rules);
+  return true;
+}
+
 function startPickClock(draft: Draft, now: number) {
   const clock = draft.clock;
   if (!clock) return;
@@ -232,7 +275,12 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   check(command&&typeof command.type==='string','INVALID_COMMAND','Command type is required');check(Number.isFinite(context.now),'INVALID_CONTEXT','An authoritative command time is required');check(state.managers.some(m=>m.id===context.actorId),'FORBIDDEN','Unknown league member');
   const next=copy(state);let changed=true,summary=command.type as string;
   switch(command.type){
-    case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this fixture before drafting');check(typeof command.name==='string'&&command.name.trim().length>0&&command.name.length<=80,'INVALID_NAME','Use a league name between 1 and 80 characters');next.name=command.name.trim();summary='League renamed';break;
+    case 'league.configure':
+      assertCommissioner(next, context.actorId);
+      changed = configureLeague(next, command);
+      summary = `League setup saved for ${command.managerCount} managers`;
+      break;
+    case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this fixture before drafting');next.name=leagueName(command.name);summary='League renamed';break;
     case 'rules.update':assertCommissioner(next,context.actorId);check(next.draft.picks.length===0&&next.draft.status==='lobby','RULES_LOCKED','In-competition rule-change governance is not selected; edit rules before drafting');validateRules(command.rules);next.rules=copy(command.rules);summary='Scoring and reserve rules updated before drafting';break;
     case 'draft.clock':
       assertCommissioner(next, context.actorId);

@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -51,6 +51,28 @@ async function launch(env, origin) {
     throw new Error('Protected preview did not become ready.');
   } catch (error) { await stop(child); throw error; }
 }
+
+test('the release log includes this preview, a device walkthrough and linked evidence', async () => {
+  const log = await readFile(resolve(root, 'docs/product/CHANGELOG.md'), 'utf8');
+  const recipe = await readFile(resolve(root, 'render.yaml'), 'utf8');
+  const current = /key: HOWIESZN_RELEASE\s+value: "([^"]+)"/.exec(recipe)?.[1];
+  const entries = log.split(/^## /m).slice(1);
+  assert.ok(current && entries[0]?.startsWith(current + ' · '));
+  const versions = new Set();
+  for (const entry of entries) {
+    const [heading, description, example, note] = entry.trim().split(/\r?\n\r?\n/);
+    assert.match(heading, /^\d{4}-\d{2}-\d{2}\.\d+ · .+/);
+    const version = heading.split(' · ')[0];
+    assert.ok(!versions.has(version));
+    versions.add(version);
+    assert.ok(description);
+    assert.match(example, /^\*\*Try it\*\* .+/);
+    assert.match(note, /^\*\*Good to know\*\* .+/);
+    for (const [, path] of entry.matchAll(/\]\((\.\.\/validation\/[^)]+)\)/g)) {
+      assert.ok(existsSync(resolve(root, 'docs/product', path)), path);
+    }
+  }
+});
 
 test('hosted launcher rejects invalid configuration before connecting and never falls back to SQLite', async () => {
   const { dir, env } = await fixture();

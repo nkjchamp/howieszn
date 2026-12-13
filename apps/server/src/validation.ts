@@ -38,6 +38,9 @@ function integer(value: unknown, label: string): asserts value is number {
 function boolean(value: unknown, label: string): asserts value is boolean {
   if (typeof value !== 'boolean') invalid(`${label} must be true or false.`);
 }
+function pickClock(value: unknown): void {
+  if (!DRAFT_CLOCK_SECONDS.some(seconds => seconds === value)) invalid('Choose an available pick clock duration.');
+}
 function strings(value: unknown, label: string, max = 512): asserts value is string[] {
   if (!Array.isArray(value) || value.length > max) invalid(`${label} must be an array with at most ${max} items.`);
   for (const item of value) string(item, label);
@@ -89,12 +92,19 @@ export function validateCommandRequest(value: unknown): CommandRequest {
   string(envelope.commandId, 'commandId', MAX_COMMAND_ID_LENGTH); integer(envelope.expectedRevision, 'expectedRevision');
   const command = object(envelope.command, 'Command'); string(command.type, 'Command type');
   switch (command.type) {
+    case 'league.configure':
+      keys(command, ['type', 'name', 'managerCount', 'rules', 'seconds']);
+      string(command.name, 'League name', 80);
+      if (![2, 4, 8, 16].some(count => count === command.managerCount)) invalid('Choose 2, 4, 8 or 16 managers.');
+      validateRules(command.rules);
+      pickClock(command.seconds);
+      break;
     case 'league.rename': keys(command, ['type', 'name']); string(command.name, 'League name', 100); break;
     case 'rules.update': keys(command, ['type', 'rules']); validateRules(command.rules); break;
     // Only the server clock can issue draft.expire.
     case 'draft.clock':
       keys(command, ['type', 'seconds']);
-      if (!DRAFT_CLOCK_SECONDS.some(seconds => seconds === command.seconds)) invalid('Choose an available pick clock duration.');
+      pickClock(command.seconds);
       break;
     case 'draft.start': case 'draft.pause': case 'draft.resume': case 'draft.autopick': case 'fixture.draftRemaining': case 'fixture.playRound': case 'round.advance': keys(command, ['type']); break;
     case 'draft.pick':

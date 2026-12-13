@@ -1,0 +1,228 @@
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { LeagueState, ManagerCount } from '@howieszn/domain';
+import { Button, Modal, RecoveryContext } from './controls';
+import { SetupRound } from './SetupRound';
+import { SetupScoring, scoringIssue } from './SetupScoring';
+import { LeagueIdentity, ManagersStep, Review, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
+import './setup.css';
+
+interface Props {
+  state: LeagueState;
+  commissioner: boolean;
+  writable: boolean;
+  pending: boolean;
+  active: boolean;
+  send: (command: Configuration, revision: number) => Promise<void>;
+  onDirty: (dirty: boolean) => void;
+  navigate: (view: 'home' | 'draft') => void;
+}
+
+function readConfiguration(state: LeagueState): Configuration {
+  return {
+    type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
+    rules: state.rules, seconds: state.draft.clock?.seconds ?? 0,
+  };
+}
+
+// A PostgreSQL snapshot can return the same scoring rules in a different key order.
+function fingerprint(config: Configuration) {
+  return JSON.stringify(config, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+    : value);
+}
+
+const last = STEPS.length - 1;
+
+export function Setup({ state, commissioner, writable, pending, active, send, onDirty, navigate }: Props) {
+  const saved = useMemo(() => readConfiguration(state), [state]);
+  const [base, setBase] = useState(saved);
+  const [value, setValue] = useState(saved);
+  const [numeric, setNumeric] = useState<Record<string, string>>({});
+  const [step, setStep] = useState(0);
+  const [trial, setTrial] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [error, setError] = useState('');
+  const recovery = useContext(RecoveryContext);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(0);
+  const saving = useRef(false);
+  const awaitingReceipt = useRef(false);
+  const live = commissioner && state.phase === 'setup' && state.draft.status === 'lobby';
+  const invalidName = !value.name.trim();
+  const scoreError = scoringIssue(value.rules, numeric);
+  const currentKey = useMemo(() => fingerprint(value), [value]);
+  const baseKey = useMemo(() => fingerprint(base), [base]);
+  const savedKey = useMemo(() => fingerprint(saved), [saved]);
+  const dirty = !!scoreError || currentKey !== baseKey;
+  const isPrivate = trial || (!live && dirty);
+  const conflict = !isPrivate && dirty && savedKey !== baseKey && currentKey !== savedKey;
+  const blocked = !isPrivate && (pending || recovery.uncertain);
+  const changes = [
+    value.name.trim() !== base.name && 'name',
+    value.managerCount !== base.managerCount && 'managers',
+    value.seconds !== base.seconds && 'pick clock',
+    value.rules.benchAllocation !== base.rules.benchAllocation && 'reserves',
+    value.rules.benchAllocation === 'manager' && value.rules.assignmentLock !== base.rules.assignmentLock && 'assignment deadline',
+    value.rules.correctionWindowHours !== base.rules.correctionWindowHours && 'correction window',
+    (value.rules.fractionalYardage !== base.rules.fractionalYardage || JSON.stringify(value.rules.scoring) !== JSON.stringify(base.rules.scoring)) && 'scoring',
+  ].filter(Boolean);
+
+  function reset(config: Configuration) {
+    setBase(config);
+    setValue(config);
+    setNumeric({});
+    setError('');
+    setDiscard(false);
+    setConfirmed(false);
+  }
+  useEffect(() => {
+    if (!isPrivate && !dirty && baseKey !== savedKey) reset(saved);
+  }, [saved, baseKey, savedKey, isPrivate, dirty]);
+  useEffect(() => {
+    if (awaitingReceipt.current && recovery.confirmed) {
+      awaitingReceipt.current = false;
+      setError('');
+      if (fingerprint({ ...value, name: value.name.trim() }) === savedKey) {
+        reset(saved);
+        setConfirmed(true);
+      }
+    }
+  }, [recovery.confirmed]);
+  useEffect(() => {
+    onDirty(live && !trial && dirty);
+    if (!live || trial || !dirty) return;
+    function prompt(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = true; }
+    window.addEventListener('beforeunload', prompt);
+    return () => window.removeEventListener('beforeunload', prompt);
+  }, [live, trial, dirty, onDirty]);
+  useEffect(() => {
+    if (active && previousStep.current !== step) heading.current?.focus({ preventScroll: true });
+    previousStep.current = step;
+  }, [step, active]);
+  function top() { window.scrollTo({ top: 0, behavior: 'instant' }); }
+  function change(patch: Partial<Configuration>) {
+    setValue(current => ({ ...current, ...patch }));
+    setError('');
+    setConfirmed(false);
+  }
+  function go(next: number) {
+    setError('');
+    if (next > 0 && invalidName) {
+      setStep(0);
+      setError('Enter a league name to continue.');
+    } else if (next > 4 && scoreError) {
+      setStep(4);
+      setError(scoreError);
+    } else setStep(next);
+    top();
+  }
+  function endTrial() {
+    reset(saved);
+    setStep(0);
+    setTrial(false);
+    top();
+  }
+  async function save() {
+    if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || scoreError) return;
+    const command = { ...value, name: value.name.trim() };
+    saving.current = true;
+    awaitingReceipt.current = false;
+    setError('');
+    try {
+      await send(command, state.revision);
+      reset(command);
+      setConfirmed(true);
+    } catch (reason) {
+      awaitingReceipt.current = reason instanceof Error && 'code' in reason && reason.code === 'UNCERTAIN_DELIVERY';
+      setError(reason instanceof Error ? reason.message : 'Couldn’t save your setup. Your changes are still here.');
+    } finally {
+      saving.current = false;
+      top();
+    }
+  }
+
+  if (!commissioner || (!live && !isPrivate)) return <section className="su-readonly panel">
+    <div className="eyebrow">{state.phase === 'setup' ? 'Before the draft' : 'Rules in use'}</div>
+    <h1>League rules</h1>
+    {commissioner && <div className="su-info">
+      <p>The draft has started, so these settings are locked. You can try a different setup without changing the league.</p>
+      <Button onClick={() => { reset(saved); setTrial(true); setStep(0); top(); }}>Try setup privately</Button>
+    </div>}
+    <Review value={saved} complete={state.draft.status === 'complete'} />
+  </section>;
+
+  return <div className="su-layout">
+    <aside className="su-navigation">
+      <div className="eyebrow">{isPrivate ? 'Private preview' : 'Commissioner'}</div>
+      <h2>League setup</h2>
+      <nav aria-label="Setup steps">
+        {STEPS.map((label, index) => <button key={label} type="button" aria-current={step === index ? 'step' : undefined}
+          disabled={blocked} onClick={() => go(index)}>
+          <span aria-hidden="true">{index + 1}</span>{label}
+        </button>)}
+      </nav>
+      <div className="su-mobile-step">
+        <label htmlFor="setup-step">Step {step + 1} of {STEPS.length}</label>
+        <select id="setup-step" value={step} disabled={blocked} onChange={e => go(Number(e.target.value))}>
+          {STEPS.map((name, i) => <option key={name} value={i}>{name}</option>)}
+        </select>
+      </div>
+      <div className="su-progress" aria-hidden="true">{STEPS.map((name, i) => <i key={name} className={step >= i ? 'filled' : ''} />)}</div>
+    </aside>
+    <section className="su-body panel" data-step={step + 1}>
+      <div className="su-main">
+        <div className="su-top">
+          <div className="eyebrow">Step {step + 1} of {STEPS.length}</div>
+          {isPrivate ? <button type="button" className="link-button" onClick={endTrial}>Exit preview</button> :
+            dirty ? <button type="button" className="link-button" disabled={blocked} onClick={() => setDiscard(true)}>Discard changes</button> :
+            <span>Saved settings</span>}
+        </div>
+        <h1 ref={heading} tabIndex={-1}>{STEPS[step]}</h1>
+        {isPrivate && <p className="su-warning">Private preview · Your league is locked. Changes stay here until you exit.</p>}
+        {state.draft.status === 'running' && state.draft.clock && <p className="su-warning" role="status">
+          The draft clock is running. <button type="button" className="link-button" onClick={() => navigate('draft')}>Return to draft</button>
+        </p>}
+        {conflict && <div className="su-warning" role="alert">
+          Another session changed the saved settings. Your edits are still here. Load the latest setup before editing again.{' '}
+          <button type="button" className="link-button" onClick={() => reset(saved)}>Load latest setup</button>
+        </div>}
+        {error && !recovery.uncertain && <p className="su-warning" role="alert">{error}</p>}
+        {confirmed && step === last && <div className="su-info" role="status">
+          <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open the draft lobby.
+        </div>}
+        <fieldset className="su-content" disabled={blocked}>
+          {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>
+            <LeagueIdentity name={value.name} onChange={name => change({ name })} />
+          </form>}
+          {step === 1 && <RosterStep rules={value.rules} onChange={rules => change({ rules })} />}
+          {step === 2 && <ManagersStep count={value.managerCount} savedCount={saved.managerCount} active={active}
+            privateRun={isPrivate} onChange={managerCount => change({ managerCount })} />}
+          {step === 3 && <TimingStep value={value} change={change} />}
+          {step === 4 && <SetupScoring rules={value.rules} onChange={rules => change({ rules })} numeric={numeric}
+            setNumeric={update => { setNumeric(update); setError(''); }} disabled={blocked} />}
+          {step === 5 && <SetupRound managerCount={value.managerCount} rules={value.rules} />}
+          {step === last && <>
+            {changes.length > 0 && <p className="su-diff">Changed settings · {changes.join(', ')}</p>}
+            <Review value={value} edit={go} />
+            {!isPrivate && dirty && <p className="su-note">Saving updates the league for everyone. Invitations and the draft start are separate actions.</p>}
+          </>}
+        </fieldset>
+      </div>
+      <div className="su-actions">
+        {step ? <Button disabled={blocked} onClick={() => go(step - 1)}>Back</Button> : <span>16 teams · 4 rounds</span>}
+        {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <span aria-hidden="true">→</span></Button>
+          : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
+          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
+          : <Button variant="primary" onClick={() => navigate('draft')}>Open draft room</Button>}
+      </div>
+    </section>
+    {discard && <Modal title="Discard setup changes?" onClose={() => setDiscard(false)}>
+      <div className="modal-body">This restores the latest saved settings for {saved.name}.</div>
+      <div className="modal-actions">
+        <Button onClick={() => setDiscard(false)}>Keep editing</Button>
+        <Button variant="danger" onClick={() => reset(saved)}>Discard changes</Button>
+      </div>
+    </Modal>}
+  </div>;
+}

@@ -25,37 +25,17 @@ function save(key: string, draft: PracticeDraft | null) {
   }
 }
 
-const inPractice = () => window.location.pathname === '/practice';
 const toTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
 
-export function usePracticeRoute(leagueId: string | undefined, viewerId: string, signedOut: boolean) {
-  const [open, setOpen] = useState(inPractice);
+export function usePracticeStorage(leagueId: string | undefined, viewerId: string, signedOut: boolean, open: boolean) {
   const storageKey = leagueId ? 'howieszn.practice.' + leagueId + '.' + viewerId : '';
   const lastKey = useRef('');
   useEffect(() => {
     if (storageKey) lastKey.current = storageKey;
     if (signedOut && lastKey.current) save(lastKey.current, null);
   }, [storageKey, signedOut]);
-  useEffect(() => {
-    function navigate() { setOpen(inPractice()); toTop(); }
-    window.addEventListener('popstate', navigate);
-    return () => window.removeEventListener('popstate', navigate);
-  }, []);
   const resume = useMemo(() => !open && !!storageKey && !!stored(storageKey), [open, storageKey]);
-  function enter() {
-    window.history.pushState({ fromLeague: true }, '', '/practice');
-    setOpen(true);
-    toTop();
-  }
-  function leave() {
-    if (window.history.state?.fromLeague) window.history.back();
-    else {
-      window.history.replaceState(null, '', '/');
-      setOpen(false);
-      toTop();
-    }
-  }
-  return { open, storageKey, resume, enter, leave };
+  return { storageKey, resume };
 }
 
 interface PracticeProps {

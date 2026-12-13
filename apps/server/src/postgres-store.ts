@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, invalidInvite, invalidSession, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
+import { accessSummary, addCorrectionDefault, invalidInvite, invalidSession, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, PublicEvent } from './store.ts';
 import type { CommandResult, ManagerAccess } from './storage.ts';
 import { canonical, RequestError } from './validation.ts';
@@ -256,6 +256,13 @@ export class PostgresLeagueStore {
       if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
       const commandTime = this.now();
       const next = applyCommand(current, request.command, { actorId, now: commandTime });
+      if (next.managers.length !== current.managers.length) {
+        // The league row lock also serializes issuing and redeeming invitations.
+        const active = await client.query(`SELECT 1 FROM ${this.namespace}.manager_access
+          WHERE league_id = $1 AND (invite_expires_at > $2 OR session_expires_at > $2) LIMIT 1`,
+          [LEAGUE_ID, commandTime]);
+        if (active.rows.length) throw managerAccessActive();
+      }
       const changed = next.revision !== current.revision;
       if (changed) {
         const update = await client.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`, [next.revision, JSON.stringify(next), LEAGUE_ID, current.revision]);

@@ -56,6 +56,39 @@ function assertJordanView(body: LeagueEnvelope) {
   assert.deepEqual(body.state.draft.queues['jordan-1'], ['player-2']);
 }
 
+test('setup validates the entire command, requires commissioner access and permits edits that keep the same seats', async t => {
+  const { admin, get, post, invite, redeem, command } = await fixture(t);
+  const initial = (await (await get('/api/league', admin)).json() as LeagueEnvelope).state;
+  const setup = { type: 'league.configure', name: 'January League', managerCount: 2, rules: initial.rules, seconds: 30 };
+  for (const change of [
+    { name: '  ' }, { name: 'a'.repeat(81) }, { managerCount: 3 }, { managerCount: '8' },
+    { seconds: 45 }, { seconds: undefined }, { teams: [] }, { rules: { ...initial.rules, correctionWindowHours: 12 } },
+    { rules: { ...initial.rules, scoring: { ...initial.rules.scoring, positions: { FLEX: {} } } } },
+  ]) {
+    const response = await command(admin, 0, { ...setup, ...change });
+    assert.equal(response.status, 400);
+    const body = await response.json() as LeagueEnvelope & { error: { code: string } };
+    assert.equal(body.error.code, 'INVALID_REQUEST');
+    assert.deepEqual(body.state, initial);
+  }
+  const token = await invite();
+  assert.equal((await command(admin, 0, setup)).status, 409);
+  const manager = await redeem(token);
+  assert.equal((await command(manager, 0, setup)).status, 403);
+  assert.equal((await command(admin, 0, setup)).status, 409);
+  assert.equal((await command(admin, 0, { ...setup, managerCount: 4 })).status, 200);
+  const saved = (await (await get('/api/league', manager)).json() as LeagueEnvelope).state;
+  assert.equal(saved.name, setup.name);
+  assert.equal(saved.revision, 1);
+  assert.equal(saved.draft.clock?.seconds, 30);
+  assert.equal((await post('/api/managers/revoke', admin, { managerId: 'jordan' })).status, 200);
+  assert.equal((await command(admin, 0, setup)).status, 409);
+  const resized = await command(admin, 1, setup);
+  assert.equal(resized.status, 200);
+  assert.equal((await resized.json() as LeagueEnvelope).state.managers.length, 2);
+  assert.equal((await post('/api/managers/invite', admin, { managerId: 'casey' })).status, 400);
+});
+
 test('manager links are single-use, origin-bound and restricted to commissioner-issued seats', async t => {
   const { get, post, admin, invite, redeem } = await fixture(t);
   assert.equal((await get('/api/managers')).status, 401);

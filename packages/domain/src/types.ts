@@ -67,6 +67,7 @@ export interface LeagueState {
 }
 export interface CommandContext { actorId: string; now: number }
 export type Command =
+  | { type: 'league.configure'; name: string; managerCount: ManagerCount; rules: LeagueRules; seconds: DraftClockSeconds }
   | { type: 'league.rename'; name: string }
   | { type: 'rules.update'; rules: LeagueRules }
   | { type: 'draft.clock'; seconds: DraftClockSeconds }

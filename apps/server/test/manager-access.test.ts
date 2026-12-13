@@ -5,6 +5,50 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LeagueStore } from '../src/store.ts';
 
+test('SQLite: atomic setup respects unexpired manager access, saves all changes once and survives restart', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'howieszn-setup-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let now = 100;
+  const open = () => new LeagueStore(join(dir, 'fixture.sqlite'), { now: () => now });
+  const store = open();
+  const before = store.load();
+  const command = {
+    type: 'league.configure', name: 'January League', managerCount: 8, seconds: 60,
+    rules: { ...before.rules, correctionWindowHours: 33 },
+  } as const;
+  const request = { commandId: 'setup', expectedRevision: 0, command };
+  try {
+    store.createCommissionerSession('admin', 500);
+    store.issueInvite('jordan', 'invite', 150);
+    const save = () => store.command(request, 'alex', 'admin');
+    assert.throws(save, { code: 'MANAGER_ACCESS_ACTIVE', status: 409 });
+    store.redeemInvite('invite', 'manager', 200);
+    assert.throws(save, { code: 'MANAGER_ACCESS_ACTIVE', status: 409 });
+    assert.equal(store.resolveSession('manager'), 'jordan');
+    assert.deepEqual(store.load(), before);
+    assert.deepEqual(store.events(0).events, []);
+    store.issueInvite('casey', 'unused', 200);
+    now = 200;
+    assert.equal(save().envelope.committedRevision, 1);
+  } finally { store.close(); }
+  const restored = open();
+  try {
+    const state = restored.load();
+    assert.equal(state.name, command.name);
+    assert.equal(state.managers.length, 8);
+    assert.equal(state.draft.clock?.seconds, 60);
+    assert.deepEqual(state.rules, command.rules);
+    assert.equal(restored.accessList().length, 7);
+    assert.equal(restored.resolveSession('manager'), null);
+    assert.throws(() => restored.redeemInvite('unused', 'session', 400), { code: 'INVALID_INVITE' });
+    restored.issueInvite('morgan', 'new', 400);
+    assert.equal(restored.command(request, 'alex', 'admin').envelope.duplicate, true);
+    assert.deepEqual(restored.events(0).events.map(event => ({ ...event })), [
+      { revision: 1, type: 'league.configure', at: 200, summary: 'League setup saved.' },
+    ]);
+  } finally { restored.close(); }
+});
+
 test('SQLite: invitations and sessions expire, rotate and revoke independently of league history', () => {
   let now = 1_800_000_000_000;
   const store = new LeagueStore(':memory:', { now: () => now });

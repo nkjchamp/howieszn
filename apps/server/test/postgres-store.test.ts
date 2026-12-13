@@ -53,6 +53,53 @@ async function fixture(seed?: LeagueState) {
 
 function isCode(code: string) { return (error: unknown) => error instanceof RequestError && error.code === code; }
 
+test('PostgreSQL: manager access serializes with changing the manager count across independent writers', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const other = await f.open();
+    const before = await f.store.load();
+    const command = {
+      type: 'league.configure', name: 'Postseason', managerCount: 2, rules: before.rules, seconds: 90,
+    } as const;
+    const request = { commandId: 'configure', expectedRevision: 0, command };
+    await other.issueInvite('casey', 'pending', NOW + 100);
+    await assert.rejects(f.store.command(request), isCode('MANAGER_ACCESS_ACTIVE'));
+    await Promise.all([
+      other.redeemInvite('pending', 'session', NOW + 200),
+      assert.rejects(f.store.command(request), isCode('MANAGER_ACCESS_ACTIVE')),
+    ]);
+    await assert.rejects(f.store.command(request), isCode('MANAGER_ACCESS_ACTIVE'));
+    assert.equal(await other.resolveSession('session'), 'casey');
+    assert.deepEqual(await f.store.load(), before);
+    assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
+    await f.store.command({ ...request, commandId: 'keep-seats', command: { ...command, managerCount: 4 } });
+    await other.revokeAccess('casey');
+
+    const resize = { ...request, expectedRevision: 1 };
+    const [setup, invite] = await Promise.allSettled([
+      f.store.command(resize),
+      other.issueInvite('casey', 'contender', NOW + 100),
+    ]);
+    if (setup.status === 'rejected') {
+      assert.ok(isCode('MANAGER_ACCESS_ACTIVE')(setup.reason));
+      assert.equal(invite.status, 'fulfilled');
+      await other.revokeAccess('casey');
+      await f.store.command(resize);
+    } else {
+      assert.equal(invite.status, 'rejected');
+      assert.ok(isCode('INVALID_MANAGER')(invite.reason));
+    }
+    await assert.rejects(other.redeemInvite('contender', 'unused', NOW + 200), isCode('INVALID_INVITE'));
+    const restored = await f.open();
+    const state = await restored.load();
+    assert.equal(state.managers.length, 2);
+    assert.equal(state.name, 'Postseason');
+    assert.equal(state.draft.clock?.seconds, 90);
+    assert.equal((await restored.command(resize)).envelope.duplicate, true);
+    assert.deepEqual(await f.counts(), { receipts: 2, events: 2 });
+  } finally { await f.cleanup(); }
+});
+
 test('PostgreSQL: concurrent independent stores commit only one command for a revision', pgOptions, async () => {
   const f = await fixture();
   try {

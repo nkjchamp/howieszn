@@ -1,0 +1,147 @@
+import { useMemo, useState } from 'react';
+import {
+  applyCommand, computeMatchup, createFixtureLeague, nflAlive, scorePlayer, SLOTS,
+  type LeagueRules, type LeagueState, type ManagerCount, type Player, type Team,
+} from '@howieszn/domain';
+import './setup-round.css';
+
+// Hold both starting lineups constant so an edit to scoring is the only
+// thing that can change the winner. These queues belong to a fresh fixture.
+const lineups = [
+  ['Lamar Jackson', 'Jahmyr Gibbs', 'Justin Jefferson', 'George Kittle', 'DEN Defense', 'Puka Nacua'],
+  ['Jalen Hurts', 'Derrick Henry', 'Nico Collins', 'Trey McBride', 'Sample K 07', 'Amon-Ra St. Brown'],
+];
+
+function replay(rules: LeagueRules, managerCount: ManagerCount) {
+  const fixture = createFixtureLeague({ id: 'setup-example', managerCount, now: 0 });
+  const context = { actorId: fixture.managers[0].id, now: 1 };
+  const byName = new Map(fixture.players.map(player => [player.name, player.id]));
+  const queues = lineups.map(names => names.flatMap(name => byName.get(name) ?? []));
+  const featured = new Set(queues.flat());
+  const remaining = fixture.players.filter(player => !featured.has(player.id)).map(player => player.id);
+  fixture.teams.forEach((team, index) => { fixture.draft.queues[team.id] = queues[index] ?? remaining; });
+
+  let state = applyCommand(fixture, { type: 'rules.update', rules }, context);
+  for (const type of ['draft.start', 'fixture.draftRemaining', 'fixture.playRound'] as const) {
+    state = applyCommand(state, { type }, context);
+  }
+  const match = state.matchups[0];
+  const result = computeMatchup(state, match.id);
+  if (!result.scores.every(Number.isFinite) || result.status === 'provisional') return null;
+
+  const teams = match.teamIds.map(id => state.teams.find(team => team.id === id)!);
+  const winner = teams.find(team => team.id === result.winnerTeamId);
+  const settled = winner && applyCommand(state, {
+    type: 'matchup.settle', matchupId: match.id, reason: 'Setup example',
+  }, context);
+  const captured = settled?.matchups[0].capturedPlayerIds ?? [];
+  return { state, teams, result, winner, captured };
+}
+
+const points = (n: number) => n.toFixed(2);
+
+function PlayerName({ player }: { player: Player }) {
+  return <span className="round-example-name">
+    <b className={`position pos-${player.position.toLowerCase()}`}>{player.position}</b>
+    <span>{player.name}{player.position !== 'DEF' && <small> {player.nflTeam}</small>}</span>
+  </span>;
+}
+
+function Starters({ state, team }: { state: LeagueState; team: Team }) {
+  return <>
+    <div className="round-example-heading">
+      <h3>{team.name} starters</h3>
+      <span>Select a player to see their points</span>
+    </div>
+    {SLOTS.map(slot => {
+      const player = state.players.find(item => item.id === team.lineup[slot]);
+      if (!player) return null;
+      const score = scorePlayer(state, player.id);
+      return <details className="round-example-detail" key={player.id}>
+        <summary>
+          <span>{slot}</span>
+          <PlayerName player={player} />
+          <strong>{points(score.total)}</strong>
+        </summary>
+        {score.parts.length ? score.parts.map(part => <div key={part.key}>
+          <span>{part.label} {part.key !== 'roundingAdjustment' && <b>· {part.raw}</b>}</span>
+          <b>{points(part.points)}</b>
+        </div>) : <div>No scoring plays under these rules.</div>}
+      </details>;
+    })}
+  </>;
+}
+
+function NewRoster({ state, winner, captured }: { state: LeagueState; winner: Team; captured: string[] }) {
+  const alive = nflAlive(state, 1);
+  const shared = state.rules.benchAllocation === 'manager';
+  const groups = [
+    { title: 'Original starters', ids: winner.playerIds },
+    { title: shared ? 'Added to shared bench' : 'Inherited players', ids: captured },
+  ];
+  return <>
+    <div className="round-example-heading">
+      <h3>Divisional round</h3>
+      <span>Choose six starters. Players on eliminated NFL teams score zero.</span>
+    </div>
+    <div className="round-example-roster">
+      {groups.map(group => <section key={group.title}>
+        <h4>{group.title} · {group.ids.length}</h4>
+        <ul>{group.ids.map(id => {
+          const player = state.players.find(item => item.id === id)!;
+          return <li key={id}>
+            <PlayerName player={player} />
+            {!alive.has(player.nflTeam) && <small>Eliminated</small>}
+          </li>;
+        })}</ul>
+      </section>)}
+    </div>
+  </>;
+}
+
+export function SetupRound({ rules, managerCount }: { rules: LeagueRules; managerCount: ManagerCount }) {
+  const [side, setSide] = useState(0);
+  const [roster, setRoster] = useState(false);
+  const preview = useMemo(() => {
+    try { return replay(rules, managerCount); }
+    catch { return null; }
+  }, [rules, managerCount]);
+  if (!preview) return <p role="alert" className="inline-error">
+    This example needs valid scoring values. Check Scoring &amp; Ties and try again.
+  </p>;
+  const { state, teams, result, winner, captured } = preview;
+  const full = roster && !!winner;
+  const shared = rules.benchAllocation === 'manager';
+  const tied = result.scores[0] === result.scores[1];
+  return <div className="round-example">
+    <div className="round-example-board">
+      <div className="round-example-caption">Wild Card · Sample game with your scoring</div>
+      <div className="round-example-scores" role="group" aria-label="Select a starting lineup">
+        {teams.map((team, index) => <button key={team.id} type="button"
+          aria-pressed={!full && side === index} onClick={() => { setSide(index); setRoster(false); }}>
+          <span>{team.name}{winner?.id === team.id && <svg aria-label="Winner" role="img" viewBox="0 0 16 16" width="14" height="14">
+            <circle cx="8" cy="8" r="8" fill="var(--lime)" />
+            <path d="m4 8 2.5 2.5 5-5" stroke="var(--ink)" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>}</span>
+          <strong>{points(result.scores[index])}</strong>
+          <small>{result.survivingStarters[index]} starters still in playoffs</small>
+        </button>)}
+      </div>
+    </div>
+    <div className="round-example-outcome">
+      {winner ? <>
+        <div>
+          <h3>{winner.name} advances{tied && ' on surviving starters'}</h3>
+          <p>{shared
+            ? `The losing team’s ${captured.length} starters join the winner’s shared bench. Other reserves stay with their manager.`
+            : `All ${captured.length} players from the losing team join the winner’s roster, bringing it to ${winner.playerIds.length + captured.length}.`}</p>
+        </div>
+        <button type="button" className="button" onClick={() => setRoster(!full)}>
+          {full ? 'Back to starters' : shared ? 'View shared bench' : 'View full new roster'}
+        </button>
+      </> : <p>Points and surviving starters are tied. Both rosters stay put until the commissioner resolves the tie.</p>}
+    </div>
+    {full ? <NewRoster state={state} winner={winner} captured={captured} />
+      : <Starters key={teams[side].id} state={state} team={teams[side]} />}
+  </div>;
+}
