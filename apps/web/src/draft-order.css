@@ -78,3 +78,12 @@
   .order-grid strong { font-size: 11px; }
   .order-grid button[aria-pressed=true]::after { right: 4px; width: 6px; }
 }
+
+.order-editor .pick-schedule { margin-top: 12px; }
+.order-rehearsal { display: flex; gap: 6px 15px; flex-wrap: wrap; align-items: center; margin-block: 12px; }
+.order-rehearsal .button { min-height: 44px; color: var(--green); font-size: 14px; }
+.order-rehearsal .button span { font-size: 18px; line-height: 1; }
+@container (max-width: 430px) {
+  .order-rehearsal .button { width: 100%; }
+  .order-rehearsal { justify-content: center; }
+}

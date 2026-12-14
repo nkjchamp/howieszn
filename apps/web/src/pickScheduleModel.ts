@@ -1,0 +1,39 @@
+import type { DraftPick, Player } from '@howieszn/domain';
+import { describeOrder, type Seating } from './draftOrderModel.ts';
+
+// An omitted pick list is a preview. An empty list means the draft has begun.
+export function buildPickSchedule(seating: Seating, managerId: string, picks?: readonly DraftPick[], players?: readonly Player[]) {
+  const group = describeOrder(seating).groups.find(entry => entry.manager.id === managerId);
+  if (!group) return null;
+  const width = seating.order.length;
+  const names = new Map(players?.map(player => [player.id, player.name]));
+  let previous = 0;
+  let backToBacks = 0;
+  const rounds = Array.from({ length: 6 }, (_, index) => {
+    const reverse = index % 2 === 1;
+    const seats = reverse ? group.seats.slice().reverse() : group.seats;
+    const turns = seats.map(({ number, team }) => {
+      const position = reverse ? width + 1 - number : number;
+      const overall = index * width + position;
+      const pick = picks?.[overall - 1];
+      // Consecutive turns can cross round boundaries or belong to different teams.
+      const consecutive = previous > 0 && overall === previous + 1;
+      if (consecutive) backToBacks++;
+      previous = overall;
+      return {
+        overall, position, team, seat: number, consecutive,
+        label: (index + 1) + '.' + String(position).padStart(2, '0'),
+        teamLabel: team.name.replace(group.manager.name + ' · ', '').replace(/^Your team (\d+)$/, 'Team $1'),
+        current: picks !== undefined && picks.length === overall - 1,
+        result: !pick ? null : pick.playerId === null ? 'Passed' : names.get(pick.playerId) ?? 'Picked',
+      };
+    });
+    return { round: index + 1, reverse, turns };
+  });
+  const turns = rounds.flatMap(round => round.turns);
+  const next = picks && turns.find(turn => turn.overall > picks.length);
+  return {
+    rounds, total: turns.length, backToBacks,
+    next: picks && next ? { overall: next.overall, away: next.overall - 1 - picks.length } : null,
+  };
+}

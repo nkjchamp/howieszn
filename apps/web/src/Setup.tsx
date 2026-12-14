@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { draftOrderIssue, fixtureSeats, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
+import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
 import { SetupScoring, scoringIssue } from './SetupScoring';
 import { LeagueIdentity, ManagersStep, Review, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
@@ -13,6 +14,7 @@ interface Props {
   pending: boolean;
   active: boolean;
   orderPage: boolean;
+  onPractice: (plan: ProposedPractice) => void;
   send: (command: Configuration, revision: number) => Promise<void>;
   onDirty: (dirty: boolean) => void;
   navigate: (view: 'home' | 'draft') => void;
@@ -34,7 +36,7 @@ function fingerprint(config: Configuration) {
 
 const last = STEPS.length - 1;
 
-export function Setup({ state, commissioner, writable, pending, active, orderPage, send, onDirty, navigate }: Props) {
+export function Setup({ state, commissioner, writable, pending, active, orderPage, onPractice, send, onDirty, navigate }: Props) {
   const saved = useMemo(() => readConfiguration(state), [state]);
   const [base, setBase] = useState(saved);
   const [value, setValue] = useState(saved);
@@ -223,7 +225,7 @@ export function Setup({ state, commissioner, writable, pending, active, orderPag
             <LeagueIdentity name={value.name} onChange={name => change({ name })} />
           </form>}
           {step === 1 && <RosterStep rules={value.rules} onChange={rules => change({ rules })} />}
-          {step === 2 && <ManagersStep editorRevision={editorRevision} count={value.managerCount}
+          {step === 2 && <ManagersStep onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <TimingStep value={value} change={change} />}

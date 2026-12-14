@@ -4,6 +4,18 @@
 
 The web preview uses sample NFL data. Screenshots show example leagues.
 
+## 2026-12-14.1 · Practice your draft order
+
+Open Practice draft and choose My seats to rehearse your league’s saved order. Commissioners can also try proposed seats before saving. Expand My picks in the draft room to see every round, your next turn and the players you selected.
+
+**Try it** In Draft order, choose four managers and swap seats 1 and 16 from the default order. Tap Practice as Alex, then Start practice. Use Autopick four times. Open My picks to see Team 01 pick again at 2.01, immediately after 1.16.
+
+**Good to know** Practice uses simulated opponents and fresh queues. Your league stays unchanged. Mark each update as tested here. Your checks stay in this browser and appear in Download log.
+
+[Open draft order](https://howieszn-preview.onrender.com/setup/order)
+
+[Practice with proposed seats](../validation/league-practice/seats.png) · [Back-to-back turns in My picks](../validation/league-practice/picks.png)
+
 ## 2026-12-13.7 · Custom draft order
 
 Commissioners can keep the evenly spaced default, swap any two teams or move a manager’s entire set of seats. The draft lobby shows everyone the saved order. Each team keeps its manager, queue and playoff matchup.

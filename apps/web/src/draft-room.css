@@ -349,3 +349,9 @@
   .dr-room .player-table th:last-child { width: 43px; }
   .dr-room .player-name { font-size: 12px; }
 }
+
+.dr-room > .pick-schedule { margin: -4px 0 12px; }
+@media (min-width: 901px) {
+  .dr-room > .pick-schedule ~ .dr-workspace { height: clamp(385px, calc(100dvh - 394px), 740px); }
+  .practice-shell .dr-room > .pick-schedule ~ .dr-workspace { height: clamp(385px, calc(100dvh - 352px), 740px); }
+}

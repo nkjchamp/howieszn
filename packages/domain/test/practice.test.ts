@@ -201,3 +201,98 @@ test('corrupt tab storage cannot supply league state, identities or forbidden co
   ]) assert.equal(restorePractice(JSON.stringify(value)), null);
   assert.equal(restorePractice('{'), null);
 });
+
+// The last manager picks first with their last team, then picks again at
+// seats that are not evenly spaced. This separates team numbers from seats.
+const customOrder = [15, 5, 9, 13, 14, 2, 6, 11, 0, 1, 10, 12, 8, 3, 4, 7];
+
+test('league practice uses the exact team sequence for all six rounds at each supported league size', () => {
+  for (const managerCount of [2, 4, 8, 16] as const) {
+    const managerIndex = managerCount - 1;
+    const order = [...customOrder];
+    const initial = startPractice({ managerCount, managerIndex, order, seed: 14 });
+    order.reverse();
+    assert.deepEqual(initial.config, { managerCount, managerIndex, order: customOrder, seed: 14 });
+    const { state, viewerId } = initial;
+    const teamCount = 16 / managerCount;
+    assert.equal(state.managers.length, managerCount);
+    assert.equal(state.managers[managerIndex].id, viewerId);
+    assert.equal(state.draft.clock, undefined);
+    assert.ok(Object.values(state.draft.queues).every(queue => !queue.length));
+    const expected = customOrder.map(index => state.teams[index]);
+    assert.deepEqual(state.draft.order, expected.map(team => team.id));
+    assert.equal(getCurrentDraftTeam(state)?.name, teamCount === 1 ? 'Your team' : 'Your team 0' + teamCount);
+    const rounds = Array.from({ length: 6 }, (_, i) => i % 2 ? expected.slice().reverse() : expected).flat();
+    let draft = initial;
+    const turns: number[] = [];
+    while (draft.state.draft.status === 'running') {
+      turns.push(draft.state.draft.picks.length);
+      assert.equal(getCurrentDraftTeam(draft.state)?.managerId, viewerId);
+      draft = play(draft, auto);
+    }
+    assert.equal(turns.length, teamCount * 6);
+    assert.deepEqual(turns, rounds.flatMap((team, index) => team.managerId === viewerId ? [index] : []));
+    assert.deepEqual(draft.state.draft.picks.map(pick => pick.teamId), rounds.map(team => team.id));
+    const restored = restorePractice(savePractice(draft))!;
+    assert.deepEqual(restored.state, draft.state);
+    assert.deepEqual(undoPractice(restored).state, undoPractice(draft).state);
+  }
+});
+
+test('custom practice controls only the selected manager, even when simulated opponents open the draft', () => {
+  const setup = { managerCount: 4, managerIndex: 0, order: customOrder, seed: 0xffffffff } as const;
+  const draft = startPractice(setup);
+  assert.equal(draft.state.draft.picks.length, 8);
+  const saved = JSON.parse(savePractice(draft));
+  assert.deepEqual(saved, { version: 1, config: setup, inputs: [] });
+  const { queues, order } = draft.state.draft;
+  assert.throws(() => play(draft, { type: 'draft.queue', teamId: order[0], playerIds: [] }), { code: 'FORBIDDEN' });
+  const queued = play(draft, { type: 'draft.queue', teamId: order[11], playerIds: ['player-99'] });
+  assert.deepEqual(queues[order[11]], []);
+  const picked = play(queued, { type: 'draft.pick', teamId: order[8], expectedPickIndex: 8, playerId: 'player-100' });
+  assert.equal(getCurrentDraftTeam(picked.state)?.id, order[11]);
+  const done = play(picked, finish);
+  assert.equal(done.state.draft.picks[11].playerId, 'player-99');
+  const restored = restorePractice(savePractice(done))!;
+  assert.deepEqual(undoPractice(restored), picked);
+  assert.deepEqual(undoPractice(undoPractice(restored)), queued);
+});
+
+test('eight teams can save every turn and all eight queued teams through the final pick', () => {
+  let draft = startPractice({ managerCount: 2, managerIndex: 1, order: customOrder, seed: 9 });
+  const teams = draft.state.teams.filter(team => team.managerId === draft.viewerId);
+  while (draft.state.draft.status === 'running') {
+    const drafted = new Set(draft.state.draft.picks.map(pick => pick.playerId));
+    const playerIds = draft.state.players.map(player => player.id).filter(id => !drafted.has(id));
+    for (const team of teams) draft = play(draft, { type: 'draft.queue', teamId: team.id, playerIds });
+    draft = play(draft, auto);
+  }
+  assert.equal(draft.inputs.length, 48 * 9);
+  const saved = savePractice(draft);
+  assert.deepEqual(restorePractice(saved)?.state, draft.state);
+  const tooLong = { ...draft, inputs: [...draft.inputs, auto] };
+  assert.throws(() => savePractice(tooLong), { code: 'PRACTICE_TOO_LARGE' });
+  assert.equal(restorePractice(JSON.stringify({ ...JSON.parse(saved), inputs: tooLong.inputs })), null);
+});
+
+test('league practice rejects incomplete permutations, extra league data and invalid manager choices', () => {
+  const setup = { managerCount: 8, managerIndex: 2, order: customOrder, seed: 1 };
+  const sparse = [...customOrder];
+  delete sparse[3];
+  const invalidOrders = [
+    null, '1,2,3', [], customOrder.slice(1), [...customOrder, 0], sparse,
+    ...[-1, 16, 0.5, '15', 'alex-1', customOrder[1], null].map(index => [index, ...customOrder.slice(1)]),
+  ];
+  for (const invalid of [
+    ...invalidOrders.map(order => ({ ...setup, order })),
+    ...[-1, 8, 1.5, '0'].map(managerIndex => ({ ...setup, managerIndex })),
+    ...[1, 3, 17, '4'].map(managerCount => ({ ...setup, managerCount })),
+    ...[-1, 0x100000000, 1.5, '1'].map(seed => ({ ...setup, seed })),
+    { ...setup, teams: 4, seat: 1 }, { ...setup, queues: {} }, { ...setup, viewerId: 'alex' },
+  ]) {
+    assert.throws(() => startPractice(invalid as PracticeConfig), { code: 'INVALID_PRACTICE' });
+    assert.equal(restorePractice(JSON.stringify({ version: 1, config: invalid, inputs: [] })), null);
+  }
+  const legacy = '{"version":1,"config":{"teams":4,"seat":3,"seed":1},"inputs":[{"type":"draft.autopick"}]}';
+  assert.equal(savePractice(restorePractice(legacy)!), legacy);
+});

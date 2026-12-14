@@ -1,9 +1,13 @@
 import { applyCommand, getCurrentDraftTeam } from './index.ts';
-import { createFixtureLeague, FEATURED_PLAYER_COUNT } from './fixtures.ts';
+import { createFixtureLeague, FEATURED_PLAYER_COUNT, isManagerCount } from './fixtures.ts';
 import { DomainError } from './types.ts';
-import type { Command, LeagueState, Player, Position } from './types.ts';
+import type { Command, LeagueState, ManagerCount, Player, Position } from './types.ts';
 
-export type PracticeConfig = { teams: 1 | 4; seat: number; seed: number };
+// The manager and team indexes refer to the original fixture arrays, starting
+// at zero. Swapping seats preserves team numbers without copying league data.
+export type PracticeOrder = { managerCount: ManagerCount; managerIndex: number; order: number[] };
+export type PracticeLayout = { teams: 1 | 4; seat: number } | PracticeOrder;
+export type PracticeConfig = PracticeLayout & { seed: number };
 type PracticeInput = Extract<Command, { type: 'draft.pick' | 'draft.queue' | 'draft.autopick' | 'fixture.draftRemaining' }>;
 export type PracticeDraft = {
   config: PracticeConfig;
@@ -15,19 +19,37 @@ export type PracticeDraft = {
 };
 
 const PRACTICE_ID = 'solo-practice';
-// At most 24 turns with a final queue per owned team plus one pick per turn.
-const MAX_INPUTS = 24 * (4 + 1);
 const MAX_SAVE_LENGTH = 1_000_000;
+
+function maxInputs(config: PracticeConfig) {
+  // Six turns per team. Each turn keeps one final queue per team and one pick.
+  const teams = 'teams' in config ? config.teams : 16 / config.managerCount;
+  return 6 * teams * (teams + 1);
+}
 
 function hasFields<Key extends string>(value: unknown, fields: Key[]): value is Record<Key, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
 }
 
+function integerIn(value: unknown, min: number, max: number) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
 function validConfig(value: unknown): value is PracticeConfig {
-  return hasFields(value, ['teams', 'seat', 'seed']) && (value.teams === 1 || value.teams === 4)
-    && typeof value.seat === 'number' && Number.isInteger(value.seat) && value.seat >= 1 && value.seat <= 16 / value.teams
-    && typeof value.seed === 'number' && Number.isInteger(value.seed) && value.seed >= 0 && value.seed <= 0xffffffff;
+  if (hasFields(value, ['teams', 'seat', 'seed'])) {
+    return (value.teams === 1 || value.teams === 4)
+      && integerIn(value.seat, 1, 16 / value.teams) && integerIn(value.seed, 0, 0xffffffff);
+  }
+  if (!hasFields(value, ['managerCount', 'managerIndex', 'order', 'seed'])) return false;
+  const { managerCount, managerIndex, order, seed } = value;
+  if (typeof managerCount !== 'number' || !isManagerCount(managerCount)
+    || !integerIn(managerIndex, 0, managerCount - 1) || !integerIn(seed, 0, 0xffffffff)
+    || !Array.isArray(order) || order.length !== 16) return false;
+  for (let i = 0; i < order.length; i++) {
+    if (!Object.hasOwn(order, i) || !integerIn(order[i], 0, 15)) return false;
+  }
+  return new Set(order).size === 16;
 }
 
 function validInput(value: unknown): value is PracticeInput {
@@ -89,13 +111,16 @@ function simulate(state: LeagueState, viewerId: string, seed: number, finish = f
   }
 }
 
-export function startPractice(config: PracticeConfig): PracticeDraft {
-  if (!validConfig(config)) throw new DomainError('INVALID_PRACTICE', 'Choose a valid practice seat and team count.');
-  const fixture = createFixtureLeague({
-    id: PRACTICE_ID, name: 'Solo practice', managerCount: config.teams === 1 ? 16 : 4, now: 0,
-  });
+export function startPractice(options: PracticeConfig): PracticeDraft {
+  if (!validConfig(options)) throw new DomainError('INVALID_PRACTICE', 'Choose a valid manager and draft order.');
+  const config = { ...options };
+  if ('order' in config) config.order = [...config.order];
+  const { managerCount, managerIndex } = 'order' in config ? config
+    : { managerCount: config.teams === 1 ? 16 : 4, managerIndex: config.seat - 1 } as const;
+  const fixture = createFixtureLeague({ id: PRACTICE_ID, name: 'Solo practice', managerCount, now: 0 });
+  if ('order' in config) fixture.draft.order = config.order.map(index => fixture.teams[index].id);
   fixture.players = practiceRanks(fixture.players);
-  const viewerId = fixture.managers[config.seat - 1].id;
+  const viewerId = fixture.managers[managerIndex].id;
   const host = fixture.managers.find(manager => manager.id !== viewerId)!;
   for (const manager of fixture.managers) {
     manager.commissioner = manager === host;
@@ -105,10 +130,10 @@ export function startPractice(config: PracticeConfig): PracticeDraft {
     const manager = fixture.managers.find(m => m.id === team.managerId)!;
     const name = manager.id === viewerId ? 'Your team' : manager.name;
     const number = Math.floor(index / fixture.managers.length) + 1;
-    team.name = config.teams === 1 ? name : name + ' ' + String(number).padStart(2, '0');
+    team.name = managerCount === 16 ? name : name + ' ' + String(number).padStart(2, '0');
   }
   const started = applyCommand(fixture, { type: 'draft.start' }, { actorId: host.id, now: 0 });
-  return { config: { ...config }, viewerId, state: simulate(started, viewerId, config.seed), inputs: [] };
+  return { config, viewerId, state: simulate(started, viewerId, config.seed), inputs: [] };
 }
 
 export function playPractice(draft: PracticeDraft, command: Command, expectedRevision: number): PracticeDraft {
@@ -161,7 +186,7 @@ export function undoPractice(draft: PracticeDraft): PracticeDraft {
 
 export function savePractice({ config, inputs }: PracticeDraft): string {
   const saved = JSON.stringify({ version: 1, config, inputs });
-  if (saved.length > MAX_SAVE_LENGTH || inputs.length > MAX_INPUTS) {
+  if (saved.length > MAX_SAVE_LENGTH || inputs.length > maxInputs(config)) {
     throw new DomainError('PRACTICE_TOO_LARGE', 'This practice draft is too large to save in this tab.');
   }
   return saved;
@@ -174,7 +199,7 @@ export function restorePractice(serialized: string): PracticeDraft | null {
   try {
     const saved: unknown = JSON.parse(serialized);
     if (!hasFields(saved, ['version', 'config', 'inputs']) || saved.version !== 1 || !validConfig(saved.config)
-      || !Array.isArray(saved.inputs) || saved.inputs.length > MAX_INPUTS || !saved.inputs.every(validInput)) return null;
+      || !Array.isArray(saved.inputs) || saved.inputs.length > maxInputs(saved.config) || !saved.inputs.every(validInput)) return null;
     let draft = startPractice(saved.config);
     for (const input of saved.inputs) draft = playPractice(draft, input, draft.state.revision);
     return draft;

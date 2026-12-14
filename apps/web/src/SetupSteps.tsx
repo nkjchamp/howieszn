@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
 import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
+import type { ProposedPractice } from './practiceOrder';
 import type { Seating } from './draftOrderModel';
 import { ScoringReview } from './SetupScoring';
 
@@ -80,7 +81,8 @@ function useSeatCheck(enabled: boolean) {
   return enabled ? status : 'open';
 }
 
-export function ManagersStep({ count, savedCount, active, privateRun, onChange, seating, onOrder, editorRevision }: {
+export function ManagersStep({ count, savedCount, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
+  onPractice: (plan: ProposedPractice) => void;
   editorRevision: number; seating: Seating; onOrder: (order: string[]) => void;
   count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
 }) {
@@ -98,7 +100,7 @@ export function ManagersStep({ count, savedCount, active, privateRun, onChange, 
       <b>{count} managers · 16 teams</b>
       <strong>{allocation(count)}</strong>
     </div>
-    <DraftOrderEditor key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
+    <DraftOrderEditor onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
     {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
       !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;

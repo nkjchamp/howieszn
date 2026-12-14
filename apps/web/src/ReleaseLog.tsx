@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import changelog from '../../../docs/product/CHANGELOG.md?raw';
+import { changeCheck, checkedMarkdown, checkKey, readChecks } from './releaseChecks';
 import './release-log.css';
 
 type Destination = '/' | '/setup/order' | '/setup' | '/practice' | '/updates';
-type Props = { onGo: (path: Destination) => void };
+type Props = { storageKey: string; onGo: (path: Destination) => void };
 
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/league-practice/{seats,picks}.png',
   '../../../docs/validation/draft-order/{seats,managers}.png',
   '../../../docs/validation/commissioner-setup/{setup,review}.png',
   '../../../docs/validation/practice-draft/{setup,board}.png',
@@ -16,7 +18,7 @@ const assets = import.meta.glob<string>([
   '../../../docs/validation/draft-hierarchy/{mobile,board}.png',
 ], { eager: true, import: 'default', query: '?url' });
 
-const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 const screenUrl = (path: string) => assets[path.replace('../validation/', '../../../docs/validation/')];
 
 // The release log uses a small Markdown subset. Render text through React,
@@ -44,9 +46,11 @@ const releases = changelog.split(/^## /m).slice(1).flatMap(entry => {
   };
 });
 
-function download() {
+const versions = releases.map(release => release.version);
+
+function download(tested: ReadonlySet<string>) {
   // Keep screenshot links usable outside the repository in a signed-in browser.
-  const markdown = changelog.replace(/\((\.\.\/validation\/[^)]+)\)/g, (_, path) =>
+  const markdown = checkedMarkdown(changelog, tested).replace(/\((\.\.\/validation\/[^)]+)\)/g, (_, path) =>
     '(' + new URL(screenUrl(path) ?? '/updates', window.location.href).href + ')');
   const file = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
   const link = document.createElement('a');
@@ -69,7 +73,22 @@ function Screenshots({ images }: { images: typeof releases[number]['screenshots'
   </details>;
 }
 
-export function ReleaseLog({ onGo }: Props) {
+export function ReleaseLog(props: Props) {
+  return <ReleasePage key={props.storageKey} {...props} />;
+}
+
+function ReleasePage({ storageKey, onGo }: Props) {
+  const [checks, setChecks] = useState(() => readChecks(storageKey, versions));
+  useEffect(() => {
+    if (checks.temporary) return;
+    function sync(event: StorageEvent) {
+      if (event.key === null || versions.some(version => event.key === checkKey(storageKey, version))) {
+        setChecks(readChecks(storageKey, versions));
+      }
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [storageKey, checks.temporary]);
   useEffect(() => {
     const prior = document.title;
     document.title = 'Release log · Howieszn';
@@ -85,7 +104,7 @@ export function ReleaseLog({ onGo }: Props) {
         <div className="eyebrow">Web preview</div>
         <h1>Release log</h1>
       </div>
-      <button className="button" onClick={download}>
+      <button className="button" onClick={() => download(checks.tested)}>
         <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
           strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M10 2v11m-4-4 4 4 4-4M3 14v3h14v-3" />
@@ -93,19 +112,36 @@ export function ReleaseLog({ onGo }: Props) {
         Download log
       </button>
     </div>
+    <div className="release-progress">
+      <div role="status">
+        <strong>{checks.tested.size} of {versions.length} tested</strong>
+        <span>{checks.temporary ? 'Storage unavailable. Changes last until you leave this page.' : 'Your checks stay in this browser.'}</span>
+      </div>
+      <progress value={checks.tested.size} max={versions.length} aria-label="Releases tested" />
+    </div>
     {releases.map(({ version, title, day, sequence, description, example, note, action, screenshots }, i) =>
       <details className="release-entry" key={version} open={i === 0}>
         <summary>
           <span className="release-meta">
             {i === 0 && <strong>Latest</strong>}
             <time dateTime={day}>{date.format(new Date(day))}</time>
-            <span>Update {sequence}</span>
+            <span className="release-number"><span>Update </span>{sequence}</span>
+            <span className="release-state">
+              {checks.tested.has(version) ? 'Tested' : 'To test'}
+            </span>
           </span>
           <span className="release-title">{title}</span>
         </summary>
         <div className="release-body">
           <p>{description}</p>
-          <p><b>Try it</b> {example}</p>
+          <div className="release-trial">
+            <p><b>Try it</b> {example}</p>
+            <label className="release-check">
+              <input type="checkbox" checked={checks.tested.has(version)}
+                onChange={event => setChecks(changeCheck(storageKey, checks, version, event.currentTarget.checked))} />
+              Mark as tested<span className="sr-only"> · {title}</span>
+            </label>
+          </div>
           <p><b>Good to know</b> {note}</p>
           {action && <button className="button primary" onClick={() => onGo(action.path)}>
             {action.label} <span aria-hidden="true">→</span>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   canUndoPractice, playPractice, restorePractice, savePractice, startPractice, undoPractice,
-  type Command, type LeagueState, type PracticeDraft,
+  type Command, type LeagueState, type PracticeDraft, type PracticeLayout, type PracticeOrder,
 } from '@howieszn/domain';
 import { Button, Modal } from './controls';
+import type { ProposedPractice } from './practiceOrder';
 import { PracticeSetup } from './PracticeSetup';
 import { PracticeRecap } from './PracticeRecap';
 import './practice.css';
@@ -40,6 +41,8 @@ export function usePracticeStorage(leagueId: string | undefined, viewerId: strin
 
 interface PracticeProps {
   storageKey: string;
+  leagueOrder: PracticeOrder | null;
+  proposal: ProposedPractice | null;
   onBack: () => void;
   timedLeague: boolean;
   onDraft: () => void;
@@ -51,10 +54,11 @@ interface PracticeProps {
   }) => ReactNode;
 }
 
-// Practice has no league transport or league snapshot. The draft room receives
-// a local command handler for the current simulation, even for a commissioner.
-export function Practice({ storageKey, onBack, timedLeague, onDraft, renderRoom }: PracticeProps) {
-  const [draft, setDraft] = useState(() => restorePractice(stored(storageKey) ?? ''));
+// Only seat positions reach the simulator. League queues, rosters, picks and
+// the shared command transport stay outside this component.
+export function Practice({ storageKey, proposal, leagueOrder, onBack, timedLeague, onDraft, renderRoom }: PracticeProps) {
+  const [draft, setDraft] = useState(() => proposal ? null : restorePractice(stored(storageKey) ?? ''));
+  const [replacement, setReplacement] = useState<PracticeLayout | null>(null);
   const current = useRef(draft);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -64,12 +68,12 @@ export function Practice({ storageKey, onBack, timedLeague, onDraft, renderRoom 
   useEffect(() => {
     const title = document.title;
     document.title = 'Practice draft · Howieszn';
-    if (!current.current && stored(storageKey)) {
+    if (!proposal && !current.current && stored(storageKey)) {
       save(storageKey, null);
       setError('Couldn’t restore the previous practice. You can start a new one.');
     }
     return () => { document.title = title; };
-  }, [storageKey]);
+  }, [storageKey, proposal]);
 
   function update(next: PracticeDraft | null) {
     const moved = next?.state.draft.picks.length !== current.current?.state.draft.picks.length;
@@ -80,9 +84,17 @@ export function Practice({ storageKey, onBack, timedLeague, onDraft, renderRoom 
     setNotice('');
     if (moved) toTop();
   }
-  function start(teams: 1 | 4, seat: number) {
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-    update(startPractice({ teams, seat, seed }));
+  function start(layout: PracticeLayout) {
+    try {
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      update(startPractice({ ...layout, seed }));
+    } catch {
+      setError('Couldn’t start practice. Check your seats and try again.');
+    }
+  }
+  function requestStart(layout: PracticeLayout) {
+    if (stored(storageKey)) setReplacement(layout);
+    else start(layout);
   }
   async function send(command: Command, revision?: number) {
     const active = current.current;
@@ -110,7 +122,18 @@ export function Practice({ storageKey, onBack, timedLeague, onDraft, renderRoom 
     Your league’s draft clock is running. <button className="link-button" onClick={onDraft}>Return to draft</button>
   </aside>;
   const alert = error && <div className="inline-error" role="alert">{error}</div>;
-  if (!draft) return <main>{warning}{alert}<PracticeSetup onStart={start} onBack={onBack} /></main>;
+  const backLabel = proposal ? 'Back to setup' : 'Back to league';
+  if (!draft) return <main>
+    {warning}{alert}
+    <PracticeSetup onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
+    {replacement && <Modal title="Replace your practice draft?" onClose={() => setReplacement(null)}>
+      <div className="modal-body">This tab already has a practice draft. Starting a new one clears its picks and queues. Your league stays unchanged.</div>
+      <div className="modal-actions">
+        <Button onClick={() => setReplacement(null)}>Cancel</Button>
+        <Button variant="danger" onClick={() => { setReplacement(null); start(replacement); }}>Replace practice</Button>
+      </div>
+    </Modal>}
+  </main>;
 
   const { config, state, viewerId } = draft;
   const complete = state.draft.status === 'complete';
@@ -126,7 +149,7 @@ export function Practice({ storageKey, onBack, timedLeague, onDraft, renderRoom 
   </div>;
   return <div className="practice-shell">
     <header className="practice-bar">
-      <Button variant="quiet" onClick={onBack}><span aria-hidden="true">←</span> Back to league</Button>
+      <Button variant="quiet" onClick={onBack}><span aria-hidden="true">←</span> {backLabel}</Button>
       <span>Practice <b>·</b> This tab only</span>
       {complete ? actions : <Button variant="quiet" onClick={() => setConfirm('restart')}>Start over</Button>}
     </header>
@@ -135,7 +158,7 @@ export function Practice({ storageKey, onBack, timedLeague, onDraft, renderRoom 
     {alert}
     <main className="app-main app-main-draft">
       {complete && <PracticeRecap state={state} viewerId={viewerId}
-        onReplay={() => start(config.teams, config.seat)} onNew={() => update(null)} />}
+        onReplay={() => start(config)} onNew={proposal ? onBack : () => update(null)} />}
       <div className="practice-result" role="status">{notice || (!complete && 'Autopick follows your queue, then eligible rank.')}</div>
       <div key={config.seed + '-' + state.draft.picks.length}>
         {renderRoom({ state, viewerId, send, notify: setNotice, practiceAction: complete ? null : actions })}

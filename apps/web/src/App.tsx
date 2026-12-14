@@ -1,5 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { PickSchedule } from './PickSchedule';
+import { practiceOrder, type ProposedPractice } from './practiceOrder';
 import { DraftOrderSummary } from './DraftOrder';
 import { Managers } from './Managers';
 import { Button, Modal, RecoveryContext } from './controls';
@@ -33,6 +35,12 @@ export function App() {
   const league = useLeague('');
   const { view, orderPage, navigate, backToLeague } = usePages();
   const [setupDirty, setSetupDirty] = useState(false);
+  const [proposal, setProposal] = useState<ProposedPractice | null>(null);
+  useEffect(() => { if (view !== 'practice') setProposal(null); }, [view]);
+  function previewOrder(plan: ProposedPractice) {
+    setProposal(plan);
+    navigate('practice');
+  }
   const [teamId, setTeamId] = useState('');
   const [notice, setNotice] = useState('');
   const [leaving, setLeaving] = useState(false);
@@ -74,10 +82,12 @@ export function App() {
   </main>;
   return <>
   {practicing && <Practice key={practice.storageKey} storageKey={practice.storageKey}
+    proposal={proposal}
+    leagueOrder={practiceOrder({ teams: state.teams, managers: state.managers, order: state.draft.order }, league.viewerId)}
     onBack={backToLeague} timedLeague={state.draft.status === 'running' && !!state.draft.clock}
     onDraft={() => navigate('draft')}
     renderRoom={props => <DraftRoom {...props} practice commissioner={false} serverOffsetMs={0} pending={false} writable />} />}
-  {updates && <ReleaseLog onGo={path => navigate(({
+  {updates && <ReleaseLog storageKey={JSON.stringify([state.id, league.viewerId])} onGo={path => navigate(({
     '/': 'home', '/practice': 'practice', '/setup': 'setup', '/setup/order': 'setup/order', '/updates': 'updates',
   } as const)[path])} />}
   <div hidden={practicing || updates}>
@@ -90,7 +100,7 @@ export function App() {
     {notice && <div className={`notice ${view === 'draft' ? 'draft-notice' : ''}`} role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice('')}>×</button></div>}
     {!state ? <main className="loading-screen"><div className="eyebrow">Your league, your rules</div><h1>{league.loading ? 'Opening your league.' : 'Your league server is offline.'}</h1><p>{league.loading ? 'Getting the latest saved state.' : 'Start the local server, then reconnect. Your existing data stays saved.'}</p><Button variant="primary" onClick={() => { void league.refresh(); }}>Reconnect</Button></main> : <main className={`app-main ${view === 'draft' ? 'app-main-draft' : ''}`}>
       <div hidden={view !== 'home'}><Home {...shared!} active={view === 'home'} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
-      <div hidden={view !== 'setup'}><Setup {...shared!} orderPage={orderPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
+      <div hidden={view !== 'setup'}><Setup {...shared!} onPractice={previewOrder} orderPage={orderPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
       <div hidden={view !== 'draft'}><DraftRoom {...shared!} setupDirty={setupDirty} onSetup={() => navigate('setup')} onEditOrder={() => navigate('setup/order')} serverOffsetMs={league.serverOffsetMs} practiceAction={practiceAction} /></div>
       <div hidden={view !== 'teams'}><Roster {...shared!} teamId={teamId || state.teams.find(team => team.managerId === league.viewerId)?.id || ''} setTeamId={setTeamId} /></div>
       <div hidden={view !== 'matchups'}><Matchups {...shared!} onRoster={id => { setTeamId(id); navigate('teams'); }} /></div>
@@ -134,6 +144,7 @@ interface PickConfirmation { playerId: string; teamId: string; pickIndex: number
 function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, practiceAction, setupDirty, onSetup, onEditOrder }: SharedProps & { serverOffsetMs: number; practice?: boolean; practiceAction?: ReactNode; setupDirty?: boolean; onSetup?: () => void; onEditOrder?: () => void }) {
   const boardId = practice ? 'practice-board' : 'draft-full-board';
   const selectId = practice ? 'practice-view-team' : 'draft-view-team';
+  const seating = { teams: state.teams, managers: state.managers, order: state.draft.order };
   const lobby = state.draft.status === 'lobby';
   const target = lobby ? null : getCurrentDraftTeam(state);
   const recovery = useContext(RecoveryContext);
@@ -321,13 +332,15 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
       </div></Panel>
       <Panel title="Draft order" accessory={commissioner && <Button variant="quiet" onClick={onEditOrder}>Edit order</Button>}>
         <div className="panel-body">
-          <DraftOrderSummary seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} viewerId={viewerId} />
+          <PickSchedule seating={seating} managerId={viewerId} />
+          <DraftOrderSummary seating={seating} viewerId={viewerId} />
         </div>
       </Panel>
     </div> : <>
       {paused && commissioner && clockSettings}
       <div className="dr-progress"><div className="dr-progress-count"><strong>{pickIndex}<span>/96</span></strong><span>picks made</span></div><progress value={pickIndex} max={96} aria-label="Draft picks completed" /><div className="dr-upcoming" aria-label="Upcoming picks">{upcoming.map(({ index, team }) => <div key={index} className={isOwn(team, viewerId) ? 'mine' : ''}><span>{pickLabel(index)}</span><b>{team.name}</b></div>)}</div><button type="button" className="button secondary dr-board-toggle" ref={boardTriggerRef} aria-expanded={boardVisible} aria-controls={boardId} onClick={toggleBoard}>{boardVisible ? 'Hide draft board' : 'View draft board'} <span aria-hidden="true">{boardVisible ? '−' : '+'}</span></button></div>
 
+      <PickSchedule seating={seating} managerId={viewerId} picks={state.draft.picks} players={state.players} paused={paused} resolving={expired} />
       <div className="dr-mobile-tabs" role="group" aria-label="Draft workspace">{(['players', 'queue', 'roster', 'board'] as const).map(tab => <button key={tab} ref={tab === 'players' ? mobilePlayersTabRef : undefined} aria-pressed={mobileTab === tab} onClick={() => setMobileTab(tab)}>{tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
 
       <div className="dr-board-anchor"><section id={boardId} className="panel dr-board" aria-label="Draft board" hidden={!boardVisible} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeBoard(); } }}><div className="dr-board-header"><h2>Draft board</h2><span>16 teams · 6 snake rounds</span><button type="button" className="button quiet" onClick={closeBoard}>Close board</button></div><div className="dr-board-scroll" tabIndex={0} aria-label="Six-round draft board; scroll for all teams"><div className="board-grid"><div />{state.draft.order.map((id, index) => { const team = teamById(state, id)!; return <button key={id} className={`board-team ${isOwn(team, viewerId) ? 'mine' : ''}`} onClick={() => setViewTeamId(id)}><b>{state.managers.find(manager => manager.id === team.managerId)?.name}</b><span>{practice ? `Seat ${index + 1}` : `#${index + 1} · Team ${team.name.match(/\d+$/)?.[0]}`}</span></button>; })}{Array.from({ length: 6 }, (_, round) => <BoardRound key={round} state={state} round={round} pickIndex={pickIndex} onPlayer={selectBoardPlayer} />)}</div></div></section></div>

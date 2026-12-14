@@ -52,6 +52,9 @@
   letter-spacing: 1px;
 }
 .practice-hero h1 { margin: 7px 0 10px; font-size: clamp(28px, 8vw, 37px); line-height: 1.1; letter-spacing: -.04em; }
+@media (max-width: 799px) {
+  .practice-hero[data-proposal=true] h1 { max-width: 70%; overflow-wrap: anywhere; }
+}
 .practice-hero p { width: 67%; color: #d3e0d9; font-size: 13px; line-height: 1.5; text-wrap: pretty; }
 .practice-field {
   display: block;
@@ -78,34 +81,35 @@
 .practice-card legend, .practice-seats > label { display: block; }
 .practice-team-options {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(28%, 1fr));
+  gap: 7px;
 }
 .practice-team-options label {
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 1px 6px;
-  padding: 12px;
+  position: relative;
+  text-align: center;
+  gap: 2px;
+  padding: 10px 3px;
   border: 1px solid #c9d3ca;
   border-radius: 12px;
   cursor: pointer;
 }
 .practice-team-options input {
-  grid-area: 1 / 2;
-  width: 17px;
-  height: 17px;
-  min-height: auto;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  padding: 0;
-  accent-color: var(--green);
+  opacity: 0;
   cursor: pointer;
 }
+.practice-team-options label:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 .practice-team-options label:has(input:checked) {
   border-color: var(--green);
-  background: #f0f7e9;
-  box-shadow: inset 0 0 0 1px var(--green);
+  background: var(--green);
+  color: white;
 }
+.practice-team-options label:has(input:checked) span { color: #e3f2d4; }
 .practice-team-options label:hover { border-color: var(--green); }
 .practice-team-options strong { font-size: 14px; font-weight: 650; }
 .practice-team-options span { color: var(--setup-muted); font-size: 12px; }
@@ -120,7 +124,7 @@
 .practice-seats button:hover, .practice-seats button:active { background: #f0f7e9; border-color: var(--green); }
 .practice-seats select { font-size: 16px; font-weight: 550; padding: 8px; text-align: center; text-align-last: center; }
 .practice-picks h2 span { color: var(--setup-muted); font-size: 12px; font-weight: 400; }
-.practice-picks ol {
+.practice-picks > div > ol {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   margin: 0;
@@ -130,10 +134,10 @@
   border-radius: 11px;
   font-variant-numeric: tabular-nums;
 }
-.practice-picks li { text-align: center; }
-.practice-picks li + li { border-left: 1px solid #d7dfd5; }
-.practice-picks strong { display: block; font-size: 14px; color: var(--green); font-weight: 650; }
-.practice-picks li span { display: block; margin-top: 2px; font-size: 11px; color: var(--setup-muted); }
+.practice-picks > div li { text-align: center; }
+.practice-picks > div li + li { border-left: 1px solid #d7dfd5; }
+.practice-picks > div strong { display: block; font-size: 14px; color: var(--green); font-weight: 650; }
+.practice-picks > div li span { display: block; margin-top: 2px; font-size: 11px; color: var(--setup-muted); }
 .practice-submit button {
   width: 100%;
   padding: 12px 16px;
@@ -153,7 +157,7 @@
 @media (max-width: 359px) {
   .practice-setup { padding-inline: 10px; --setup-inset: 14px; }
   .practice-nav button { font-size: 12px; }
-  .practice-team-options label { padding: 10px; }
+  .practice-team-options label { padding-block: 8px; }
   .practice-team-options strong { font-size: 13px; }
   .practice-seats > div { gap: 5px; grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .practice-seats select { padding-inline: 2px; }
@@ -169,11 +173,12 @@
   .practice-hero span { font-size: 11px; letter-spacing: 1.3px; }
   .practice-hero h1 { margin-block: 13px 16px; font-size: clamp(36px, 4.6vw, 46px); }
   .practice-hero p { width: auto; max-width: 280px; font-size: 16px; }
+  .practice-hero { min-height: 460px; }
   .practice-field { right: 0; bottom: 0; width: 100%; mask-image: none; }
   .practice-card form { padding: clamp(28px, 4vw, 40px); gap: 25px; }
-  .practice-team-options label { padding: 15px; }
-  .practice-team-options strong, .practice-picks strong { font-size: 16px; }
-  .practice-team-options span, .practice-picks li span { font-size: 13px; }
+  .practice-team-options label { padding-block: 12px; }
+  .practice-team-options strong, .practice-picks > div strong { font-size: 16px; }
+  .practice-team-options span, .practice-picks > div li span { font-size: 13px; }
 }
 
 @media (max-height: 730px) and (max-width: 799px) {
@@ -181,4 +186,19 @@
   .practice-hero { padding-block: 18px; }
   .practice-card form { padding-block: 16px; gap: 15px; }
   .practice-submit p { margin-top: 8px; }
+}
+
+.practice-order > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.practice-order h2 { font-size: 14px; font-weight: 650; }
+.practice-order span { color: var(--setup-muted); font-size: 12px; }
+.practice-order ol { list-style: none; display: flex; gap: 5px; margin: 9px 0 0; padding: 0; }
+.practice-order li {
+  display: grid; place-items: center; flex: 0 1 44px; height: 38px;
+  border: 1px solid #cbdcc5; border-radius: 9px; background: #eff6e8; color: #1a503b;
+  font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.practice-picks .pick-schedule { margin-top: 10px; }
+@media (max-width: 390px) {
+  .practice-team-options strong { font-size: 13px; }
+  .practice-order li { font-size: 14px; }
 }

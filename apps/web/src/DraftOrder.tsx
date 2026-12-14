@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { practiceOrder, type ProposedPractice } from './practiceOrder';
+import { PickSchedule } from './PickSchedule';
 import { describeOrder, moveManager, swapSeats, type ManagerSeats, type Seat, type Seating } from './draftOrderModel';
 import './draft-order.css';
 
@@ -30,11 +32,12 @@ export function DraftOrderSummary({ seating, viewerId }: { seating: Seating; vie
 interface OrderProps {
   seating: Seating;
   onChange: (order: string[]) => void;
+  onPractice: (plan: ProposedPractice) => void;
 }
 
 // All edits operate on a complete permutation, so there is never an empty
 // seat to fill later or a second claim on an occupied seat.
-export function DraftOrderEditor({ seating, onChange }: OrderProps) {
+export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) {
   const { teams, managers, order } = seating;
   const { issue, seats, groups } = describeOrder(seating);
   const [byManager, setByManager] = useState(false);
@@ -89,6 +92,7 @@ export function DraftOrderEditor({ seating, onChange }: OrderProps) {
     {issue} <button type="button" className="link-button" onClick={reset}>Restore default order</button>
   </div>;
 
+  const plan = practiceOrder(seating, selected.manager.id);
   return <div className="order-editor" onKeyDown={event => { if (event.key === 'Escape') setFirst(null); }}>
     <div className="order-heading">
       <h2>Draft order</h2>
@@ -145,6 +149,14 @@ export function DraftOrderEditor({ seating, onChange }: OrderProps) {
         <button type="button" disabled={!custom} onClick={reset}>Reset to default</button>
       </div>
     </div>
-    <p className="order-note">Seat 16 picks twice in a row at the turn. Each round reverses the order. Teams keep their managers and queues.</p>
+    <PickSchedule seating={seating} managerId={selected.manager.id} label={selected.manager.name + '’s picks'} />
+    {plan && <div className="order-rehearsal">
+      <button type="button" className="button secondary" disabled={!!first}
+        onClick={() => onPractice({ order: plan, managerName: selected.manager.name })}>
+        Practice as {selected.manager.name} <span aria-hidden="true">→</span>
+      </button>
+      <p className="order-note">{first ? 'Finish or cancel your swap first.' : 'Try this order privately before saving.'}</p>
+    </div>}
+    <p className="order-note">Each round reverses the order. Teams keep their managers and queues.</p>
   </div>;
 }

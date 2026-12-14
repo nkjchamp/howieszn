@@ -1,8 +1,15 @@
 import { useState } from 'react';
+import type { PracticeLayout, PracticeOrder } from '@howieszn/domain';
+import { practicePreview, type ProposedPractice } from './practiceOrder';
+import { buildPickSchedule } from './pickScheduleModel';
+import { PickSchedule } from './PickSchedule';
 import './practice-setup.css';
 
 interface PracticeSetupProps {
-  onStart: (teams: 1 | 4, seat: number) => void;
+  leagueOrder: PracticeOrder | null;
+  proposal: ProposedPractice | null;
+  backLabel: string;
+  onStart: (layout: PracticeLayout) => void;
   onBack: () => void;
 }
 
@@ -56,62 +63,74 @@ function Arrow({ back = false }: { back?: boolean }) {
 
 const seatsAt = (seat: number, teams: 1 | 4) => Array.from({ length: teams }, (_, i) => seat + i * 4);
 
-function PickPreview({ seats }: { seats: number[] }) {
-  // Each even round visits the same seats from right to left.
-  const picks = Array.from({ length: 6 }, (_, index) => {
-    const positions = index % 2 ? seats.map(seat => 17 - seat).reverse() : seats;
-    return positions.map(position => ({
-      label: `${index + 1}.${String(position).padStart(2, '0')}`,
-      overall: index * 16 + position,
-    }));
-  }).flat().slice(0, 6);
-  return <div className="practice-picks" aria-live="polite" aria-atomic="true">
-    <h2>{seats.length === 1 ? 'Your picks' : 'Your first six picks'} <span>Round.pick</span></h2>
-    <ol>
-      {picks.map(pick => <li key={pick.overall}>
-        <strong>{pick.label}</strong>
-        <span>#{pick.overall}</span>
-      </li>)}
-    </ol>
+function PickPreview({ preview }: { preview: ReturnType<typeof practicePreview> }) {
+  const { seating, managerId, seats } = preview;
+  const picks = buildPickSchedule(seating, managerId)?.rounds.flatMap(round => round.turns).slice(0, 6);
+  if (!picks) return null;
+  return <div className="practice-picks">
+    <div aria-live="polite" aria-atomic="true">
+      <h2>{seats.length === 1 ? 'Your picks' : 'Your first six picks'} <span>Round.pick</span></h2>
+      <ol>
+        {picks.map(pick => <li key={pick.overall}>
+          <strong>{pick.label}</strong>
+          <span>#{pick.overall}</span>
+        </li>)}
+      </ol>
+    </div>
+    <PickSchedule seating={seating} managerId={managerId} label="All six rounds" />
   </div>;
 }
 
-export function PracticeSetup({ onStart, onBack }: PracticeSetupProps) {
-  const [teams, setTeams] = useState<1 | 4>(1);
+export function PracticeSetup({ onStart, onBack, backLabel, proposal, leagueOrder }: PracticeSetupProps) {
+  const [mode, setMode] = useState<'league' | 1 | 4>(leagueOrder ? 'league' : 1);
   const [seat, setSeat] = useState(1);
+  const teams = mode === 4 ? 4 : 1;
   const choices = 16 / teams;
+  const layout: PracticeLayout = proposal?.order ?? (mode === 'league' && leagueOrder ? leagueOrder : { teams, seat });
+  const preview = practicePreview(layout);
+  const count = preview.seats.length;
+  const options = [
+    ...(leagueOrder ? [{ mode: 'league' as const, title: 'My seats', picks: 96 / leagueOrder.managerCount }] : []),
+    { mode: 1 as const, title: 'One team', picks: 6 },
+    { mode: 4 as const, title: 'Four teams', picks: 24 },
+  ];
   return <section className="practice-setup" aria-labelledby="practice-title">
     <div className="practice-container">
       <div className="practice-nav">
         <div className="wordmark"><b aria-hidden="true">h</b>howieszn</div>
-        <button type="button" onClick={onBack}><Arrow back /> Back to league</button>
+        <button type="button" onClick={onBack}><Arrow back /> {backLabel}</button>
       </div>
       <div className="practice-card">
-        <header className="practice-hero">
+        <header className="practice-hero" data-proposal={!!proposal}>
           <FieldIllustration />
           <div>
             <span>16 teams · 6 rounds · Snake</span>
-            <h1 id="practice-title">Practice draft</h1>
-            <p>No timer. Simulated opponents use fixture rankings.</p>
+            <h1 id="practice-title">{proposal ? 'Practice as ' + proposal.managerName : 'Practice draft'}</h1>
+            <p>No timer. Simulated opponents use sample rankings.</p>
           </div>
         </header>
-        <form onSubmit={event => { event.preventDefault(); onStart(teams, seat); }}>
-          <fieldset>
-            <legend>Teams to manage</legend>
+        <form onSubmit={event => { event.preventDefault(); onStart(layout); }}>
+          {!proposal && <fieldset>
+            <legend>Practice with</legend>
             <div className="practice-team-options">
-              {([1, 4] as const).map(count => <label key={count}>
-                <input type="radio" name="practice-teams" value={count} checked={teams === count}
+              {options.map(option => <label key={option.mode}>
+                <input type="radio" name="practice-teams" value={option.mode} checked={mode === option.mode}
                   onChange={() => {
-                    setTeams(count);
-                    // Switching to four teams keeps the original seat in the group.
-                    if (count === 4) setSeat((seat - 1) % 4 + 1);
+                    setMode(option.mode);
+                    if (option.mode === 4) setSeat((seat - 1) % 4 + 1);
                   }} />
-                <strong>{count === 1 ? 'One team' : 'Four teams'}</strong>
-                <span>{count * 6} picks</span>
+                <strong>{option.title}</strong>
+                <span>{option.picks} picks</span>
               </label>)}
             </div>
-          </fieldset>
-          <div className="practice-seats">
+          </fieldset>}
+          {'order' in layout ? <div className="practice-order">
+            <div>
+              <h2>{proposal ? 'Proposed order' : 'Your league seats'}</h2>
+              <span>{count === 1 ? '1 team' : count + ' teams'} · {count * 6} picks</span>
+            </div>
+            <ol aria-label="Your first-round seats">{preview.seats.map(n => <li key={n}>{n}</li>)}</ol>
+          </div> : <div className="practice-seats">
             <label htmlFor="practice-seat">Draft seat{teams === 4 && 's'}</label>
             <div>
               <button type="button" aria-label="Previous seat" onClick={() => setSeat(seat === 1 ? choices : seat - 1)}><Arrow back /></button>
@@ -122,8 +141,8 @@ export function PracticeSetup({ onStart, onBack }: PracticeSetupProps) {
               </select>
               <button type="button" aria-label="Next seat" onClick={() => setSeat(seat === choices ? 1 : seat + 1)}><Arrow /></button>
             </div>
-          </div>
-          <PickPreview seats={seatsAt(seat, teams)} />
+          </div>}
+          <PickPreview preview={preview} />
           <div className="practice-submit">
             <button type="submit">Start practice <Arrow /></button>
             <p>Saved privately in this tab. Your league stays unchanged.</p>
