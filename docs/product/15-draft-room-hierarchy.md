@@ -6,6 +6,10 @@ Implemented in the React web client after the user's review of the hosted founda
 
 The lobby lists each manager’s first-round seats, with the viewer’s seats highlighted. Expand **All 16 teams by seat** to see individual teams. Commissioners can [edit the order](13-build-status-and-decisions.md#custom-draft-order) until the draft starts. The draft board labels each column with the saved seat and team. Even rounds run from seat 16 back to seat 1. The roster and queue open on the viewer’s earliest team in the saved order. A manual team selection stays in place as the draft advances.
 
+## Personal pick schedule
+
+**My picks** groups all six rounds by team and pick number. The summary shows the next overall pick and how many picks precede it. Expanding the list brings the next turn into view, marks consecutive picks and shows previously selected players and passes. Each reversal uses the saved order. A team's number stays the same when its seat moves.
+
 ## Primary workspace
 
 The current turn, player choice, and pick action take priority. A compact header identifies the league, draft state, fixed picking team, round, and pick. Commissioner pause/resume stays beside that context. There is no decorative countdown or unsupported player projection.
@@ -40,9 +44,11 @@ Queue reordering supports keyboard controls. A keyboard move restores focus to t
 
 ## Private practice
 
-[Setup](../validation/practice-draft/setup.png) previews the first six turns for the selected seats. During [practice on a phone](../validation/practice-draft/players.png), the picking team's eligible players appear first by default. **Available only** filters out drafted players. **Fits roster** checks the picking team's open slots. The workspace follows the next team you control. A [clock warning](../validation/practice-draft/warning.png) links back to an active timed league draft.
+[My seats](https://howieszn-preview.onrender.com/practice) rehearses a manager’s saved positions. Commissioners can also select a manager in the order editor and [try a proposed order](../validation/league-practice/seats.png) without saving it. With four managers, trading seats 1 and 16 gives Alex both [pick 16 and pick 17](../validation/league-practice/picks.png) for Team 01. Back to setup preserves in-app edits.
 
-The [team recap](../validation/practice-draft/teams.png) shows pick numbers, slot assignments and which picks were automatic. Switch teams to compare all four lineups. The [finished board](../validation/practice-draft/board.png) opens beneath the recap with positions for sample players and team codes for defenses. These screenshots come from local browser checks with disposable data.
+[Quick practice](../validation/practice-draft/setup.png) previews the first six turns for the selected seats. During [practice on a phone](../validation/practice-draft/players.png), the picking team's eligible players appear first by default. **Available only** filters out drafted players. **Fits roster** checks the picking team's open slots. The workspace follows the next team you control. A [clock warning](../validation/practice-draft/warning.png) links back to an active timed league draft.
+
+The [team recap](../validation/practice-draft/teams.png) shows pick numbers, slot assignments and which picks were automatic. Switch teams to compare your lineups. The [finished board](../validation/practice-draft/board.png) opens beneath the recap with positions for sample players and team codes for defenses. These screenshots come from local browser checks with disposable data.
 
 ## Timed drafts on web
 
