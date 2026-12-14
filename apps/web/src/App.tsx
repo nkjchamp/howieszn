@@ -33,7 +33,7 @@ function PositionBadge({ position }: { position: Position }) { return <span clas
 function Panel({ title, accessory, children, className = '' }: { title?: ReactNode; accessory?: ReactNode; children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{title && <div className="panel-heading"><h2>{title}</h2>{accessory}</div>}{children}</section>; }
 export function App() {
   const league = useLeague('');
-  const { view, orderPage, navigate, backToLeague } = usePages();
+  const { view, setupPage, navigate, backToLeague } = usePages();
   const [setupDirty, setSetupDirty] = useState(false);
   const [proposal, setProposal] = useState<ProposedPractice | null>(null);
   useEffect(() => { if (view !== 'practice') setProposal(null); }, [view]);
@@ -88,7 +88,7 @@ export function App() {
     onDraft={() => navigate('draft')}
     renderRoom={props => <DraftRoom {...props} practice commissioner={false} serverOffsetMs={0} pending={false} writable />} />}
   {updates && <ReleaseLog storageKey={JSON.stringify([state.id, league.viewerId])} onGo={path => navigate(({
-    '/': 'home', '/practice': 'practice', '/setup': 'setup', '/setup/order': 'setup/order', '/updates': 'updates',
+    '/': 'home', '/practice': 'practice', '/setup': 'setup', '/setup/order': 'setup/order', '/setup/scoring': 'setup/scoring', '/updates': 'updates',
   } as const)[path])} />}
   <div hidden={practicing || updates}>
   <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
@@ -100,7 +100,7 @@ export function App() {
     {notice && <div className={`notice ${view === 'draft' ? 'draft-notice' : ''}`} role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice('')}>×</button></div>}
     {!state ? <main className="loading-screen"><div className="eyebrow">Your league, your rules</div><h1>{league.loading ? 'Opening your league.' : 'Your league server is offline.'}</h1><p>{league.loading ? 'Getting the latest saved state.' : 'Start the local server, then reconnect. Your existing data stays saved.'}</p><Button variant="primary" onClick={() => { void league.refresh(); }}>Reconnect</Button></main> : <main className={`app-main ${view === 'draft' ? 'app-main-draft' : ''}`}>
       <div hidden={view !== 'home'}><Home {...shared!} active={view === 'home'} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
-      <div hidden={view !== 'setup'}><Setup {...shared!} onPractice={previewOrder} orderPage={orderPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
+      <div hidden={view !== 'setup'}><Setup {...shared!} onPractice={previewOrder} setupPage={setupPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
       <div hidden={view !== 'draft'}><DraftRoom {...shared!} setupDirty={setupDirty} onSetup={() => navigate('setup')} onEditOrder={() => navigate('setup/order')} serverOffsetMs={league.serverOffsetMs} practiceAction={practiceAction} /></div>
       <div hidden={view !== 'teams'}><Roster {...shared!} teamId={teamId || state.teams.find(team => team.managerId === league.viewerId)?.id || ''} setTeamId={setTeamId} /></div>
       <div hidden={view !== 'matchups'}><Matchups {...shared!} onRoster={id => { setTeamId(id); navigate('teams'); }} /></div>

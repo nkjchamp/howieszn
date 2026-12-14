@@ -3,12 +3,13 @@ import changelog from '../../../docs/product/CHANGELOG.md?raw';
 import { changeCheck, checkedMarkdown, checkKey, readChecks } from './releaseChecks';
 import './release-log.css';
 
-type Destination = '/' | '/setup/order' | '/setup' | '/practice' | '/updates';
+type Destination = '/' | '/setup/scoring' | '/setup/order' | '/setup' | '/practice' | '/updates';
 type Props = { storageKey: string; onGo: (path: Destination) => void };
 
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/scoring-reset/{custom,inherited}.png',
   '../../../docs/validation/league-practice/{seats,picks}.png',
   '../../../docs/validation/draft-order/{seats,managers}.png',
   '../../../docs/validation/commissioner-setup/{setup,review}.png',
@@ -36,7 +37,7 @@ const releases = changelog.split(/^## /m).slice(1).flatMap(entry => {
       if (url) screenshots.push({ url, caption: label });
     } else {
       const path = href.replace('https://howieszn-preview.onrender.com', '');
-      if (path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/') action = { path, label };
+      if (path === '/setup/scoring' || path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/') action = { path, label };
     }
   }
   return {

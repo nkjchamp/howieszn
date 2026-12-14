@@ -3,6 +3,7 @@ import { draftOrderIssue, fixtureSeats, type LeagueState, type ManagerCount } fr
 import { Button, Modal, RecoveryContext } from './controls';
 import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
+import { withoutDuplicateOffRules } from './scoringOverrides';
 import { SetupScoring, scoringIssue } from './SetupScoring';
 import { LeagueIdentity, ManagersStep, Review, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
 import './setup.css';
@@ -13,7 +14,7 @@ interface Props {
   writable: boolean;
   pending: boolean;
   active: boolean;
-  orderPage: boolean;
+  setupPage?: 'setup/order' | 'setup/scoring';
   onPractice: (plan: ProposedPractice) => void;
   send: (command: Configuration, revision: number) => Promise<void>;
   onDirty: (dirty: boolean) => void;
@@ -23,7 +24,8 @@ interface Props {
 function readConfiguration(state: LeagueState): Configuration {
   return {
     type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
-    draftOrder: state.draft.order, rules: state.rules, seconds: state.draft.clock?.seconds ?? 0,
+    draftOrder: state.draft.order, seconds: state.draft.clock?.seconds ?? 0,
+    rules: { ...state.rules, scoring: withoutDuplicateOffRules(state.rules.scoring) },
   };
 }
 
@@ -36,14 +38,21 @@ function fingerprint(config: Configuration) {
 
 const last = STEPS.length - 1;
 
-export function Setup({ state, commissioner, writable, pending, active, orderPage, onPractice, send, onDirty, navigate }: Props) {
+export function Setup({ state, commissioner, writable, pending, active, setupPage, onPractice, send, onDirty, navigate }: Props) {
   const saved = useMemo(() => readConfiguration(state), [state]);
   const [base, setBase] = useState(saved);
-  const [value, setValue] = useState(saved);
+  const [draft, setDraft] = useState(saved);
+  // Keep intentional opt-outs in the draft if the commissioner briefly toggles
+  // Base off and back on. Review and save only the effective settings.
+  const value = useMemo(() => {
+    const scoring = withoutDuplicateOffRules(draft.rules.scoring);
+    return scoring === draft.rules.scoring ? draft : { ...draft, rules: { ...draft.rules, scoring } };
+  }, [draft]);
   const [numeric, setNumeric] = useState<Record<string, string>>({});
   const orders = useRef(new Map<ManagerCount, string[]>());
   const [editorRevision, setEditorRevision] = useState(0);
-  const [step, setStep] = useState(orderPage ? 2 : 0);
+  const linkedStep = setupPage === 'setup/order' ? 2 : setupPage === 'setup/scoring' ? 4 : undefined;
+  const [step, setStep] = useState(linkedStep ?? 0);
   const [trial, setTrial] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [discard, setDiscard] = useState(false);
@@ -83,7 +92,7 @@ export function Setup({ state, commissioner, writable, pending, active, orderPag
     orders.current.clear();
     setEditorRevision(i => i + 1);
     setBase(config);
-    setValue(config);
+    setDraft(config);
     setNumeric({});
     setError('');
     setDiscard(false);
@@ -91,11 +100,11 @@ export function Setup({ state, commissioner, writable, pending, active, orderPag
   }
   // A direct link opens the editor privately if the league has already started.
   useEffect(() => {
-    if (orderPage) {
-      setStep(2);
+    if (linkedStep !== undefined) {
+      setStep(linkedStep);
       if (commissioner && !live) setTrial(true);
     }
-  }, [orderPage]);
+  }, [linkedStep]);
   useEffect(() => {
     if (!isPrivate && !dirty && baseKey !== savedKey) reset(saved);
   }, [saved, baseKey, savedKey, isPrivate, dirty]);
@@ -122,7 +131,7 @@ export function Setup({ state, commissioner, writable, pending, active, orderPag
   }, [step, active]);
   function top() { window.scrollTo({ top: 0, behavior: 'instant' }); }
   function change(patch: Partial<Configuration>) {
-    setValue(current => ({ ...current, ...patch }));
+    setDraft(current => ({ ...current, ...patch }));
     setError('');
     setConfirmed(false);
   }
@@ -224,12 +233,12 @@ export function Setup({ state, commissioner, writable, pending, active, orderPag
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>
             <LeagueIdentity name={value.name} onChange={name => change({ name })} />
           </form>}
-          {step === 1 && <RosterStep rules={value.rules} onChange={rules => change({ rules })} />}
+          {step === 1 && <RosterStep rules={draft.rules} onChange={rules => change({ rules })} />}
           {step === 2 && <ManagersStep onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
-          {step === 3 && <TimingStep value={value} change={change} />}
-          {step === 4 && <SetupScoring rules={value.rules} onChange={rules => change({ rules })} numeric={numeric}
+          {step === 3 && <TimingStep value={draft} change={change} />}
+          {step === 4 && <SetupScoring rules={value.rules} draftRules={draft.rules} onChange={rules => change({ rules })} numeric={numeric}
             setNumeric={update => { setNumeric(update); setError(''); }} disabled={blocked} />}
           {step === 5 && <SetupRound draftOrder={value.draftOrder} managerCount={value.managerCount} rules={value.rules} />}
           {step === last && <>

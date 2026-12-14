@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 
 const leagueViews = ['home', 'setup', 'draft', 'teams', 'matchups'] as const;
 export type View = typeof leagueViews[number];
-type Page = View | 'setup/order' | 'practice' | 'updates';
+type Page = View | 'setup/order' | 'setup/scoring' | 'practice' | 'updates';
 
 function readPage(): Page {
   const path = window.location.pathname;
   if (path === '/practice') return 'practice';
   if (path === '/updates') return 'updates';
   if (path === '/setup/order') return 'setup/order';
+  if (path === '/setup/scoring') return 'setup/scoring';
   if (path === '/setup') return 'setup';
   const saved = window.history.state?.view;
   return leagueViews.includes(saved) ? saved : 'home';
@@ -27,7 +28,7 @@ export function usePages() {
   }, []);
   function navigate(next: Page) {
     if (next !== view) {
-      const url = ['setup', 'setup/order', 'practice', 'updates'].includes(next) ? '/' + next : '/';
+      const url = ['setup', 'setup/order', 'setup/scoring', 'practice', 'updates'].includes(next) ? '/' + next : '/';
       const fromLeague = view !== 'practice' && view !== 'updates';
       if (fromLeague) window.history.pushState({ view: next, fromLeague }, '', url);
       else window.history.replaceState({ view: next }, '', url);
@@ -38,5 +39,6 @@ export function usePages() {
     if (window.history.state?.fromLeague) window.history.back();
     else navigate('home');
   }
-  return { view: view === 'setup/order' ? 'setup' as const : view, orderPage: view === 'setup/order', navigate, backToLeague };
+  const linkedSetup = view === 'setup/order' || view === 'setup/scoring';
+  return { view: linkedSetup ? 'setup' as const : view, setupPage: linkedSetup ? view : undefined, navigate, backToLeague };
 }

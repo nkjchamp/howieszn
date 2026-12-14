@@ -4,6 +4,18 @@
 
 The web preview uses sample NFL data. Screenshots show example leagues.
 
+## 2026-12-14.2 · Scoring badges clear when you undo a change
+
+Turning off a position bonus now clears its custom badge when the base rule is also off. The category count and Review update together. The position follows future changes to that base rule.
+
+**Try it** Leave NFL team wins off in Base rules. Select QB and turn NFL team wins on, then off. The QB badge should disappear and Team results should read “0 of 1 on”. Review should show no QB win bonus.
+
+**Good to know** If a rule is on in Base, turning it off just for QB is a custom rule. Choose Use base rule to include QB again. In a league that has started drafting, this link opens a private preview for the commissioner.
+
+[Open scoring](https://howieszn-preview.onrender.com/setup/scoring)
+
+[QB bonus on](../validation/scoring-reset/custom.png) · [QB inherits the disabled base rule](../validation/scoring-reset/inherited.png)
+
 ## 2026-12-14.1 · Practice your draft order
 
 Open Practice draft and choose My seats to rehearse your league’s saved order. Commissioners can also try proposed seats before saving. Expand My picks in the draft room to see every round, your next turn and the players you selected.

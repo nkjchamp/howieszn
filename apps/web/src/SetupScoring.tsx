@@ -1,5 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { STAT_DEFINITIONS, type LeagueRules, type Position, type ScoringRule, type StatKey } from '@howieszn/domain';
+import { setPositionRule } from './scoringOverrides';
 import './setup-scoring.css';
 
 const SCOPES = ['BASE', 'QB', 'RB', 'WR', 'TE', 'K', 'DEF'] as const;
@@ -56,13 +57,14 @@ export function scoringIssue(rules: LeagueRules, numeric: Numeric): string | nul
 
 interface Props {
   rules: LeagueRules;
+  draftRules: LeagueRules;
   onChange: (rules: LeagueRules) => void;
   numeric: Numeric;
   setNumeric: Dispatch<SetStateAction<Numeric>>;
   disabled: boolean;
 }
 
-export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }: Props) {
+export function SetupScoring({ rules, draftRules, onChange, numeric, setNumeric, disabled }: Props) {
   const errors = SCOPES.filter(position => STATS.some(key => issueFor(rules, numeric, position, key)));
   const [scope, setScope] = useState<Scope>(() => errors[0] ?? 'BASE');
   // Keep the native disclosure state stable while a person types. Only
@@ -81,28 +83,20 @@ export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }:
     });
   }
 
-  // Store only valid values in the rules used by the round preview. A partial
-  // input stays with its position until corrected, disabled or reset.
   function edit(key: StatKey, patch: Partial<ScoringRule>) {
     const updated = { ...current(key), ...patch };
-    if (scope === 'BASE') {
-      onChange({ ...rules, scoring: { base: { ...base, [key]: updated }, positions } });
-    } else {
-      onChange({ ...rules, scoring: { base, positions: {
-        ...positions, [scope]: { ...positions[scope], [key]: updated },
-      } } });
-    }
+    const scoring = scope === 'BASE'
+      ? { base: { ...base, [key]: updated }, positions: draftRules.scoring.positions }
+      : setPositionRule(draftRules.scoring, scope, key, updated);
+    // A stale draft value must not mask later changes to the inherited rate.
+    if (!updated.enabled || (scope !== 'BASE' && !scoring.positions[scope]?.[key])) clearRaw(key);
+    onChange({ ...rules, scoring });
   }
 
   function reset(key: StatKey) {
     if (scope === 'BASE') return;
-    const next = { ...positions };
-    const custom = { ...positions[scope] };
-    delete custom[key];
-    if (Object.keys(custom).length) next[scope] = custom;
-    else delete next[scope];
     clearRaw(key);
-    onChange({ ...rules, scoring: { base, positions: next } });
+    onChange({ ...rules, scoring: setPositionRule(draftRules.scoring, scope, key) });
   }
 
   function control(key: StatKey) {
@@ -114,10 +108,7 @@ export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }:
     return <div className="setup-stat" key={key}>
       <label>
         <input id={`enable-${key}`} type="checkbox" checked={rule.enabled} disabled={disabled}
-          onChange={event => {
-            if (!event.target.checked) clearRaw(key);
-            edit(key, { enabled: event.target.checked });
-          }} />
+          onChange={event => edit(key, { enabled: event.target.checked })} />
         {label(key)}
       </label>
       <div className="setup-stat-value">
@@ -128,16 +119,15 @@ export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }:
             const raw = event.target.value;
             setNumeric(previous => ({ ...previous, [rawKey]: raw }));
             const issue = issueFor(rules, { [rawKey]: raw }, scope, key);
-            // Even a partially entered override can be reset to Base.
+            // Partial numbers stay in the input until valid, disabled or reset.
             if (!issue) edit(key, { value: Number(raw) });
-            else if (scope !== 'BASE' && !overridden) edit(key, {});
           }} />
         <span>{yards ? 'yd per point' : 'points'}</span>
       </div>
       {error && <span className="setup-score-error" id={`invalid-${key}`}>{error}</span>}
       {scope !== 'BASE' && <div className="setup-stat-source">
-        <span>{overridden ? `${scope} override · Base ${rate(base[key])}` : 'Uses base rule'}</span>
-        {overridden && <button type="button" disabled={disabled} onClick={() => reset(key)}>Use base rule</button>}
+        <span>{overridden ? `${scope} override · Base ${rate(base[key])}` : error ? 'Unsaved edit' : 'Uses base rule'}</span>
+        {(overridden || error) && <button type="button" disabled={disabled} onClick={() => reset(key)}>Use base rule</button>}
       </div>}
       {key === 'nflTeamWins' && <p>Only eligible players earn these points when their NFL team wins.</p>}
     </div>;
@@ -146,7 +136,7 @@ export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }:
   return <div className="setup-scoring">
     <label className="setup-fraction">
       <input type="checkbox" disabled={disabled} checked={rules.fractionalYardage}
-        onChange={event => onChange({ ...rules, fractionalYardage: event.target.checked })} />
+        onChange={event => onChange({ ...draftRules, fractionalYardage: event.target.checked })} />
       <b>Fractional yardage points</b>
       <span>{rules.fractionalYardage ? 'Every yard counts toward a point.' : 'Only complete yardage increments earn points.'}</span>
     </label>
@@ -156,7 +146,7 @@ export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }:
         const count = position === 'BASE' ? 0 : Object.keys(positions[position] ?? {}).length;
         const invalid = errors.includes(position);
         return <button type="button" key={position} aria-pressed={scope === position} onClick={() => setScope(position)}
-          aria-label={name} aria-description={invalid ? 'Check values' : count ? `${count} custom rules` : undefined}>
+          aria-label={name} aria-description={invalid ? 'Check values' : count ? `${count} custom ${count === 1 ? 'rule' : 'rules'}` : undefined}>
           {name}{invalid ? <b>!</b> : count > 0 && <span>{count}</span>}
         </button>;
       })}
@@ -191,7 +181,7 @@ export function SetupScoring({ rules, onChange, numeric, setNumeric, disabled }:
           onChange={event => {
             const raw = event.target.value;
             setNumeric(previous => ({ ...previous, correctionWindowHours: raw }));
-            if (!windowIssue(rules, { correctionWindowHours: raw })) onChange({ ...rules, correctionWindowHours: Number(raw) });
+            if (!windowIssue(rules, { correctionWindowHours: raw })) onChange({ ...draftRules, correctionWindowHours: Number(raw) });
           }} />
         <span>hours after the NFL round ends</span>
       </div>

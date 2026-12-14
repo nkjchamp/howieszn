@@ -6,6 +6,7 @@ export const APP_PAGES = [
   { path: '/practice', action: '/sign-in?next=practice' },
   { path: '/setup', action: '/sign-in?next=setup' },
   { path: '/setup/order', action: '/sign-in?next=setup/order' },
+  { path: '/setup/scoring', action: '/sign-in?next=setup/scoring' },
   { path: '/updates', action: '/sign-in?next=updates' },
 ] as const;
 
