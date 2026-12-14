@@ -47,6 +47,8 @@ Before inviting anyone, choose how 16 teams are split across 2, 4, 8 or 16 manag
 
 Open [Draft order](https://howieszn-preview.onrender.com/setup/order) under **Set Up → Managers**. Keep the evenly spaced default or tap any two seats to exchange their teams. **Manager order** moves all of a manager’s seats together. **Review → Save setup** shares the order with the league before the draft. Each team keeps its manager, private queue and playoff matchup. Everyone can check their seats in the draft lobby.
 
+In [Scoring & Ties](https://howieszn-preview.onrender.com/setup/scoring), a position follows Base again when you edit its rule back to the same setting. Turning off **NFL team wins** for QB clears the badge if Base is off. If Base is on, the badge shows that QB is excluded. Choose **Use base rule** to include QB again.
+
 Open [What’s new](https://howieszn-preview.onrender.com/updates) for a checklist with dated walkthroughs and screenshots. **Mark as tested** stores each check in that browser for the signed-in manager and league. **Download log** includes your progress in the Markdown [release log](docs/product/CHANGELOG.md). Screenshot links in the download require a signed-in preview browser.
 
 ## Invite a manager on web
@@ -95,7 +97,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **157 checks** across domain rules, the web draft order editor, pick schedules, practice, release checklists, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite has **163 checks** across domain rules, the web draft order editor, pick schedules, practice, release checklists, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 
