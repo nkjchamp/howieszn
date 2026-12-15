@@ -5,6 +5,13 @@ import type { CommandRequest } from './validation.ts';
 export type Awaitable<T> = T | Promise<T>;
 export interface EventPage { events: PublicEvent[]; revision: number; truncated: boolean }
 export interface CommandResult { envelope: CommandEnvelope; changed: boolean }
+export interface LeagueSummary {
+  id: string;
+  name: string;
+  fixture: boolean;
+  phase: LeagueState['phase'];
+  season?: number;
+}
 export interface ManagerAccess {
   managerId: string;
   inviteExpiresAt: number | null;
@@ -13,6 +20,10 @@ export interface ManagerAccess {
 
 /** Both local SQLite and managed PostgreSQL expose the same committed view. */
 export interface LeagueStorage {
+  /** Only the root store owns the connection. Each returned store is bound to one league. */
+  listLeagues?(): Awaitable<LeagueSummary[]>;
+  createLeague?(state: LeagueState): Awaitable<LeagueStorage>;
+  openLeague?(id: string): Awaitable<LeagueStorage | null>;
   load(): Awaitable<LeagueState>;
   envelope(state?: LeagueState, actorId?: string): Awaitable<LeagueEnvelope>;
   command(request: CommandRequest, actorId?: string, sessionHash?: string): Awaitable<CommandResult>;

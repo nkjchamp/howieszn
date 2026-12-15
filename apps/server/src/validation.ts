@@ -159,3 +159,12 @@ export function canonical(value: unknown): string {
   if (value !== null && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`;
   return JSON.stringify(value);
 }
+
+export function validateCreation(input: unknown) {
+  rejectUnsafe(input);
+  const value = object(input, 'League');
+  keys(value, ['name', 'managerNames']);
+  string(value.name, 'League name', 80);
+  strings(value.managerNames, 'Manager names', 16);
+  return { name: value.name, managerNames: value.managerNames };
+}

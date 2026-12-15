@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import type { PracticeLayout, PracticeOrder } from '@howieszn/domain';
+import type { LeagueState, PracticeLayout, PracticeOrder } from '@howieszn/domain';
 import { practicePreview, type ProposedPractice } from './practiceOrder';
 import { buildPickSchedule } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
 import './practice-setup.css';
 
 interface PracticeSetupProps {
+  nfl?: LeagueState['nfl'];
   leagueOrder: PracticeOrder | null;
   proposal: ProposedPractice | null;
   backLabel: string;
@@ -81,7 +82,7 @@ function PickPreview({ preview }: { preview: ReturnType<typeof practicePreview> 
   </div>;
 }
 
-export function PracticeSetup({ onStart, onBack, backLabel, proposal, leagueOrder }: PracticeSetupProps) {
+export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagueOrder }: PracticeSetupProps) {
   const [mode, setMode] = useState<'league' | 1 | 4>(leagueOrder ? 'league' : 1);
   const [seat, setSeat] = useState(1);
   const teams = mode === 4 ? 4 : 1;
@@ -106,7 +107,9 @@ export function PracticeSetup({ onStart, onBack, backLabel, proposal, leagueOrde
           <div>
             <span>16 teams · 6 rounds · Snake</span>
             <h1 id="practice-title">{proposal ? 'Practice as ' + proposal.managerName : 'Practice draft'}</h1>
-            <p>No timer. Simulated opponents use sample rankings.</p>
+            <p>{nfl
+              ? `Your league’s ${nfl.projected ? 'projected ' : ''}NFL playoff pool. Simulated opponents. No timer.`
+              : 'No timer. Simulated opponents use sample rankings.'}</p>
           </div>
         </header>
         <form onSubmit={event => { event.preventDefault(); onStart(layout); }}>

@@ -1,3 +1,4 @@
+import { leagueQuery } from './leagueUrl';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LeagueState, Manager } from '@howieszn/domain';
 import './managers.css';
@@ -12,7 +13,7 @@ interface Invite { token: string; expiresAt: number }
 const expiry = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 async function request<T>(action?: 'invite' | 'revoke', managerId?: string): Promise<T> {
-  const response = await fetch(action ? `/api/managers/${action}` : '/api/managers', {
+  const response = await fetch((action ? `/api/managers/${action}` : '/api/managers') + leagueQuery, {
     cache: 'no-store',
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
@@ -26,7 +27,13 @@ async function request<T>(action?: 'invite' | 'revoke', managerId?: string): Pro
 function PrivateLink({ name, invite, dismiss }: { name: string; invite: Invite; dismiss: () => void }) {
   const field = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState('');
-  const url = new URL('/api/join#' + invite.token, window.location.origin).href;
+  const url = new URL('/api/join' + leagueQuery + '#' + invite.token, window.location.origin).href;
+  async function share() {
+    try { await navigator.share({ title: 'Howieszn', text: 'Your private league invitation, ' + name, url }); }
+    catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) setNotice('Use Copy link to share your invitation.');
+    }
+  }
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -46,6 +53,7 @@ function PrivateLink({ name, invite, dismiss }: { name: string; invite: Invite; 
       <input ref={field} aria-label={`Private link for ${name}`} autoComplete="off" spellCheck={false}
         readOnly value={url} onFocus={event => event.currentTarget.select()} />
       <button type="button" className="button primary" onClick={copy} autoFocus>Copy link</button>
+      {typeof navigator.share === 'function' && <button type="button" className="button" onClick={share}>Share</button>}
       <button type="button" className="button quiet" onClick={dismiss}>Hide link</button>
     </div>
     <span role="status">{notice}</span>
@@ -72,9 +80,16 @@ function ConfirmRevoke({ manager, cancel, confirm }: { manager: Manager; cancel:
   </dialog>;
 }
 
-export function Managers({ state }: { state: LeagueState }) {
+export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: boolean }) {
   const panel = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!autoOpen);
+  const heading = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!autoOpen) return;
+    void refresh();
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'start' });
+  }, [autoOpen]);
   const [access, setAccess] = useState<Access[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -94,7 +109,7 @@ export function Managers({ state }: { state: LeagueState }) {
         setLink(null);
         setNotice('The private link expired.');
       }
-    }, next - Date.now());
+    }, Math.min(next - Date.now(), 2_000_000_000));
     return () => window.clearTimeout(timer);
   }, [open, access, now, link]);
 
@@ -163,8 +178,8 @@ export function Managers({ state }: { state: LeagueState }) {
 
   return <section className="panel managers">
     <h2>
-      <button className="managers-toggle" type="button" aria-expanded={open} aria-controls={panel} onClick={toggle}>
-        Manager access
+      <button className="managers-toggle" ref={heading} type="button" aria-expanded={open} aria-controls={panel} onClick={toggle}>
+        {state.fixture ? 'Manager access' : 'Invite managers'}
         <span aria-hidden="true">{state.managers.length} managers</span>
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
           <path d="m4 7 5 5 5-5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
@@ -175,7 +190,7 @@ export function Managers({ state }: { state: LeagueState }) {
       <div className="managers-intro">
         <div>
           <p><strong>Share each link privately.</strong> It works once and expires in 24 hours. A new link cancels the previous one.</p>
-          <p>Joining replaces that manager’s active session. To test, use a different browser or a private tab.</p>
+          <p>{state.fixture ? 'Joining replaces that manager’s active session. To test, use a different browser or a private tab.' : 'Friends can join without a password. Open the link in the browser you’ll play in. Joining on a new device signs out the previous one.'}</p>
         </div>
         <button type="button" className="button" disabled={busy} onClick={refresh}>Refresh status</button>
       </div>

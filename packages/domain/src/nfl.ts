@@ -1,0 +1,129 @@
+import { fixtureSeats, isManagerCount } from './fixtures.ts';
+import { baseScoring, copy } from './scoring.ts';
+import { check, leagueName, POSITIONS, sameData } from './shared.ts';
+import type { LeagueState, NflField, Player, Position } from './types.ts';
+
+const skillPositions = ['WR', 'RB', 'TE'] as const;
+function depth(players: Player[]) {
+  const counts: Record<Position, number> = { QB: 0, RB: 0, WR: 0, TE: 0, K: 0, DEF: 0 };
+  for (const p of players) counts[p.position]++;
+  return counts;
+}
+
+function validField(field: NflField) {
+  check(field && Number.isInteger(field.season) && field.season >= 2002 && Number.isFinite(field.asOf)
+    && typeof field.source === 'string' && field.source.trim() && typeof field.projected === 'boolean',
+    'INVALID_FIELD', 'Choose a dated NFL playoff field.');
+  check(Array.isArray(field.teams) && field.teams.length === 14 && field.teams.every(t =>
+    t && typeof t.name === 'string' && t.name.trim() && typeof t.code === 'string' && t.code.trim()
+    && Number.isInteger(t.seed) && t.seed >= 1 && t.seed <= 7),
+    'INVALID_FIELD', 'The playoff field needs 14 seeded NFL teams.');
+  const codes = new Set(field.teams.map(t => t.code));
+  check(codes.size === 14 && ['AFC', 'NFC'].every(conf =>
+    new Set(field.teams.filter(t => t.conference === conf).map(t => t.seed)).size === 7),
+    'INVALID_FIELD', 'Each conference needs seven distinct playoff seeds.');
+  check(Array.isArray(field.players) && field.players.every(p =>
+    p && p.fixture === false && typeof p.name === 'string' && p.name.trim() && typeof p.id === 'string' && p.id.trim()
+    && POSITIONS.includes(p.position) && codes.has(p.nflTeam) && Number.isFinite(p.rank))
+    && new Set(field.players.map(p => p.id)).size === field.players.length,
+    'INVALID_FIELD', 'Every draftable player needs a unique ID, position and playoff team.');
+  const counts = depth(field.players);
+  const skill = counts.WR + counts.RB + counts.TE;
+  check(skillPositions.every(pos => counts[pos] >= 16) && skill >= 64
+    && skill + counts.QB >= 80 && counts.K + counts.DEF >= 16,
+    'POOL_TOO_SMALL', 'This player pool cannot fill all 16 starting lineups.');
+}
+
+function byes(field: Omit<NflField, 'players'>) {
+  return { '1': field.teams.filter(t => t.seed === 1).map(t => t.code), '2': [], '3': [], '4': [] };
+}
+
+export function createNflLeague(options: {
+  id: string; name: string; managerNames: string[]; field: NflField; now: number;
+}): LeagueState {
+  const { id, managerNames, field } = options;
+  const name = leagueName(options.name);
+  check(Array.isArray(managerNames) && isManagerCount(managerNames.length),
+    'INVALID_MANAGER_COUNT', 'Choose 2, 4, 8 or 16 managers.');
+  const names = Array.from(managerNames, value => {
+    const trimmed = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+    check(trimmed && trimmed.length <= 32, 'INVALID_MANAGER_NAME', 'Enter a name of up to 32 characters for each manager.');
+    return trimmed;
+  });
+  check(new Set(names.map(n => n.normalize().toLowerCase())).size === names.length,
+    'DUPLICATE_MANAGER', 'Choose a different display name for each manager.');
+  validField(field);
+  const { players, ...nfl } = copy(field);
+  // Keep seat IDs stable and independent of the display names in invitations.
+  const seats = fixtureSeats(managerNames.length);
+  seats.managers.forEach((manager, index) => { manager.name = names[index]; });
+  seats.teams.forEach((team, index) => {
+    const number = Math.floor(index / names.length) + 1;
+    const manager = names[index % names.length];
+    team.name = names.length === 16 ? manager : manager + ' · Team ' + String(number).padStart(2, '0');
+  });
+  seats.draft.clock = { seconds: 90, deadlineAt: null, remainingMs: null };
+  return {
+    id, name, fixture: false, revision: 0, phase: 'setup', round: 1, ...seats, players, nfl,
+    games: [], stats: [], audit: [], byeTeams: byes(nfl), roundFirstKickoffAt: {},
+    rules: {
+      ownership: 'team', benchAllocation: 'team', assignmentLock: 'round-start',
+      fractionalYardage: true, correctionWindowHours: 48, scoring: { base: baseScoring(), positions: {} },
+    },
+  };
+}
+
+// The pool follows the field until the draft starts. Afterwards, teams missing
+// the playoffs score zero, but no incumbent or queued pick is ever replaced.
+export function refreshNflField(state: LeagueState, field: NflField): boolean {
+  const current = state.nfl!;
+  const lobby = state.draft.status === 'lobby';
+  if (field.season !== current.season || field.asOf < current.asOf ||
+    (field.projected && (!lobby || !current.projected))) return false;
+  validField(field);
+  const { players, ...nfl } = field;
+  const poolChanged = lobby && !sameData(players, state.players);
+  if (!poolChanged && sameData({ ...current, asOf: nfl.asOf }, nfl)) return false;
+  if (poolChanged) {
+    state.players = copy(players);
+    const eligible = new Set(players.map(p => p.id));
+    for (const [teamId, ids] of Object.entries(state.draft.queues)) {
+      state.draft.queues[teamId] = ids.filter(id => eligible.has(id));
+    }
+  }
+  // Practice and the original board continue to use the pool at draft time.
+  if (!lobby) state.draftField ??= current;
+  state.nfl = copy(nfl);
+  state.byeTeams = byes(nfl);
+  return true;
+}
+
+// Real NFL pools can be short on TEs or RBs. A second player at the
+// same position spends a FLEX spot and must leave one per unfilled team.
+// The second extra skill player spends a SFLEX, which could otherwise
+// have been filled by a QB. Preserve 16 FLEX spots league-wide as well.
+export function draftPositionLimits(state: LeagueState, teamId: string): Set<Position> {
+  const blocked = new Set<Position>();
+  if (state.fixture) return blocked;
+  const players = new Map(state.players.map(p => [p.id, p]));
+  const pool = depth(state.players);
+  const spare = { WR: pool.WR - 16, RB: pool.RB - 16, TE: pool.TE - 16 };
+  let skillSuperflex = pool.WR + pool.RB + pool.TE - 64;
+  let target: ReturnType<typeof depth> | undefined;
+  let targetExtras = 0;
+  for (const team of state.teams) {
+    const roster = depth(team.playerIds.map(id => players.get(id)!));
+    let extras = 0;
+    for (const pos of skillPositions) {
+      const extra = Math.max(0, roster[pos] - 1);
+      spare[pos] -= extra;
+      extras += extra;
+    }
+    if (extras >= 2) skillSuperflex--;
+    if (team.id === teamId) { target = roster; targetExtras = extras; }
+  }
+  for (const pos of skillPositions) {
+    if (target?.[pos] && (spare[pos] <= 0 || (targetExtras === 1 && skillSuperflex <= 0))) blocked.add(pos);
+  }
+  return blocked;
+}

@@ -355,3 +355,24 @@
   .dr-room > .pick-schedule ~ .dr-workspace { height: clamp(385px, calc(100dvh - 394px), 740px); }
   .practice-shell .dr-room > .pick-schedule ~ .dr-workspace { height: clamp(385px, calc(100dvh - 352px), 740px); }
 }
+
+.dr-field-summary, .dr-player-facts {
+  padding: 13px 15px; border-radius: 12px; margin-bottom: 16px;
+  color: var(--green); background: #eff5e9; font-size: 14px; line-height: 1.5;
+}
+.dr-field-summary p, .dr-player-facts p { margin: 4px 0; }
+.dr-field-summary small, .dr-player-facts p { color: #52665d; font-size: 12px; }
+.dr-player-facts { padding: 10px; font-size: 13px; }
+.dr-form-line { display: block; margin-top: 2px; font-size: 11px; color: #58695f; line-height: 1.4; }
+.home-hero h2, .board-team b, .dr-turn-info strong { overflow-wrap: anywhere; }
+.dr-pool-tools:has(.checkbox-label + .checkbox-label) .checkbox-label { grid-column: auto; }
+.dr-pool-tools .checkbox-label { white-space: nowrap; }
+@media (max-width: 600px) {
+  .dr-header:has(.dr-header-actions > button + button) .dr-title { grid-column: 1 / -1; }
+  .dr-header:has(.dr-header-actions > button + button) .dr-header-actions { grid-column: 1 / -1; grid-row: 2; }
+  .dr-header:has(.dr-header-actions > button + button) .dr-header-actions button { flex: 1; min-height: 44px; }
+  .dr-header:has(.dr-header-actions > button + button) .dr-live-turn { grid-row: 3; }
+  .page-title.matchup-title { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-bottom: 18px; }
+  .matchup-title .team-select { width: auto; }
+  .matchup-title .eyebrow { font-size: 9px; }
+}

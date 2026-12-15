@@ -1,3 +1,4 @@
+import { leagueQuery } from './leagueUrl';
 import { useEffect, useState } from 'react';
 
 const leagueViews = ['home', 'setup', 'draft', 'teams', 'matchups'] as const;
@@ -28,7 +29,7 @@ export function usePages() {
   }, []);
   function navigate(next: Page) {
     if (next !== view) {
-      const url = ['setup', 'setup/order', 'setup/scoring', 'practice', 'updates'].includes(next) ? '/' + next : '/';
+      const url = (['setup', 'setup/order', 'setup/scoring', 'practice', 'updates'].includes(next) ? '/' + next : '/') + leagueQuery;
       const fromLeague = view !== 'practice' && view !== 'updates';
       if (fromLeague) window.history.pushState({ view: next, fromLeague }, '', url);
       else window.history.replaceState({ view: next }, '', url);

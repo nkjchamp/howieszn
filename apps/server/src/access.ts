@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { preparePreview } from './preview.ts';
-import { VIEWER_ID } from './store.ts';
+import { DEFAULT_LEAGUE_ID, VIEWER_ID } from './store.ts';
 import type { LeagueStorage } from './storage.ts';
 import { RequestError } from './validation.ts';
 
@@ -21,20 +21,33 @@ function field(body: unknown, name: string): string {
   throw new RequestError(400, 'INVALID_REQUEST', 'Expected a single ' + name + ' value.');
 }
 
-export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof preparePreview> | null, secure: boolean, now: () => number) {
+function browserToken(request: IncomingMessage, secure: boolean) {
+  const cookieName = secure ? '__Host-howieszn' : 'howieszn_local';
+  return request.headers.cookie?.split(';').map(part => part.trim())
+    .find(part => part.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+}
+
+// Routing hint only. The selected store must still verify the opaque credential.
+export function managerLeague(request: IncomingMessage, secure: boolean) {
+  const token = browserToken(request, secure);
+  if (!token || token.startsWith('c.')) return null;
+  return token.match(/^([a-f0-9-]{36})[.]/)?.[1] ?? DEFAULT_LEAGUE_ID;
+}
+
+export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof preparePreview> | null, secure: boolean, now: () => number, leagueId = DEFAULT_LEAGUE_ID) {
   const cookieName = secure ? '__Host-howieszn' : 'howieszn_local';
   const attributes = '; Path=/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : '');
-  const cookie = (token: string) => cookieName + '=' + token + attributes + '; Max-Age=' + (token ? SESSION_SECONDS : 0);
-  function session(request: IncomingMessage) {
-    return request.headers.cookie?.split(';').map(part => part.trim())
-      .find(part => part.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-  }
+  const cookie = (token: string, seconds = SESSION_SECONDS) => cookieName + '=' + token + attributes + '; Max-Age=' + (token ? seconds : 0);
+  const session = (request: IncomingMessage) => browserToken(request, secure);
+  const prefix = leagueId === DEFAULT_LEAGUE_ID ? '' : leagueId + '.';
   async function activeSession(token: string): Promise<Viewer | null> {
     if (preview && token.startsWith('c.') && validToken.test(token.slice(2))) {
       const sessionHash = preview.commissionerHash(token);
       const expires = await store.commissionerSessionExpiry?.(sessionHash);
       return expires && expires > now() ? { id: VIEWER_ID, sessionHash } : null;
     }
+    if (!token.startsWith(prefix)) return null;
+    token = token.slice(prefix.length);
     if (!validToken.test(token)) return null;
     const sessionHash = hash(token);
     const id = await store.resolveSession?.(sessionHash);
@@ -79,8 +92,9 @@ export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof p
       const token = field(body, 'token');
       if (!validToken.test(token) || !store.redeemInvite) throw new RequestError(400, 'INVALID_INVITE', 'Invalid invitation.');
       const credential = secret();
-      const managerId = await store.redeemInvite(hash(token), hash(credential), now() + 7 * DAY);
-      return { managerId, cookie: cookie(credential) };
+      const days = prefix ? 90 : 7;
+      const managerId = await store.redeemInvite(hash(token), hash(credential), now() + days * DAY);
+      return { managerId, cookie: cookie(prefix + credential, days * DAY / 1000) };
     },
     async signOut(viewer: Viewer) {
       if (!viewer.sessionHash) throw new RequestError(403, 'FORBIDDEN', 'Sign-out requires a browser session.');

@@ -10,7 +10,7 @@ export const STAT_DEFINITIONS: Record<StatKey, {label: string; rule: ScoringRule
   receivingTouchdowns:{label:'Receiving touchdowns',rule:{enabled:true,value:6,mode:'points'}},
   fumblesLost:{label:'Fumbles lost',rule:{enabled:true,value:-2,mode:'points'}},
   extraPoints:{label:'Extra points',rule:{enabled:true,value:1,mode:'points'}},
-  fieldGoals:{label:'Field goals (flat fixture rule)',rule:{enabled:true,value:3,mode:'points'}},
+  fieldGoals:{label:'Field goals made',rule:{enabled:true,value:3,mode:'points'}},
   sacks:{label:'Defense sacks',rule:{enabled:true,value:1,mode:'points'}},
   defensiveInterceptions:{label:'Defense interceptions',rule:{enabled:true,value:2,mode:'points'}},
   defensiveTouchdowns:{label:'Defense touchdowns',rule:{enabled:true,value:6,mode:'points'}},
@@ -36,7 +36,9 @@ function contribution(raw:number,rule:ScoringRule,fractional:boolean):Fraction {
 }
 function round([n,d]:Fraction):number {const sign=n<0n?-1:1,abs=n<0n?-n:n;return sign*Number((abs*200n+d)/(2n*d))/100;}
 export function nflAlive(state:LeagueState,afterRound:number):Set<string>{
-  const alive=new Set(state.players.map(p=>p.nflTeam));
+  // After the field is confirmed, projected teams that missed the
+  // playoffs are already out before Wild Card weekend.
+  const alive = new Set(state.nfl?.teams.map(t => t.code) ?? state.players.map(p => p.nflTeam));
   for(const game of state.games)if(game.round<=afterRound&&game.status==='final')for(const team of game.nflTeams)if(team!==game.winner)alive.delete(team);
   return alive;
 }
@@ -65,6 +67,7 @@ export function scorePlayer(state:LeagueState,playerId:string,roundNumber=state.
     return {total:0,parts:[],provisional:true,issues:['Awaiting game schedule; no explicit bye is recorded']};
   }
   const fact=state.stats.find(s=>s.gameId===game.id&&s.playerId===playerId),issues:string[]=[];
+  if (!state.fixture && game.status === 'final' && !game.boxScoreComplete) issues.push('Awaiting the complete NFL box score');
   if(!fact)issues.push('Awaiting player statistics or explicit inactive record');
   let sum:Fraction=[0n,1n];const parts:ScorePart[]=[];
   for(const key of Object.keys(STAT_DEFINITIONS) as StatKey[]){

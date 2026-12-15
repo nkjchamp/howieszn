@@ -1,7 +1,8 @@
 import { applyCommand, getCurrentDraftTeam } from './index.ts';
-import { createFixtureLeague, FEATURED_PLAYER_COUNT, isManagerCount } from './fixtures.ts';
+import { createNflLeague } from './nfl.ts';
+import { createFixtureLeague, FEATURED_PLAYER_COUNT, fixtureSeats, isManagerCount } from './fixtures.ts';
 import { DomainError } from './types.ts';
-import type { Command, LeagueState, ManagerCount, Player, Position } from './types.ts';
+import type { Command, LeagueState, ManagerCount, NflField, Player, Position } from './types.ts';
 
 // The manager and team indexes refer to the original fixture arrays, starting
 // at zero. Swapping seats preserves team numbers without copying league data.
@@ -111,15 +112,21 @@ function simulate(state: LeagueState, viewerId: string, seed: number, finish = f
   }
 }
 
-export function startPractice(options: PracticeConfig): PracticeDraft {
+export function startPractice(options: PracticeConfig, field?: NflField): PracticeDraft {
   if (!validConfig(options)) throw new DomainError('INVALID_PRACTICE', 'Choose a valid manager and draft order.');
   const config = { ...options };
   if ('order' in config) config.order = [...config.order];
   const { managerCount, managerIndex } = 'order' in config ? config
     : { managerCount: config.teams === 1 ? 16 : 4, managerIndex: config.seat - 1 } as const;
-  const fixture = createFixtureLeague({ id: PRACTICE_ID, name: 'Solo practice', managerCount, now: 0 });
+  // Always start with empty teams and fresh CPU identities. The public NFL
+  // field is the only data that carries over from a user's actual league.
+  const optionsForRoom = { id: PRACTICE_ID, name: 'Solo practice', now: 0 };
+  const fixture = field
+    ? createNflLeague({ ...optionsForRoom, managerNames: fixtureSeats(managerCount).managers.map(m => m.name), field })
+    : createFixtureLeague({ ...optionsForRoom, managerCount });
+  delete fixture.draft.clock;
   if ('order' in config) fixture.draft.order = config.order.map(index => fixture.teams[index].id);
-  fixture.players = practiceRanks(fixture.players);
+  if (!field) fixture.players = practiceRanks(fixture.players);
   const viewerId = fixture.managers[managerIndex].id;
   const host = fixture.managers.find(manager => manager.id !== viewerId)!;
   for (const manager of fixture.managers) {
@@ -184,12 +191,29 @@ export function undoPractice(draft: PracticeDraft): PracticeDraft {
   return draft.previous ?? draft;
 }
 
-export function savePractice({ config, inputs }: PracticeDraft): string {
-  const saved = JSON.stringify({ version: 1, config, inputs });
+export function savePractice({ config, inputs, state }: PracticeDraft): string {
+  // Preserve ranks and the exact pool even when the standings change between
+  // visits. Never save a league, manager identity or shared draft history.
+  const saved = JSON.stringify(state.nfl
+    ? { version: 2, config, inputs, field: { ...state.nfl, players: state.players } }
+    : { version: 1, config, inputs });
   if (saved.length > MAX_SAVE_LENGTH || inputs.length > maxInputs(config)) {
     throw new DomainError('PRACTICE_TOO_LARGE', 'This practice draft is too large to save in this tab.');
   }
   return saved;
+}
+
+function practiceField(value: unknown): value is NflField {
+  // createNflLeague validates player IDs, positions, team seeds and coverage.
+  // Also bound the work for untrusted tab data and reject unrelated fields.
+  return hasFields(value, ['season', 'source', 'asOf', 'teams', 'players', 'projected'])
+    && Array.isArray(value.teams) && value.teams.length === 14
+    && value.teams.every(t => hasFields(t, ['code', 'name', 'conference', 'seed']))
+    && Array.isArray(value.players) && value.players.length <= 1000
+    && value.players.every((p: Player) => p && typeof p === 'object'
+      && Object.keys(p).every(k => ['id', 'name', 'position', 'nflTeam', 'rank', 'fixture', 'pprPerGame', 'inactive'].includes(k))
+      && (p.inactive === undefined || typeof p.inactive === 'boolean')
+      && (p.pprPerGame === undefined || Number.isFinite(p.pprPerGame)));
 }
 
 export function restorePractice(serialized: string): PracticeDraft | null {
@@ -198,9 +222,13 @@ export function restorePractice(serialized: string): PracticeDraft | null {
   if (typeof serialized !== 'string' || serialized.length > MAX_SAVE_LENGTH) return null;
   try {
     const saved: unknown = JSON.parse(serialized);
-    if (!hasFields(saved, ['version', 'config', 'inputs']) || saved.version !== 1 || !validConfig(saved.config)
-      || !Array.isArray(saved.inputs) || saved.inputs.length > maxInputs(saved.config) || !saved.inputs.every(validInput)) return null;
-    let draft = startPractice(saved.config);
+    let field: NflField | undefined;
+    if (hasFields(saved, ['version', 'config', 'inputs', 'field']) && saved.version === 2 && practiceField(saved.field)) {
+      field = saved.field;
+    } else if (!hasFields(saved, ['version', 'config', 'inputs']) || saved.version !== 1) return null;
+    if (!validConfig(saved.config) || !Array.isArray(saved.inputs)
+      || saved.inputs.length > maxInputs(saved.config) || !saved.inputs.every(validInput)) return null;
+    let draft = startPractice(saved.config, field);
     for (const input of saved.inputs) draft = playPractice(draft, input, draft.state.revision);
     return draft;
   } catch {

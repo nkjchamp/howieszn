@@ -87,3 +87,8 @@
   .managers-copy { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .managers-copy input { grid-column: 1 / -1; font-size: 16px; }
 }
+@media (max-width: 700px) {
+  .managers-copy:has(button:nth-of-type(3)) { grid-template-columns: 1.25fr 1fr .9fr; }
+  .managers-copy:has(button:nth-of-type(3)) .button { padding-inline: 6px; }
+}
+.managers-toggle { scroll-margin-top: 90px; }

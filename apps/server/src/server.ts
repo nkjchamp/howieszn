@@ -5,10 +5,11 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { browserAccess, type Viewer } from './access.ts';
+import { type Viewer } from './access.ts';
 import { serveJoin } from './join.ts';
 import { APP_PAGES, serveSignIn } from './sign-in.ts';
-import { createDraftClock } from './draft-clock.ts';
+import { leagueRooms, type Room } from './league-rooms.ts';
+import type { NflSource } from './nfl-service.ts';
 import { LeagueStore, VIEWER_ID } from './store.ts';
 import { RequestError, validateCommandRequest } from './validation.ts';
 import { preparePreview, previewPath, PREVIEW_CHALLENGE, wantsHtml } from './preview.ts';
@@ -84,7 +85,7 @@ function sessionInfo(viewer: Viewer) {
   return viewer.id === VIEWER_ID && viewer.sessionHash ? { commissionerSession: true } : {};
 }
 
-export interface ServerOptions { dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
+export interface ServerOptions { nfl?: NflSource; dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
 export interface ServerApplication<Storage extends LeagueStorage = LeagueStorage> {
   server: Server;
   store: Storage;
@@ -105,16 +106,17 @@ export function createServer(options: ServerOptions): ServerApplication {
   if (!options.store && !options.dbPath) throw new Error('A database path or initialized league store is required.');
   const store: LeagueStorage = options.store ?? new LeagueStore(options.dbPath!, { now: options.now, seed: options.seed });
   const now = options.now ?? Date.now;
-  const access = browserAccess(store, preview, Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://'))), now);
+  const secure = Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://')));
+  const rooms = leagueRooms(store, preview, secure, now, options.nfl, broadcast);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   let closing = false;
   let closePromise: Promise<void> | undefined;
-  const socketViews = new WeakMap<WebSocket, { viewer: Viewer; ready: boolean; latestRevision: number }>();
+  const socketViews = new WeakMap<WebSocket, { room: Room; viewer: Viewer; ready: boolean; latestRevision: number }>();
   const pendingSnapshots = new Set<Promise<void>>();
-  function endSessions(managerId: string, sessionHash?: string) {
+  function endSessions(room: Room, managerId: string, sessionHash?: string) {
     for (const client of sockets.clients) {
       const viewer = socketViews.get(client)?.viewer;
-      if (viewer?.id === managerId && (!sessionHash || sessionHash === viewer.sessionHash)) client.close(4001, 'Session ended');
+      if ((managerId === VIEWER_ID || socketViews.get(client)?.room === room) && viewer?.id === managerId && (!sessionHash || sessionHash === viewer.sessionHash)) client.close(4001, 'Session ended');
     }
   }
   function notifyChanged(client: WebSocket, revision: number): void {
@@ -126,11 +128,13 @@ export function createServer(options: ServerOptions): ServerApplication {
     }
     client.send(JSON.stringify({ type: 'changed', revision }), error => { if (error) client.terminate(); });
   }
-  function broadcast(revision: number) {
-    for (const socket of sockets.clients) notifyChanged(socket, revision);
+  function broadcast(id: string, revision: number) {
+    for (const socket of sockets.clients) {
+      if (socketViews.get(socket)?.room.id === id) notifyChanged(socket, revision);
+    }
   }
-  const clock = createDraftClock(store, now, broadcast);
-  async function initializeSocket(client: WebSocket, since: number, viewer: Viewer): Promise<void> {
+  async function initializeSocket(client: WebSocket, since: number, viewer: Viewer, room: Room): Promise<void> {
+    const { store, access } = room;
     try {
       // A change committed while these reads are pending is retained separately
       // and sent after the initial snapshot, so a slow read cannot hide it.
@@ -143,12 +147,19 @@ export function createServer(options: ServerOptions): ServerApplication {
           return;
         }
         if (client.readyState !== WebSocket.OPEN) return;
-        const expiry = setTimeout(() => client.close(4001, 'Session ended'), expires - now());
+        let expiry: NodeJS.Timeout;
+        const deadline = expires;
+        function expire() {
+          const remaining = deadline - now();
+          if (remaining <= 0) client.close(4001, 'Session ended');
+          else expiry = setTimeout(expire, Math.min(remaining, 2_000_000_000)).unref();
+        }
+        expire();
         client.once('close', () => clearTimeout(expiry));
       }
       if (closing || client.readyState !== WebSocket.OPEN) return;
       if (since < envelope.state.revision) client.send(JSON.stringify({ type: 'events', ...events }));
-      client.send(JSON.stringify({ type: 'snapshot', ...envelope, ...sessionInfo(viewer) }));
+      client.send(JSON.stringify({ type: 'snapshot', ...envelope, ...rooms.feed(room), ...sessionInfo(viewer) }));
       const view = socketViews.get(client)!;
       view.ready = true;
       if (view.latestRevision > envelope.state.revision) notifyChanged(client, view.latestRevision);
@@ -159,26 +170,34 @@ export function createServer(options: ServerOptions): ServerApplication {
   }
   const server = createHttpServer(async (request, response) => {
     let viewer: Viewer | undefined;
+    let room = rooms.home;
     const target = request.url ?? '/';
-    const action = APP_PAGES.find(page => page.action === target);
+    const leagueSuffix = target.match(/[?&]league=([0-9a-f-]{36})$/);
+    const destination = leagueSuffix ? '?league=' + leagueSuffix[1] : '';
+    const formAction = leagueSuffix ? target.slice(0, -leagueSuffix[0].length) : target;
+    const action = APP_PAGES.find(page => page.action === formAction);
     const page = action ?? APP_PAGES.find(item => item.path === target.split('?')[0]);
-    const signingIn = preview && request.method === 'POST' && (target === '/sign-in' || !!action);
+    const signingIn = preview && request.method === 'POST' && (formAction === '/sign-in' || !!action);
     try {
       if (preview && target.split('?')[0] === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) {
         const release = process.env.HOWIESZN_RELEASE;
         const commit = process.env.RENDER_GIT_COMMIT;
         json(response, 200, {
           ok: true,
+          ...(target === '/healthz?nfl=1' && { nfl: rooms.nfl?.health() }),
           release: release && /^\d{4}-\d{2}-\d{2}\.\d+$/.test(release) ? release : undefined,
           commit: commit && /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 12) : undefined,
         });
         return;
       }
-      if (target === '/api/join' && request.method === 'GET') {
+      const joinRoute = target === '/api/join' || /^\/api\/join\?league=[a-f0-9-]{36}$/.test(target);
+      if (joinRoute && request.method === 'GET') {
         serveJoin(response);
         return;
       }
-      const joining = target === '/api/join' && request.method === 'POST';
+      const joining = joinRoute && request.method === 'POST';
+      room = rooms.route(request, joining);
+      const { store, access, clock } = room;
       if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin, Accept');
       if (!joining && !signingIn) viewer = await access.viewer(request);
       const url = new URL(target, 'http://localhost');
@@ -188,7 +207,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (!origin || !preview.allowsOrigin(origin)) throw new RequestError(403, 'ORIGIN_NOT_ALLOWED', 'Open the preview in your browser and sign in again.');
         const { username, password } = await readSignIn(request);
         const cookie = await access.signIn(request, username, password);
-        response.writeHead(303, { 'Set-Cookie': cookie, 'Cache-Control': 'no-store', Location: page?.path ?? '/' });
+        response.writeHead(303, { 'Set-Cookie': cookie, 'Cache-Control': 'no-store', Location: (page?.path ?? '/') + destination });
         response.end();
         return;
       }
@@ -197,23 +216,41 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (joining) {
         if (!origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Open the invitation in your browser.');
         if (preview?.authenticated(request)) throw new RequestError(409, 'COMMISSIONER_BROWSER', 'Open this link in a separate browser or private window.');
+        // A link for another league must not silently replace a valid session.
+        const current = rooms.sessionRoom(request);
+        if (current !== room && request.headers.cookie) {
+          const active = await current.access.viewer(request).catch((error: unknown) => {
+            if (error instanceof RequestError && error.status === 401) return null;
+            throw error;
+          });
+          if (active?.sessionHash) throw new RequestError(409, 'ACTIVE_MANAGER', 'Open the link in a separate browser or sign out of the other league.');
+        }
         const { managerId, cookie } = await access.join(request, await readJson(request));
-        endSessions(managerId);
+        endSessions(room, managerId);
         response.setHeader('Set-Cookie', cookie);
         json(response, 200, { ok: true });
         return;
       }
       if (!viewer) throw new RequestError(401, 'INVALID_SESSION', 'Sign in to access this league.');
       if (preview && pathname === '/sign-in' && browserPage(request)) {
-        response.writeHead(303, { 'Cache-Control': 'no-store', Location: page?.path ?? '/' });
+        response.writeHead(303, { 'Cache-Control': 'no-store', Location: (page?.path ?? '/') + destination });
         response.end();
         return;
       }
       if (request.method === 'POST' && pathname === '/api/sign-out') {
         if (!origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Sign out from the league page.');
         response.setHeader('Set-Cookie', await access.signOut(viewer));
-        endSessions(viewer.id, viewer.sessionHash);
+        endSessions(room, viewer.id, viewer.sessionHash);
         json(response, 200, { ok: true });
+        return;
+      }
+      if (pathname === '/api/leagues') {
+        if (viewer.id !== VIEWER_ID) throw new RequestError(403, 'FORBIDDEN', 'Only the commissioner can manage leagues.');
+        if (request.method === 'GET') { json(response, 200, await rooms.list()); return; }
+        if (request.method === 'POST') { json(response, 201, await rooms.create(await readJson(request))); return; }
+      }
+      if (pathname === '/api/nfl/week' && request.method === 'GET' && rooms.nfl && room !== rooms.home) {
+        json(response, 200, rooms.nfl.week());
         return;
       }
       if (pathname === '/api/managers' || pathname.startsWith('/api/managers/')) {
@@ -227,7 +264,7 @@ export function createServer(options: ServerOptions): ServerApplication {
           return;
         }
         if (request.method === 'POST' && pathname === '/api/managers/revoke') {
-          endSessions(await access.revoke(await readJson(request)));
+          endSessions(room, await access.revoke(await readJson(request)));
           json(response, 200, { ok: true });
           return;
         }
@@ -237,19 +274,22 @@ export function createServer(options: ServerOptions): ServerApplication {
       }
       if (request.method === 'GET' && pathname === '/api/health') {
         const authentication = viewer.id !== VIEWER_ID ? 'manager-session' : viewer.sessionHash ? 'commissioner-session' : preview ? 'commissioner-preview-gate' : 'fixed-local-preview-identity';
-        json(response, 200, { ok: true, mode: preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: viewer.id, authentication, liveProvider: false });
+        json(response, 200, { ok: true, mode: room !== rooms.home ? 'nfl' : preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: viewer.id, authentication, liveProvider: room !== rooms.home && !!rooms.nfl });
         return;
       }
-      if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, { ...await store.envelope(undefined, viewer.id), ...sessionInfo(viewer) }); return; }
+      if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, { ...await store.envelope(undefined, viewer.id), ...rooms.feed(room), ...sessionInfo(viewer) }); return; }
       if (request.method === 'GET' && pathname === '/api/events') { json(response, 200, await store.events(cursor(url.searchParams.get('since')))); return; }
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
+        if (input.command.type === 'draft.start' && room !== rooms.home) {
+          rooms.checkSchedule();
+        }
         const result = await store.command(input, viewer.id, viewer.sessionHash);
         if (result.changed) {
           clock.schedule(result.envelope.state);
-          broadcast(result.envelope.state.revision);
+          broadcast(room.id, result.envelope.state.revision);
         }
-        json(response, 200, { ...result.envelope, ...sessionInfo(viewer) });
+        json(response, 200, { ...result.envelope, ...rooms.feed(room), ...sessionInfo(viewer) });
         return;
       }
       if (preview && await preview.serve(request, response, APP_PAGES.some(item => item.path === pathname) ? '/' : pathname)) return;
@@ -263,11 +303,11 @@ export function createServer(options: ServerOptions): ServerApplication {
       let envelope: Record<string, unknown> = {};
       if (signingIn) {
         request.resume();
-        serveSignIn(response, { username: preview.username, page, status, error: known ? message : 'Sign-in is temporarily unavailable. Try again shortly.' });
+        serveSignIn(response, { username: preview.username, page, destination, status, error: known ? message : 'Sign-in is temporarily unavailable. Try again shortly.' });
         return;
       }
       if (preview && browserPage(request) && (code === 'PREVIEW_AUTH_REQUIRED' || code === 'INVALID_SESSION')) {
-        serveSignIn(response, { username: preview.username, page,
+        serveSignIn(response, { username: preview.username, page, destination,
           error: code === 'INVALID_SESSION' ? 'Your session ended. Sign in again or use a new manager invitation.' : undefined });
         return;
       }
@@ -280,8 +320,8 @@ export function createServer(options: ServerOptions): ServerApplication {
         response.end('Howieszn · Manager access ended. Ask your commissioner for a new private link.');
         return;
       }
-      if (viewer && request.method === 'POST' && request.url === '/api/commands' && status !== 413 && code !== 'ORIGIN_NOT_ALLOWED' && status !== 401) {
-        try { envelope = { ...await store.envelope(undefined, viewer.id), ...sessionInfo(viewer) }; } catch { /* Preserve the original safe error. */ }
+      if (viewer && request.method === 'POST' && target.split('?')[0] === '/api/commands' && status !== 413 && code !== 'ORIGIN_NOT_ALLOWED' && status !== 401) {
+        try { envelope = { ...await room.store.envelope(undefined, viewer.id), ...rooms.feed(room), ...sessionInfo(viewer) }; } catch { /* Preserve the original safe error. */ }
       }
       json(response, status, { ...envelope, error: { code, message, details: known ? error.details : {} } });
     }
@@ -292,7 +332,8 @@ export function createServer(options: ServerOptions): ServerApplication {
     socket.on('error', () => { /* Rejected/incomplete preview handshakes must not crash the service. */ });
     try {
       if (closing) { socket.destroy(); return; }
-      const viewer = await access.viewer(request);
+      const room = rooms.route(request);
+      const viewer = await room.access.viewer(request);
       if (closing || socket.destroyed) { socket.destroy(); return; }
       const target = request.url ?? '/';
       const url = new URL(target, 'http://localhost');
@@ -303,13 +344,13 @@ export function createServer(options: ServerOptions): ServerApplication {
       const since = cursor(url.searchParams.get('since'));
       sockets.handleUpgrade(request, socket, head, client => {
         client.on('error', () => { /* Transport errors trigger client snapshot recovery. */ });
-        socketViews.set(client, { viewer, ready: false, latestRevision: 0 });
-        const pending = initializeSocket(client, since, viewer);
+        socketViews.set(client, { room, viewer, ready: false, latestRevision: 0 });
+        const pending = initializeSocket(client, since, viewer, room);
         pendingSnapshots.add(pending);
         void pending.finally(() => pendingSnapshots.delete(pending));
         sockets.emit('connection', client, request);
       });
-    } catch (error) { rejectUpgrade(socket, error instanceof RequestError && error.status === 401 ? 401 : 400); }
+    } catch (error) { rejectUpgrade(socket, error instanceof RequestError && (error.status === 401 || error.status === 403) ? error.status : 400); }
   });
   return {
     server, store,
@@ -317,19 +358,19 @@ export function createServer(options: ServerOptions): ServerApplication {
     async listen(): Promise<AddressInfo> {
       if (closing) throw new Error('The server is closing.');
       // A hosted listener must not advertise readiness while storage is down.
-      const initial = await store.load();
+      const start = await rooms.restore();
       if (closing) throw new Error('The server is closing.');
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
         server.listen(options.port ?? 4000, options.host ?? '127.0.0.1', () => { server.off('error', reject); resolve(); });
       });
-      clock.schedule(initial);
+      start();
       return server.address() as AddressInfo;
     },
     async close(): Promise<void> {
       closePromise ??= (async () => {
         closing = true;
-        await clock.close();
+        await rooms.close();
         for (const socket of sockets.clients) socket.terminate();
         await new Promise<void>(resolve => sockets.close(() => resolve()));
         if (server.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

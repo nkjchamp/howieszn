@@ -78,7 +78,9 @@ export function serveJoin(response: ServerResponse): void {
     (() => {
       // Keep the secret in this closure only. Opening the link never redeems it.
       const token = location.hash.slice(1);
-      history.replaceState(null, '', '/api/join');
+      const league = new URLSearchParams(location.search).get('league');
+      const query = league ? '?league=' + encodeURIComponent(league) : '';
+      history.replaceState(null, '', '/api/join' + query);
       // Pasting a replacement link into the same tab may only change the fragment.
       window.addEventListener('hashchange', () => location.reload());
       const button = document.querySelector('button');
@@ -99,13 +101,13 @@ export function serveJoin(response: ServerResponse): void {
         button.textContent = 'Joining…';
         error.textContent = '';
         try {
-          const response = await fetch('/api/join', {
+          const response = await fetch('/api/join' + query, {
             method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token })
           });
           const result = await response.json();
           if (response.ok && result?.ok === true) {
-            location.replace('/');
+            location.replace('/' + query);
             return;
           }
           if (response.status >= 400 && response.status < 500 && response.status !== 429) {

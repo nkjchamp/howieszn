@@ -12,7 +12,15 @@ export interface LeagueRules {
   scoring: { base: Record<StatKey, ScoringRule>; positions: Partial<Record<Position, Partial<Record<StatKey, ScoringRule>>>> };
 }
 export interface Manager { id: string; name: string; commissioner: boolean; benchPlayerIds: string[] }
-export interface Player { id: string; name: string; position: Position; nflTeam: string; rank: number; fixture: true }
+export interface Player { id: string; name: string; position: Position; nflTeam: string; rank: number; fixture: boolean; inactive?: boolean; pprPerGame?: number }
+export interface NflField {
+  season: number;
+  asOf: number;
+  source: string;
+  projected: boolean;
+  teams: {code: string; name: string; conference: 'AFC' | 'NFC'; seed: number}[];
+  players: Player[];
+}
 export interface Team { id: string; name: string; managerId: string; playerIds: string[]; lineup: Partial<Record<Slot, string>>; lineups: Record<string, Partial<Record<Slot, string>>>; eliminatedRound: number | null }
 export interface DraftPick { index: number; round: number; teamId: string; playerId: string | null; source: 'manager' | 'autopick' | 'fixture' }
 export const DRAFT_CLOCK_SECONDS = [0, 30, 60, 90, 120] as const;
@@ -29,7 +37,7 @@ export interface Draft {
   queues: Record<string, string[]>;
   clock?: DraftClock;
 }
-export interface Game { id: string; round: number; nflTeams: [string, string]; startsAt: number; completedAt?: number; status: 'scheduled' | 'live' | 'final'; winner: string | null; sourceRevision: number }
+export interface Game { boxScoreComplete?: boolean; scores?: [number, number]; detail?: string; id: string; round: number; nflTeams: [string, string]; startsAt: number; completedAt?: number; status: 'scheduled' | 'live' | 'final'; winner: string | null; sourceRevision: number }
 export interface StatFact { gameId: string; playerId: string; sourceRevision: number; stats: Partial<Record<StatKey, number>>; winBonusEligible: boolean | null }
 export interface ScorePart { key: StatKey | 'roundingAdjustment'; label: string; raw: number; value: number; points: number }
 export interface Score { total: number; parts: ScorePart[]; provisional: boolean; issues: string[] }
@@ -63,7 +71,9 @@ export interface LeagueState {
   games: Game[]; stats: StatFact[]; matchups: Matchup[]; audit: AuditEvent[];
   byeTeams?: Record<string, string[]>;
   roundFirstKickoffAt?: Record<string, number>;
-  fixture: true;
+  fixture: boolean;
+  nfl?: Omit<NflField, 'players'>;
+  draftField?: Omit<NflField, 'players'>;
 }
 export interface CommandContext { actorId: string; now: number }
 export type Command =
@@ -80,6 +90,7 @@ export type Command =
   | { type: 'draft.autopick' }
   | { type: 'fixture.draftRemaining' }
   | { type: 'lineup.set'; teamId: string; lineup: Partial<Record<Slot, string>> }
+  | { type: 'nfl.sync'; games: Game[]; stats: StatFact[]; field?: NflField } // Internal server command only.
   | { type: 'feed.game'; game: Game }
   | { type: 'feed.stats'; fact: StatFact }
   | { type: 'fixture.playRound' }

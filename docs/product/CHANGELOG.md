@@ -2,7 +2,19 @@
 
 [Open the latest release log](https://howieszn-preview.onrender.com/updates)
 
-The web preview uses sample NFL data. Screenshots show example leagues.
+Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
+
+## 2026-12-15.1 · Play the NFL postseason with friends
+
+Create a private league, name your managers and give each friend their own invitation. Draft real players from the current playoff picture. You can keep your original demo and switch leagues from Home.
+
+**Try it** Choose Create league, name four managers and open Invite managers. Send one friend their link. Have them join in their own browser and queue a player. Start the draft together and check that both phones show the same next pick. In Matchups, open Player stats and tap a name to see how your rules score each play.
+
+**Good to know** The projected field follows the top seven seeds in each conference until the draft starts. Players whose teams miss the playoffs score zero. The current NFL week lets you try your scoring rules while you wait. Only playoff games count toward advancement. Game data comes from ESPN and may be delayed.
+
+[Open league home](https://howieszn-preview.onrender.com/)
+
+[Create a league](../validation/nfl-leagues/create.png) · [Invite friends](../validation/nfl-leagues/invitations.png) · [NFL scoreboard](../validation/nfl-leagues/scores.png) · [Player points](../validation/nfl-leagues/stats.png)
 
 ## 2026-12-14.2 · Scoring badges clear when you undo a change
 

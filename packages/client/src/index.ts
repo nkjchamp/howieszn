@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Command, LeagueState } from '@howieszn/domain';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
+export interface FeedStatus { lastSuccess: number | null; lastAttempt: number | null; unavailable: boolean }
 export interface LeagueEnvelope {
+  feed?: FeedStatus;
   state: LeagueState;
   viewerId: string;
   commissionerSession?: boolean;
@@ -33,20 +35,21 @@ function isEnvelope(value: unknown): value is LeagueEnvelope {
     && record(state.draft) && Array.isArray(state.draft.picks) && Array.isArray(state.draft.order) && record(state.draft.queues)
     && record(state.rules) && record(state.rules.scoring) && record(state.rules.scoring.base) && record(state.rules.scoring.positions);
 }
-export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?: number } = {}) {
+export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?: number; leagueId?: string } = {}) {
+  const leagueQuery = options.leagueId ? '?league=' + encodeURIComponent(options.leagueId) : '';
   async function request(path: string, options?: RequestInit): Promise<LeagueEnvelope> {
     let response: Response;
     let body: unknown;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
     try {
-      response = await fetch(apiUrl(baseUrl, path), { ...options, signal: controller.signal });
+      response = await fetch(apiUrl(baseUrl, path + leagueQuery), { ...options, signal: controller.signal });
       try { body = await response.json(); }
       catch { throw new ClientError(options?.method === 'POST' ? 'UNCERTAIN_DELIVERY' : 'INVALID_RESPONSE', 'The server response could not be read. A submitted action may need confirmation.'); }
     }
     catch (cause) {
       if (cause instanceof ClientError) throw cause;
-      throw new ClientError(options?.method === 'POST' ? 'UNCERTAIN_DELIVERY' : 'NETWORK_UNAVAILABLE', options?.method === 'POST' ? 'Connection lost before confirmation. The action may have reached the server. Review or retry the same action.' : 'Cannot reach the local league server.');
+      throw new ClientError(options?.method === 'POST' ? 'UNCERTAIN_DELIVERY' : 'NETWORK_UNAVAILABLE', options?.method === 'POST' ? 'Connection lost before confirmation. The action may have reached the server. Review or retry the same action.' : 'Cannot reach the league server.');
     }
     finally { clearTimeout(timeout); }
     if (options?.method === 'POST' && response.status >= 500) throw new ClientError('UNCERTAIN_DELIVERY', 'The server could not confirm the action. Review or retry the same action.', { status: response.status });
@@ -115,6 +118,7 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         const origin = baseUrl || (typeof location !== 'undefined' ? location.origin : '');
         if (!origin) { onStatus('offline'); return; }
         const url = new URL('/events', origin); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'; url.searchParams.set('since', String(getRevision()));
+        if (options.leagueId) url.searchParams.set('league', options.leagueId);
         let current: WebSocket;
         try { current = new WebSocket(url.toString()); }
         catch { retry(); return; }
@@ -171,8 +175,9 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
     }
   };
 }
-export function useLeague(baseUrl: string) {
-  const client = useMemo(() => createLeagueClient(baseUrl), [baseUrl]);
+export function useLeague(baseUrl: string, leagueId?: string) {
+  const client = useMemo(() => createLeagueClient(baseUrl, { leagueId }), [baseUrl, leagueId]);
+  const [feed, setFeed] = useState<FeedStatus>();
   const clientRef = useRef(client); clientRef.current = client;
   const [state, setState] = useState<LeagueState | null>(null);
   const [viewerId, setViewerId] = useState('alex');
@@ -190,6 +195,7 @@ export function useLeague(baseUrl: string) {
     if (value.state.revision < revision.current) return;
     // Align the displayed clock with each accepted snapshot, including on reconnect.
     // The server checks the actual deadline under the write lock.
+    setFeed(value.feed);
     setServerOffsetMs(value.serverTime - Date.now());
     setCommissionerSession(value.commissionerSession === true);
     revision.current = value.state.revision; setState(value.state); setViewerId(value.viewerId); setLoading(false);
@@ -247,5 +253,5 @@ export function useLeague(baseUrl: string) {
     const previous = uncertain.current;
     if (previous) await send(previous.command, previous.revision, previous.id);
   }, [send]);
-  return { state, viewerId, commissionerSession, serverOffsetMs, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
+  return { state, feed, viewerId, commissionerSession, serverOffsetMs, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
 }

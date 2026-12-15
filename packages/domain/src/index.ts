@@ -1,16 +1,16 @@
 export * from './types.ts';
 export * from './scoring.ts';
+export { createNflLeague, draftPositionLimits } from './nfl.ts';
+import { draftPositionLimits } from './nfl.ts';
+import { validGame, validFact, setGame, setFact, syncNfl } from './feed.ts';
+import { check, fail, leagueName, player, POSITIONS, sameData } from './shared.ts';
 export { createFixtureLeague, fixtureSeats, SLOTS } from './fixtures.ts';
 import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
-import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, Game, LeagueRules, LeagueState, Manager, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
+import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, LeagueRules, LeagueState, Manager, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';
 import { fixtureGames, fixtureSeats, isManagerCount, newMatchup, SLOTS } from './fixtures.ts';
 
-function fail(code:string,message:string,details:Record<string,unknown>={}):never {throw new DomainError(code,message,details);}
-function check(condition:unknown,code:string,message:string):asserts condition {if(!condition)fail(code,message);}
-const POSITIONS:Position[]=['QB','RB','WR','TE','K','DEF'];
 function team(state:LeagueState,id:string):Team {const found=state.teams.find(t=>t.id===id);if(!found)fail('NOT_FOUND','Team not found',{teamId:id});return found;}
-function player(state:LeagueState,id:string):Player {const found=state.players.find(p=>p.id===id);if(!found)fail('NOT_FOUND','Player not found',{playerId:id});return found;}
 export function eligibleSlots(p:Player):Slot[]{return p.position==='QB'?['SFLEX']:p.position==='K'||p.position==='DEF'?['DEF/K']:[p.position,'FLEX','SFLEX'];}
 export function fitRoster(players:Player[]):Partial<Record<Slot,string>>|null {
   if(players.length>6||new Set(players.map(p=>p.id)).size!==players.length)return null;
@@ -33,11 +33,6 @@ function assertCommissioner(state:LeagueState,actorId:string){check(state.manage
 function assertManager(t:Team,actorId:string){check(t.managerId===actorId,'FORBIDDEN','This action belongs to that team’s manager');}
 function assertActiveTeam(state:LeagueState,t:Team){check(t.eliminatedRound===null&&state.matchups.some(m=>m.round===state.round&&m.teamIds.includes(t.id)),'TEAM_ELIMINATED','This team is no longer active');check(!state.matchups.some(m=>m.status==='review'&&!(m.correction?.status==='pending'&&m.winnerTeamId)&&(m.teamIds.includes(t.id)||m.winnerTeamId===t.id)),'REVIEW_REQUIRED','An affected result must be reviewed first');}
 function assertDraftRunning(state:LeagueState){check(state.phase==='draft'&&state.draft.status==='running','DRAFT_NOT_RUNNING','The draft is not accepting picks');}
-function leagueName(name: string): string {
-  check(typeof name === 'string' && name.trim().length > 0 && name.length <= 80, 'INVALID_NAME', 'Use a league name between 1 and 80 characters');
-  return name.trim();
-}
-
 function validateRules(rules:LeagueRules){
   check(rules&&typeof rules==='object','INVALID_RULE','Rules are required');
   check(rules.ownership==='team','UNSUPPORTED_MODE','Manager-owned draft/round assignment is not implemented in the first local slice');
@@ -53,24 +48,6 @@ function validateRules(rules:LeagueRules){
   for(const key of known)validate(key,rules.scoring.base[key as StatKey]);
   for(const [pos,overrides] of Object.entries(rules.scoring.positions)){check(POSITIONS.includes(pos as Position),'INVALID_RULE','Scoring uses natural positions, not lineup slots');check(overrides&&typeof overrides==='object'&&!Array.isArray(overrides),'INVALID_RULE','Position overrides must be an object');for(const [key,r] of Object.entries(overrides))validate(key,r);}
 }
-function validGame(state:LeagueState,g:Game){
-  check(g&&typeof g.id==='string'&&g.id.length>0&&Number.isInteger(g.round)&&g.round>=1&&g.round<=4,'INVALID_FEED','Invalid game identity/round');
-  check(Array.isArray(g.nflTeams)&&g.nflTeams.length===2&&g.nflTeams.every(t=>typeof t==='string')&&g.nflTeams[0]!==g.nflTeams[1],'INVALID_FEED','Game requires two different NFL teams');
-  check(Number.isFinite(g.startsAt)&&['scheduled','live','final'].includes(g.status)&&Number.isInteger(g.sourceRevision)&&g.sourceRevision>=0,'INVALID_FEED','Invalid game state');
-  if(g.completedAt!==undefined)check(typeof g.completedAt==='number'&&Number.isFinite(g.completedAt)&&g.completedAt>=g.startsAt,'INVALID_FEED','Game completion must be an explicit valid timestamp after kickoff');
-  check(g.winner===null||g.nflTeams.includes(g.winner),'INVALID_FEED','Winner must be a participating NFL team');
-  check(g.status!=='final'||g.winner!==null,'INVALID_FEED','A final postseason game requires a winner');
-  check(!state.games.some(other=>other.id!==g.id&&other.round===g.round&&other.nflTeams.some(t=>g.nflTeams.includes(t))),'INVALID_FEED','An NFL team cannot appear in multiple games in one playoff round');
-}
-function validFact(state:LeagueState,f:StatFact){
-  check(f&&typeof f.playerId==='string'&&typeof f.gameId==='string'&&Number.isInteger(f.sourceRevision)&&f.sourceRevision>=0,'INVALID_FEED','Invalid statistic identity/revision');
-  const p=player(state,f.playerId),g=state.games.find(g=>g.id===f.gameId);check(g&&g.nflTeams.includes(p.nflTeam),'INVALID_FEED','Player does not belong to that game');
-  check(f.winBonusEligible===null||typeof f.winBonusEligible==='boolean','INVALID_FEED','Supply explicit win-bonus eligibility or unresolved null');
-  check(f.stats&&typeof f.stats==='object'&&!Array.isArray(f.stats),'INVALID_FEED','Statistics must be an object');
-  for(const [key,value] of Object.entries(f.stats))check(key in STAT_DEFINITIONS&&key!=='nflTeamWins'&&typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=100000000,'INVALID_FEED','Statistics need known finite values; NFL wins derive from game outcomes');
-}
-function setFact(state:LeagueState,fact:StatFact):boolean {const i=state.stats.findIndex(f=>f.gameId===fact.gameId&&f.playerId===fact.playerId);if(i>=0&&state.stats[i].sourceRevision>=fact.sourceRevision)return false;if(i>=0)state.stats[i]=copy(fact);else state.stats.push(copy(fact));return true;}
-function setGame(state:LeagueState,game:Game):boolean {const i=state.games.findIndex(g=>g.id===game.id);if(i>=0&&state.games[i].sourceRevision>=game.sourceRevision)return false;const value=copy(game);if(i>=0&&value.status==='final'&&value.completedAt===undefined&&state.games[i].completedAt!==undefined)value.completedAt=state.games[i].completedAt;if(i>=0)state.games[i]=value;else state.games.push(value);return true;}
 export function computeMatchup(state:LeagueState,matchupId:string):MatchupComputation {
   const m=state.matchups.find(m=>m.id===matchupId);if(!m)fail('NOT_FOUND','Matchup not found');
   const scores=m.teamIds.map(id=>scoreTeam(state,id,m.round)),games=state.games.filter(g=>g.round===m.round),alive=nflAlive(state,m.round);
@@ -78,10 +55,16 @@ export function computeMatchup(state:LeagueState,matchupId:string):MatchupComput
     const lineup = settledLineup(state, id, m.round) ?? roundLineup(team(state, id), m.round);
     return Object.values(lineup).filter(pid => alive.has(player(state, pid).nflTeam)).length;
   }) as [number, number];
-  const scheduleComplete=games.length===[0,6,4,2,1][m.round];
-  const provisional=!scheduleComplete||games.some(g=>g.status!=='final')||scores.some(s=>s.provisional),totals=scores.map(s=>s.total) as [number,number];
+  const scheduleComplete = games.length === [0, 6, 4, 2, 1][m.round];
+  const awaitingBox = !state.fixture && games.some(g => g.status === 'final' && !g.boxScoreComplete);
+  const provisional = awaitingBox || !scheduleComplete || games.some(g => g.status !== 'final') || scores.some(s => s.provisional);
+  const totals = scores.map(s => s.total) as [number, number];
   let winner:string|null=null;if(!provisional){if(totals[0]!==totals[1])winner=m.teamIds[totals[0]>totals[1]?0:1];else if(counts[0]!==counts[1])winner=m.teamIds[counts[0]>counts[1]?0:1];}
-  return {matchupId,scores:totals,survivingStarters:counts,winnerTeamId:winner,status:provisional?'provisional':winner?'ready':'tied',issues:[...new Set([...scores.flatMap(s=>s.issues),...(!scheduleComplete?['NFL round schedule is incomplete']:[])])]};
+  const issues = new Set(scores.flatMap(score => score.issues));
+  if (!scheduleComplete) issues.add('NFL round schedule is incomplete');
+  if (awaitingBox) issues.add('Awaiting the complete NFL box score');
+  return { matchupId, scores: totals, survivingStarters: counts, winnerTeamId: winner,
+    status: provisional ? 'provisional' : winner ? 'ready' : 'tied', issues: [...issues] };
 }
 function correctionWindow(state:LeagueState,m:Matchup,now:number):{windowClosesAt:number|null;nextRoundStarted:boolean;allowed:boolean;reason:string}{
   const games=state.games.filter(g=>g.round===m.round),expected=[0,6,4,2,1][m.round];
@@ -166,17 +149,6 @@ function configureClock(draft: Draft, seconds: DraftClockSeconds): boolean {
   if (seconds === 0) delete draft.clock;
   else draft.clock = { seconds, deadlineAt: null, remainingMs: draft.status === 'paused' ? seconds * 1000 : null };
   return true;
-}
-
-// PostgreSQL jsonb can return object keys in a different order than the fixture.
-// Array order still matters for draft seats, matchups and queues.
-function sameData(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  const entries = Object.entries(left);
-  return entries.length === Object.keys(right).length &&
-    entries.every(([key, value]) => Object.hasOwn(right, key) && sameData(value, (right as Record<string, unknown>)[key]));
 }
 
 // The array index is the first-round seat. Every team occupies exactly one seat,
@@ -274,7 +246,21 @@ function timeLeftForAction(draft: Draft, now: number): number | null {
 
 function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'manager'|'autopick'|'fixture',now:number){
   const target=getCurrentDraftTeam(state);check(target&&target.id===teamId,'TURN_CHANGED','The displayed team is no longer on the clock');
-  if(playerId){const p=player(state,playerId);check(!alreadyOwned(state,p.id),'PLAYER_UNAVAILABLE','That player was already drafted');const lineup=fitRoster([...currentRoster(state,teamId),p]);check(lineup,'ROSTER_FULL','No eligible starting slot; initial bench picks are not supported');target.playerIds.push(p.id);target.lineup=lineup;target.lineups['1']=copy(lineup);for(const id of Object.keys(state.draft.queues))state.draft.queues[id]=state.draft.queues[id].filter(p=>p!==playerId);}
+  check(playerId || (state.fixture && source !== 'manager'), 'INVALID_PICK', 'Choose an available player.');
+  if (playerId) {
+    const p = player(state, playerId);
+    check(!alreadyOwned(state, p.id), 'PLAYER_UNAVAILABLE', 'That player was already drafted');
+    const lineup = fitRoster([...currentRoster(state, teamId), p]);
+    check(lineup, 'ROSTER_FULL', 'No eligible starting slot; initial bench picks are not supported');
+    check(!draftPositionLimits(state, teamId).has(p.position), 'POSITION_RESERVED',
+      'The remaining players at this position are needed to fill starting lineups. Choose another position.');
+    target.playerIds.push(p.id);
+    target.lineup = lineup;
+    target.lineups['1'] = copy(lineup);
+    for (const id of Object.keys(state.draft.queues)) {
+      state.draft.queues[id] = state.draft.queues[id].filter(pid => pid !== playerId);
+    }
+  }
   const index=state.draft.picks.length;state.draft.picks.push({index,round:Math.floor(index/16)+1,teamId,playerId,source});
   if (state.draft.picks.length === 96) {
     delete state.draft.clock;
@@ -286,7 +272,10 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
   }
 }
 function autopick(state:LeagueState,source:'autopick'|'fixture',now:number){
-  const t=getCurrentDraftTeam(state);check(t,'DRAFT_COMPLETE','All picks are complete');const available=(p:Player)=>!alreadyOwned(state,p.id)&&fitRoster([...currentRoster(state,t.id),p])!==null;
+  const t=getCurrentDraftTeam(state);check(t,'DRAFT_COMPLETE','All picks are complete');
+  const limits = draftPositionLimits(state, t.id);
+  const roster = currentRoster(state, t.id);
+  const available = (p: Player) => !limits.has(p.position) && !alreadyOwned(state, p.id) && fitRoster([...roster,p]) !== null;
   const queued=(state.draft.queues[t.id]||[]).map(id=>player(state,id)).find(available),p=queued||state.players.slice().sort((a,b)=>a.rank-b.rank).find(available);
   draftPick(state,t.id,p?.id||null,source,now);
 }
@@ -304,8 +293,8 @@ function settle(state:LeagueState,m:Matchup,command:Extract<Command,{type:'match
   const result=computeMatchup(state,m.id);check(result.status!=='provisional','RESULT_PROVISIONAL','Await finalized games and complete eligible scoring facts');
   check(typeof command.reason==='string'&&command.reason.trim().length>0,'REASON_REQUIRED','Record the commissioner’s settlement reason');
   const winnerId=command.winnerTeamId||result.winnerTeamId;
-  check(winnerId&&m.teamIds.includes(winnerId),'NEEDS_RESOLUTION','Tie remains unresolved; the replay requires an explicit winner and reason');
-  check(!result.winnerTeamId||winnerId===result.winnerTeamId,'SETTLEMENT_CONFLICT','An explicit winner cannot override the computed outcome in this local slice');
+  check(winnerId&&m.teamIds.includes(winnerId),'NEEDS_RESOLUTION','Choose a winner and record the tiebreaker used');
+  check(!result.winnerTeamId||winnerId===result.winnerTeamId,'SETTLEMENT_CONFLICT','The selected winner must match the result');
   captureWinner(state,m,winnerId,result,command.reason.trim(),now,result.status==='tied');return true;
 }
 function playFixtureRound(state:LeagueState,now:number):boolean {
@@ -327,6 +316,9 @@ export function getPublicView(state:LeagueState,actorId:string):LeagueState {
 }
 export function applyCommand(state:LeagueState,command:Command,context:CommandContext):LeagueState {
   check(command&&typeof command.type==='string','INVALID_COMMAND','Command type is required');check(Number.isFinite(context.now),'INVALID_CONTEXT','An authoritative command time is required');check(state.managers.some(m=>m.id===context.actorId),'FORBIDDEN','Unknown league member');
+  if (!state.fixture && (command.type.startsWith('fixture.') || command.type.startsWith('feed.'))) {
+    fail('FIXTURE_ONLY', 'NFL leagues use the NFL schedule and scoring feed.');
+  }
   const next=copy(state);let changed=true,summary=command.type as string;
   switch(command.type){
     case 'league.configure':
@@ -334,7 +326,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       changed = configureLeague(next, command);
       summary = `League setup saved for ${command.managerCount} managers`;
       break;
-    case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this fixture before drafting');next.name=leagueName(command.name);summary='League renamed';break;
+    case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this league before drafting');next.name=leagueName(command.name);summary='League renamed';break;
     case 'rules.update':assertCommissioner(next,context.actorId);check(next.draft.picks.length===0&&next.draft.status==='lobby','RULES_LOCKED','In-competition rule-change governance is not selected; edit rules before drafting');validateRules(command.rules);next.rules=copy(command.rules);summary='Scoring and reserve rules updated before drafting';break;
     case 'draft.clock':
       assertCommissioner(next, context.actorId);
@@ -344,6 +336,11 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     case 'draft.start':
       assertCommissioner(next, context.actorId);
       check(next.draft.status === 'lobby' && next.phase === 'setup', 'DRAFT_ALREADY_STARTED', 'Draft has already started');
+      if (!next.fixture) {
+        check(!next.games.some(g => g.status !== 'scheduled' || g.startsAt <= context.now)
+          && (next.roundFirstKickoffAt?.['1'] ?? Infinity) > context.now,
+          'DRAFT_CLOSED', 'The draft must begin before the first NFL playoff kickoff.');
+      }
       validateRules(next.rules);
       assertDraftOrder(next, next.draft.order);
       next.draft.status = 'running';
@@ -411,23 +408,57 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       check(!next.draft.clock, 'CLOCK_ENABLED', 'Pause and turn off the clock before simulating picks.');
       if (command.type === 'draft.autopick') {
         autopick(next, 'autopick', context.now);
-        summary = 'Fixture timeout autopick resolved';
+        summary = 'Automatic pick confirmed';
       } else {
         while (next.draft.status === 'running') autopick(next, 'fixture', context.now);
         summary = 'Remaining fixture picks simulated';
       }
       break;
     case 'lineup.set':{check(next.phase==='active','NOT_ACTIVE','Lineups become editable when the draft finishes');const t=team(next,command.teamId);assertManager(t,context.actorId);applyLineup(next,t,command.lineup,context.now);summary=`Lineup updated for ${t.name}`;break;}
+    case 'nfl.sync':
+      assertCommissioner(next, context.actorId);
+      changed = syncNfl(next, command, context.now);
+      if (changed) refreshMatchups(next, context.now);
+      summary = next.nfl?.asOf !== state.nfl?.asOf ? 'NFL playoff field updated' : 'NFL schedule and scores updated';
+      // The server records every revision. Keep one entry per run of
+      // scoreboard updates in the activity list sent to managers.
+      if (changed && next.audit.at(-1)?.type === 'nfl.sync') next.audit.pop();
+      break;
     case 'feed.game':assertCommissioner(next,context.actorId);validGame(next,command.game);changed=setGame(next,command.game);if(changed)refreshMatchups(next,context.now);summary='Revised fixture game fact applied';break;
     case 'feed.stats':assertCommissioner(next,context.actorId);validFact(next,command.fact);changed=setFact(next,command.fact);if(changed)refreshMatchups(next,context.now);summary='Revised fixture player statistics applied';break;
     case 'fixture.playRound':assertCommissioner(next,context.actorId);check(next.phase==='active','NOT_ACTIVE','Complete the draft before replaying games');changed=playFixtureRound(next,context.now);summary=`Round ${next.round} fixture games replayed`;break;
-    case 'matchup.settle':{assertCommissioner(next,context.actorId);check(next.phase==='active','NOT_ACTIVE','No active round');const m=next.matchups.find(m=>m.id===command.matchupId);check(m,'NOT_FOUND','Matchup not found');changed=settle(next,m,command,context.now);summary=`Matchup ${m.id} settled by explicit commissioner replay action`;break;}
+    case 'matchup.settle':{assertCommissioner(next,context.actorId);check(next.phase==='active','NOT_ACTIVE','No active round');const m=next.matchups.find(m=>m.id===command.matchupId);check(m,'NOT_FOUND','Matchup not found');changed=settle(next,m,command,context.now);summary=`Matchup ${m.id} settled by the commissioner`;break;}
     case 'matchup.keepPublished':{assertCommissioner(next,context.actorId);const m=next.matchups.find(m=>m.id===command.matchupId);check(m&&m.correction?.status==='pending'&&m.winnerTeamId,'NO_PENDING_CORRECTION','No published outcome is awaiting a correction decision');check(typeof command.reason==='string'&&command.reason.trim().length>0,'REASON_REQUIRED','Record why the published outcome is retained');m.correction.status='kept';m.correction.decisionReason=command.reason.trim();m.status='settled';summary=`Commissioner retained published outcome for ${m.id}: ${command.reason.trim()}`;break;}
-    case 'round.advance':{assertCommissioner(next,context.actorId);check(next.phase==='active','NOT_ACTIVE','No active round');const matches=next.matchups.filter(m=>m.round===next.round);check(matches.length>0&&matches.every(m=>m.status==='settled'),'ROUND_UNSETTLED','Resolve every result and affected correction before advancing');check(!next.matchups.some(m=>m.status==='review'),'REVIEW_REQUIRED','A prior result still needs review');if(next.round===4){next.phase='archived';summary='Fixture season archived';break;}const winners=matches.map(m=>m.winnerTeamId!);next.round++;for(const id of winners){const t=team(next,id);t.lineups[String(next.round)]=copy(t.lineup);}for(let i=0;i<winners.length;i+=2)next.matchups.push(newMatchup(next.round,i/2,[winners[i],winners[i+1]]));ensureFixtureRoundSchedule(next,context.now);summary=`Advanced to NFL round ${next.round}`;break;}
+    case 'round.advance': {
+      assertCommissioner(next, context.actorId);
+      check(next.phase === 'active', 'NOT_ACTIVE', 'No active round');
+      const matches = next.matchups.filter(m => m.round === next.round);
+      check(matches.length > 0 && matches.every(m => m.status === 'settled'),
+        'ROUND_UNSETTLED', 'Resolve every result and affected correction before advancing');
+      check(!next.matchups.some(m => m.status === 'review'), 'REVIEW_REQUIRED', 'A prior result still needs review');
+      if (next.round === 4) {
+        next.phase = 'archived';
+        summary = 'Season archived';
+        break;
+      }
+      const winners = matches.map(m => m.winnerTeamId!);
+      next.round++;
+      for (const id of winners) {
+        const winner = team(next, id);
+        winner.lineups[String(next.round)] = copy(winner.lineup);
+      }
+      for (let i = 0; i < winners.length; i += 2) {
+        next.matchups.push(newMatchup(next.round, i / 2, [winners[i], winners[i + 1]]));
+      }
+      if (next.fixture) ensureFixtureRoundSchedule(next, context.now);
+      else refreshMatchups(next, context.now);
+      summary = `Advanced to NFL round ${next.round}`;
+      break;
+    }
     default:fail('INVALID_COMMAND','Unknown command type');
   }
   if(!changed)return state;
-  const actorId = command.type === 'draft.expire' ? 'system' : context.actorId;
+  const actorId = command.type === 'draft.expire' || command.type === 'nfl.sync' ? 'system' : context.actorId;
   next.revision = state.revision + 1;
   next.audit.push({ id: `${next.id}-event-${next.revision}`, revision: next.revision, at: context.now, actorId, type: command.type, summary });
   return next;

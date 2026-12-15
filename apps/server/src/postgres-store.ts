@@ -3,13 +3,12 @@ import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, invalidInvite, invalidSession, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
-import type { AccessRow, LeagueEnvelope, PublicEvent } from './store.ts';
-import type { CommandResult, ManagerAccess } from './storage.ts';
+import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
+import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
+import type { CommandResult, LeagueSummary, ManagerAccess } from './storage.ts';
 import { canonical, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
-const LEAGUE_ID = 'demo-league';
 const SCHEMA_VERSION = 4;
 
 export interface PostgresStoreOptions {
@@ -41,7 +40,12 @@ export class PostgresLeagueStore {
   private readonly namespace: string;
   readonly now: () => number;
 
-  private constructor(pool: Pool, namespace: string, now: () => number) {
+  private readonly leagueId: string;
+  private readonly ownsPool: boolean;
+
+  private constructor(pool: Pool, namespace: string, now: () => number, leagueId?: string) {
+    this.leagueId = leagueId ?? DEFAULT_LEAGUE_ID;
+    this.ownsPool = leagueId === undefined;
     this.pool = pool;
     this.namespace = namespace;
     this.now = now;
@@ -114,9 +118,9 @@ export class PostgresLeagueStore {
         )`);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [4, this.now()]);
       }
-      const seed = structuredClone(initial ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
+      const seed = structuredClone(initial ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
       addCorrectionDefault(seed);
-      await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [LEAGUE_ID, seed.revision, JSON.stringify(seed)]);
+      await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [this.leagueId, seed.revision, JSON.stringify(seed)]);
       await client.query('COMMIT');
     } catch (error) {
       await rollback(client);
@@ -124,15 +128,35 @@ export class PostgresLeagueStore {
     } finally { client.release(); }
   }
 
+  async listLeagues(): Promise<LeagueSummary[]> {
+    const result = await this.pool.query<LeagueSummaryRow>(`SELECT id, state_json->>'name' AS name,
+      (state_json->>'fixture')::boolean AS fixture, state_json->>'phase' AS phase,
+      (state_json#>>'{nfl,season}')::integer AS season FROM ${this.namespace}.leagues ORDER BY fixture, name, id`);
+    return result.rows.map(leagueSummary);
+  }
+
+  async openLeague(id: string): Promise<PostgresLeagueStore | null> {
+    const result = await this.pool.query(`SELECT 1 FROM ${this.namespace}.leagues WHERE id = $1`, [id]);
+    return result.rowCount ? new PostgresLeagueStore(this.pool, this.namespace, this.now, id) : null;
+  }
+
+  async createLeague(state: LeagueState): Promise<PostgresLeagueStore> {
+    const result = await this.pool.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json)
+      VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [state.id, state.revision, JSON.stringify(state)]);
+    if (!result.rowCount) throw leagueExists();
+    return new PostgresLeagueStore(this.pool, this.namespace, this.now, state.id);
+  }
+
   async load(): Promise<LeagueState> {
-    const result = await this.pool.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1`, [LEAGUE_ID]);
+    const result = await this.pool.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1`, [this.leagueId]);
     return stateFrom(result.rows[0]);
   }
 
   async envelope(state?: LeagueState, actorId = VIEWER_ID): Promise<LeagueEnvelope> {
+    const current = state ?? await this.load();
     return {
-      state: getPublicView(state ?? await this.load(), actorId), viewerId: actorId, serverTime: this.now(),
-      capabilities: { fixture: true, liveProvider: false, storage: 'postgres' },
+      state: getPublicView(current, actorId), viewerId: actorId, serverTime: this.now(),
+      capabilities: { fixture: current.fixture, liveProvider: !current.fixture, storage: 'postgres' },
     };
   }
 
@@ -142,7 +166,7 @@ export class PostgresLeagueStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const locked = await client.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1 FOR UPDATE`, [LEAGUE_ID]);
+      const locked = await client.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1 FOR UPDATE`, [this.leagueId]);
       const result = await operation(client, stateFrom(locked.rows[0]));
       await client.query('COMMIT');
       return result;
@@ -156,15 +180,17 @@ export class PostgresLeagueStore {
     await this.write(async client => {
       const now = this.now();
       if (!sessionHash || !Number.isSafeInteger(expiresAt) || expiresAt <= now) throw invalidSession(VIEWER_ID);
-      await client.query(`DELETE FROM ${this.namespace}.commissioner_sessions WHERE league_id = $1 AND expires_at <= $2`, [LEAGUE_ID, now]);
+      await client.query(`DELETE FROM ${this.namespace}.commissioner_sessions WHERE league_id = $1 AND expires_at <= $2`, [DEFAULT_LEAGUE_ID, now]);
       await client.query(`INSERT INTO ${this.namespace}.commissioner_sessions (league_id, session_hash, expires_at) VALUES ($1, $2, $3)`,
-        [LEAGUE_ID, sessionHash, expiresAt]);
+        [DEFAULT_LEAGUE_ID, sessionHash, expiresAt]);
     });
   }
 
   private async commissionerExpiry(client: Pool | PoolClient, sessionHash: string): Promise<number | null> {
+    // A command in any league must serialize with revocation of this shared sign-in.
+    const lock = client === this.pool ? '' : ' FOR SHARE';
     const result = await client.query<{ expires_at: string }>(`SELECT expires_at FROM ${this.namespace}.commissioner_sessions
-      WHERE league_id = $1 AND session_hash = $2 AND expires_at > $3`, [LEAGUE_ID, sessionHash, this.now()]);
+      WHERE league_id = $1 AND session_hash = $2 AND expires_at > $3${lock}`, [DEFAULT_LEAGUE_ID, sessionHash, this.now()]);
     return result.rows[0] ? integer(result.rows[0].expires_at) : null;
   }
 
@@ -174,7 +200,7 @@ export class PostgresLeagueStore {
 
   async endCommissionerSession(sessionHash: string): Promise<void> {
     await this.write(async client => {
-      await client.query(`DELETE FROM ${this.namespace}.commissioner_sessions WHERE league_id = $1 AND session_hash = $2`, [LEAGUE_ID, sessionHash]);
+      await client.query(`DELETE FROM ${this.namespace}.commissioner_sessions WHERE league_id = $1 AND session_hash = $2`, [DEFAULT_LEAGUE_ID, sessionHash]);
     });
   }
 
@@ -185,7 +211,7 @@ export class PostgresLeagueStore {
       await client.query(`INSERT INTO ${this.namespace}.manager_access (league_id, manager_id, invite_hash, invite_expires_at)
         VALUES ($1, $2, $3, $4) ON CONFLICT (league_id, manager_id) DO UPDATE SET
         invite_hash = excluded.invite_hash, invite_expires_at = excluded.invite_expires_at`,
-        [LEAGUE_ID, managerId, inviteHash, expiresAt]);
+        [this.leagueId, managerId, inviteHash, expiresAt]);
     });
   }
 
@@ -196,7 +222,7 @@ export class PostgresLeagueStore {
       const result = await client.query<{ manager_id: string }>(`UPDATE ${this.namespace}.manager_access
         SET invite_hash = NULL, invite_expires_at = NULL, session_hash = $1, session_expires_at = $2
         WHERE league_id = $3 AND invite_hash = $4 AND invite_expires_at > $5 RETURNING manager_id`,
-        [sessionHash, expiresAt, LEAGUE_ID, inviteHash, now]);
+        [sessionHash, expiresAt, this.leagueId, inviteHash, now]);
       if (!result.rows[0]) throw invalidInvite();
       const managerId = result.rows[0].manager_id;
       requireManager(state, managerId);
@@ -206,7 +232,7 @@ export class PostgresLeagueStore {
 
   private async sessionActor(client: Pool | PoolClient, sessionHash: string): Promise<string | null> {
     const result = await client.query<{ manager_id: string }>(`SELECT manager_id FROM ${this.namespace}.manager_access
-      WHERE league_id = $1 AND session_hash = $2 AND session_expires_at > $3`, [LEAGUE_ID, sessionHash, this.now()]);
+      WHERE league_id = $1 AND session_hash = $2 AND session_expires_at > $3`, [this.leagueId, sessionHash, this.now()]);
     return result.rows[0]?.manager_id ?? null;
   }
 
@@ -217,7 +243,7 @@ export class PostgresLeagueStore {
   async endSession(sessionHash: string): Promise<boolean> {
     return this.write(async client => {
       const result = await client.query(`UPDATE ${this.namespace}.manager_access SET session_hash = NULL, session_expires_at = NULL
-        WHERE league_id = $1 AND session_hash = $2`, [LEAGUE_ID, sessionHash]);
+        WHERE league_id = $1 AND session_hash = $2`, [this.leagueId, sessionHash]);
       return result.rowCount === 1;
     });
   }
@@ -225,13 +251,13 @@ export class PostgresLeagueStore {
   async revokeAccess(managerId: string): Promise<void> {
     await this.write(async (client, state) => {
       requireManager(state, managerId);
-      await client.query(`DELETE FROM ${this.namespace}.manager_access WHERE league_id = $1 AND manager_id = $2`, [LEAGUE_ID, managerId]);
+      await client.query(`DELETE FROM ${this.namespace}.manager_access WHERE league_id = $1 AND manager_id = $2`, [this.leagueId, managerId]);
     });
   }
 
   async accessList(): Promise<ManagerAccess[]> {
     const result = await this.pool.query<AccessRow>(`SELECT manager_id, invite_expires_at, session_expires_at
-      FROM ${this.namespace}.manager_access WHERE league_id = $1`, [LEAGUE_ID]);
+      FROM ${this.namespace}.manager_access WHERE league_id = $1`, [this.leagueId]);
     return accessSummary(await this.load(), result.rows, this.now());
   }
 
@@ -246,7 +272,7 @@ export class PostgresLeagueStore {
         requireManager(current, actorId);
       }
       // Check the actor's receipt before checking stale revisions.
-      const receipt = await client.query<ReceiptRow>(`SELECT payload_hash, revision FROM ${this.namespace}.command_receipts WHERE league_id = $1 AND command_id = $2`, [LEAGUE_ID, key]);
+      const receipt = await client.query<ReceiptRow>(`SELECT payload_hash, revision FROM ${this.namespace}.command_receipts WHERE league_id = $1 AND command_id = $2`, [this.leagueId, key]);
       const previous = receipt.rows[0];
       if (previous) {
         if (previous.payload_hash !== hash) throw new RequestError(409, 'IDEMPOTENCY_CONFLICT', 'This command ID was already used for a different action.');
@@ -260,16 +286,20 @@ export class PostgresLeagueStore {
         // The league row lock also serializes issuing and redeeming invitations.
         const active = await client.query(`SELECT 1 FROM ${this.namespace}.manager_access
           WHERE league_id = $1 AND (invite_expires_at > $2 OR session_expires_at > $2) LIMIT 1`,
-          [LEAGUE_ID, commandTime]);
+          [this.leagueId, commandTime]);
         if (active.rows.length) throw managerAccessActive();
       }
       const changed = next.revision !== current.revision;
       if (changed) {
-        const update = await client.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`, [next.revision, JSON.stringify(next), LEAGUE_ID, current.revision]);
+        const update = await client.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`, [next.revision, JSON.stringify(next), this.leagueId, current.revision]);
         if (update.rowCount !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
-        await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`, [LEAGUE_ID, next.revision, request.command.type, publicSummary(request.command.type), commandTime]);
+        await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`, [this.leagueId, next.revision, request.command.type, publicSummary(request.command.type), commandTime]);
       }
-      await client.query(`INSERT INTO ${this.namespace}.command_receipts (league_id, command_id, payload_hash, revision, created_at) VALUES ($1, $2, $3, $4, $5)`, [LEAGUE_ID, key, hash, next.revision, commandTime]);
+      // The internal poller may deliver the same scoreboard all day. Persist
+      // receipts for actual feed changes and every user command.
+      if (changed || request.command.type !== 'nfl.sync') {
+        await client.query(`INSERT INTO ${this.namespace}.command_receipts (league_id, command_id, payload_hash, revision, created_at) VALUES ($1, $2, $3, $4, $5)`, [this.leagueId, key, hash, next.revision, commandTime]);
+      }
       const envelope = await this.envelope(next, actorId);
       return { envelope: { ...envelope, duplicate: false, committedRevision: next.revision }, changed };
     });
@@ -280,8 +310,8 @@ export class PostgresLeagueStore {
     try {
       // The cursor page and advertised revision must describe one database snapshot.
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const page = await client.query<EventRow>(`SELECT revision, type, summary, created_at AS at FROM ${this.namespace}.events WHERE league_id = $1 AND revision > $2 ORDER BY revision LIMIT $3`, [LEAGUE_ID, since, limit + 1]);
-      const league = await client.query<{ revision: string }>(`SELECT revision FROM ${this.namespace}.leagues WHERE id = $1`, [LEAGUE_ID]);
+      const page = await client.query<EventRow>(`SELECT revision, type, summary, created_at AS at FROM ${this.namespace}.events WHERE league_id = $1 AND revision > $2 ORDER BY revision LIMIT $3`, [this.leagueId, since, limit + 1]);
+      const league = await client.query<{ revision: string }>(`SELECT revision FROM ${this.namespace}.leagues WHERE id = $1`, [this.leagueId]);
       if (!league.rows[0]) throw new Error('PostgreSQL league is missing.');
       const events = page.rows.slice(0, limit).map(row => ({ ...row, revision: integer(row.revision), at: integer(row.at) }));
       const revision = integer(league.rows[0].revision);
@@ -293,7 +323,7 @@ export class PostgresLeagueStore {
     } finally { client.release(); }
   }
 
-  async close(): Promise<void> { await this.pool.end(); }
+  async close(): Promise<void> { if (this.ownsPool) await this.pool.end(); }
 }
 
 function stateFrom(row: LeagueRow | undefined): LeagueState {

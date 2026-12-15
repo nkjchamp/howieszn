@@ -81,28 +81,28 @@ function useSeatCheck(enabled: boolean) {
   return enabled ? status : 'open';
 }
 
-export function ManagersStep({ count, savedCount, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
+export function ManagersStep({ fixed, count, savedCount, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
   onPractice: (plan: ProposedPractice) => void;
   editorRevision: number; seating: Seating; onOrder: (order: string[]) => void;
-  count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
+  fixed?: boolean; count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
 }) {
-  const check = useSeatCheck(active && !privateRun);
+  const check = useSeatCheck(active && !privateRun && !fixed);
   return <>
-    <fieldset className="su-choices su-count">
+    {fixed ? <p className="su-info">You chose these managers when you created the league. Adjust their order or swap individual seats below.</p> : <fieldset className="su-choices su-count">
       <legend>How many managers will play?</legend>
       <div>{seats.map(n => <label key={n}>
         <input type="radio" name="count" value={n} aria-label={n + ' managers'} checked={count === n}
           disabled={check === 'busy' && n !== savedCount} onChange={() => onChange(n)} />
         <strong>{n}</strong>
       </label>)}</div>
-    </fieldset>
+    </fieldset>}
     <div className="su-share" aria-live="polite">
       <b>{count} managers · 16 teams</b>
       <strong>{allocation(count)}</strong>
     </div>
     <DraftOrderEditor onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
     {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
-      !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
+      !fixed && !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;
 }
 

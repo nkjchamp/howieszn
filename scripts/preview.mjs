@@ -1,3 +1,4 @@
+import { nfl } from '../apps/server/src/nfl.ts';
 import { resolve } from 'node:path';
 import { createServer, preparePreview } from '../apps/server/src/server.ts';
 import { PostgresLeagueStore } from '../apps/server/src/postgres-store.ts';
@@ -31,9 +32,9 @@ let store;
 let app;
 try {
   store = await PostgresLeagueStore.open(databaseUrl, { schema: process.env.HOWIESZN_DB_SCHEMA || 'howieszn' });
-  app = createServer({ store, port, host: process.env.HOST || '0.0.0.0', preview });
+  app = createServer({ nfl, store, port, host: process.env.HOST || '0.0.0.0', preview });
   const address = await app.listen();
-  console.log(`Howieszn protected PostgreSQL fixture preview listening on port ${address.port}.`);
+  console.log(`Howieszn protected PostgreSQL preview listening on port ${address.port}.`);
   console.log('Commissioner login and invited manager sessions protect league data.');
   let stopping = false;
   async function stop() {

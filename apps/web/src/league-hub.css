@@ -1,0 +1,87 @@
+.league-hub {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 8px; margin: 0 0 22px;
+}
+.league-hub > .button { min-height: 44px; gap: 9px; font-size: 13px; }
+.league-hub > .button > span { font-size: 20px; line-height: 1; font-weight: 400; }
+.league-hub > .secondary:hover { background: white; border-color: var(--green); color: var(--green); }
+.league-dialog {
+  --pad: 24px;
+  max-width: 510px;
+  overflow: hidden;
+}
+.league-dialog[open] { display: flex; flex-direction: column; }
+.league-dialog > form { display: flex; flex-direction: column; min-height: 0; }
+.league-dialog .modal-heading { padding: 16px var(--pad); }
+.league-dialog .modal-heading h2 { font-size: 19px; letter-spacing: -.5px; }
+.league-dialog .icon-button { width: 44px; height: 44px; margin: -6px -8px -6px 0; border: 0; font-size: 24px; }
+.league-body, .league-list {
+  padding: 20px var(--pad); overflow: auto; overscroll-behavior: contain;
+  overflow-wrap: anywhere; scroll-padding-block: 12px;
+}
+.league-body { display: grid; gap: 22px; outline: none; }
+.league-body h3 { font-size: 16px; }
+.league-body input:not([type=radio]) { min-height: 46px; width: 100%; font-size: 16px; font-weight: 400; }
+.league-title { font-weight: 650; display: grid; gap: 8px; }
+.league-hint { color: #53665c; font-size: 13px; }
+.league-body :is(h3, details, .su-count div) + .league-hint { margin-top: 9px; }
+.league-field {
+  border-radius: var(--radius-md); color: white; overflow: hidden;
+  background: radial-gradient(ellipse at 96% 20%, #2e694f, transparent 55%), #1c332e;
+}
+.league-field summary {
+  display: grid; position: relative; gap: 4px; padding: 18px 46px 18px 20px;
+  list-style: none; cursor: pointer; font-size: 13px; color: #d7e2d6;
+}
+.league-field summary:focus-visible { outline-offset: -3px; outline-color: var(--lime); }
+.league-field summary::-webkit-details-marker { display: none; }
+.league-field summary .eyebrow { color: var(--lime); margin: 0; }
+.league-field summary strong { font-size: 21px; line-height: 1.25; color: #fff; letter-spacing: -.55px; }
+.league-field summary svg { position: absolute; right: 18px; top: calc(50% - 10px); }
+.league-field[open] summary svg { transform: rotate(180deg); }
+.league-conferences { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 20px; font-size: 12px; }
+.league-conferences h3 { color: var(--lime); font-size: 12px; border-top: 1px solid #ffffff38; padding-top: 12px; }
+.league-conferences ol { margin: 8px 0; list-style: none; padding: 0; }
+.league-conferences li { display: grid; grid-template-columns: 17px 1fr; margin-block: 5px; }
+.league-conferences b { color: #b2c9b3; }
+.league-field p { margin: 4px 20px 15px; font-size: 12px; color: #c1d4c3; }
+.league-names { display: grid; gap: 12px; }
+.league-names label { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; font-weight: 600; font-size: 13px; }
+.league-names small { display: block; color: var(--green); font-size: 11px; font-weight: 500; }
+.league-actions {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+  padding: 14px var(--pad); border-top: 1px solid var(--line); background: #fbfcf9;
+}
+.league-actions .inline-error { margin: 0; flex-basis: 100%; }
+.league-actions .button { font-size: 14px; min-height: 46px; }
+.league-list { padding-block: 12px; }
+.league-list button {
+  display: flex; align-items: center; justify-content: space-between; text-align: left;
+  gap: 15px; width: 100%; border: 0; padding: 15px 0; background: white; color: var(--green);
+}
+.league-list button + button { border-top: 1px solid var(--line); }
+.league-list strong { color: var(--ink); }
+.league-list button:hover strong { color: var(--green); text-decoration: underline; }
+.league-list small { display: block; color: #53665c; margin-top: 3px; font-size: 12px; }
+.league-list b { font-size: 12px; font-weight: 600; }
+@media (max-width: 600px) {
+  .league-hub { margin-bottom: 18px; }
+  .league-dialog { --pad: 18px; width: calc(100% - 24px); max-height: 94dvh; }
+  .league-actions .button { font-size: 13px; padding-inline: 16px; }
+  .league-body { gap: 18px; padding-block: 17px; }
+  .league-names label { grid-template-columns: 93px minmax(0, 1fr); }
+  .league-field summary { padding: 15px 39px 15px 15px; font-size: 12px; }
+  .league-field summary strong { font-size: 19px; }
+  .league-field summary svg { right: 13px; }
+  .league-conferences, .league-field p { margin-inline: 15px; }
+}
+@media (max-width: 365px) {
+  .league-hub > .button { padding-inline: 11px; font-size: 12px; gap: 6px; }
+  .league-dialog { --pad: 14px; }
+  .league-actions .button { padding-inline: 11px; }
+  .league-dialog .modal-heading h2 { font-size: 17px; }
+}
+@media (max-height: 410px) {
+  .league-dialog { overflow: auto; }
+  .league-dialog > form { min-height: auto; }
+}

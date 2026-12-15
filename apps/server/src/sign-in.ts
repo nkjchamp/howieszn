@@ -16,7 +16,9 @@ function escapeHtml(text: string): string {
 }
 
 /** A standard form also works in mobile browsers without HTTP authentication prompts. */
-export function serveSignIn(response: ServerResponse, options: { username: string; error?: string; status?: number; page?: typeof APP_PAGES[number] }): void {
+export function serveSignIn(response: ServerResponse, options: { username: string; destination?: string; error?: string; status?: number; page?: typeof APP_PAGES[number] }): void {
+  const destination = options.destination && /^\?league=[a-f0-9-]{36}$/.test(options.destination) ? options.destination : '';
+  const action = (options.page?.action ?? '/sign-in') + (options.page ? destination.replace('?', '&') : destination);
   const nonce = randomBytes(18).toString('base64');
   response.writeHead(options.status ?? 200, {
     'Content-Type': 'text/html; charset=utf-8',
@@ -89,7 +91,7 @@ export function serveSignIn(response: ServerResponse, options: { username: strin
         </g>
       </svg>
     </header>
-    <form method="post" action="${options.page?.action ?? '/sign-in'}" enctype="application/x-www-form-urlencoded" aria-labelledby="title">
+    <form method="post" action="${escapeHtml(action)}" enctype="application/x-www-form-urlencoded" aria-labelledby="title">
       <small>Commissioner access</small>
       <h1 id="title">Sign in</h1>
       <p>Use your existing preview username and password.</p>

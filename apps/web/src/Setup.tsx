@@ -15,6 +15,7 @@ interface Props {
   pending: boolean;
   active: boolean;
   setupPage?: 'setup/order' | 'setup/scoring';
+  onInvite: () => void;
   onPractice: (plan: ProposedPractice) => void;
   send: (command: Configuration, revision: number) => Promise<void>;
   onDirty: (dirty: boolean) => void;
@@ -38,7 +39,7 @@ function fingerprint(config: Configuration) {
 
 const last = STEPS.length - 1;
 
-export function Setup({ state, commissioner, writable, pending, active, setupPage, onPractice, send, onDirty, navigate }: Props) {
+export function Setup({ state, commissioner, writable, pending, active, setupPage, onInvite, onPractice, send, onDirty, navigate }: Props) {
   const saved = useMemo(() => readConfiguration(state), [state]);
   const [base, setBase] = useState(saved);
   const [draft, setDraft] = useState(saved);
@@ -230,11 +231,15 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open the draft lobby.
         </div>}
         <fieldset className="su-content" disabled={blocked}>
+          {!state.fixture && !isPrivate && !dirty && step === 0 && <p className="su-info">
+            Your league is ready with {value.managerCount} managers and {value.seconds ? 'a ' + value.seconds + '-second clock' : 'a manual draft'}.
+            {' '}<button type="button" className="link-button" onClick={onInvite}>Invite managers</button> or customize the settings below.
+          </p>}
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>
             <LeagueIdentity name={value.name} onChange={name => change({ name })} />
           </form>}
           {step === 1 && <RosterStep rules={draft.rules} onChange={rules => change({ rules })} />}
-          {step === 2 && <ManagersStep onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
+          {step === 2 && <ManagersStep fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <TimingStep value={draft} change={change} />}
@@ -254,6 +259,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
         {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <span aria-hidden="true">→</span></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
           : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
+          : !state.fixture ? <Button variant="primary" onClick={onInvite}>Invite managers</Button>
           : <Button variant="primary" onClick={() => navigate('draft')}>Open draft room</Button>}
       </div>
     </section>

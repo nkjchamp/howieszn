@@ -40,6 +40,7 @@ export function usePracticeStorage(leagueId: string | undefined, viewerId: strin
 }
 
 interface PracticeProps {
+  league?: LeagueState;
   storageKey: string;
   leagueOrder: PracticeOrder | null;
   proposal: ProposedPractice | null;
@@ -54,9 +55,10 @@ interface PracticeProps {
   }) => ReactNode;
 }
 
-// Only seat positions reach the simulator. League queues, rosters, picks and
+// Only seat positions and the public player pool reach the simulator. League queues, rosters, picks and
 // the shared command transport stay outside this component.
-export function Practice({ storageKey, proposal, leagueOrder, onBack, timedLeague, onDraft, renderRoom }: PracticeProps) {
+export function Practice({ league, storageKey, proposal, leagueOrder, onBack, timedLeague, onDraft, renderRoom }: PracticeProps) {
+  const field = league?.draftField ?? league?.nfl;
   const [draft, setDraft] = useState(() => proposal ? null : restorePractice(stored(storageKey) ?? ''));
   const [replacement, setReplacement] = useState<PracticeLayout | null>(null);
   const current = useRef(draft);
@@ -87,7 +89,7 @@ export function Practice({ storageKey, proposal, leagueOrder, onBack, timedLeagu
   function start(layout: PracticeLayout) {
     try {
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      update(startPractice({ ...layout, seed }));
+      update(startPractice({ ...layout, seed }, field && league ? { ...field, players: league.players } : undefined));
     } catch {
       setError('Couldn’t start practice. Check your seats and try again.');
     }
@@ -125,7 +127,7 @@ export function Practice({ storageKey, proposal, leagueOrder, onBack, timedLeagu
   const backLabel = proposal ? 'Back to setup' : 'Back to league';
   if (!draft) return <main>
     {warning}{alert}
-    <PracticeSetup onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
+    <PracticeSetup nfl={field} onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
     {replacement && <Modal title="Replace your practice draft?" onClose={() => setReplacement(null)}>
       <div className="modal-body">This tab already has a practice draft. Starting a new one clears its picks and queues. Your league stays unchanged.</div>
       <div className="modal-actions">
@@ -154,6 +156,9 @@ export function Practice({ storageKey, proposal, leagueOrder, onBack, timedLeagu
       {complete ? actions : <Button variant="quiet" onClick={() => setConfirm('restart')}>Start over</Button>}
     </header>
     {warning}
+    {field && state.nfl && field.asOf !== state.nfl.asOf && <aside className="practice-live">
+      The league pool has changed. This practice keeps the players and rankings you started with.
+    </aside>}
     {storageFailed && <div className="practice-live" role="alert">Tab storage is unavailable. Leaving this page will clear practice.</div>}
     {alert}
     <main className="app-main app-main-draft">

@@ -1,0 +1,2392 @@
+{
+  "season": 2026,
+  "asOf": 1797302460000,
+  "source": "ESPN standings · nflverse rosters and stats",
+  "projected": true,
+  "teams": [
+    {
+      "code": "BUF",
+      "name": "Buffalo Bills",
+      "conference": "AFC",
+      "seed": 1
+    },
+    {
+      "code": "DEN",
+      "name": "Denver Broncos",
+      "conference": "AFC",
+      "seed": 2
+    },
+    {
+      "code": "CIN",
+      "name": "Cincinnati Bengals",
+      "conference": "AFC",
+      "seed": 3
+    },
+    {
+      "code": "JAX",
+      "name": "Jacksonville Jaguars",
+      "conference": "AFC",
+      "seed": 4
+    },
+    {
+      "code": "KC",
+      "name": "Kansas City Chiefs",
+      "conference": "AFC",
+      "seed": 5
+    },
+    {
+      "code": "PIT",
+      "name": "Pittsburgh Steelers",
+      "conference": "AFC",
+      "seed": 6
+    },
+    {
+      "code": "CLE",
+      "name": "Cleveland Browns",
+      "conference": "AFC",
+      "seed": 7
+    },
+    {
+      "code": "SF",
+      "name": "San Francisco 49ers",
+      "conference": "NFC",
+      "seed": 1
+    },
+    {
+      "code": "CHI",
+      "name": "Chicago Bears",
+      "conference": "NFC",
+      "seed": 2
+    },
+    {
+      "code": "NYG",
+      "name": "New York Giants",
+      "conference": "NFC",
+      "seed": 3
+    },
+    {
+      "code": "CAR",
+      "name": "Carolina Panthers",
+      "conference": "NFC",
+      "seed": 4
+    },
+    {
+      "code": "DET",
+      "name": "Detroit Lions",
+      "conference": "NFC",
+      "seed": 5
+    },
+    {
+      "code": "MIN",
+      "name": "Minnesota Vikings",
+      "conference": "NFC",
+      "seed": 6
+    },
+    {
+      "code": "SEA",
+      "name": "Seattle Seahawks",
+      "conference": "NFC",
+      "seed": 7
+    }
+  ],
+  "players": [
+    {
+      "id": "espn-4430878",
+      "name": "Jaxon Smith-Njigba",
+      "nflTeam": "SEA",
+      "position": "WR",
+      "pprPerGame": 25.9,
+      "rank": 1,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241416",
+      "name": "Chuba Hubbard",
+      "nflTeam": "CAR",
+      "position": "RB",
+      "pprPerGame": 23.3,
+      "rank": 2,
+      "fixture": false
+    },
+    {
+      "id": "espn-3915511",
+      "name": "Joe Burrow",
+      "nflTeam": "CIN",
+      "position": "QB",
+      "pprPerGame": 22.8,
+      "rank": 3,
+      "fixture": false
+    },
+    {
+      "id": "espn-3918298",
+      "name": "Josh Allen",
+      "nflTeam": "BUF",
+      "position": "QB",
+      "pprPerGame": 22.7,
+      "rank": 4,
+      "fixture": false
+    },
+    {
+      "id": "espn-3117251",
+      "name": "Christian McCaffrey",
+      "nflTeam": "SF",
+      "position": "RB",
+      "pprPerGame": 21.9,
+      "rank": 5,
+      "fixture": false
+    },
+    {
+      "id": "espn-4361741",
+      "name": "Brock Purdy",
+      "nflTeam": "SF",
+      "position": "QB",
+      "pprPerGame": 22.8,
+      "rank": 6,
+      "fixture": false
+    },
+    {
+      "id": "espn-4374302",
+      "name": "Amon-Ra St. Brown",
+      "nflTeam": "DET",
+      "position": "WR",
+      "pprPerGame": 19.8,
+      "rank": 7,
+      "fixture": false
+    },
+    {
+      "id": "espn-4362628",
+      "name": "Ja'Marr Chase",
+      "nflTeam": "CIN",
+      "position": "WR",
+      "pprPerGame": 19.1,
+      "rank": 8,
+      "fixture": false
+    },
+    {
+      "id": "espn-4379399",
+      "name": "James Cook",
+      "nflTeam": "BUF",
+      "position": "RB",
+      "pprPerGame": 19.1,
+      "rank": 9,
+      "fixture": false
+    },
+    {
+      "id": "espn-3046779",
+      "name": "Jared Goff",
+      "nflTeam": "DET",
+      "position": "QB",
+      "pprPerGame": 18.9,
+      "rank": 10,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685720",
+      "name": "Bryce Young",
+      "nflTeam": "CAR",
+      "position": "QB",
+      "pprPerGame": 18.4,
+      "rank": 11,
+      "fixture": false
+    },
+    {
+      "id": "espn-3139477",
+      "name": "Patrick Mahomes",
+      "nflTeam": "KC",
+      "position": "QB",
+      "pprPerGame": 18.2,
+      "rank": 12,
+      "fixture": false
+    },
+    {
+      "id": "espn-14880",
+      "name": "Kirk Cousins",
+      "nflTeam": "MIN",
+      "position": "QB",
+      "pprPerGame": 16.5,
+      "rank": 13,
+      "fixture": false
+    },
+    {
+      "id": "espn-4567048",
+      "name": "Kenneth Walker III",
+      "nflTeam": "KC",
+      "position": "RB",
+      "pprPerGame": 22.6,
+      "rank": 14,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360310",
+      "name": "Trevor Lawrence",
+      "nflTeam": "JAX",
+      "position": "QB",
+      "pprPerGame": 17.8,
+      "rank": 15,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685472",
+      "name": "Tetairoa McMillan",
+      "nflTeam": "CAR",
+      "position": "WR",
+      "pprPerGame": 15.7,
+      "rank": 16,
+      "fixture": false
+    },
+    {
+      "id": "espn-4361050",
+      "name": "Isaiah Likely",
+      "nflTeam": "NYG",
+      "position": "TE",
+      "pprPerGame": 15.6,
+      "rank": 17,
+      "fixture": false
+    },
+    {
+      "id": "espn-4262921",
+      "name": "Justin Jefferson",
+      "nflTeam": "MIN",
+      "position": "WR",
+      "pprPerGame": 16.4,
+      "rank": 18,
+      "fixture": false
+    },
+    {
+      "id": "espn-4239993",
+      "name": "Tee Higgins",
+      "nflTeam": "CIN",
+      "position": "WR",
+      "pprPerGame": 17.4,
+      "rank": 19,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431611",
+      "name": "Caleb Williams",
+      "nflTeam": "CHI",
+      "position": "QB",
+      "pprPerGame": 18.8,
+      "rank": 20,
+      "fixture": false
+    },
+    {
+      "id": "espn-4595348",
+      "name": "Malik Nabers",
+      "nflTeam": "NYG",
+      "position": "WR",
+      "pprPerGame": 14.3,
+      "rank": 21,
+      "fixture": false
+    },
+    {
+      "id": "espn-3040151",
+      "name": "George Kittle",
+      "nflTeam": "SF",
+      "position": "TE",
+      "pprPerGame": 14.3,
+      "rank": 22,
+      "fixture": false
+    },
+    {
+      "id": "espn-4426338",
+      "name": "Bo Nix",
+      "nflTeam": "DEN",
+      "position": "QB",
+      "pprPerGame": 14.1,
+      "rank": 23,
+      "fixture": false
+    },
+    {
+      "id": "espn-4426388",
+      "name": "Jameson Williams",
+      "nflTeam": "DET",
+      "position": "WR",
+      "pprPerGame": 14.1,
+      "rank": 24,
+      "fixture": false
+    },
+    {
+      "id": "espn-4362238",
+      "name": "Chase Brown",
+      "nflTeam": "CIN",
+      "position": "RB",
+      "pprPerGame": 13.4,
+      "rank": 25,
+      "fixture": false
+    },
+    {
+      "id": "espn-4569987",
+      "name": "Jaylen Warren",
+      "nflTeam": "PIT",
+      "position": "RB",
+      "pprPerGame": 14.3,
+      "rank": 26,
+      "fixture": false
+    },
+    {
+      "id": "espn-15847",
+      "name": "Travis Kelce",
+      "nflTeam": "KC",
+      "position": "TE",
+      "pprPerGame": 13.1,
+      "rank": 27,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685278",
+      "name": "Luther Burden III",
+      "nflTeam": "CHI",
+      "position": "WR",
+      "pprPerGame": 13.1,
+      "rank": 28,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431299",
+      "name": "Rome Odunze",
+      "nflTeam": "CHI",
+      "position": "WR",
+      "pprPerGame": 12.6,
+      "rank": 29,
+      "fixture": false
+    },
+    {
+      "id": "espn-5083076",
+      "name": "Harold Fannin Jr.",
+      "nflTeam": "CLE",
+      "position": "TE",
+      "pprPerGame": 12.1,
+      "rank": 30,
+      "fixture": false
+    },
+    {
+      "id": "espn-4432620",
+      "name": "Parker Washington",
+      "nflTeam": "JAX",
+      "position": "WR",
+      "pprPerGame": 15.6,
+      "rank": 31,
+      "fixture": false
+    },
+    {
+      "id": "espn-4882093",
+      "name": "Bhayshul Tuten",
+      "nflTeam": "JAX",
+      "position": "RB",
+      "pprPerGame": 15.6,
+      "rank": 32,
+      "fixture": false
+    },
+    {
+      "id": "espn-3042519",
+      "name": "Aaron Jones",
+      "nflTeam": "MIN",
+      "position": "RB",
+      "pprPerGame": 11.3,
+      "rank": 33,
+      "fixture": false
+    },
+    {
+      "id": "espn-4373678",
+      "name": "Khalil Shakir",
+      "nflTeam": "BUF",
+      "position": "WR",
+      "pprPerGame": 11.3,
+      "rank": 34,
+      "fixture": false
+    },
+    {
+      "id": "espn-4832955",
+      "name": "Emmett Johnson",
+      "nflTeam": "KC",
+      "position": "RB",
+      "pprPerGame": 11.2,
+      "rank": 35,
+      "fixture": false
+    },
+    {
+      "id": "espn-4870653",
+      "name": "KC Concepcion",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "pprPerGame": 11.2,
+      "rank": 36,
+      "fixture": false
+    },
+    {
+      "id": "espn-4695883",
+      "name": "Jalen Coker",
+      "nflTeam": "CAR",
+      "position": "WR",
+      "pprPerGame": 12,
+      "rank": 37,
+      "fixture": false
+    },
+    {
+      "id": "espn-3912547",
+      "name": "Sam Darnold",
+      "nflTeam": "SEA",
+      "position": "QB",
+      "pprPerGame": 14.3,
+      "rank": 38,
+      "fixture": false
+    },
+    {
+      "id": "espn-4702555",
+      "name": "Jonah Coleman",
+      "nflTeam": "DEN",
+      "position": "RB",
+      "pprPerGame": 15.6,
+      "rank": 39,
+      "fixture": false
+    },
+    {
+      "id": "espn-4036133",
+      "name": "T.J. Hockenson",
+      "nflTeam": "MIN",
+      "position": "TE",
+      "pprPerGame": 11.4,
+      "rank": 40,
+      "fixture": false
+    },
+    {
+      "id": "espn-3915416",
+      "name": "DJ Moore",
+      "nflTeam": "BUF",
+      "position": "WR",
+      "pprPerGame": 12.1,
+      "rank": 41,
+      "fixture": false
+    },
+    {
+      "id": "espn-15818",
+      "name": "Keenan Allen",
+      "nflTeam": "SF",
+      "position": "WR",
+      "pprPerGame": 10.1,
+      "rank": 42,
+      "fixture": false
+    },
+    {
+      "id": "espn-4430027",
+      "name": "Sam LaPorta",
+      "nflTeam": "DET",
+      "position": "TE",
+      "pprPerGame": 10,
+      "rank": 43,
+      "fixture": false
+    },
+    {
+      "id": "espn-16737",
+      "name": "Mike Evans",
+      "nflTeam": "SF",
+      "position": "WR",
+      "pprPerGame": 13,
+      "rank": 44,
+      "fixture": false
+    },
+    {
+      "id": "espn-3126486",
+      "name": "Deebo Samuel Sr.",
+      "nflTeam": "SF",
+      "position": "WR",
+      "pprPerGame": 13.9,
+      "rank": 45,
+      "fixture": false
+    },
+    {
+      "id": "espn-3916433",
+      "name": "Jakobi Meyers",
+      "nflTeam": "JAX",
+      "position": "WR",
+      "pprPerGame": 10.3,
+      "rank": 46,
+      "fixture": false
+    },
+    {
+      "id": "espn-4688813",
+      "name": "Josh Downs",
+      "nflTeam": "KC",
+      "position": "WR",
+      "pprPerGame": 8.8,
+      "rank": 47,
+      "fixture": false
+    },
+    {
+      "id": "espn-4372016",
+      "name": "Jaylen Waddle",
+      "nflTeam": "DEN",
+      "position": "WR",
+      "pprPerGame": 9.4,
+      "rank": 48,
+      "fixture": false
+    },
+    {
+      "id": "espn-3917232",
+      "name": "Tyler Bass",
+      "nflTeam": "BUF",
+      "position": "K",
+      "pprPerGame": 9.1,
+      "rank": 49,
+      "fixture": false
+    },
+    {
+      "id": "espn-4385690",
+      "name": "Dalton Kincaid",
+      "nflTeam": "BUF",
+      "position": "TE",
+      "pprPerGame": 9.8,
+      "rank": 50,
+      "fixture": false
+    },
+    {
+      "id": "espn-4047650",
+      "name": "DK Metcalf",
+      "nflTeam": "PIT",
+      "position": "WR",
+      "pprPerGame": 9.8,
+      "rank": 51,
+      "fixture": false
+    },
+    {
+      "id": "espn-4696981",
+      "name": "Cam Skattebo",
+      "nflTeam": "NYG",
+      "position": "RB",
+      "pprPerGame": 11.7,
+      "rank": 52,
+      "fixture": false
+    },
+    {
+      "id": "espn-4361411",
+      "name": "Pat Freiermuth",
+      "nflTeam": "PIT",
+      "position": "TE",
+      "pprPerGame": 9.5,
+      "rank": 53,
+      "fixture": false
+    },
+    {
+      "id": "espn-4832800",
+      "name": "Denzel Boston",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "pprPerGame": 9.3,
+      "rank": 54,
+      "fixture": false
+    },
+    {
+      "id": "espn-4600981",
+      "name": "Pat Bryant",
+      "nflTeam": "DEN",
+      "position": "WR",
+      "pprPerGame": 12.4,
+      "rank": 55,
+      "fixture": false
+    },
+    {
+      "id": "espn-4686361",
+      "name": "Cam Little",
+      "nflTeam": "JAX",
+      "position": "K",
+      "pprPerGame": 9.3,
+      "rank": 56,
+      "fixture": false
+    },
+    {
+      "id": "espn-4428331",
+      "name": "Rashee Rice",
+      "nflTeam": "KC",
+      "position": "WR",
+      "pprPerGame": 10.9,
+      "rank": 57,
+      "fixture": false
+    },
+    {
+      "id": "espn-4689936",
+      "name": "Jake Bates",
+      "nflTeam": "DET",
+      "position": "K",
+      "pprPerGame": 8.3,
+      "rank": 58,
+      "fixture": false
+    },
+    {
+      "id": "espn-17427",
+      "name": "Cairo Santos",
+      "nflTeam": "CHI",
+      "position": "K",
+      "pprPerGame": 8.2,
+      "rank": 59,
+      "fixture": false
+    },
+    {
+      "id": "espn-4567104",
+      "name": "Will Reichard",
+      "nflTeam": "MIN",
+      "position": "K",
+      "pprPerGame": 8.2,
+      "rank": 60,
+      "fixture": false
+    },
+    {
+      "id": "espn-3116164",
+      "name": "Mike Gesicki",
+      "nflTeam": "CIN",
+      "position": "TE",
+      "pprPerGame": 8.8,
+      "rank": 61,
+      "fixture": false
+    },
+    {
+      "id": "espn-4433970",
+      "name": "J.J. McCarthy",
+      "nflTeam": "NYG",
+      "position": "QB",
+      "pprPerGame": 11.6,
+      "rank": 62,
+      "fixture": false
+    },
+    {
+      "id": "espn-4372780",
+      "name": "Tommy Tremble",
+      "nflTeam": "CAR",
+      "position": "TE",
+      "pprPerGame": 8,
+      "rank": 63,
+      "fixture": false
+    },
+    {
+      "id": "espn-4258620",
+      "name": "Andre Szmyt",
+      "nflTeam": "CLE",
+      "position": "K",
+      "pprPerGame": 7.9,
+      "rank": 64,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360234",
+      "name": "Evan McPherson",
+      "nflTeam": "CIN",
+      "position": "K",
+      "pprPerGame": 7.9,
+      "rank": 65,
+      "fixture": false
+    },
+    {
+      "id": "espn-4608686",
+      "name": "Kyle Monangai",
+      "nflTeam": "CHI",
+      "position": "RB",
+      "pprPerGame": 12.6,
+      "rank": 66,
+      "fixture": false
+    },
+    {
+      "id": "espn-4568490",
+      "name": "RJ Harvey",
+      "nflTeam": "DEN",
+      "position": "RB",
+      "pprPerGame": 12.5,
+      "rank": 67,
+      "fixture": false
+    },
+    {
+      "id": "espn-17372",
+      "name": "Chris Boswell",
+      "nflTeam": "PIT",
+      "position": "K",
+      "pprPerGame": 8.3,
+      "rank": 68,
+      "fixture": false
+    },
+    {
+      "id": "espn-5082424",
+      "name": "Dominic Zvada",
+      "nflTeam": "NYG",
+      "position": "K",
+      "pprPerGame": 7.5,
+      "rank": 69,
+      "fixture": false
+    },
+    {
+      "id": "espn-2973405",
+      "name": "Kalif Raymond",
+      "nflTeam": "CHI",
+      "position": "WR",
+      "pprPerGame": 7.4,
+      "rank": 70,
+      "fixture": false
+    },
+    {
+      "id": "espn-2985659",
+      "name": "Wil Lutz",
+      "nflTeam": "DEN",
+      "position": "K",
+      "pprPerGame": 7.4,
+      "rank": 71,
+      "fixture": false
+    },
+    {
+      "id": "espn-4430539",
+      "name": "Brenton Strange",
+      "nflTeam": "JAX",
+      "position": "TE",
+      "pprPerGame": 8.7,
+      "rank": 72,
+      "fixture": false
+    },
+    {
+      "id": "espn-4682648",
+      "name": "Malachi Fields",
+      "nflTeam": "NYG",
+      "position": "WR",
+      "pprPerGame": 7.4,
+      "rank": 73,
+      "fixture": false
+    },
+    {
+      "id": "espn-2473037",
+      "name": "Jason Myers",
+      "nflTeam": "SEA",
+      "position": "K",
+      "pprPerGame": 7.2,
+      "rank": 74,
+      "fixture": false
+    },
+    {
+      "id": "espn-4887558",
+      "name": "Emanuel Wilson",
+      "nflTeam": "SEA",
+      "position": "RB",
+      "pprPerGame": 10.4,
+      "rank": 75,
+      "fixture": false
+    },
+    {
+      "id": "espn-4568263",
+      "name": "Ryan Fitzgerald",
+      "nflTeam": "CAR",
+      "position": "K",
+      "pprPerGame": 7.2,
+      "rank": 76,
+      "fixture": false
+    },
+    {
+      "id": "espn-4576297",
+      "name": "AJ Barner",
+      "nflTeam": "SEA",
+      "position": "TE",
+      "pprPerGame": 7.1,
+      "rank": 77,
+      "fixture": false
+    },
+    {
+      "id": "espn-2977187",
+      "name": "Cooper Kupp",
+      "nflTeam": "SEA",
+      "position": "WR",
+      "pprPerGame": 7,
+      "rank": 78,
+      "fixture": false
+    },
+    {
+      "id": "espn-2969939",
+      "name": "Jameis Winston",
+      "nflTeam": "NYG",
+      "position": "QB",
+      "pprPerGame": 7.5,
+      "rank": 79,
+      "fixture": false
+    },
+    {
+      "id": "espn-3116389",
+      "name": "Samaje Perine",
+      "nflTeam": "CIN",
+      "position": "RB",
+      "pprPerGame": 6.7,
+      "rank": 80,
+      "fixture": false
+    },
+    {
+      "id": "espn-4683062",
+      "name": "Xavier Worthy",
+      "nflTeam": "KC",
+      "position": "WR",
+      "pprPerGame": 6.7,
+      "rank": 81,
+      "fixture": false
+    },
+    {
+      "id": "espn-4034949",
+      "name": "Eddy Pineiro",
+      "nflTeam": "SF",
+      "position": "K",
+      "pprPerGame": 6.6,
+      "rank": 82,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685261",
+      "name": "Germie Bernard",
+      "nflTeam": "PIT",
+      "position": "WR",
+      "pprPerGame": 7.8,
+      "rank": 83,
+      "fixture": false
+    },
+    {
+      "id": "espn-4362619",
+      "name": "Chris Rodriguez Jr.",
+      "nflTeam": "JAX",
+      "position": "RB",
+      "pprPerGame": 7.1,
+      "rank": 84,
+      "fixture": false
+    },
+    {
+      "id": "espn-4635008",
+      "name": "Keon Coleman",
+      "nflTeam": "BUF",
+      "position": "WR",
+      "pprPerGame": 6.6,
+      "rank": 85,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241463",
+      "name": "Jerry Jeudy",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "pprPerGame": 6.6,
+      "rank": 86,
+      "fixture": false
+    },
+    {
+      "id": "espn-4426385",
+      "name": "Zach Charbonnet",
+      "nflTeam": "SEA",
+      "position": "RB",
+      "pprPerGame": 13.1,
+      "rank": 87,
+      "fixture": false
+    },
+    {
+      "id": "def-MIN",
+      "name": "MIN Defense",
+      "position": "DEF",
+      "nflTeam": "MIN",
+      "pprPerGame": 5.9,
+      "rank": 88,
+      "fixture": false
+    },
+    {
+      "id": "espn-4430802",
+      "name": "Darnell Washington",
+      "nflTeam": "PIT",
+      "position": "TE",
+      "pprPerGame": 6.9,
+      "rank": 89,
+      "fixture": false
+    },
+    {
+      "id": "espn-3917315",
+      "name": "Kyler Murray",
+      "nflTeam": "MIN",
+      "position": "QB",
+      "pprPerGame": 12.3,
+      "rank": 90,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360569",
+      "name": "Jordan Mason",
+      "nflTeam": "MIN",
+      "position": "RB",
+      "pprPerGame": 8.2,
+      "rank": 91,
+      "fixture": false
+    },
+    {
+      "id": "espn-4696044",
+      "name": "Kaelon Black",
+      "nflTeam": "SF",
+      "position": "RB",
+      "pprPerGame": 5.6,
+      "rank": 92,
+      "fixture": false
+    },
+    {
+      "id": "espn-5081397",
+      "name": "Dylan Sampson",
+      "nflTeam": "CLE",
+      "position": "RB",
+      "pprPerGame": 8.9,
+      "rank": 93,
+      "fixture": false
+    },
+    {
+      "id": "def-SF",
+      "name": "SF Defense",
+      "position": "DEF",
+      "nflTeam": "SF",
+      "pprPerGame": 5.5,
+      "rank": 94,
+      "fixture": false
+    },
+    {
+      "id": "espn-4879194",
+      "name": "Josh Cameron",
+      "nflTeam": "JAX",
+      "position": "WR",
+      "pprPerGame": 5.9,
+      "rank": 95,
+      "fixture": false
+    },
+    {
+      "id": "espn-3128429",
+      "name": "Courtland Sutton",
+      "nflTeam": "DEN",
+      "position": "WR",
+      "pprPerGame": 5.9,
+      "rank": 96,
+      "fixture": false
+    },
+    {
+      "id": "espn-4429205",
+      "name": "Jordan Addison",
+      "nflTeam": "MIN",
+      "position": "WR",
+      "pprPerGame": 7.8,
+      "rank": 97,
+      "fixture": false
+    },
+    {
+      "id": "def-DEN",
+      "name": "DEN Defense",
+      "position": "DEF",
+      "nflTeam": "DEN",
+      "pprPerGame": 5.2,
+      "rank": 98,
+      "fixture": false
+    },
+    {
+      "id": "def-CHI",
+      "name": "CHI Defense",
+      "position": "DEF",
+      "nflTeam": "CHI",
+      "pprPerGame": 5.1,
+      "rank": 99,
+      "fixture": false
+    },
+    {
+      "id": "def-PIT",
+      "name": "PIT Defense",
+      "position": "DEF",
+      "nflTeam": "PIT",
+      "pprPerGame": 5.4,
+      "rank": 100,
+      "fixture": false
+    },
+    {
+      "id": "espn-4038815",
+      "name": "Rico Dowdle",
+      "nflTeam": "PIT",
+      "position": "RB",
+      "pprPerGame": 7.1,
+      "rank": 101,
+      "fixture": false
+    },
+    {
+      "id": "espn-3051876",
+      "name": "Evan Engram",
+      "nflTeam": "DEN",
+      "position": "TE",
+      "pprPerGame": 4.9,
+      "rank": 102,
+      "fixture": false
+    },
+    {
+      "id": "def-DET",
+      "name": "DET Defense",
+      "position": "DEF",
+      "nflTeam": "DET",
+      "pprPerGame": 4.8,
+      "rank": 103,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241985",
+      "name": "J.K. Dobbins",
+      "nflTeam": "JAX",
+      "position": "RB",
+      "pprPerGame": 6.3,
+      "rank": 104,
+      "fixture": false
+    },
+    {
+      "id": "def-SEA",
+      "name": "SEA Defense",
+      "position": "DEF",
+      "nflTeam": "SEA",
+      "pprPerGame": 4.8,
+      "rank": 105,
+      "fixture": false
+    },
+    {
+      "id": "espn-4240472",
+      "name": "Noah Gray",
+      "nflTeam": "KC",
+      "position": "TE",
+      "pprPerGame": 4.7,
+      "rank": 106,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431492",
+      "name": "Roman Wilson",
+      "nflTeam": "PIT",
+      "position": "WR",
+      "pprPerGame": 7.6,
+      "rank": 107,
+      "fixture": false
+    },
+    {
+      "id": "espn-4432762",
+      "name": "Shedeur Sanders",
+      "nflTeam": "CLE",
+      "position": "QB",
+      "pprPerGame": 10.1,
+      "rank": 108,
+      "fixture": false
+    },
+    {
+      "id": "espn-4384852",
+      "name": "Dohnte Meyers",
+      "nflTeam": "CIN",
+      "position": "WR",
+      "pprPerGame": 4.6,
+      "rank": 109,
+      "fixture": false
+    },
+    {
+      "id": "espn-3915411",
+      "name": "Ty Johnson",
+      "nflTeam": "BUF",
+      "position": "RB",
+      "pprPerGame": 5.5,
+      "rank": 110,
+      "fixture": false
+    },
+    {
+      "id": "espn-4683243",
+      "name": "Mitchell Evans",
+      "nflTeam": "CAR",
+      "position": "TE",
+      "pprPerGame": 4.6,
+      "rank": 111,
+      "fixture": false
+    },
+    {
+      "id": "espn-4040761",
+      "name": "Devin Singletary",
+      "nflTeam": "NYG",
+      "position": "RB",
+      "pprPerGame": 5.7,
+      "rank": 112,
+      "fixture": false
+    },
+    {
+      "id": "def-CAR",
+      "name": "CAR Defense",
+      "position": "DEF",
+      "nflTeam": "CAR",
+      "pprPerGame": 4.4,
+      "rank": 113,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431466",
+      "name": "Jordan Watkins",
+      "nflTeam": "SF",
+      "position": "WR",
+      "pprPerGame": 6.9,
+      "rank": 114,
+      "fixture": false
+    },
+    {
+      "id": "def-CLE",
+      "name": "CLE Defense",
+      "position": "DEF",
+      "nflTeam": "CLE",
+      "pprPerGame": 4.2,
+      "rank": 115,
+      "fixture": false
+    },
+    {
+      "id": "espn-5123663",
+      "name": "Isaac TeSlaa",
+      "nflTeam": "DET",
+      "position": "WR",
+      "pprPerGame": 4.5,
+      "rank": 116,
+      "fixture": false
+    },
+    {
+      "id": "def-NYG",
+      "name": "NYG Defense",
+      "position": "DEF",
+      "nflTeam": "NYG",
+      "pprPerGame": 4.1,
+      "rank": 117,
+      "fixture": false
+    },
+    {
+      "id": "espn-4032473",
+      "name": "Rashid Shaheed",
+      "nflTeam": "SEA",
+      "position": "WR",
+      "pprPerGame": 4.7,
+      "rank": 118,
+      "fixture": false
+    },
+    {
+      "id": "def-CIN",
+      "name": "CIN Defense",
+      "position": "DEF",
+      "nflTeam": "CIN",
+      "pprPerGame": 3.9,
+      "rank": 119,
+      "fixture": false
+    },
+    {
+      "id": "def-JAX",
+      "name": "JAX Defense",
+      "position": "DEF",
+      "nflTeam": "JAX",
+      "pprPerGame": 4.3,
+      "rank": 120,
+      "fixture": false
+    },
+    {
+      "id": "espn-4912274",
+      "name": "Sione Vaki",
+      "nflTeam": "DET",
+      "position": "RB",
+      "pprPerGame": 3.9,
+      "rank": 121,
+      "fixture": false
+    },
+    {
+      "id": "espn-4432773",
+      "name": "Brian Thomas Jr.",
+      "nflTeam": "JAX",
+      "position": "WR",
+      "pprPerGame": 4.6,
+      "rank": 122,
+      "fixture": false
+    },
+    {
+      "id": "espn-4040655",
+      "name": "Darnell Mooney",
+      "nflTeam": "NYG",
+      "position": "WR",
+      "pprPerGame": 3.8,
+      "rank": 123,
+      "fixture": false
+    },
+    {
+      "id": "espn-4912218",
+      "name": "Cyrus Allen",
+      "nflTeam": "KC",
+      "position": "WR",
+      "pprPerGame": 4.3,
+      "rank": 124,
+      "fixture": false
+    },
+    {
+      "id": "espn-4601080",
+      "name": "Raheim Sanders",
+      "nflTeam": "CLE",
+      "position": "RB",
+      "pprPerGame": 5.8,
+      "rank": 125,
+      "fixture": false
+    },
+    {
+      "id": "def-BUF",
+      "name": "BUF Defense",
+      "position": "DEF",
+      "nflTeam": "BUF",
+      "pprPerGame": 3.5,
+      "rank": 126,
+      "fixture": false
+    },
+    {
+      "id": "espn-4567096",
+      "name": "John Metchie III",
+      "nflTeam": "CAR",
+      "position": "WR",
+      "pprPerGame": 4,
+      "rank": 127,
+      "fixture": false
+    },
+    {
+      "id": "def-KC",
+      "name": "KC Defense",
+      "position": "DEF",
+      "nflTeam": "KC",
+      "pprPerGame": 3.3,
+      "rank": 128,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241983",
+      "name": "Cody White",
+      "nflTeam": "MIN",
+      "position": "WR",
+      "pprPerGame": 3.9,
+      "rank": 129,
+      "fixture": false
+    },
+    {
+      "id": "espn-4686248",
+      "name": "Nate Boerkircher",
+      "nflTeam": "JAX",
+      "position": "TE",
+      "pprPerGame": 4.2,
+      "rank": 130,
+      "fixture": false
+    },
+    {
+      "id": "espn-16002",
+      "name": "Kyle Juszczyk",
+      "nflTeam": "SF",
+      "position": "RB",
+      "pprPerGame": 4.5,
+      "rank": 131,
+      "fixture": false
+    },
+    {
+      "id": "espn-3930086",
+      "name": "Dawson Knox",
+      "nflTeam": "BUF",
+      "position": "TE",
+      "pprPerGame": 3,
+      "rank": 132,
+      "fixture": false
+    },
+    {
+      "id": "espn-4869748",
+      "name": "Zavion Thomas",
+      "nflTeam": "CHI",
+      "position": "WR",
+      "pprPerGame": 3.3,
+      "rank": 133,
+      "fixture": false
+    },
+    {
+      "id": "espn-3127310",
+      "name": "Drew Sample",
+      "nflTeam": "CIN",
+      "position": "TE",
+      "pprPerGame": 4.5,
+      "rank": 134,
+      "fixture": false
+    },
+    {
+      "id": "espn-4383440",
+      "name": "Nate Adkins",
+      "nflTeam": "DEN",
+      "position": "TE",
+      "pprPerGame": 3.5,
+      "rank": 135,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360516",
+      "name": "Tyrone Tracy Jr.",
+      "nflTeam": "NYG",
+      "position": "RB",
+      "pprPerGame": 4.3,
+      "rank": 136,
+      "fixture": false
+    },
+    {
+      "id": "espn-4686472",
+      "name": "Marvin Mims Jr.",
+      "nflTeam": "DEN",
+      "position": "WR",
+      "pprPerGame": 3,
+      "rank": 137,
+      "fixture": false
+    },
+    {
+      "id": "espn-4565185",
+      "name": "Tai Felton",
+      "nflTeam": "MIN",
+      "position": "WR",
+      "pprPerGame": 3.7,
+      "rank": 138,
+      "fixture": false
+    },
+    {
+      "id": "espn-4426386",
+      "name": "Roschon Johnson",
+      "nflTeam": "CHI",
+      "position": "RB",
+      "pprPerGame": 4,
+      "rank": 139,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685415",
+      "name": "Travis Hunter",
+      "nflTeam": "JAX",
+      "position": "WR",
+      "pprPerGame": 2.6,
+      "rank": 140,
+      "fixture": false
+    },
+    {
+      "id": "espn-5085189",
+      "name": "Jack Endries",
+      "nflTeam": "CIN",
+      "position": "TE",
+      "pprPerGame": 4.2,
+      "rank": 141,
+      "fixture": false
+    },
+    {
+      "id": "espn-4597703",
+      "name": "Tory Horton",
+      "nflTeam": "SEA",
+      "position": "WR",
+      "pprPerGame": 4.2,
+      "rank": 142,
+      "fixture": false
+    },
+    {
+      "id": "espn-2576336",
+      "name": "Ameer Abdullah",
+      "nflTeam": "JAX",
+      "position": "RB",
+      "pprPerGame": 2.6,
+      "rank": 143,
+      "fixture": false
+    },
+    {
+      "id": "espn-3911853",
+      "name": "Adam Trautman",
+      "nflTeam": "DEN",
+      "position": "TE",
+      "pprPerGame": 3.1,
+      "rank": 144,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431280",
+      "name": "Troy Franklin",
+      "nflTeam": "DEN",
+      "position": "WR",
+      "pprPerGame": 2.3,
+      "rank": 145,
+      "fixture": false
+    },
+    {
+      "id": "espn-4708049",
+      "name": "Gavin Bartholomew",
+      "nflTeam": "MIN",
+      "position": "TE",
+      "pprPerGame": 4.6,
+      "rank": 146,
+      "fixture": false
+    },
+    {
+      "id": "espn-3043116",
+      "name": "Demarcus Robinson",
+      "nflTeam": "SF",
+      "position": "WR",
+      "pprPerGame": 6.8,
+      "rank": 147,
+      "fixture": false
+    },
+    {
+      "id": "espn-4678008",
+      "name": "Jonathon Brooks",
+      "nflTeam": "CAR",
+      "position": "RB",
+      "pprPerGame": 6.8,
+      "rank": 148,
+      "fixture": false
+    },
+    {
+      "id": "espn-4694237",
+      "name": "Max Hurleman",
+      "nflTeam": "PIT",
+      "position": "WR",
+      "pprPerGame": 8.6,
+      "rank": 149,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685504",
+      "name": "Sam Roush",
+      "nflTeam": "CHI",
+      "position": "TE",
+      "pprPerGame": 2.5,
+      "rank": 150,
+      "fixture": false
+    },
+    {
+      "id": "espn-3116407",
+      "name": "Mason Rudolph",
+      "nflTeam": "PIT",
+      "position": "QB",
+      "pprPerGame": 4.9,
+      "rank": 151,
+      "fixture": false
+    },
+    {
+      "id": "espn-4427278",
+      "name": "Xavier Gipson",
+      "nflTeam": "NYG",
+      "position": "WR",
+      "pprPerGame": 6,
+      "rank": 152,
+      "fixture": false
+    },
+    {
+      "id": "espn-4035687",
+      "name": "Michael Pittman",
+      "nflTeam": "PIT",
+      "position": "WR",
+      "pprPerGame": 4.5,
+      "rank": 153,
+      "fixture": false
+    },
+    {
+      "id": "espn-5092508",
+      "name": "Colbie Young",
+      "nflTeam": "CIN",
+      "position": "WR",
+      "pprPerGame": 3.6,
+      "rank": 154,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360763",
+      "name": "Brycen Tremayne",
+      "nflTeam": "CAR",
+      "position": "WR",
+      "pprPerGame": 1.6,
+      "rank": 155,
+      "fixture": false
+    },
+    {
+      "id": "espn-4362748",
+      "name": "Tyler Badie",
+      "nflTeam": "DEN",
+      "position": "RB",
+      "pprPerGame": 2.6,
+      "rank": 156,
+      "fixture": false
+    },
+    {
+      "id": "espn-4368003",
+      "name": "Andrei Iosivas",
+      "nflTeam": "CIN",
+      "position": "WR",
+      "pprPerGame": 4.9,
+      "rank": 157,
+      "fixture": false
+    },
+    {
+      "id": "espn-4040612",
+      "name": "Luke Farrell",
+      "nflTeam": "SF",
+      "position": "TE",
+      "pprPerGame": 1.8,
+      "rank": 158,
+      "fixture": false
+    },
+    {
+      "id": "espn-4242392",
+      "name": "Brock Wright",
+      "nflTeam": "DET",
+      "position": "TE",
+      "pprPerGame": 2.1,
+      "rank": 159,
+      "fixture": false
+    },
+    {
+      "id": "espn-4243315",
+      "name": "Salvon Ahmed",
+      "nflTeam": "CHI",
+      "position": "RB",
+      "pprPerGame": 4.4,
+      "rank": 160,
+      "fixture": false
+    },
+    {
+      "id": "espn-5093923",
+      "name": "Andrew Armstrong",
+      "nflTeam": "KC",
+      "position": "WR",
+      "pprPerGame": 1.9,
+      "rank": 161,
+      "fixture": false
+    },
+    {
+      "id": "espn-15683",
+      "name": "Justin Tucker",
+      "nflTeam": "KC",
+      "position": "K",
+      "pprPerGame": 8.5,
+      "rank": 162,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241424",
+      "name": "Tylan Wallace",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "pprPerGame": 2.1,
+      "rank": 163,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241464",
+      "name": "Mac Jones",
+      "nflTeam": "SF",
+      "position": "QB",
+      "pprPerGame": 4.1,
+      "rank": 164,
+      "fixture": false
+    },
+    {
+      "id": "espn-4240631",
+      "name": "DeeJay Dallas",
+      "nflTeam": "MIN",
+      "position": "RB",
+      "pprPerGame": 1.2,
+      "rank": 165,
+      "fixture": false
+    },
+    {
+      "id": "espn-4429501",
+      "name": "Ray Davis",
+      "nflTeam": "BUF",
+      "position": "RB",
+      "pprPerGame": 1.3,
+      "rank": 166,
+      "fixture": false
+    },
+    {
+      "id": "espn-4433959",
+      "name": "Ben Yurosek",
+      "nflTeam": "MIN",
+      "position": "TE",
+      "pprPerGame": 2.5,
+      "rank": 167,
+      "fixture": false
+    },
+    {
+      "id": "espn-4362018",
+      "name": "Blake Whiteheart",
+      "nflTeam": "CLE",
+      "position": "TE",
+      "pprPerGame": 1.5,
+      "rank": 168,
+      "fixture": false
+    },
+    {
+      "id": "espn-4688552",
+      "name": "Keleki Latu",
+      "nflTeam": "BUF",
+      "position": "TE",
+      "pprPerGame": 1.2,
+      "rank": 169,
+      "fixture": false
+    },
+    {
+      "id": "espn-2975863",
+      "name": "Eric Saubert",
+      "nflTeam": "SEA",
+      "position": "TE",
+      "pprPerGame": 1.3,
+      "rank": 170,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685350",
+      "name": "Trevor Etienne",
+      "nflTeam": "CAR",
+      "position": "RB",
+      "pprPerGame": 1.4,
+      "rank": 171,
+      "fixture": false
+    },
+    {
+      "id": "espn-4434153",
+      "name": "Tyson Bagent",
+      "nflTeam": "CHI",
+      "position": "QB",
+      "pprPerGame": 4.1,
+      "rank": 172,
+      "fixture": false
+    },
+    {
+      "id": "espn-4917427",
+      "name": "Tanner Koziol",
+      "nflTeam": "JAX",
+      "position": "TE",
+      "pprPerGame": 2.2,
+      "rank": 173,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241476",
+      "name": "Tyrell Shavers",
+      "nflTeam": "BUF",
+      "position": "WR",
+      "pprPerGame": 2.5,
+      "rank": 174,
+      "fixture": false
+    },
+    {
+      "id": "espn-3915486",
+      "name": "Tyler Conklin",
+      "nflTeam": "DET",
+      "position": "TE",
+      "pprPerGame": 1.7,
+      "rank": 175,
+      "fixture": false
+    },
+    {
+      "id": "espn-4361529",
+      "name": "Isiah Pacheco",
+      "nflTeam": "DET",
+      "position": "RB",
+      "pprPerGame": 8.7,
+      "rank": 176,
+      "fixture": false
+    },
+    {
+      "id": "espn-4709392",
+      "name": "Anthony Tyus III",
+      "nflTeam": "CAR",
+      "position": "RB",
+      "pprPerGame": 0.8,
+      "rank": 177,
+      "fixture": false
+    },
+    {
+      "id": "espn-4613104",
+      "name": "Malachi Corley",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "pprPerGame": 0.7,
+      "rank": 178,
+      "fixture": false
+    },
+    {
+      "id": "espn-3948283",
+      "name": "Stephen Carlson",
+      "nflTeam": "CHI",
+      "position": "TE",
+      "pprPerGame": 2,
+      "rank": 179,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431196",
+      "name": "Jake Briningstool",
+      "nflTeam": "KC",
+      "position": "TE",
+      "pprPerGame": 0.8,
+      "rank": 180,
+      "fixture": false
+    },
+    {
+      "id": "espn-5160110",
+      "name": "Jahdae Walker",
+      "nflTeam": "CHI",
+      "position": "WR",
+      "pprPerGame": 0.9,
+      "rank": 181,
+      "fixture": false
+    },
+    {
+      "id": "espn-4243176",
+      "name": "Brady Russell",
+      "nflTeam": "SEA",
+      "position": "RB",
+      "pprPerGame": 0.8,
+      "rank": 182,
+      "fixture": false
+    },
+    {
+      "id": "espn-4911851",
+      "name": "LeQuint Allen Jr.",
+      "nflTeam": "JAX",
+      "position": "RB",
+      "pprPerGame": 0.7,
+      "rank": 183,
+      "fixture": false
+    },
+    {
+      "id": "espn-4428119",
+      "name": "Lew Nichols III",
+      "nflTeam": "PIT",
+      "position": "RB",
+      "pprPerGame": 0.7,
+      "rank": 184,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360637",
+      "name": "Jeshaun Jones",
+      "nflTeam": "MIN",
+      "position": "WR",
+      "pprPerGame": 1.5,
+      "rank": 185,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685397",
+      "name": "Jordan James",
+      "nflTeam": "SF",
+      "position": "RB",
+      "pprPerGame": 0.6,
+      "rank": 186,
+      "fixture": false
+    },
+    {
+      "id": "espn-4590292",
+      "name": "Thomas Fidone II",
+      "nflTeam": "NYG",
+      "position": "TE",
+      "pprPerGame": 1.4,
+      "rank": 187,
+      "fixture": false
+    },
+    {
+      "id": "espn-4035693",
+      "name": "Velus Jones Jr.",
+      "nflTeam": "SEA",
+      "position": "RB",
+      "pprPerGame": 1.1,
+      "rank": 188,
+      "fixture": false
+    },
+    {
+      "id": "espn-4240703",
+      "name": "Kenny Pickett",
+      "nflTeam": "CAR",
+      "position": "QB",
+      "pprPerGame": 1.8,
+      "rank": 189,
+      "fixture": false
+    },
+    {
+      "id": "espn-3929914",
+      "name": "Adam Prentice",
+      "nflTeam": "DEN",
+      "position": "RB",
+      "pprPerGame": 0.4,
+      "rank": 190,
+      "fixture": false
+    },
+    {
+      "id": "espn-2975417",
+      "name": "Patrick Ricard",
+      "nflTeam": "NYG",
+      "position": "RB",
+      "pprPerGame": 0.8,
+      "rank": 191,
+      "fixture": false
+    },
+    {
+      "id": "espn-4245144",
+      "name": "Tay Martin",
+      "nflTeam": "DET",
+      "position": "WR",
+      "pprPerGame": 0.4,
+      "rank": 192,
+      "fixture": false
+    },
+    {
+      "id": "espn-4429299",
+      "name": "Tahj Brooks",
+      "nflTeam": "CIN",
+      "position": "RB",
+      "pprPerGame": 0.3,
+      "rank": 193,
+      "fixture": false
+    },
+    {
+      "id": "espn-4573699",
+      "name": "Jackson Hawes",
+      "nflTeam": "BUF",
+      "position": "TE",
+      "pprPerGame": 0.5,
+      "rank": 194,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685489",
+      "name": "Jaydn Ott",
+      "nflTeam": "KC",
+      "position": "RB",
+      "pprPerGame": 0.6,
+      "rank": 195,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685540",
+      "name": "Carsen Ryan",
+      "nflTeam": "CLE",
+      "position": "TE",
+      "pprPerGame": 0.7,
+      "rank": 196,
+      "fixture": false
+    },
+    {
+      "id": "espn-2975674",
+      "name": "Robert Tonyan",
+      "nflTeam": "PIT",
+      "position": "TE",
+      "pprPerGame": 0.9,
+      "rank": 197,
+      "fixture": false
+    },
+    {
+      "id": "espn-2531358",
+      "name": "Chris Manhertz",
+      "nflTeam": "NYG",
+      "position": "TE",
+      "pprPerGame": 0.5,
+      "rank": 198,
+      "fixture": false
+    },
+    {
+      "id": "espn-4383429",
+      "name": "Jacob Saylors",
+      "nflTeam": "DET",
+      "position": "RB",
+      "pprPerGame": 0.2,
+      "rank": 199,
+      "fixture": false
+    },
+    {
+      "id": "espn-5085024",
+      "name": "C.J. Williams",
+      "nflTeam": "JAX",
+      "position": "WR",
+      "pprPerGame": 1.1,
+      "rank": 200,
+      "fixture": false
+    },
+    {
+      "id": "espn-4244049",
+      "name": "Quintin Morris",
+      "nflTeam": "JAX",
+      "position": "TE",
+      "pprPerGame": 0.2,
+      "rank": 201,
+      "fixture": false
+    },
+    {
+      "id": "espn-4037457",
+      "name": "Travis Homer",
+      "nflTeam": "PIT",
+      "position": "RB",
+      "pprPerGame": 0.3,
+      "rank": 202,
+      "fixture": false
+    },
+    {
+      "id": "espn-4692590",
+      "name": "Jalin Hyatt",
+      "nflTeam": "NYG",
+      "position": "WR",
+      "pprPerGame": 0.5,
+      "rank": 203,
+      "fixture": false
+    },
+    {
+      "id": "espn-11252",
+      "name": "Joe Flacco",
+      "nflTeam": "CIN",
+      "position": "QB",
+      "pprPerGame": 0.9,
+      "rank": 204,
+      "fixture": false
+    },
+    {
+      "id": "espn-4037235",
+      "name": "Greg Dortch",
+      "nflTeam": "BUF",
+      "position": "WR",
+      "pprPerGame": 0.1,
+      "rank": 205,
+      "fixture": false
+    },
+    {
+      "id": "espn-3892775",
+      "name": "Jarrett Stidham",
+      "nflTeam": "DEN",
+      "position": "QB",
+      "pprPerGame": 0.4,
+      "rank": 206,
+      "fixture": false
+    },
+    {
+      "id": "espn-4889929",
+      "name": "Quinn Ewers",
+      "nflTeam": "JAX",
+      "position": "QB",
+      "pprPerGame": 0.3,
+      "rank": 207,
+      "fixture": false
+    },
+    {
+      "id": "espn-3044720",
+      "name": "Joshua Dobbs",
+      "nflTeam": "DET",
+      "position": "QB",
+      "pprPerGame": 0.1,
+      "rank": 208,
+      "fixture": false
+    },
+    {
+      "id": "espn-4360290",
+      "name": "Brayden Willis",
+      "nflTeam": "SF",
+      "position": "TE",
+      "pprPerGame": 0,
+      "rank": 209,
+      "fixture": false
+    },
+    {
+      "id": "espn-4700712",
+      "name": "Cam Grandy",
+      "nflTeam": "CIN",
+      "position": "TE",
+      "rank": 210,
+      "fixture": false
+    },
+    {
+      "id": "espn-4427238",
+      "name": "Dillon Gabriel",
+      "nflTeam": "CLE",
+      "position": "QB",
+      "rank": 211,
+      "fixture": false
+    },
+    {
+      "id": "espn-4596439",
+      "name": "Dominic Lovett",
+      "nflTeam": "DET",
+      "position": "WR",
+      "pprPerGame": 0,
+      "rank": 212,
+      "fixture": false
+    },
+    {
+      "id": "espn-4714771",
+      "name": "Drew Allar",
+      "nflTeam": "PIT",
+      "position": "QB",
+      "rank": 213,
+      "fixture": false
+    },
+    {
+      "id": "espn-5081508",
+      "name": "Eli Heidenreich",
+      "nflTeam": "PIT",
+      "position": "RB",
+      "pprPerGame": 0,
+      "rank": 214,
+      "fixture": false
+    },
+    {
+      "id": "espn-4034948",
+      "name": "Feleipe Franks",
+      "nflTeam": "CAR",
+      "position": "TE",
+      "pprPerGame": 0,
+      "rank": 215,
+      "fixture": false
+    },
+    {
+      "id": "espn-4372071",
+      "name": "Hassan Haskins",
+      "nflTeam": "CLE",
+      "position": "RB",
+      "rank": 216,
+      "fixture": false
+    },
+    {
+      "id": "espn-3929636",
+      "name": "Irvin Charles",
+      "nflTeam": "SEA",
+      "position": "WR",
+      "pprPerGame": 0,
+      "rank": 217,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431588",
+      "name": "Ja'Tavion Sanders",
+      "nflTeam": "CAR",
+      "position": "TE",
+      "pprPerGame": 0,
+      "rank": 218,
+      "fixture": false
+    },
+    {
+      "id": "espn-4432734",
+      "name": "Jalen Milroe",
+      "nflTeam": "SEA",
+      "position": "QB",
+      "pprPerGame": 0,
+      "rank": 219,
+      "fixture": false
+    },
+    {
+      "id": "espn-4379401",
+      "name": "John FitzPatrick",
+      "nflTeam": "KC",
+      "position": "TE",
+      "rank": 220,
+      "fixture": false
+    },
+    {
+      "id": "espn-5081338",
+      "name": "Kaden Wetjen",
+      "nflTeam": "PIT",
+      "position": "WR",
+      "pprPerGame": 0,
+      "rank": 221,
+      "fixture": false
+    },
+    {
+      "id": "espn-4878695",
+      "name": "Max Bredeson",
+      "nflTeam": "MIN",
+      "position": "RB",
+      "pprPerGame": 0,
+      "rank": 222,
+      "fixture": false
+    },
+    {
+      "id": "espn-4569547",
+      "name": "Nick Kallerup",
+      "nflTeam": "SEA",
+      "position": "TE",
+      "pprPerGame": 0,
+      "rank": 223,
+      "fixture": false
+    },
+    {
+      "id": "espn-4379769",
+      "name": "Qadir Ismail",
+      "nflTeam": "CHI",
+      "position": "TE",
+      "pprPerGame": 0,
+      "rank": 224,
+      "fixture": false
+    },
+    {
+      "id": "espn-4693370",
+      "name": "Riley Nowakowski",
+      "nflTeam": "PIT",
+      "position": "RB",
+      "pprPerGame": 0,
+      "rank": 225,
+      "fixture": false
+    },
+    {
+      "id": "espn-4429955",
+      "name": "Will Howard",
+      "nflTeam": "PIT",
+      "position": "QB",
+      "rank": 226,
+      "fixture": false
+    },
+    {
+      "id": "espn-4876006",
+      "name": "Zaire Mitchell-Paden",
+      "nflTeam": "CLE",
+      "position": "TE",
+      "pprPerGame": 0,
+      "rank": 227,
+      "fixture": false
+    },
+    {
+      "id": "espn-3115293",
+      "name": "Kyle Allen",
+      "nflTeam": "BUF",
+      "position": "QB",
+      "pprPerGame": -0.2,
+      "rank": 228,
+      "fixture": false
+    },
+    {
+      "id": "espn-4362887",
+      "name": "Justin Fields",
+      "nflTeam": "KC",
+      "position": "QB",
+      "pprPerGame": -0.8,
+      "rank": 229,
+      "fixture": false
+    },
+    {
+      "id": "espn-4429795",
+      "name": "Jahmyr Gibbs",
+      "nflTeam": "DET",
+      "position": "RB",
+      "inactive": true,
+      "pprPerGame": 29.4,
+      "rank": 230,
+      "fixture": false
+    },
+    {
+      "id": "espn-4259545",
+      "name": "D'Andre Swift",
+      "nflTeam": "CHI",
+      "position": "RB",
+      "inactive": true,
+      "pprPerGame": 16.5,
+      "rank": 231,
+      "fixture": false
+    },
+    {
+      "id": "espn-4685702",
+      "name": "Quinshon Judkins",
+      "nflTeam": "CLE",
+      "position": "RB",
+      "inactive": true,
+      "pprPerGame": 11.6,
+      "rank": 232,
+      "fixture": false
+    },
+    {
+      "id": "espn-2576925",
+      "name": "Darren Waller",
+      "nflTeam": "CAR",
+      "position": "TE",
+      "inactive": true,
+      "pprPerGame": 8.6,
+      "rank": 233,
+      "fixture": false
+    },
+    {
+      "id": "espn-4723086",
+      "name": "Colston Loveland",
+      "nflTeam": "CHI",
+      "position": "TE",
+      "inactive": true,
+      "pprPerGame": 8.6,
+      "rank": 234,
+      "fixture": false
+    },
+    {
+      "id": "espn-3055899",
+      "name": "Harrison Butker",
+      "nflTeam": "KC",
+      "position": "K",
+      "inactive": true,
+      "pprPerGame": 7,
+      "rank": 235,
+      "fixture": false
+    },
+    {
+      "id": "espn-4430656",
+      "name": "Myles Price",
+      "nflTeam": "MIN",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 3.6,
+      "rank": 236,
+      "fixture": false
+    },
+    {
+      "id": "espn-15168",
+      "name": "Case Keenum",
+      "nflTeam": "CHI",
+      "position": "QB",
+      "inactive": true,
+      "pprPerGame": 12.6,
+      "rank": 237,
+      "fixture": false
+    },
+    {
+      "id": "espn-2573079",
+      "name": "Carson Wentz",
+      "nflTeam": "MIN",
+      "position": "QB",
+      "inactive": true,
+      "pprPerGame": 6,
+      "rank": 238,
+      "fixture": false
+    },
+    {
+      "id": "espn-4429148",
+      "name": "Theo Johnson",
+      "nflTeam": "NYG",
+      "position": "TE",
+      "inactive": true,
+      "pprPerGame": 3.3,
+      "rank": 239,
+      "fixture": false
+    },
+    {
+      "id": "espn-16731",
+      "name": "Brandin Cooks",
+      "nflTeam": "SF",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 3.4,
+      "rank": 240,
+      "fixture": false
+    },
+    {
+      "id": "espn-4808839",
+      "name": "Isaiah Bond",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 1.7,
+      "rank": 241,
+      "fixture": false
+    },
+    {
+      "id": "espn-4575665",
+      "name": "Jacob Cowing",
+      "nflTeam": "SF",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 1,
+      "rank": 242,
+      "fixture": false
+    },
+    {
+      "id": "espn-4690070",
+      "name": "Mitchell Tinsley",
+      "nflTeam": "CIN",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 2.8,
+      "rank": 243,
+      "fixture": false
+    },
+    {
+      "id": "espn-4573398",
+      "name": "Max Brosmer",
+      "nflTeam": "MIN",
+      "position": "QB",
+      "inactive": true,
+      "pprPerGame": 2.3,
+      "rank": 244,
+      "fixture": false
+    },
+    {
+      "id": "espn-2580216",
+      "name": "DeAndre Carter",
+      "nflTeam": "DET",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 0.2,
+      "rank": 245,
+      "fixture": false
+    },
+    {
+      "id": "espn-5159802",
+      "name": "Dallen Bentley",
+      "nflTeam": "DEN",
+      "position": "TE",
+      "inactive": true,
+      "rank": 246,
+      "fixture": false
+    },
+    {
+      "id": "espn-4712579",
+      "name": "Dillon Bell",
+      "nflTeam": "CLE",
+      "position": "WR",
+      "inactive": true,
+      "rank": 247,
+      "fixture": false
+    },
+    {
+      "id": "espn-4567747",
+      "name": "Garrett Nussmeier",
+      "nflTeam": "KC",
+      "position": "QB",
+      "inactive": true,
+      "rank": 248,
+      "fixture": false
+    },
+    {
+      "id": "espn-4428993",
+      "name": "Haynes King",
+      "nflTeam": "CAR",
+      "position": "QB",
+      "inactive": true,
+      "rank": 249,
+      "fixture": false
+    },
+    {
+      "id": "espn-4430431",
+      "name": "Kurtis Rourke",
+      "nflTeam": "SF",
+      "position": "QB",
+      "inactive": true,
+      "rank": 250,
+      "fixture": false
+    },
+    {
+      "id": "espn-4241820",
+      "name": "Sam Ehlinger",
+      "nflTeam": "DEN",
+      "position": "QB",
+      "inactive": true,
+      "rank": 251,
+      "fixture": false
+    },
+    {
+      "id": "espn-4683153",
+      "name": "Skyler Bell",
+      "nflTeam": "BUF",
+      "position": "WR",
+      "inactive": true,
+      "pprPerGame": 0,
+      "rank": 252,
+      "fixture": false
+    },
+    {
+      "id": "espn-4431325",
+      "name": "Taylen Green",
+      "nflTeam": "CLE",
+      "position": "QB",
+      "inactive": true,
+      "rank": 253,
+      "fixture": false
+    },
+    {
+      "id": "espn-3059989",
+      "name": "Nick Mullens",
+      "nflTeam": "SEA",
+      "position": "QB",
+      "inactive": true,
+      "pprPerGame": -0.3,
+      "rank": 254,
+      "fixture": false
+    }
+  ]
+}
