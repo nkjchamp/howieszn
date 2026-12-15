@@ -87,6 +87,7 @@ export type Command =
   | { type: 'draft.pause' }
   | { type: 'draft.resume' }
   | { type: 'draft.expire' } // Internal server command only.
+  | { type: 'draft.close' } // Internal server command at first playoff kickoff.
   | { type: 'draft.autopick' }
   | { type: 'fixture.draftRemaining' }
   | { type: 'lineup.set'; teamId: string; lineup: Partial<Record<Slot, string>> }

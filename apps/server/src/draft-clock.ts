@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { LeagueState } from '@howieszn/domain';
+import { draftCutoff, type LeagueState } from '@howieszn/domain';
 import type { LeagueStorage } from './storage.ts';
 
 /** One wake-up for the current league. The stored deadline survives a restart. */
@@ -12,11 +12,14 @@ export function createDraftClock(store: LeagueStorage, now: () => number, notify
   function wakeIn(ms: number) {
     clearTimeout(timer);
     if (closed) return;
+    // Kickoff may be months away. Longer delays overflow Node's timer and
+    // otherwise cause an immediate retry loop. Re-read on each wake-up.
+    const delay = Math.max(0, Math.min(ms, 2_000_000_000));
     timer = setTimeout(() => {
       const task = resolveDeadline();
       pending.add(task);
       void task.finally(() => pending.delete(task));
-    }, Math.max(0, ms)).unref();
+    }, delay).unref();
   }
 
   function schedule(state: LeagueState) {
@@ -24,8 +27,9 @@ export function createDraftClock(store: LeagueStorage, now: () => number, notify
     if (closed || state.revision < latestRevision) return;
     latestRevision = state.revision;
     clearTimeout(timer);
-    const deadline = state.draft.clock?.deadlineAt;
-    if (state.draft.status === 'running' && deadline != null) wakeIn(deadline - now());
+    const pick = state.draft.status === 'running' ? state.draft.clock?.deadlineAt : null;
+    const next = Math.min(pick ?? Infinity, draftCutoff(state) ?? Infinity);
+    if (Number.isFinite(next)) wakeIn(next - now());
   }
 
   async function resolveDeadline() {
@@ -35,14 +39,17 @@ export function createDraftClock(store: LeagueStorage, now: () => number, notify
       // Recover a missed acknowledgement after an ambiguous storage error.
       if (state.revision > latestRevision) notify(state.revision);
       const deadline = state.draft.clock?.deadlineAt;
-      if (state.draft.status !== 'running' || deadline == null || now() < deadline) {
+      const cutoff = draftCutoff(state);
+      const time = now();
+      const close = cutoff !== null && time >= cutoff;
+      if (!close && (state.draft.status !== 'running' || deadline == null || time < deadline)) {
         schedule(state);
         return;
       }
       // The database checks revision and time again under the league write lock.
       // A concurrent queue edit, pause or pick cannot expire a different turn.
       const { envelope, changed } = await store.command({
-        commandId: randomUUID(), expectedRevision: state.revision, command: { type: 'draft.expire' },
+        commandId: randomUUID(), expectedRevision: state.revision, command: { type: close ? 'draft.close' : 'draft.expire' },
       });
       schedule(envelope.state);
       if (changed && !closed) notify(envelope.state.revision);

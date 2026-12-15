@@ -4,11 +4,23 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-15.2 · Fill gaps after a playoff win
+
+Teams now shows how many starters are still in play on each roster. Review swaps finds replacements for empty slots, byes and eliminated players. A suggestion keeps eligible starters in the lineup and respects kickoff locks.
+
+**Try it** Open Teams after advancing to the next round. Choose a team with an available replacement and tap Review swaps. Check the incoming player, choose Use swaps and try Discard edits. Repeat and choose Save lineup. Your friend should see the saved change.
+
+**Good to know** Suggestions use regular-season production to compare reserves. Check injuries before saving. The screenshots show last season’s playoffs. For fair play, any unfinished draft already in progress finishes automatically at the first playoff kickoff using private queues and then draft rank, even if paused.
+
+[Open league home](https://howieszn-preview.onrender.com/)
+
+[Check all eight teams](../validation/lineup-swaps/teams.png) · [Preview a replacement](../validation/lineup-swaps/swaps.png)
+
 ## 2026-12-15.1 · Play the NFL postseason with friends
 
 Create a private league, name your managers and give each friend their own invitation. Draft real players from the current playoff picture. You can keep your original demo and switch leagues from Home.
 
-**Try it** Choose Create league, name four managers and open Invite managers. Send one friend their link. Have them join in their own browser and queue a player. Start the draft together and check that both phones show the same next pick. In Matchups, open Player stats and tap a name to see how your rules score each play.
+**Try it** Choose Create league, name four managers and open Invite managers. Send one friend their link. Have them join in their own browser and queue a player. Start the draft together and check that both phones show the same next pick. In Matchups, open Player stats and tap a name to see how each stat contributes to their total.
 
 **Good to know** The projected field follows the top seven seeds in each conference until the draft starts. Players whose teams miss the playoffs score zero. The current NFL week lets you try your scoring rules while you wait. Only playoff games count toward advancement. Game data comes from ESPN and may be delayed.
 

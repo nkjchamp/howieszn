@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { SLOTS, nflAlive } from '@howieszn/domain';
+import type { LeagueState, Player, Slot, Team } from '@howieszn/domain';
+import { Button, Modal } from './controls';
+import { planLineup } from './lineupPlan';
+import './lineup-guide.css';
+
+function slotLabel(player: Player | undefined, alive: Set<string>, bye: Set<string>) {
+  if (!player) return 'Empty';
+  if (!alive.has(player.nflTeam)) return 'Eliminated';
+  if (bye.has(player.nflTeam)) return 'Bye';
+  return null;
+}
+
+export function TeamTabs({ state, selected, viewerId, change }: {
+  state: LeagueState; selected: Team; viewerId: string; change: (id: string) => void;
+}) {
+  const teams = state.teams.filter(team => team.managerId === viewerId);
+  const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
+  const players = new Map(state.players.map(player => [player.id, player]));
+  return <div className="team-tabs lineup-teams" role="group" aria-label="Your teams">
+    {teams.map((team, i) => {
+      const count = Object.values(team.lineup).filter(id => !slotLabel(players.get(id), alive, bye)).length;
+      const out = !!team.eliminatedRound;
+      return <button key={team.id} aria-pressed={selected.id === team.id} data-out={out} onClick={() => change(team.id)}>
+        <b>Team {String(i + 1).padStart(2, '0')}</b>
+        <span>{out ? 'Out · R' + team.eliminatedRound : state.phase === 'archived' ? 'Champion' :
+          state.phase === 'active' ? count + '/6 in play' : team.playerIds.length + '/6 drafted'}</span>
+      </button>;
+    })}
+  </div>;
+}
+
+export function LineupGuide({ state, team, now, writable, apply }: {
+  state: LeagueState; team: Team; now: number; writable: boolean; apply: (lineup: Team['lineup']) => void;
+}) {
+  const [review, setReview] = useState<ReturnType<typeof planLineup>>(null);
+  const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
+  const players = new Map(state.players.map(p => [p.id, p]));
+  const missing = SLOTS.filter(slot => slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye));
+  if (!missing.length) return null;
+  const plan = planLineup(state, team.id, now);
+  const expired = review && JSON.stringify(review.lineup) !== JSON.stringify(plan?.lineup);
+  function explanation(slot: Slot) {
+    const status = slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye);
+    return status === 'Bye' && state.nfl?.projected ? 'Projected bye' : status;
+  }
+  return <div className="lg-note">
+    <div>
+      <strong>{6 - missing.length} of 6 starters in play</strong>
+      <p>{missing.map(slot => slot + ' · ' + explanation(slot)).join(' / ')}</p>
+      {!plan && <p>No eligible replacements available right now.</p>}
+    </div>
+    {plan && <Button onClick={() => setReview(plan)}>Review swaps</Button>}
+    {review && <Modal title="Review lineup swaps" onClose={() => setReview(null)}>
+      <div className="modal-body lg-body">
+        <div className="eyebrow">{team.name}</div>
+        <p>Keep every starter still in play. Fill gaps with eligible reserves, using regular-season points per game to choose between players.</p>
+        <div className="lg-rows">
+          {review.changes.map(({ slot, before, after }) => <div key={slot}>
+            <b>{slot}</b><div>
+              <span>{before?.name ?? 'Empty slot'}{explanation(slot) && ' · ' + explanation(slot)}</span>
+              <strong>{after?.name ?? 'Empty slot'}{after && ' · ' + after.nflTeam}</strong>
+              {after?.inactive && <span>Inactive last game</span>}
+            </div>
+          </div>)}
+        </div>
+        {review.unfilled.length > 0 && <p>Still without a player in action · {review.unfilled.join(', ')}</p>}
+        {expired ? <p role="alert">Availability changed. Close this preview to review your latest options.</p>
+          : <p>Check injuries before saving. You can still edit these swaps.</p>}
+      </div>
+      <div className="modal-actions">
+        <Button onClick={() => setReview(null)}>Cancel</Button>
+        <Button disabled={!!expired || !writable} variant="primary" onClick={() => {
+          apply(review.lineup);
+          setReview(null);
+        }}>Use swaps</Button>
+      </div>
+    </Modal>}
+  </div>;
+}

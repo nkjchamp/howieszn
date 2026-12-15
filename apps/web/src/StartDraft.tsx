@@ -37,6 +37,7 @@ export function StartDraft({ state, disabled, start, invite }: {
           : 'There’s no timer. Each manager needs to make their own picks.'}</p>
         <p>Starting locks the rules, seats and {state.players.length} draft options. {field.projected &&
           'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
+        <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>
         {missing === undefined ? <p role="status">Checking invitations…</p> :
           missing === null ? <p role="alert">Couldn’t check who has joined. Confirm with your friends before starting.</p> :
           missing.length ? <div className="callout">

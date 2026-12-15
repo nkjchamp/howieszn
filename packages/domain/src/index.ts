@@ -236,6 +236,20 @@ function startPickClock(draft: Draft, now: number) {
   clock.remainingMs = null;
 }
 
+function firstKickoff(state: LeagueState): number {
+  // A live or final score closes the draft even if its listed start is wrong.
+  if (state.games.some(game => game.status !== 'scheduled')) return 0;
+  return Math.min(state.roundFirstKickoffAt?.['1'] ?? Infinity, ...state.games.map(game => game.startsAt));
+}
+
+/** Applies to started NFL drafts, including pauses and leagues without a pick clock. */
+export function draftCutoff(state: LeagueState): number | null {
+  if (state.fixture || !state.nfl || state.phase !== 'draft' ||
+      (state.draft.status !== 'running' && state.draft.status !== 'paused')) return null;
+  const kickoff = firstKickoff(state);
+  return Number.isFinite(kickoff) ? kickoff : null;
+}
+
 // Once a turn expires its queue must stay fixed until the server resolves the pick.
 function timeLeftForAction(draft: Draft, now: number): number | null {
   if (!draft.clock || draft.status !== 'running') return null;
@@ -319,6 +333,12 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   if (!state.fixture && (command.type.startsWith('fixture.') || command.type.startsWith('feed.'))) {
     fail('FIXTURE_ONLY', 'NFL leagues use the NFL schedule and scoring feed.');
   }
+  // The authoritative write can beat the timer callback. Freeze the queues
+  // and all draft controls at the same instant as the scheduled close.
+  const cutoff = draftCutoff(state);
+  if (command.type.startsWith('draft.') && command.type !== 'draft.close' && cutoff !== null && context.now >= cutoff) {
+    fail('DRAFT_CLOSED', 'The playoffs have started. Remaining picks are being completed automatically.');
+  }
   const next=copy(state);let changed=true,summary=command.type as string;
   switch(command.type){
     case 'league.configure':
@@ -337,8 +357,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       assertCommissioner(next, context.actorId);
       check(next.draft.status === 'lobby' && next.phase === 'setup', 'DRAFT_ALREADY_STARTED', 'Draft has already started');
       if (!next.fixture) {
-        check(!next.games.some(g => g.status !== 'scheduled' || g.startsAt <= context.now)
-          && (next.roundFirstKickoffAt?.['1'] ?? Infinity) > context.now,
+        check(context.now < firstKickoff(next),
           'DRAFT_CLOSED', 'The draft must begin before the first NFL playoff kickoff.');
       }
       validateRules(next.rules);
@@ -401,6 +420,16 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       summary = `Time expired. Pick ${next.draft.picks.length} resolved automatically.`;
       break;
     }
+    case 'draft.close': {
+      assertCommissioner(next, context.actorId);
+      check(cutoff !== null && context.now >= cutoff, 'DRAFT_NOT_DUE', 'Only a started NFL draft can close at playoff kickoff.');
+      const remaining = 96 - next.draft.picks.length;
+      // Resolve every remaining seat under one write lock. Each choice uses
+      // the current team's queue, then the same ranking as a timed pick.
+      for (let i = 0; i < remaining; i++) autopick(next, 'autopick', context.now);
+      summary = `Playoff kickoff. Completed ${remaining} remaining ${remaining === 1 ? 'pick' : 'picks'} automatically.`;
+      break;
+    }
     case 'draft.autopick':
     case 'fixture.draftRemaining':
       assertCommissioner(next, context.actorId);
@@ -458,7 +487,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     default:fail('INVALID_COMMAND','Unknown command type');
   }
   if(!changed)return state;
-  const actorId = command.type === 'draft.expire' || command.type === 'nfl.sync' ? 'system' : context.actorId;
+  const actorId = command.type === 'draft.expire' || command.type === 'draft.close' || command.type === 'nfl.sync' ? 'system' : context.actorId;
   next.revision = state.revision + 1;
   next.audit.push({ id: `${next.id}-event-${next.revision}`, revision: next.revision, at: context.now, actorId, type: command.type, summary });
   return next;
