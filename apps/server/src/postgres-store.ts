@@ -5,11 +5,12 @@ import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/doma
 import type { LeagueState } from '@howieszn/domain';
 import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
-import type { CommandResult, LeagueSummary, ManagerAccess } from './storage.ts';
+import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
+import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 import { canonical, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -118,6 +119,15 @@ export class PostgresLeagueStore {
         )`);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [4, this.now()]);
       }
+      if (!applied.has(5)) {
+        await client.query(`CREATE TABLE IF NOT EXISTS ${this.namespace}.group_invites (
+          league_id TEXT PRIMARY KEY REFERENCES ${this.namespace}.leagues(id), invite_hash TEXT NOT NULL, expires_at BIGINT NOT NULL
+        )`);
+        await client.query(`ALTER TABLE ${this.namespace}.manager_access ADD COLUMN IF NOT EXISTS claimed BOOLEAN NOT NULL DEFAULT FALSE`);
+        // A session (even expired) or a signed-out v4 row represents a member.
+        await client.query(`UPDATE ${this.namespace}.manager_access SET claimed = TRUE WHERE session_hash IS NOT NULL OR invite_hash IS NULL`);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [5, this.now()]);
+      }
       const seed = structuredClone(initial ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
       addCorrectionDefault(seed);
       await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [this.leagueId, seed.revision, JSON.stringify(seed)]);
@@ -204,9 +214,10 @@ export class PostgresLeagueStore {
     });
   }
 
-  async issueInvite(managerId: string, inviteHash: string, expiresAt: number): Promise<void> {
+  async issueInvite(managerId: string, inviteHash: string, expiresAt: number, expectedClaimed?: boolean): Promise<void> {
     await this.write(async (client, state) => {
       requireManager(state, managerId);
+      if (expectedClaimed !== undefined) checkMembership(await this.accessRows(client, state, this.now()), managerId, expectedClaimed);
       requireGrant(inviteHash, expiresAt, this.now());
       await client.query(`INSERT INTO ${this.namespace}.manager_access (league_id, manager_id, invite_hash, invite_expires_at)
         VALUES ($1, $2, $3, $4) ON CONFLICT (league_id, manager_id) DO UPDATE SET
@@ -220,7 +231,7 @@ export class PostgresLeagueStore {
       const now = this.now();
       requireGrant(sessionHash, expiresAt, now);
       const result = await client.query<{ manager_id: string }>(`UPDATE ${this.namespace}.manager_access
-        SET invite_hash = NULL, invite_expires_at = NULL, session_hash = $1, session_expires_at = $2
+        SET claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL, session_hash = $1, session_expires_at = $2
         WHERE league_id = $3 AND invite_hash = $4 AND invite_expires_at > $5 RETURNING manager_id`,
         [sessionHash, expiresAt, this.leagueId, inviteHash, now]);
       if (!result.rows[0]) throw invalidInvite();
@@ -248,17 +259,83 @@ export class PostgresLeagueStore {
     });
   }
 
-  async revokeAccess(managerId: string): Promise<void> {
+  async revokeAccess(managerId: string, expectedClaimed?: boolean): Promise<void> {
     await this.write(async (client, state) => {
       requireManager(state, managerId);
-      await client.query(`DELETE FROM ${this.namespace}.manager_access WHERE league_id = $1 AND manager_id = $2`, [this.leagueId, managerId]);
+      if (expectedClaimed !== undefined) checkMembership(await this.accessRows(client, state, this.now()), managerId, expectedClaimed);
+      await client.query(`UPDATE ${this.namespace}.manager_access SET invite_hash = NULL, invite_expires_at = NULL,
+        session_hash = NULL, session_expires_at = NULL WHERE league_id = $1 AND manager_id = $2`, [this.leagueId, managerId]);
     });
   }
 
-  async accessList(): Promise<ManagerAccess[]> {
-    const result = await this.pool.query<AccessRow>(`SELECT manager_id, invite_expires_at, session_expires_at
+  private async accessRows(client: Pool | PoolClient, state: LeagueState, now: number): Promise<ManagerAccess[]> {
+    const result = await client.query<AccessRow>(`SELECT manager_id, claimed, invite_expires_at, session_expires_at
       FROM ${this.namespace}.manager_access WHERE league_id = $1`, [this.leagueId]);
-    return accessSummary(await this.load(), result.rows, this.now());
+    return accessSummary(state, result.rows, now);
+  }
+
+  async accessList(): Promise<ManagerAccess[]> {
+    return this.accessRows(this.pool, await this.load(), this.now());
+  }
+
+  private async groupRow(client: Pool | PoolClient): Promise<GroupInviteRow | undefined> {
+    const result = await client.query<GroupInviteRow>(`SELECT invite_hash, expires_at FROM ${this.namespace}.group_invites
+      WHERE league_id = $1`, [this.leagueId]);
+    return result.rows[0];
+  }
+
+  async groupInviteHash(): Promise<string | null> {
+    const row = await this.groupRow(this.pool);
+    return row && integer(row.expires_at) > this.now() ? row.invite_hash : null;
+  }
+
+  async groupMembership(hash?: string): Promise<{ group: GroupInfo; access: ManagerAccess[] }> {
+    return this.write(async (client, state) => {
+      const now = this.now();
+      const access = await this.accessRows(client, state, now);
+      return { group: groupStatus(state, access, await this.groupRow(client), now, hash), access };
+    });
+  }
+
+  async issueGroupInvite(hash: string, expiresAt: number): Promise<void> {
+    await this.write(async (client, state) => {
+      const now = this.now();
+      requireGrant(hash, expiresAt, now);
+      requireOpening(groupStatus(state, await this.accessRows(client, state, now), undefined, now));
+      await client.query(`INSERT INTO ${this.namespace}.group_invites (league_id, invite_hash, expires_at) VALUES ($1, $2, $3)
+        ON CONFLICT (league_id) DO UPDATE SET invite_hash = excluded.invite_hash, expires_at = excluded.expires_at`,
+        [this.leagueId, hash, expiresAt]);
+    });
+  }
+
+  async revokeGroupInvite(): Promise<void> {
+    await this.write(async client => {
+      await client.query(`DELETE FROM ${this.namespace}.group_invites WHERE league_id = $1`, [this.leagueId]);
+    });
+  }
+
+  async redeemGroupInvite(hash: string, name: string, sessionHash: string, expiresAt: number) {
+    return this.write(async (client, state) => {
+      const now = this.now();
+      requireGrant(sessionHash, expiresAt, now);
+      const access = await this.accessRows(client, state, now);
+      const result = claimSpot(state, access, await this.groupRow(client), now, hash, name);
+      await client.query(`INSERT INTO ${this.namespace}.manager_access (league_id, manager_id, claimed, session_hash, session_expires_at)
+        VALUES ($1, $2, TRUE, $3, $4) ON CONFLICT (league_id, manager_id) DO UPDATE SET
+        claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL,
+        session_hash = excluded.session_hash, session_expires_at = excluded.session_expires_at`,
+        [this.leagueId, result.managerId, sessionHash, expiresAt]);
+      await this.publish(client, state, 'manager.join', now);
+      return result;
+    });
+  }
+
+  private async publish(client: PoolClient, state: LeagueState, type: string, now: number) {
+    const update = await client.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`,
+      [state.revision, JSON.stringify(state), this.leagueId, state.revision - 1]);
+    if (update.rowCount !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
+    await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`,
+      [this.leagueId, state.revision, type, publicSummary(type), now]);
   }
 
   async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string): Promise<CommandResult> {
@@ -290,11 +367,7 @@ export class PostgresLeagueStore {
         if (active.rows.length) throw managerAccessActive();
       }
       const changed = next.revision !== current.revision;
-      if (changed) {
-        const update = await client.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`, [next.revision, JSON.stringify(next), this.leagueId, current.revision]);
-        if (update.rowCount !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
-        await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`, [this.leagueId, next.revision, request.command.type, publicSummary(request.command.type), commandTime]);
-      }
+      if (changed) await this.publish(client, next, request.command.type, commandTime);
       // The internal poller may deliver the same scoreboard all day. Persist
       // receipts for actual feed changes and every user command.
       if (changed || request.command.type !== 'nfl.sync') {

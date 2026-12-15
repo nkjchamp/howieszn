@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-15.3 · One invite link for your group chat
+
+Create an NFL league with just your name and share one link. Friends choose their own display names and join without a password. Invite managers shows who has joined, how many spots are left and each manager’s draft seats.
+
+**Try it** Create a four-manager league. Choose Invite managers → Create group link → Copy link. Send it to three friends. After the third friend joins, open the original link in a fresh private window. You should see League full. Check that your custom draft order still matches.
+
+**Good to know** You count toward the limit. Anyone with the link can take an open spot for seven days or until the draft starts. Show group link gives you the same link again. Replace or close it to stop new signups through that link. Private links still let you reserve a spot or help a manager switch devices.
+
+[Open league home](https://howieszn-preview.onrender.com/)
+
+[Create the group link](../validation/group-invites/host.png) · [Join as a friend](../validation/group-invites/join.png) · [Check draft seats](../validation/group-invites/filled.png) · [See a full league](../validation/group-invites/full.png)
+
 ## 2026-12-15.2 · Fill gaps after a playoff win
 
 Teams now shows how many starters are still in play on each roster. Review swaps finds replacements for empty slots, byes and eliminated players. A suggestion keeps eligible starters in the lineup and respects kickoff locks.

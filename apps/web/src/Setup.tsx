@@ -232,7 +232,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
         </div>}
         <fieldset className="su-content" disabled={blocked}>
           {!state.fixture && !isPrivate && !dirty && step === 0 && <p className="su-info">
-            Your league is ready with {value.managerCount} managers and {value.seconds ? 'a ' + value.seconds + '-second clock' : 'a manual draft'}.
+            Your league is ready for {value.managerCount} managers and {value.seconds ? 'a ' + value.seconds + '-second clock' : 'a manual draft'}.
             {' '}<button type="button" className="link-button" onClick={onInvite}>Invite managers</button> or customize the settings below.
           </p>}
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>

@@ -133,6 +133,15 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (socketViews.get(socket)?.room.id === id) notifyChanged(socket, revision);
     }
   }
+  // Private invitations, session changes and link rotation don't advance the
+  // draft revision. Refresh only the commissioner's view of the guest list.
+  function refreshAccess(room: Room) {
+    if (room === rooms.home) return;
+    for (const socket of sockets.clients) {
+      const view = socketViews.get(socket);
+      if (view?.room === room && view.viewer.id === VIEWER_ID) notifyChanged(socket, 0);
+    }
+  }
   async function initializeSocket(client: WebSocket, since: number, viewer: Viewer, room: Room): Promise<void> {
     const { store, access } = room;
     try {
@@ -195,7 +204,8 @@ export function createServer(options: ServerOptions): ServerApplication {
         serveJoin(response);
         return;
       }
-      const joining = joinRoute && request.method === 'POST';
+      const previewingGroup = /^\/api\/join\/preview\?league=[a-f0-9-]{36}$/.test(target);
+      const joining = (joinRoute || previewingGroup) && request.method === 'POST';
       room = rooms.route(request, joining);
       const { store, access, clock } = room;
       if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin, Accept');
@@ -225,8 +235,16 @@ export function createServer(options: ServerOptions): ServerApplication {
           });
           if (active?.sessionHash) throw new RequestError(409, 'ACTIVE_MANAGER', 'Open the link in a separate browser or sign out of the other league.');
         }
-        const { managerId, cookie } = await access.join(request, await readJson(request));
+        await access.checkJoinSession(request);
+        const body = await readJson(request);
+        if (previewingGroup) {
+          json(response, 200, await access.previewGroup(body));
+          return;
+        }
+        const { managerId, cookie, revision } = await access.join(body);
         endSessions(room, managerId);
+        if (revision !== undefined) broadcast(room.id, revision);
+        else refreshAccess(room);
         response.setHeader('Set-Cookie', cookie);
         json(response, 200, { ok: true });
         return;
@@ -241,6 +259,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (!origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Sign out from the league page.');
         response.setHeader('Set-Cookie', await access.signOut(viewer));
         endSessions(room, viewer.id, viewer.sessionHash);
+        if (viewer.id !== VIEWER_ID) refreshAccess(room);
         json(response, 200, { ok: true });
         return;
       }
@@ -256,15 +275,27 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (pathname === '/api/managers' || pathname.startsWith('/api/managers/')) {
         if (viewer.id !== VIEWER_ID) throw new RequestError(403, 'FORBIDDEN', 'Only the commissioner can manage access.');
         if (request.method === 'GET' && pathname === '/api/managers') {
-          json(response, 200, { access: await store.accessList?.() ?? [] });
+          // Read counts and individual reservations from the same locked snapshot.
+          const status = room !== rooms.home && store.groupMembership
+            ? await store.groupMembership() : { access: await store.accessList?.() ?? [] };
+          json(response, 200, status);
+          return;
+        }
+        if (request.method === 'POST' && (pathname === '/api/managers/group' ||
+            pathname === '/api/managers/group/show' || pathname === '/api/managers/group/revoke')) {
+          const action = pathname.endsWith('/show') ? 'show' : pathname.endsWith('/revoke') ? 'revoke' : 'create';
+          json(response, 200, await access.manageGroup(action, await readJson(request)));
+          if (action !== 'show') refreshAccess(room);
           return;
         }
         if (request.method === 'POST' && pathname === '/api/managers/invite') {
           json(response, 200, await access.invite(await readJson(request)));
+          refreshAccess(room);
           return;
         }
         if (request.method === 'POST' && pathname === '/api/managers/revoke') {
           endSessions(room, await access.revoke(await readJson(request)));
+          refreshAccess(room);
           json(response, 200, { ok: true });
           return;
         }

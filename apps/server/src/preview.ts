@@ -69,6 +69,11 @@ export function preparePreview(options: PreviewOptions) {
     commissionerHash(token: string): string {
       return createHmac('sha256', expected).update('commissioner-session:').update(token).digest('hex');
     },
+    // A commissioner can share the same invitation again after a reload.
+    // The database only holds a random nonce, never the bearer credential.
+    groupSignature(leagueId: string, nonce: string): string {
+      return createHmac('sha256', expected).update('group-invite:' + leagueId + ':' + nonce).digest('base64url');
+    },
     authenticated(request: IncomingMessage): boolean {
       const header = request.headers.authorization;
       let candidate = Buffer.alloc(0), valid = false;

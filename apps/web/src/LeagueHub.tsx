@@ -56,10 +56,12 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
   const [error, setError] = useState('');
   const started = useRef(false);
   const body = useRef<HTMLDivElement>(null);
+  const friends = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     body.current?.scrollTo(0, 0);
     body.current?.focus({ preventScroll: true });
+    if (friends.current && names.slice(1, count).some(Boolean)) friends.current.open = true;
   }, [naming]);
 
   function openSetup(id: string) { window.location.assign('/setup?league=' + encodeURIComponent(id)); }
@@ -78,7 +80,8 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     const keys = managerNames.map(value => value.normalize().toLowerCase());
     const invalid = keys.findIndex((key, i) => !key || keys.indexOf(key) !== i);
     if (invalid >= 0) {
-      setError(invalid === 0 ? 'Enter your name.' : 'Give each manager a different name so you can tell the invites apart.');
+      setError(invalid === 0 ? 'Enter your name.' : 'Give each manager a different name. Blank fields use the friend label shown.');
+      if (invalid > 0 && friends.current) friends.current.open = true;
       body.current?.querySelectorAll('input')[invalid]?.focus();
       return;
     }
@@ -115,30 +118,40 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     }
   }
 
-  return <Modal className="league-dialog" title={naming ? 'Name your managers' : 'Create league'} onClose={() => { if (!sending) onClose(); }}>
+  function managerField(value: string, i: number) {
+    return <label key={i}>
+      <span>{i ? 'Friend ' + i : 'Your name'}{!i && <small>Commissioner</small>}</span>
+      <input value={value} aria-label={i ? 'Friend ' + i : 'Your name'} placeholder={i ? 'Name' : 'Your name'} autoComplete={i ? 'off' : 'nickname'}
+        maxLength={32} required={!i} disabled={sending || uncertain} autoCapitalize="words"
+        enterKeyHint={i && i + 1 < count ? 'next' : 'done'}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && friends.current?.open && i + 1 < count) {
+            event.preventDefault();
+            body.current?.querySelectorAll('input')[i + 1]?.focus();
+          }
+        }}
+        onChange={event => { setError(''); setNames(names.with(i, event.target.value)); }} />
+    </label>;
+  }
+
+  return <Modal className="league-dialog" title={naming ? 'Set up your group' : 'Create league'} onClose={() => { if (!sending) onClose(); }}>
     <form onSubmit={submit} aria-busy={sending}>
       <div className="league-body" ref={body} tabIndex={-1}>
         {naming ? <>
           <div>
             <h3>{name.trim()} · {count} managers</h3>
-            <p className="league-hint">Manager names and count are final. Leave a name blank to use the friend label shown.</p>
+            <p className="league-hint">You have {count - 1} {count === 2 ? 'spot' : 'spots'} for friends. The manager limit is fixed once you create the league.</p>
           </div>
-          <div className="league-names">
-            {names.slice(0, count).map((value, i) => <label key={i}>
-              <span>{i ? 'Friend ' + i : 'Your name'}{!i && <small>Commissioner</small>}</span>
-              <input value={value} aria-label={i ? 'Friend ' + i : 'Your name'} placeholder={i ? 'Name' : 'Your name'} autoComplete={i ? 'off' : 'nickname'}
-                maxLength={32} required={!i} disabled={sending || uncertain} autoCapitalize="words"
-                enterKeyHint={i + 1 < count ? 'next' : 'done'}
-                onKeyDown={event => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && i + 1 < count) {
-                    event.preventDefault();
-                    body.current?.querySelectorAll('input')[i + 1]?.focus();
-                  }
-                }}
-                onChange={event => { setError(''); setNames(names.with(i, event.target.value)); }} />
-            </label>)}
+          <div className="league-names">{managerField(names[0], 0)}</div>
+          <div className="league-inviting">
+            <h3>One link for the group</h3>
+            <p>After setup, choose <strong>Invite managers</strong> and share a link in your group chat. Friends enter their own names and claim an open spot.</p>
           </div>
-          <p className="league-hint">Set draft order and scoring next. Share a private link with each friend from Home.</p>
+          <details ref={friends} className="league-friends">
+            <summary>Enter friends’ names yourself <small>Optional</small></summary>
+            <p className="league-hint">Leave any field blank to use its label. To reserve a spot for someone, create their private link before sharing the group link. A name alone doesn’t reserve a spot.</p>
+            <div className="league-names">{names.slice(0, count).map((value, i) => i ? managerField(value, i) : null)}</div>
+          </details>
         </> : <>
           <PlayoffField {...data} />
           <label className="league-title">League name

@@ -6,7 +6,8 @@ import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/doma
 import type { LeagueState } from '@howieszn/domain';
 import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
-import type { CommandResult, LeagueSummary, ManagerAccess } from './storage.ts';
+import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
+import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 
 export const VIEWER_ID = 'alex';
 // The original preview league remains the home of the shared commissioner sign-in.
@@ -72,6 +73,7 @@ export function invalidSession(actorId?: string): RequestError {
 
 export interface AccessRow {
   manager_id: string;
+  claimed: number | boolean;
   invite_expires_at: number | string | null;
   session_expires_at: number | string | null;
 }
@@ -81,7 +83,13 @@ export function accessSummary(state: LeagueState, rows: AccessRow[], now: number
   }
   return eligibleManagers(state).map(({ id }) => {
     const row = rows.find(entry => entry.manager_id === id);
-    return { managerId: id, inviteExpiresAt: active(row?.invite_expires_at), sessionExpiresAt: active(row?.session_expires_at) };
+    // Older revocations deleted the row, but a manager with draft history
+    // (including private queues) still owns that spot.
+    const membership = state.fixture ? {} : {
+      claimed: Boolean(row?.claimed || row?.session_expires_at || state.audit.some(event => event.actorId === id)
+        || state.teams.some(team => team.managerId === id && state.draft.queues[team.id]?.length)),
+    };
+    return { managerId: id, inviteExpiresAt: active(row?.invite_expires_at), sessionExpiresAt: active(row?.session_expires_at), ...membership };
   });
 }
 
@@ -105,7 +113,7 @@ export class LeagueStore {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version > 4) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
+    if (version.user_version > 5) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
     this.db.exec(`
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
@@ -133,6 +141,15 @@ export class LeagueStore {
     // correction window. Existing explicit values are never overwritten.
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.db.exec(`CREATE TABLE IF NOT EXISTS group_invites (
+        league_id TEXT PRIMARY KEY REFERENCES leagues(id), invite_hash TEXT NOT NULL, expires_at INTEGER NOT NULL
+      )`);
+      if (!this.db.prepare("SELECT 1 FROM pragma_table_info('manager_access') WHERE name = 'claimed'").get()) {
+        // V4 sign-out left both hashes null. A pending invitation alone does
+        // not establish membership, so those spots stay held until expiry.
+        this.db.exec(`ALTER TABLE manager_access ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
+          UPDATE manager_access SET claimed = 1 WHERE session_hash IS NOT NULL OR invite_hash IS NULL;`);
+      }
       const rows = this.db.prepare(`SELECT id, state_json FROM leagues
         WHERE json_extract(state_json, '$.fixture') = 1
         AND json_type(state_json, '$.rules.correctionWindowHours') IS NULL`).all() as unknown as { id: string; state_json: string }[];
@@ -140,7 +157,7 @@ export class LeagueStore {
         const state = JSON.parse(row.state_json) as LeagueState;
         if (addCorrectionDefault(state)) this.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(state), row.id);
       }
-      this.db.exec('PRAGMA user_version = 4; COMMIT;');
+      this.db.exec('PRAGMA user_version = 5; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
     if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(this.leagueId)) {
       const seed = structuredClone(options.seed ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
@@ -199,9 +216,10 @@ export class LeagueStore {
       this.db.prepare('DELETE FROM commissioner_sessions WHERE league_id = ? AND session_hash = ?').run(DEFAULT_LEAGUE_ID, sessionHash);
     });
   }
-  issueInvite(managerId: string, inviteHash: string, expiresAt: number): void {
+  issueInvite(managerId: string, inviteHash: string, expiresAt: number, expectedClaimed?: boolean): void {
     this.write(state => {
       requireManager(state, managerId);
+      if (expectedClaimed !== undefined) checkMembership(this.accessRows(state, this.now()), managerId, expectedClaimed);
       requireGrant(inviteHash, expiresAt, this.now());
       this.db.prepare(`INSERT INTO manager_access (league_id, manager_id, invite_hash, invite_expires_at)
         VALUES (?, ?, ?, ?) ON CONFLICT (league_id, manager_id) DO UPDATE SET
@@ -213,7 +231,7 @@ export class LeagueStore {
     return this.write(state => {
       const now = this.now();
       requireGrant(sessionHash, expiresAt, now);
-      const row = this.db.prepare(`UPDATE manager_access SET invite_hash = NULL, invite_expires_at = NULL,
+      const row = this.db.prepare(`UPDATE manager_access SET claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
         session_hash = ?, session_expires_at = ? WHERE league_id = ? AND invite_hash = ? AND invite_expires_at > ?
         RETURNING manager_id`).get(sessionHash, expiresAt, this.leagueId, inviteHash, now);
       if (!row) throw invalidInvite();
@@ -231,15 +249,71 @@ export class LeagueStore {
     return this.write(() => this.db.prepare(`UPDATE manager_access SET session_hash = NULL, session_expires_at = NULL
       WHERE league_id = ? AND session_hash = ?`).run(this.leagueId, sessionHash).changes === 1);
   }
-  revokeAccess(managerId: string): void {
+  revokeAccess(managerId: string, expectedClaimed?: boolean): void {
     this.write(state => {
       requireManager(state, managerId);
-      this.db.prepare('DELETE FROM manager_access WHERE league_id = ? AND manager_id = ?').run(this.leagueId, managerId);
+      if (expectedClaimed !== undefined) checkMembership(this.accessRows(state, this.now()), managerId, expectedClaimed);
+      this.db.prepare(`UPDATE manager_access SET invite_hash = NULL, invite_expires_at = NULL,
+        session_hash = NULL, session_expires_at = NULL WHERE league_id = ? AND manager_id = ?`).run(this.leagueId, managerId);
     });
   }
+  private accessRows(state: LeagueState, now: number): ManagerAccess[] {
+    const rows = this.db.prepare('SELECT manager_id, claimed, invite_expires_at, session_expires_at FROM manager_access WHERE league_id = ?').all(this.leagueId);
+    return accessSummary(state, rows as unknown as AccessRow[], now);
+  }
   accessList(): ManagerAccess[] {
-    const rows = this.db.prepare('SELECT manager_id, invite_expires_at, session_expires_at FROM manager_access WHERE league_id = ?').all(this.leagueId);
-    return accessSummary(this.load(), rows as unknown as AccessRow[], this.now());
+    return this.accessRows(this.load(), this.now());
+  }
+  private groupRow(): GroupInviteRow | undefined {
+    return this.db.prepare('SELECT invite_hash, expires_at FROM group_invites WHERE league_id = ?').get(this.leagueId) as unknown as GroupInviteRow | undefined;
+  }
+  groupInviteHash(): string | null {
+    const row = this.groupRow();
+    return row && Number(row.expires_at) > this.now() ? row.invite_hash : null;
+  }
+  groupMembership(hash?: string): { group: GroupInfo; access: ManagerAccess[] } {
+    return this.write(state => {
+      const now = this.now();
+      const access = this.accessRows(state, now);
+      return { group: groupStatus(state, access, this.groupRow(), now, hash), access };
+    });
+  }
+  issueGroupInvite(hash: string, expiresAt: number): void {
+    this.write(state => {
+      const now = this.now();
+      requireGrant(hash, expiresAt, now);
+      requireOpening(groupStatus(state, this.accessRows(state, now), undefined, now));
+      this.db.prepare(`INSERT INTO group_invites (league_id, invite_hash, expires_at) VALUES (?, ?, ?)
+        ON CONFLICT (league_id) DO UPDATE SET invite_hash = excluded.invite_hash, expires_at = excluded.expires_at`)
+        .run(this.leagueId, hash, expiresAt);
+    });
+  }
+  revokeGroupInvite(): void {
+    this.write(() => {
+      this.db.prepare('DELETE FROM group_invites WHERE league_id = ?').run(this.leagueId);
+    });
+  }
+  redeemGroupInvite(hash: string, name: string, sessionHash: string, expiresAt: number) {
+    return this.write(state => {
+      const now = this.now();
+      requireGrant(sessionHash, expiresAt, now);
+      const access = this.accessRows(state, now);
+      const result = claimSpot(state, access, this.groupRow(), now, hash, name);
+      this.db.prepare(`INSERT INTO manager_access (league_id, manager_id, claimed, session_hash, session_expires_at)
+        VALUES (?, ?, 1, ?, ?) ON CONFLICT (league_id, manager_id) DO UPDATE SET
+        claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
+        session_hash = excluded.session_hash, session_expires_at = excluded.session_expires_at`)
+        .run(this.leagueId, result.managerId, sessionHash, expiresAt);
+      this.publish(state, 'manager.join', now);
+      return result;
+    });
+  }
+  private publish(state: LeagueState, type: string, now: number) {
+    const update = this.db.prepare('UPDATE leagues SET revision = ?, state_json = ? WHERE id = ? AND revision = ?')
+      .run(state.revision, JSON.stringify(state), this.leagueId, state.revision - 1);
+    if (update.changes !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
+    this.db.prepare('INSERT INTO events (league_id, revision, type, summary, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(this.leagueId, state.revision, type, publicSummary(type), now);
   }
   command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string): CommandResult {
     const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
@@ -269,11 +343,7 @@ export class LeagueStore {
         if (active) throw managerAccessActive();
       }
       const changed = next.revision !== current.revision;
-      if (changed) {
-        this.db.prepare('UPDATE leagues SET revision = ?, state_json = ? WHERE id = ? AND revision = ?').run(next.revision, JSON.stringify(next), this.leagueId, current.revision);
-        // Public summaries intentionally omit command payloads and private queue contents.
-        this.db.prepare('INSERT INTO events (league_id, revision, type, summary, created_at) VALUES (?, ?, ?, ?, ?)').run(this.leagueId, next.revision, request.command.type, publicSummary(request.command.type), this.now());
-      }
+      if (changed) this.publish(next, request.command.type, commandTime);
       // The internal poller may deliver the same scoreboard all day. Persist
       // receipts for actual feed changes and every user command.
       if (changed || request.command.type !== 'nfl.sync') {
@@ -298,6 +368,7 @@ export function addCorrectionDefault(state: LeagueState): boolean {
 
 export function publicSummary(type: string): string {
   const summaries: Record<string, string> = {
+    'manager.join': 'A manager joined the league.',
     'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
     'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.', 'draft.queue': 'A private team queue was updated.',
     'draft.clock': 'Pick clock updated.', 'draft.expire': 'Time expired. The server resolved the pick.',

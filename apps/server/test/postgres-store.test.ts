@@ -299,7 +299,7 @@ test('PostgreSQL: concurrent boot seeds once and existing settings are not overw
     assert.equal((await stores[0].load()).rules.correctionWindowHours, 24);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4, 5]);
   } finally { await f.cleanup(); }
 });
 
@@ -318,7 +318,7 @@ test('PostgreSQL: simultaneous first boot initializes an empty namespace without
     assert.equal(first.revision, 0);
     assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4, 5]);
   } finally { await f.cleanup(); }
 });
 
@@ -334,7 +334,7 @@ test('PostgreSQL: fixture migration adds only missing correction defaults and re
     const duplicate = await migrated.command({ commandId: 'before-migration', expectedRevision: 0, command: { type: 'league.rename', name: 'Preserve legacy history' } });
     assert.equal(duplicate.envelope.duplicate, true);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
-    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (5, $1)`, [NOW]);
+    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (6, $1)`, [NOW]);
     await assert.rejects(f.open(), /newer than this application/);
     assert.deepEqual(await migrated.load(), before);
   } finally { await f.cleanup(); }
@@ -396,7 +396,7 @@ test('PostgreSQL: migrating and restarting preserve distinct manager receipts an
     await f.store.command(alex);
     await f.close(f.store);
     // Recreate the previous schema in this test's isolated namespace.
-    await f.admin.query(`DROP TABLE ${f.quoted}.manager_access; DELETE FROM ${f.quoted}.schema_migrations WHERE version = 3`);
+    await f.admin.query(`DROP TABLE ${f.quoted}.manager_access; DELETE FROM ${f.quoted}.schema_migrations WHERE version IN (3, 5)`);
     const migrated = await f.open();
     assert.equal((await migrated.command(alex)).envelope.duplicate, true);
     await migrated.issueInvite('jordan', 'invite', NOW + 10);

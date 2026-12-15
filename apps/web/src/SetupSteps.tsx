@@ -88,7 +88,7 @@ export function ManagersStep({ fixed, count, savedCount, active, privateRun, onC
 }) {
   const check = useSeatCheck(active && !privateRun && !fixed);
   return <>
-    {fixed ? <p className="su-info">You chose these managers when you created the league. Adjust their order or swap individual seats below.</p> : <fieldset className="su-choices su-count">
+    {fixed ? <p className="su-info">The manager count is fixed. Friends who join by group link fill open spots. Adjust the order or swap individual seats below.</p> : <fieldset className="su-choices su-count">
       <legend>How many managers will play?</legend>
       <div>{seats.map(n => <label key={n}>
         <input type="radio" name="count" value={n} aria-label={n + ' managers'} checked={count === n}

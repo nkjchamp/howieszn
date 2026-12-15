@@ -16,6 +16,16 @@ export interface ManagerAccess {
   managerId: string;
   inviteExpiresAt: number | null;
   sessionExpiresAt: number | null;
+  /** A real league membership outlives all browser sessions. */
+  claimed?: boolean;
+}
+export interface GroupInfo {
+  name: string;
+  managerCount: number;
+  openCount: number;
+  claimedCount: number;
+  expiresAt: number | null;
+  closed: boolean;
 }
 
 /** Both local SQLite and managed PostgreSQL expose the same committed view. */
@@ -30,11 +40,16 @@ export interface LeagueStorage {
   createCommissionerSession?(sessionHash: string, expiresAt: number): Awaitable<void>;
   commissionerSessionExpiry?(sessionHash: string): Awaitable<number | null>;
   endCommissionerSession?(sessionHash: string): Awaitable<void>;
-  issueInvite?(managerId: string, inviteHash: string, expiresAt: number): Awaitable<void>;
+  issueInvite?(managerId: string, inviteHash: string, expiresAt: number, expectedClaimed?: boolean): Awaitable<void>;
   redeemInvite?(inviteHash: string, sessionHash: string, expiresAt: number): Awaitable<string>;
+  groupMembership?(hash?: string): Awaitable<{ group: GroupInfo; access: ManagerAccess[] }>;
+  groupInviteHash?(): Awaitable<string | null>;
+  issueGroupInvite?(hash: string, expiresAt: number): Awaitable<void>;
+  revokeGroupInvite?(): Awaitable<void>;
+  redeemGroupInvite?(hash: string, name: string, sessionHash: string, expiresAt: number): Awaitable<{ managerId: string; revision: number }>;
   resolveSession?(sessionHash: string): Awaitable<string | null>;
   endSession?(sessionHash: string): Awaitable<boolean>;
-  revokeAccess?(managerId: string): Awaitable<void>;
+  revokeAccess?(managerId: string, expectedClaimed?: boolean): Awaitable<void>;
   accessList?(): Awaitable<ManagerAccess[]>;
   events(since: number, limit?: number): Awaitable<EventPage>;
   close(): Awaitable<void>;
