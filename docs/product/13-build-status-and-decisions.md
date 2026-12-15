@@ -1,6 +1,14 @@
-# Local foundation: implementation and next decisions
+# Implementation and next decisions
 
-The [protected Render preview](https://howieszn-preview.onrender.com) runs React web and PostgreSQL with fictional NFL data. Local development uses SQLite. Expo/React Native shares the TypeScript rules. The user verified sign-in, Connected status, two-tab updates and reload persistence on November 11, 2026. Public checks on December 13 verified the releases listed in the [deployment guide](../deployment/hosted-preview.md). Authenticated rehearsals of the new features used isolated data.
+## Current web release · December 15, 2026
+
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, invitation links, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The latest full run passed 200 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+## Earlier demo foundation
+
+The following records the December 14 baseline. Its fixture and test counts describe that release.
+
+The [protected Render preview](https://howieszn-preview.onrender.com) ran React web and PostgreSQL with fictional NFL data. Local development uses SQLite. Expo/React Native shares the TypeScript rules. The user verified sign-in, Connected status, two-tab updates and reload persistence on November 11, 2026. Public checks on December 13 verified the releases listed in the [deployment guide](../deployment/hosted-preview.md). Authenticated rehearsals of the new features used isolated data.
 
 Run instructions are in the [repository README](../../README.md). The [technical plan](11-technical-plan.md) describes architectural boundaries; this report distinguishes executable behavior from future product scope.
 

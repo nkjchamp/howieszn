@@ -1,6 +1,6 @@
 # Sports-data evaluation and procurement checklist
 
-Status: research prepared; official-page access blocked. No vendor has been selected, contacted, licensed, or purchased. No key has been requested or tested. This evaluation supports the user's instruction to compare providers and pricing before choosing.
+The December 15, 2026 [private pilot](16-nfl-leagues.md#data-and-operating-limits) reads ESPN public game and standings endpoints and nflverse roster and production files. Both sources refreshed successfully on Render. There is no purchase, paid key or contractual service guarantee. Commercial provider selection, rights, pricing and procurement remain open. The earlier access results below describe research into paid vendors.
 
 ## Evidence and access limitation
 

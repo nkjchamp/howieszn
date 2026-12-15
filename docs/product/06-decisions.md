@@ -35,6 +35,18 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C27 | Prepare a protected hosted preview reachable from the user's browser | User selected hosted preview after this chat's cloud viewer proved inaccessible; no current hosting account, prior Vercel experience. Hosting charges and account access remain external prerequisites |
 | C28 | Use Render with managed PostgreSQL for the first lasting cloud environment, initially serving React and the API together | User approved the architecture after comparing setup effort and future needs. The local SQLite workflow remains available; hosting account connection and displayed charges are user steps |
 
+## Private NFL pilot · December 15, 2026
+
+The head of product requested playable private leagues with link invitations, real projected playoff rosters, live drafts, scoring and statistics. The [pilot play guide](16-nfl-leagues.md) records the decisions in effect for NFL leagues. The earlier fixture decisions below continue to describe the demo.
+
+| Decision | Why |
+| --- | --- |
+| Keep one commissioner sign-in, separate leagues, named managers and a unique one-time link per friend. | Friends join without the host password. Sessions last 90 days to cover the tournament. |
+| Use the seven current playoff seeds per conference. Freeze the draft pool at draft start. | Friends can draft early with explicit qualification risk or wait for the official field. |
+| Default to 90 seconds. Finish outstanding picks at playoff kickoff even when paused. | Missing managers cannot stall the league indefinitely or use visible game results to make late picks. |
+| Keep weekly NFL stats separate from playoff points. Confirm results only after complete final scores. | Managers can see how their rules score real games before the bracket starts. |
+| Suggest replacements for eliminated players, byes and empty slots. Require Save lineup. | Managers can review legal swaps without automatically spending a shared reserve. |
+
 ## Implementation decisions · December 13, 2026
 
 | Decision | Reason and evidence |

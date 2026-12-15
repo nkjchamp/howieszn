@@ -1,11 +1,12 @@
 # Product foundation
 
-Working product foundation. These documents guide product decisions, design exploration, and the user-authorized local implementation. Target: ready before the 2027 NFL season, with an optional January 2027 NFL playoffs pilot if ready. Exact release dates and delivery estimates remain unset; quality gates govern release. See the [repository README](../../README.md) to run the working local app.
+The [private NFL pilot](16-nfl-leagues.md) is live on mobile and desktop web. These documents guide implementation and future product decisions. The first tournament is the January 2027 postseason. A broader release is targeted before the 2027 NFL season. See the [repository README](../../README.md) to run the working local app.
 
-The first audience is established friends leagues with unusual rules. Native mobile is the daily experience. Desktop web is a first-class experience for commissioner league setup, draft day for every member, and game-day power use. Its draft client must be designed specifically for desktop. League history is a migration requirement.
+The first audience is established friends leagues with unusual rules. Mobile web is available today. A native daily experience remains a goal. Desktop web is a first-class experience for commissioner league setup, draft day for every member, and game-day power use. Its draft client must be designed specifically for desktop. League history is a migration requirement.
 
 | Artifact | Purpose |
 | --- | --- |
+| [16 — Private NFL leagues](16-nfl-leagues.md) | Current play guide, playoff field, invitations, draft safeguards, live scoring and end-to-end checks |
 | [Release log](CHANGELOG.md) | Dated changes, screenshots and walkthroughs. Also available in the [web preview](https://howieszn-preview.onrender.com/updates) |
 | [01 — Product brief](01-product-brief.md) | Audience, product promise, platform responsibilities, and success |
 | [02 — League and rules model](02-league-rules-model.md) | Vocabulary, composition, lifecycle, and worked rule examples |
@@ -32,7 +33,7 @@ Start with the brief, then review the worked QB rule and import prototype. Those
 - **Open:** a decision still needed.
 - **Unverified:** a factual capability or assumption that needs evidence.
 
-The import prototype uses fictional data; no importer has been implemented. The local application has automated domain/HTTP/WebSocket tests, fixture scoring/replay, browser scenario checks, and iOS/Android bundle exports; [13](13-build-status-and-decisions.md) records exact scope. No customer interviews, usability sessions, live provider integration, migration execution, production performance test, or physical-native-device interaction test has been conducted. WTII's actual rules have not been supplied. The linked Reddit discussion was inaccessible during the earlier planning session; no ideas here are attributed to it.
+The import prototype uses fictional data; no importer has been implemented. The hosted service reads ESPN and nflverse data. See the [private league guide](16-nfl-leagues.md) for verification and operating limits. No customer interviews, usability sessions, migration execution, production performance test, or physical-native-device interaction test has been conducted. WTII's actual rules have not been supplied. The linked Reddit discussion was inaccessible during the earlier planning session; no ideas here are attributed to it.
 
 ## Working practice
 

@@ -1,0 +1,41 @@
+# Private NFL leagues on web
+
+[Play on a phone or desktop](https://howieszn-preview.onrender.com/) · [Device test log](https://howieszn-preview.onrender.com/updates) · [Release history](CHANGELOG.md)
+
+The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. The example league remains available under **My leagues** for a full rehearsal with simulated results.
+
+## First game with friends
+
+1. Name the league, choose 2, 4, 8 or 16 managers and enter each name. The first manager is the commissioner. Choose names carefully because this release fixes those seats at creation. Each manager gets the same number of teams and picks.
+2. Use **Set Up** to change the default 90-second clock, custom order, scoring or reserve rules. Each of the 16 teams occupies a unique seat. The snake draft reverses every round. Settings save separately from invitations.
+3. In **Invite managers**, make one link per friend. Copy it or use the device share sheet. Send it privately. Links work once for 24 hours. A friend should tap **Join league** in their preferred browser. They need no commissioner password. One browser session per manager lasts up to 90 days. Generate a fresh link to switch devices. Redeeming the replacement ends the old session. Revoke access to end both active and pending access.
+4. Open **Draft → View players & queue**. Each team has its own private queue. **Practice draft** lets a manager try the current pool and their own seats against simulated opponents without making league picks. A private practice draft keeps the original player snapshot until a new practice starts.
+5. Check who has joined, then start the draft. Pick six starters for each team over 96 turns. A timeout takes the first legal player on that team's queue and falls back to the remaining eligible player with the highest draft rank. The clock continues when browsers close. A paused draft can change the timer. With the clock off the commissioner can confirm one automatic pick for an absent manager.
+6. Visit **Matchups** before January to follow current NFL games. Tap a game or choose **Player stats**. Search the draft pool, filter to starters and expand a player to check raw statistics and points under the league’s own rules. Regular-season scores never settle playoff matchups.
+7. During the playoffs, use **Teams** to set starters before kickoff. Tap a matchup to inspect its score. Once every game in a round has a complete final box score, the commissioner confirms each result and opens the next round. If points tie, more surviving NFL starters wins. A remaining tie needs a commissioner decision and recorded reason.
+8. After a win, check inherited players. **Review swaps** suggests reserves for empty slots, eliminated players and byes. It preserves players still in play and can move flex starters to free a slot. **Use swaps** previews the changes in the editor. **Save lineup** publishes them. Review current injury news independently.
+9. After the last result, choose **Crown champion**. The season remains available for review. Start a separate league without clearing the old draft, scores or history.
+
+## Competition decisions
+
+- The projected field answers who would qualify if the season ended now. It follows the AFC and NFC playoff seeds, including division leaders and tiebreakers. The two No. 1 seeds have a Wild Card bye. The draft pool follows field and roster changes until draft start. A pre-draft queue drops players who leave the pool.
+- Drafting early carries risk. The draft pool freezes when the commissioner starts the draft. If the official field changes, players on teams that missed the playoffs earn zero. A newly qualifying team does not replace anyone already picked. Managers who want a confirmed pool should wait for the final standings.
+- At the first recorded playoff kickoff, the server closes unfinished drafts using queues and rank, including paused or untimed drafts. A stored deadline survives a restart. A late live or final game also triggers closure. A missing upstream schedule can delay detection.
+- Ranking uses regular-season production and moves players inactive in their last game behind active players. PPR rates are reference stats. Your scoring overrides apply to fantasy results. [Roster sources and ranking details](../../apps/server/src/nfl-data/README.md) explain the calculation.
+- Team benches transfer the defeated roster. Shared benches transfer defeated starters and leave other reserves with their manager. Suggestions respect the shared assignment deadline and individual kickoff locks. The commissioner can set the automatic correction window from 24 to 48 hours. It closes at the next round’s kickoff if that comes first. Later changes that affect published results go to review.
+- NFL team-win points are optional. Individual players qualify through a passing, receiving, rushing, kicking, fumble or return entry in the game summary. A defense qualifies as a unit. This is a box-score participation rule. A player who only blocks may have no entry. Team defense touchdowns use the provider’s recorded total.
+
+## Data and operating limits
+
+The protected web service reads [ESPN standings](https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season=2026), [nflverse](https://github.com/nflverse/nflverse-data/releases), the [NFL scoreboard](https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard) and [game summaries](https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=401772988). Live games normally poll every 30 seconds. The server sends playoff score changes over WebSockets. The regular-season view checks independently every 30 seconds while visible. Provider, network and browser delays can add time.
+
+On startup a dated Week 14 field is available before the first successful refresh. Only announced playoff pairings with valid kickoff times appear as games. When a box score is unavailable, previously recorded playoff player facts stay saved and incomplete matchups remain provisional. Final scores can change with later box-score revisions. No external credentials or paid data plan were added. Public endpoints can change without notice. A commercial launch still needs a rights and service-level review.
+
+This release supports a private commissioner and invited friends on mobile and desktop web. People with the commissioner password control every league on the installation. Friends see only their invitation’s league. Membership recovery uses a new invitation. The native client still targets development. No login emails, public signup or paid scoring guarantee are included.
+
+## Verification on December 15, 2026
+
+- TypeScript, production web build, native export and 200 automated checks passed with disposable PostgreSQL 18. No tests skipped.
+- With separate Chromium profiles on local HTTPS and WSS, a commissioner created a four-manager league. An invited manager joined, queued players and picked from a second browser. A queue edit during the commissioner’s pick confirmation preserved the intended pick. Both saw pause and reconnect. The regular-season view used captured ESPN Week 14 data. No points entered the bracket.
+- An isolated rehearsal used the 2025 NFL field and all 13 postseason games played in January and February 2026. Each supported manager count completed 96 unique picks and reached a champion. In a two-browser PostgreSQL run both saw the same 65.80 to 61.20 Wild Card result, followed by 15 settled matchups and an archived champion. A separate run stopped after Wild Card to verify inherited player suggestions, discard, save, reload and the other browser’s roster.
+- The [deployment record](../deployment/hosted-preview.md) covers public health checks. No picks, test invitations or scored rehearsals were entered into the hosted league. The current NFL playoffs have yet to start.
