@@ -2,7 +2,7 @@
 
 ## Current web release · December 15, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, invitation links, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The latest full run passed 200 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The latest full run passed 207 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
 
 ## Earlier demo foundation
 

@@ -2,7 +2,7 @@
 
 The selected architecture is one Render Node application serving React, HTTP commands, and WebSockets, with a managed PostgreSQL database. The user approved this approach to keep setup straightforward and preserve a path to background workers and real leagues. Local development retains SQLite. Both adapters share the same rules, command/revision contracts, and clients.
 
-The preview password grants commissioner access to all hosted leagues. Keep it private. The original demo league still uses fictional games. Choose **Create league** on Home for [real NFL leagues](../product/16-nfl-leagues.md) with isolated rosters, seats, rooms and clocks. Each invited friend receives their own [private link](../../README.md#invite-a-manager-on-web).
+The preview password grants commissioner access to all hosted leagues. Keep it private. The original demo league still uses fictional games. Choose **Create league** on Home for [real NFL leagues](../product/16-nfl-leagues.md) with isolated rosters, seats, rooms and clocks. Use [one group link](../../README.md#invite-a-manager-on-web) before the draft or private links for reservations and recovery.
 
 ## Live preview and verification
 
@@ -25,6 +25,9 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-14.2 | `08d1d58aac2f` | [Position scoring](../product/13-build-status-and-decisions.md#position-scoring) restores base inheritance after deselection and clears the custom badge |
 | 2026-12-15.1 | `e536ee6fed08` | Separate NFL leagues, friends’ invitations, projected playoff rosters, weekly stats and live postseason scoring |
 | 2026-12-15.2 | `4f38109c652d` | Draft cutoff at first kickoff, concurrent queue edits during pick review and lineup swap suggestions |
+| 2026-12-15.3 | `e20ac3647239` | [Group signup](../product/16-nfl-leagues.md#inviting-friends), live capacity, private reservations and permanent membership |
+
+The December 15 group release returned HTTP 200 with the matching release and commit on `/healthz?nfl=1`. All three NFL feeds reported successful refreshes, with 14 projected clubs and 252 draft options. The public home, sign-in, practice, setup, order, scoring and updates routes showed the commissioner form. The invitation page without a token showed **Invitation unavailable**. The signed-in signup and draft rehearsals ran on isolated PostgreSQL 18. No hosted manager spots were used for testing.
 
 The user deployed revision `97e2c10` through Render and confirmed the following live browser checks on November 11, 2026:
 
@@ -86,7 +89,7 @@ The preview gate, exact origin, and built web directory are validated before con
 
 A signed-out browser navigating to the homepage sees the same form as [the direct sign-in URL](https://howieszn-preview.onrender.com/sign-in). The direct URL also works when an embedded browser omits HTML request headers. A standard form posts to `/sign-in` from the configured origin. Valid credentials create a seven-day HttpOnly, SameSite=Lax cookie with Secure enabled on the HTTPS preview. Signing out ends this browser's session across its open tabs. Other devices stay connected. Basic credentials remain supported for compatible clients. Unauthenticated API requests still return HTTP 401.
 
-Managers open `/api/join` with a league UUID in the query string for NFL leagues. The demo uses the same route without a league parameter. Opening the page does not redeem an invitation. The browser reads a one-time token from the URL fragment and clears it. The explicit join action exchanges it via a same-origin POST for a Secure, HttpOnly cookie. Keep invitation URLs out of logs, tickets and screenshots.
+Managers open `/api/join` with a league UUID in the query string for NFL leagues. The demo uses the same route without a league parameter. The browser reads the token from the URL fragment and clears it. For a group link, a same-origin POST to `/api/join/preview` validates the token and returns the league name and capacity. It does not claim a spot. Only the explicit join action exchanges the token via a same-origin POST for a Secure, HttpOnly cookie. Keep invitation URLs out of logs, tickets and screenshots.
 
 Public allowed origins must use HTTPS and contain only scheme, hostname, and optional port, without a path or trailing slash. Loopback HTTP is supported for local testing. A custom domain requires updating the configured origin before using commands or WebSockets through that domain.
 
@@ -94,9 +97,11 @@ Public allowed origins must use HTTPS and contain only scheme, hostname, and opt
 
 PostgreSQL stores JSONB league snapshots, command receipts, revision events, and schema migrations. Every command locks the league row and atomically commits its accepted state, receipt, and event. Repeated command IDs resolve before stale-revision rejection; a failed transaction rolls back all related writes. Restarting preserves accepted state and original command identity.
 
-Schema version 3 adds manager access records. Version 4 adds separate commissioner sessions per browser. Only token hashes are stored. Changing the preview credentials invalidates existing commissioner cookies. Legacy commissioner command IDs remain valid and manager receipts are scoped by actor. Earlier binaries reject the newer schema. For rollback, use a compatible build or forward fix and preserve the database.
+Schema version 3 adds manager access records. Version 4 adds separate commissioner sessions per browser. Version 5 adds a permanent membership flag and one group invitation record per league. Signup locks the league, checks the current link, draft phase, membership, reservations and display name, then saves the manager, team names, session and join event in the same transaction. The migration carries forward identifiable memberships, including expired and signed-out sessions. Manager history and existing queues also protect a spot from reassignment. Old revocations that left no record cannot be reconstructed.
 
-The cloud preview retains the demo and creates a new row per private league. The root commissioner session is shared. Manager sessions, invitations, receipts, events, deadlines and WebSocket changes are scoped to the selected league. Restart loads each saved league and restores outstanding draft timers. The existing version 4 schema handles multiple leagues. It does not copy or delete the existing local SQLite database. If actual SQLite records later need transferring, migrate snapshots, revisions, receipts, and events together through a reviewed paused-write cutover.
+Private invitations and sessions store only token hashes. Group invitations store a random nonce and expiry. The protected preview signs the nonce and league ID with a separate HMAC domain so the commissioner can recover the same link after a restart. Changing preview credentials invalidates existing commissioner cookies and previously shared group links. Use **Show group link** to share the newly signed URL. Legacy commissioner command IDs remain valid and manager receipts are scoped by actor. Earlier binaries reject the newer schema. For rollback, use a compatible build or forward fix and preserve the database.
+
+The cloud preview retains the demo and creates a new row per private league. The root commissioner session is shared. Manager sessions, invitations, receipts, events, deadlines and WebSocket changes are scoped to the selected league. Restart loads each saved league and restores outstanding draft timers. The hosted migration leaves the local SQLite database untouched. If actual SQLite records later need transferring, migrate snapshots, memberships, revisions, receipts, and events together through a reviewed paused-write cutover.
 
 Keep the preview application at one instance. PostgreSQL protects writes from independent stores, but current WebSocket broadcasts are process-local. Multiple API instances or a scoring worker will require shared delivery/fanout over the durable events, with reconnect recovery. Multi-commissioner accounts and distributed scheduling remain separate work.
 

@@ -6,15 +6,23 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 
 ## First game with friends
 
-1. Name the league, choose 2, 4, 8 or 16 managers and enter each name. The first manager is the commissioner. Choose names carefully because this release fixes those seats at creation. Each manager gets the same number of teams and picks.
+1. Name the league, choose 2, 4, 8 or 16 managers including yourself and enter your name. You are the commissioner. The manager count is fixed at creation. Each manager gets the same number of teams and picks. You can leave your friends’ names blank.
 2. Use **Set Up** to change the default 90-second clock, custom order, scoring or reserve rules. Each of the 16 teams occupies a unique seat. The snake draft reverses every round. Settings save separately from invitations.
-3. In **Invite managers**, make one link per friend. Copy it or use the device share sheet. Send it privately. Links work once for 24 hours. A friend should tap **Join league** in their preferred browser. They need no commissioner password. One browser session per manager lasts up to 90 days. Generate a fresh link to switch devices. Redeeming the replacement ends the old session. Revoke access to end both active and pending access.
+3. In **Invite managers**, choose **Create group link**. Copy it or use the share sheet to send the same link to your group chat. Friends enter a display name and tap **Join league** in the browser they plan to draft in. They need no commissioner password. Watch the remaining spots and draft seats update as friends join.
 4. Open **Draft → View players & queue**. Each team has its own private queue. **Practice draft** lets a manager try the current pool and their own seats against simulated opponents without making league picks. A private practice draft keeps the original player snapshot until a new practice starts.
 5. Check who has joined, then start the draft. Pick six starters for each team over 96 turns. A timeout takes the first legal player on that team's queue and falls back to the remaining eligible player with the highest draft rank. The clock continues when browsers close. A paused draft can change the timer. With the clock off the commissioner can confirm one automatic pick for an absent manager.
 6. Visit **Matchups** before January to follow current NFL games. Tap a game or choose **Player stats**. Search the draft pool, filter to starters and expand a player to check raw statistics and points under the league’s own rules. Regular-season scores never settle playoff matchups.
 7. During the playoffs, use **Teams** to set starters before kickoff. Tap a matchup to inspect its score. Once every game in a round has a complete final box score, the commissioner confirms each result and opens the next round. If points tie, more surviving NFL starters wins. A remaining tie needs a commissioner decision and recorded reason.
 8. After a win, check inherited players. **Review swaps** suggests reserves for empty slots, eliminated players and byes. It preserves players still in play and can move flex starters to free a slot. **Use swaps** previews the changes in the editor. **Save lineup** publishes them. Review current injury news independently.
 9. After the last result, choose **Crown champion**. The season remains available for review. Start a separate league without clearing the old draft, scores or history.
+
+## Inviting friends
+
+- **Group signup** lasts seven days or until the draft starts. Opening the link shows the league name and available spots. Only tapping **Join league** claims one. In a four-manager league you have room for three friends. If several people submit for the last spot, only the first accepted signup succeeds.
+- **Show group link** lets you copy the same invitation later. Anyone with the link can claim an open spot, including someone it was forwarded to. **Replace group link** invalidates the previous link. **Close group link** stops new signups. Neither affects managers who already joined.
+- **Draft seats** stay attached to each manager spot. A friend whose display name matches an open spot gets that spot. Otherwise they take the next open spot in the original manager list and replace its placeholder name. You can adjust the draft order in **Set Up** until the draft starts.
+- **Private links** reserve specific spots. To guarantee a friend’s seats, make their private link before sending the group link. A name alone cannot hold a spot. A private link works once for 24 hours. Revoking an unused reservation or letting it expire makes the spot available again.
+- **Returning managers** keep their spots even after signing out, expiry or access revocation. Send a fresh private link for their existing spot if they need to switch devices. Redeeming it replaces the previous session. One browser session per manager lasts up to 90 days. Co-managers are unavailable.
 
 ## Competition decisions
 
@@ -35,7 +43,8 @@ This release supports a private commissioner and invited friends on mobile and d
 
 ## Verification on December 15, 2026
 
-- TypeScript, production web build, native export and 200 automated checks passed with disposable PostgreSQL 18. No tests skipped.
+- TypeScript, production web build and 207 automated checks passed with disposable PostgreSQL 18. No tests skipped. The preceding 200-check release also passed native export. Group invitations change only server and web behavior.
+- A [four-manager rehearsal](../validation/group-invites/host.png) on HTTPS and WSS verified copying the same link after reload, replacing and closing it, duplicate names, signup in mobile and desktop Chromium, live counts, a [full league](../validation/group-invites/full.png) and the first two picks. The manager who missed the last spot already had the form open. Automated tests cover all four league sizes, private reservations, schema upgrades and two PostgreSQL connections competing for the final spot.
 - With separate Chromium profiles on local HTTPS and WSS, a commissioner created a four-manager league. An invited manager joined, queued players and picked from a second browser. A queue edit during the commissioner’s pick confirmation preserved the intended pick. Both saw pause and reconnect. The regular-season view used captured ESPN Week 14 data. No points entered the bracket.
 - An isolated rehearsal used the 2025 NFL field and all 13 postseason games played in January and February 2026. Each supported manager count completed 96 unique picks and reached a champion. In a two-browser PostgreSQL run both saw the same 65.80 to 61.20 Wild Card result, followed by 15 settled matchups and an archived champion. A separate run stopped after Wild Card to verify inherited player suggestions, discard, save, reload and the other browser’s roster.
 - The [deployment record](../deployment/hosted-preview.md) covers public health checks. No picks, test invitations or scored rehearsals were entered into the hosted league. The current NFL playoffs have yet to start.

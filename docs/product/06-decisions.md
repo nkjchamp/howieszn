@@ -41,7 +41,9 @@ The head of product requested playable private leagues with link invitations, re
 
 | Decision | Why |
 | --- | --- |
-| Keep one commissioner sign-in, separate leagues, named managers and a unique one-time link per friend. | Friends join without the host password. Sessions last 90 days to cover the tournament. |
+| Let the commissioner share one reusable group link per NFL league, valid for seven days or until draft start. | The group can join from one message without sharing the commissioner's password. The commissioner can show, replace or close the link. |
+| Count the commissioner in the fixed league size. A group signup takes one unclaimed, unreserved spot and its saved draft seats. | Even simultaneous signups cannot exceed the cap. Each manager retains the same number of teams. Co-managers remain out of scope. |
+| Keep one-time private links for reservations and recovery. Membership survives sign-out and session expiry. | A reserved spot stays unavailable to the group for up to 24 hours. Returning managers keep their teams and private queues. Sessions last up to 90 days. |
 | Use the seven current playoff seeds per conference. Freeze the draft pool at draft start. | Friends can draft early with explicit qualification risk or wait for the official field. |
 | Default to 90 seconds. Finish outstanding picks at playoff kickoff even when paused. | Missing managers cannot stall the league indefinitely or use visible game results to make late picks. |
 | Keep weekly NFL stats separate from playoff points. Confirm results only after complete final scores. | Managers can see how their rules score real games before the bracket starts. |

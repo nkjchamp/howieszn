@@ -41,7 +41,7 @@ The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render
 
 ## Play the 2026 NFL postseason
 
-Open Home and choose **Create league**. Name the managers, review their seats and choose **Invite managers**. Each friend gets a private, one-time link. The original demo is still available under **My leagues**. In a new league, use **Matchups** for current NFL scores and player stats. Only playoff games count in the bracket. Read the [play guide](docs/product/16-nfl-leagues.md) for deadlines, scoring decisions, verification and limits.
+Open Home and choose **Create league**. Pick a manager count that includes you. Enter your name, review the draft seats, then choose **Invite managers → Create group link**. Friends can join from one group chat message. The original demo is still available under **My leagues**. In a new league, use **Matchups** for current NFL scores and player stats. Only playoff games count in the bracket. Read the [play guide](docs/product/16-nfl-leagues.md) for deadlines, scoring decisions, verification and limits.
 
 ## Set up the league on web
 
@@ -57,10 +57,10 @@ Open [What’s new](https://howieszn-preview.onrender.com/updates) for a checkli
 
 ## Invite a manager on web
 
-1. Sign in as the commissioner. On **League home**, expand **Invite managers** or the demo’s **Manager access** and create a link for an available manager seat.
-2. Send that link privately. To test both roles yourself, open it in a different browser or private window and tap **Join league**. Anyone with an unused link can claim that seat for up to 24 hours.
-3. Open **My teams** or the **Draft room**. Managers can inspect public rosters, edit their own eligible starters, manage private queues and pick on their turns. The commissioner controls setup and replay.
-4. Refresh status or revoke access from the same panel. Each seat has one session lasting 90 days in NFL leagues and seven days in the demo. Creating a replacement link invalidates earlier unused links. Redeeming it replaces the previous session.
+1. On **League home**, expand **Invite managers**. Choose **Create group link**, then **Copy link** or **Share**. Anyone with the link can enter a name and take an open spot. It works for seven days or until draft start. Use **Show group link** to share it again.
+2. To hold a particular spot for someone, create a private link for that spot first. Send it only to them. Unused private links expire after 24 hours. The demo supports private links under **Manager access**.
+3. To test both roles yourself, open the link in a different browser or private window and tap **Join league**. Managers can inspect rosters, edit their own eligible starters, manage private queues and pick on their turns.
+4. Review the joined and reserved counts in **Invite managers**. Replacing or closing the group link leaves existing members in place. One browser session per manager lasts up to 90 days in NFL leagues and seven days in the demo. Redeeming a fresh private link signs the previous browser out.
 
 The native app still targets the development API. Use mobile web for invitations. Managers do not need the commissioner password. Issue a new private invitation for access recovery.
 
