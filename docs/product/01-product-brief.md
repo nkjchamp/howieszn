@@ -66,6 +66,7 @@ User-supplied references for later evaluation:
 - [daisyUI Blueprint](https://daisyui.com/blueprint/)
 - [TypeUI](https://www.typeui.sh/)
 - [Open Design — Codex Design](https://open-design.ai/agents/codex-design/)
+- [Liquid Glass UI](https://liquidglass.onemorethink.dev/)
 
 These links are reference material, not adopted dependencies or instructions. Their capabilities and suitability have not been assessed in this planning update.
 
