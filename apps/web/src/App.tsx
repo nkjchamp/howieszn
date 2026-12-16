@@ -1,20 +1,26 @@
-import { LineupGuide, TeamTabs } from './LineupGuide';
+import { DraftPath, LineupChoice, LineupGuide, TeamTabs } from './LineupGuide';
 import { leagueId, leagueQuery } from './leagueUrl';
-import { LeagueHub } from './LeagueHub';
+import { LeagueNavigation } from './LeagueNavigation';
+import { Home } from './Home';
 import { NflScores } from './NflScores';
 import { StartDraft } from './StartDraft';
 import type { FeedStatus } from '@howieszn/client';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { pickLabel } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
 import { practiceOrder, type ProposedPractice } from './practiceOrder';
 import { DraftOrderSummary } from './DraftOrder';
-import { Managers } from './Managers';
-import { Button, Modal, RecoveryContext } from './controls';
+import { Button, Modal, Panel, PositionBadge, RecoveryContext } from './controls';
 import { Practice, usePracticeStorage } from './Practice';
 import { Setup } from './Setup';
 import { ReleaseLog } from './ReleaseLog';
-import { usePages, type View } from './usePages';
+import { usePages } from './usePages';
+import {
+  ArrowDown as DraftDown, ArrowUp as DraftUp, Check as DraftCheck, Grid2X2 as DraftGrid,
+  LockKeyhole as DraftLock, Pause as DraftPause, Play as DraftPlay, Plus as DraftPlus,
+  Search as DraftSearch, X as DraftX,
+} from 'lucide-react';
 import { PickClock, PickClockSettings, usePickExpired } from './PickClock';
 import { ClientError, useLeague } from '@howieszn/client';
 import { canAssignLineup, computeMatchup, currentRoster, draftedRoster, draftOrderIssue, draftPositionLimits, draftTeamIdAt, eligibleSlots, fitRoster, getCurrentDraftTeam, hasPublishedResult, nflAlive, scorePlayer, scoreTeam, settledLineup } from '@howieszn/domain';
@@ -29,14 +35,11 @@ const money = (value: number) => value.toFixed(2);
 const clone = <T,>(value: T): T => structuredClone(value);
 const playerById = (state: LeagueState, id?: string) => state.players.find(player => player.id === id);
 const teamById = (state: LeagueState, id?: string) => state.teams.find(team => team.id === id);
-const pickLabel = (index: number) => `${Math.floor(index / 16) + 1}.${String(index % 16 + 1).padStart(2, '0')}`;
 const shortTeam = (team: Team) => team.name.replace(' · ', ' ');
 const isOwn = (team: Team, viewerId: string) => team.managerId === viewerId;
 function errorMessage(cause: unknown): string { return cause instanceof Error ? cause.message : 'That action was not accepted. Try again.'; }
 function gameLocked(state: LeagueState, player: Player, now: number): boolean { const game = state.games.find(game => game.round === state.round && game.nflTeams.includes(player.nflTeam)); return Boolean(game && (game.status !== 'scheduled' || game.startsAt <= now)); }
 function scoreFormula(state: LeagueState, player: Player, part: ScorePart): string { if (part.key === 'roundingAdjustment') return ''; const rule = state.rules.scoring.positions[player.position]?.[part.key] ?? state.rules.scoring.base[part.key]; return rule.mode === 'yardsPerPoint' ? `${part.raw} yards ÷ ${part.value}` : `${part.raw} × ${part.value}`; }
-function PositionBadge({ position }: { position: Position }) { return <span className={`position pos-${position.toLowerCase()}`}>{position}</span>; }
-function Panel({ title, accessory, children, className = '' }: { title?: ReactNode; accessory?: ReactNode; children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{title && <div className="panel-heading"><h2>{title}</h2>{accessory}</div>}{children}</section>; }
 export function App() {
   const league = useLeague('', leagueId);
   const { view, setupPage, navigate, backToLeague } = usePages();
@@ -75,7 +78,6 @@ export function App() {
   const viewer = league.state?.managers.find(manager => manager.id === league.viewerId);
   const commissioner = Boolean(viewer?.commissioner);
   const identity = viewer ? `${viewer.name} · ${commissioner ? 'Commissioner' : 'Manager'}` : '';
-  const nav: { id: View; label: string; mobile: string }[] = [{ id: 'home', label: 'League home', mobile: 'Home' }, { id: 'setup', label: commissioner ? 'Set Up' : 'Rules', mobile: commissioner ? 'Set Up' : 'Rules' }, { id: 'draft', label: 'Draft room', mobile: 'Draft' }, { id: 'teams', label: 'My teams', mobile: 'Teams' }, { id: 'matchups', label: 'Matchups', mobile: 'Matchups' }];
   const state = league.state;
   const writable = league.status === 'connected' && !league.pending && !league.uncertainCommand;
   const pendingCorrections = state?.matchups.filter(matchup => matchup.correction?.status === 'pending') ?? [];
@@ -106,14 +108,15 @@ export function App() {
   } as const)[path])} />}
   <div hidden={practicing || updates}>
   <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
-    <div className="preview-bar">{state?.nfl ? <>{state.nfl.season} NFL playoffs <span>{state.nfl.projected ? 'Projected field' : 'Playoff field'}</span></> : <>Demo league <span>Sample NFL data</span></>} <button type="button" className="link-button" onClick={() => navigate('updates')}>What’s new</button></div>
-    <header className="app-header"><button className="wordmark" onClick={() => navigate('home')} aria-label="Howieszn league home"><b>h</b>howieszn</button><nav className="desktop-nav" aria-label="League navigation">{nav.map(item => <button key={item.id} aria-current={view === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>{item.label}</button>)}</nav><div className="connection"><span className={`connection-dot ${league.status}`} /><span>{league.status === 'connected' ? league.pending ? 'Saving…' : 'Connected' : league.status === 'connecting' ? 'Connecting…' : league.status === 'reconnecting' ? 'Reconnecting…' : 'Offline'}</span><span className="user-avatar" title={identity} aria-label={identity}>{Array.from(viewer?.name ?? '')[0]}</span></div></header>
+    <LeagueNavigation navigate={navigate} view={view} commissioner={commissioner}
+      name={viewer?.name} identity={identity} leagueName={state?.name} demo={state?.fixture}
+      status={league.status} pending={league.pending} signOut={canSignOut ? () => setLeaving(true) : undefined} />
     {(league.error || league.uncertainCommand) && <div className="global-alert" role="alert"><div><b>{league.uncertainCommand ? 'The previous action is not confirmed.' : league.error?.code === 'REVISION_CONFLICT' ? 'Another update arrived.' : 'Action needs attention.'}</b> {league.uncertainCommand ? 'Your edits are preserved. Confirm its saved result before making another change.' : league.error?.message}</div>{league.uncertainCommand ? <Button variant="primary" disabled={league.pending} onClick={() => { void confirmPreviousAction(); }}>{league.pending ? 'Confirming…' : 'Confirm previous action'}</Button> : <Button variant="quiet" onClick={() => { void league.refresh(); }}>Refresh state</Button>}</div>}
     {pendingCorrections.length > 0 && <div className="global-alert" role="alert"><div><b>{pendingCorrections.length} result {pendingCorrections.length === 1 ? 'needs' : 'need'} commissioner review.</b> Corrected facts changed a published result. The published winner and roster transfers stay in place.</div><Button variant="quiet" onClick={() => navigate('matchups')}>Review corrections</Button></div>}
     {changedCaptures.length > 0 && <div className="global-alert" role="status"><div><b>A stat correction changed advancement.</b> The result and roster transfer were updated inside the correction window. Review the affected next-round lineups.</div><Button variant="quiet" onClick={() => navigate('matchups')}>View changed result</Button></div>}
-    {notice && <div className={`notice ${view === 'draft' ? 'draft-notice' : ''}`} role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice('')}>×</button></div>}
-    {!state ? <main className="loading-screen"><div className="eyebrow">Your league, your rules</div><h1>{league.loading ? 'Opening your league.' : 'Your league server is offline.'}</h1><p>{league.loading ? 'Getting the latest saved state.' : 'Check your connection and try again. Your league stays saved.'}</p><Button variant="primary" onClick={() => { void league.refresh(); }}>Reconnect</Button></main> : <main className={`app-main ${view === 'draft' ? 'app-main-draft' : ''}`}>
-      <div hidden={view !== 'home'}>{commissioner && view === 'home' && <LeagueHub state={state} setupDirty={setupDirty} />}<Home {...shared!} inviting={inviting} active={view === 'home'} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
+    {notice && <div className="notice" role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice('')}>×</button></div>}
+    {!state ? <main className="loading-screen"><div className="eyebrow">Howieszn</div><h1>{league.loading ? 'Opening your league.' : 'Your league server is offline.'}</h1><p>{league.loading ? 'Getting the latest saved state.' : 'Check your connection and try again. Your league stays saved.'}</p>{!league.loading && <Button variant="primary" onClick={() => { void league.refresh(); }}>Reconnect</Button>}</main> : <main className={`app-main ${view === 'draft' ? 'app-main-draft' : ''}`}>
+      <div hidden={view !== 'home'}><Home {...shared!} setupDirty={setupDirty} inviting={inviting} active={view === 'home'} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
       <div hidden={view !== 'setup'}><Setup {...shared!} onInvite={invite} onPractice={previewOrder} setupPage={setupPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
       <div hidden={view !== 'draft'}><DraftRoom {...shared!} onInvite={invite} setupDirty={setupDirty} onSetup={() => navigate('setup')} onEditOrder={() => navigate('setup/order')} serverOffsetMs={league.serverOffsetMs} practiceAction={practiceAction} /></div>
       <div hidden={view !== 'teams'}><Roster {...shared!} serverOffsetMs={league.serverOffsetMs} teamId={teamId || state.teams.find(team => team.managerId === league.viewerId && team.eliminatedRound === null)?.id || state.teams.find(team => team.managerId === league.viewerId)?.id || ''} setTeamId={setTeamId} /></div>
@@ -134,25 +137,8 @@ export function App() {
         </div>
       </Modal>}
     </main>}
-    <nav className="mobile-nav" aria-label="Mobile league navigation">{nav.map(item => <button key={item.id} aria-current={view === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>{item.mobile}</button>)}</nav>
   </></RecoveryContext.Provider>
   </div>
-  </>;
-}
-
-function Home({ state, viewerId, commissioner, inviting, active, practiceAction, navigate, onTeam }: SharedProps & { inviting: boolean; active: boolean; practiceAction: ReactNode; navigate: (view: View) => void; onTeam: (id: string) => void }) {
-  const myTeams = state.teams.filter(team => isOwn(team, viewerId));
-  const surviving = myTeams.filter(team => team.eliminatedRound === null);
-  const champion = state.phase === 'archived' && teamById(state, state.matchups.find(m => m.round === 4)?.winnerTeamId ?? undefined);
-  const stage = state.phase === 'setup' ? (commissioner ? 'Get your league ready' : 'Before the draft') : state.phase === 'draft' ? 'Your draft is underway' : state.phase === 'archived' ? 'A season to remember' : `${ROUNDS[state.round - 1]} is here`;
-  const action = state.phase === 'setup' && state.nfl ? 'Open draft lobby' : state.phase === 'setup' ? (commissioner ? 'Review league settings' : 'Review league rules') : state.phase === 'draft' ? 'Enter draft room' : 'See your matchups';
-  return <>
-    <div className="page-title"><div><div className="eyebrow">{commissioner ? 'Your league / Football' : `Signed in as ${state.managers.find(m => m.id === viewerId)?.name}`}</div><h1>{state.name}</h1><p>{state.nfl ? state.managers.length + ' managers · ' + state.players.length + ' draft options · ' + state.nfl.season + ' NFL season' : 'Your league. Your way to play.'}</p></div><span className="tag">Playoff absorption</span></div>
-    <section className="home-hero"><div><div className="eyebrow">{stage}</div><h2>{champion ? champion.name + ' wins it all.' : state.nfl && state.phase === 'setup' ? (commissioner ? 'Bring your league together.' : 'Build your draft queue.') : <>Every round changes<br />what happens next.</>}</h2><p>{state.nfl && state.phase === 'setup' ? (commissioner ? 'Share one group link below. Friends choose their names and can queue players before the first pick.' : 'Rank players for each of your teams. Your private queue takes priority if your pick clock runs out.') : 'Sixteen teams. Four rounds. Win your matchup and bring the defeated roster with you.'}</p><div className="home-actions"><Button variant="primary" onClick={() => navigate(state.phase === 'setup' && state.fixture ? 'setup' : state.phase === 'setup' || state.phase === 'draft' ? 'draft' : 'matchups')}>{action} <span aria-hidden="true">→</span></Button>{practiceAction}</div></div><div className="hero-bracket" aria-label="Sixteen teams become eight, four, two, then one champion">{[16, 8, 4, 2, 1].map((n, i) => <div key={n}><span>{i === 4 ? 'Champion' : ROUNDS[i]}</span><b>{n}</b><small>{n === 1 ? 'winner' : 'teams'}</small></div>)}</div></section>
-    {state.nfl && commissioner && active && <Managers autoOpen={inviting} state={state} />}
-    <div className="metric-grid"><div className="metric"><span>Your teams still in</span><b>{surviving.length}<small> / {myTeams.length}</small></b></div><div className="metric"><span>Draft picks completed</span><b>{state.draft.picks.length}<small> / 96</small></b></div><div className="metric"><span>Current round</span><b>{ROUNDS[state.round - 1] ?? 'Complete'}</b></div></div>
-    {state.fixture && commissioner && active && <Managers state={state} />}
-    <div className="home-columns"><Panel title="Your teams" accessory={<Button variant="quiet" onClick={() => navigate('teams')}>Manage teams →</Button>}><div className="team-cards">{myTeams.map(team => <button className="team-card" key={team.id} onClick={() => onTeam(team.id)}><div className="team-mark">{team.name.match(/\d+$/)?.[0] ?? '01'}</div><div><h3>{team.name}</h3><p>{team.eliminatedRound ? `Eliminated in round ${team.eliminatedRound}` : `${team.playerIds.length} players · ${Object.keys(team.lineup).length} starters`}</p></div><span className="status-pill">{team.eliminatedRound ? 'Out' : 'In play'}</span></button>)}</div></Panel><Panel title="League activity"><div className="activity-list">{state.audit.length ? state.audit.slice(-6).reverse().map(event => <div key={event.id}><span className="activity-dot" /><p>{event.summary}<small>Revision {event.revision} · {new Date(event.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small></p></div>) : <div className="empty-state"><b>A fresh start.</b><p>Your league’s decisions and transactions will be recorded here.</p></div>}</div></Panel></div>
   </>;
 }
 
@@ -240,6 +226,20 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const ownViewedTeam = isOwn(viewed, viewerId);
   const yourTurn = ownTurn;
   const boardVisible = boardExpanded || mobileTab === 'board';
+  const boardScrollRef = useRef<HTMLDivElement>(null);
+  const boardSeen = useRef(false);
+  // Reveal the live pick on first open, then preserve the manager's scroll position.
+  useEffect(() => {
+    const scroller = boardScrollRef.current;
+    if (!boardVisible || !scroller || boardSeen.current) return;
+    boardSeen.current = true;
+    const current = scroller?.querySelector<HTMLElement>('.board-pick.current');
+    if (!current) return;
+    const frame = scroller.getBoundingClientRect();
+    const pick = current.getBoundingClientRect();
+    scroller.scrollLeft += pick.left - frame.left - (frame.width - pick.width) / 2;
+    scroller.scrollTop += pick.top - frame.top - (frame.height - pick.height) / 2;
+  }, [boardVisible]);
   const viewQueue = state.draft.queues[viewed.id] ?? [];
   const available = state.players.filter(player => (!fitsOnly || !eligibleIds || eligibleIds.has(player.id)) && (!availableOnly || !takenIds.has(player.id)) && (position === 'ALL' || player.position === position) && `${player.name} ${player.nflTeam}`.toLowerCase().includes(query.toLowerCase()));
   const takenPick = state.draft.picks.find(pick => pick.playerId === selectedId);
@@ -279,9 +279,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     setSelectedId(id);
     if (window.matchMedia('(max-width:900px)').matches) setResearchOpen(true);
   }
-  function closeBoard() {
+  function hideBoard() {
     setBoardExpanded(false);
     if (mobileTab === 'board') setMobileTab('players');
+  }
+  function closeBoard() {
+    hideBoard();
     const focusTarget = window.matchMedia('(min-width:901px)').matches ? boardTriggerRef.current : mobilePlayersTabRef.current;
     focusTarget?.focus({ preventScroll: true });
   }
@@ -292,6 +295,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   function selectBoardPlayer(id: string) {
     selectPlayer(id);
     if (window.matchMedia('(min-width:901px)').matches) closeBoard();
+  }
+  function selectBoardTeam(id: string) {
+    setViewTeamId(id);
+    setBoardExpanded(false);
+    setMobileTab('roster');
+    requestAnimationFrame(() => document.getElementById(selectId)?.focus({ preventScroll: true }));
   }
   async function act(command: Command, success: string) {
     try { await send(command, state.revision); notify(success); }
@@ -331,19 +340,48 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     await act({ type: 'draft.queue', teamId: viewed.id, playerIds: next }, 'Queue order saved.');
   }
 
+  const nflClub = state.nfl?.teams.find(team => team.code === selected?.nflTeam);
   const researchContent = (mobile: boolean) => selected ? <>
     <div className="dr-research-body">
-      <div className="dr-research-label">Player details {mobile && timer ? timer : <span>{state.nfl ? state.nfl.season + ' NFL' : 'Fixture data'}</span>}</div>
-      <div className="dr-player-heading"><div className={`dr-player-mark pos-${selected.position.toLowerCase()}`}>{selected.position}</div><div><h2>{selected.name}</h2><div className="player-meta"><span>{selected.nflTeam}</span></div></div></div>
-      <dl className="dr-player-details"><div><dt>{state.nfl ? 'Draft rank' : 'Fixture rank'}</dt><dd>#{selected.rank}</dd></div><div><dt>Eligible slots</dt><dd>{eligibleSlots(selected).join(' · ')}</dd></div></dl>
+      <div className="dr-research-label">
+        <span>{mobile ? 'Player details' : 'Selected player'}</span>
+        {mobile && timer ? timer : <small>{state.nfl ? state.nfl.season + ' NFL' : 'Demo'}</small>}
+      </div>
+      <div className="dr-player-heading">
+        <div className={`dr-player-mark pos-${selected.position.toLowerCase()}`}>{selected.position}</div>
+        <div>
+          <h2>{selected.name}</h2>
+          <div className="player-meta">{nflClub?.name ?? selected.nflTeam}</div>
+        </div>
+      </div>
+      <dl className="dr-player-details">
+        <div><dt>{state.nfl ? 'Draft rank' : 'Demo rank'}</dt><dd>#{selected.rank}</dd></div>
+        {state.nfl && selected.pprPerGame != null && <div>
+          <dt>{['DEF', 'K'].includes(selected.position) ? 'Pts' : 'PPR'} / game</dt>
+          <dd>{selected.pprPerGame.toFixed(1)}</dd>
+        </div>}
+        {nflClub && <div><dt>{nflClub.conference} seed</dt><dd>#{nflClub.seed}</dd></div>}
+      </dl>
       {state.nfl && <div className="dr-player-facts">
-        <b>{state.nfl.teams.find(t => t.code === selected.nflTeam)?.name ?? selected.nflTeam}</b>
-        {selected.pprPerGame != null && <p>{selected.pprPerGame.toFixed(1)} {['DEF','K'].includes(selected.position) ? 'pts' : 'PPR pts'}/game · Regular season</p>}
-        {bye.has(selected.nflTeam) && <p>{state.nfl.projected ? 'Projected Wild Card bye' : 'Wild Card bye'}</p>}
-        {selected.inactive && <p>Inactive last game</p>}
+        {selected.pprPerGame != null && <span>Regular-season scoring</span>}
+        {bye.has(selected.nflTeam) && <strong>{state.nfl.projected ? 'Projected Wild Card bye' : 'Wild Card bye'}</strong>}
+        {selected.inactive && <strong>Inactive last game</strong>}
       </div>}
-      <div className={`dr-player-status ${takenPick ? 'taken' : selectedFits ? 'eligible' : ''}`}>{takenPick ? `Drafted by ${teamById(state, takenPick.teamId)?.name}` : complete ? 'Draft complete' : lobby ? 'Available to queue' : limits.has(selected.position) ? 'Reserved for teams that still need this position' : selectedFits ? 'Eligible for the picking team' : 'No eligible starting slot on the picking team'}</div>
-      <div className="dr-pick-target"><span>{lobby ? 'Queue for' : complete ? 'Draft result' : 'Picking team'}</span><strong>{lobby ? viewed.name : target?.name ?? 'All 96 picks are in'}</strong>{target && <small>Pick {pickLabel(pickIndex)}{yourTurn ? ' · Your turn' : ''}</small>}</div>
+      <div className="dr-eligibility">
+        <strong>Eligible slots</strong>
+        <span>{eligibleSlots(selected).join(' · ')}</span>
+      </div>
+      <div className={`dr-player-status ${takenPick ? 'taken' : selectedFits ? 'eligible' : ''}`}>
+        {!takenPick && selectedFits && <DraftCheck size={15} aria-hidden="true" />}
+        {takenPick ? `Drafted by ${teamById(state, takenPick.teamId)?.name}` : complete ? 'Draft complete' :
+          lobby ? 'Available to queue' : limits.has(selected.position) ? 'Reserved for teams that still need this position' :
+          selectedFits ? 'Eligible for the picking team' : 'No eligible starting slot on the picking team'}
+      </div>
+      <div className="dr-pick-target">
+        <span>{lobby ? 'Queue for' : complete ? 'Draft result' : 'Picking team'}</span>
+        <strong>{lobby ? viewed.name : target?.name ?? 'All 96 picks are in'}</strong>
+        {target && <small>Pick {pickLabel(pickIndex)}{paused ? ' · Paused' : expired ? ' · Resolving' : yourTurn ? ' · Your turn' : ''}</small>}
+      </div>
     </div>
     <div className="dr-research-actions">
       {!lobby && <Button variant="primary" className="dr-pick-button" disabled={!canDraft || pending} onClick={openConfirmation}>{pending ? 'Submitting…' : takenPick ? 'Already drafted' : complete ? 'Draft complete' : paused ? 'Draft paused' : expired ? 'Resolving pick…' : yourTurn && target ? `Draft for ${target.name}` : 'Waiting for your turn'}</Button>}
@@ -353,15 +391,18 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
 
   return <div className="dr-room" data-mobile-tab={mobileTab} data-status={state.draft.status} data-board-open={boardVisible}>
     {!(practice && complete) && <header className="dr-header">
-      <div className="dr-title"><div className="eyebrow">{state.name}</div><h1>{practice ? 'Practice draft' : 'Draft room'}</h1></div>
-      <div className={`dr-live-turn ${yourTurn && !paused && !complete ? 'is-yours' : ''}`}>
+      <div className="dr-title">
+        <div className="eyebrow">{state.name}</div>
+        <h1>{practice ? 'Practice draft' : lobby && !browsing ? 'Draft lobby' : 'Draft room'}</h1>
+      </div>
+      {!lobby && <div className={`dr-live-turn ${yourTurn && !paused && !complete ? 'is-yours' : ''}`}>
         <div className="dr-turn-info" aria-live="polite">
-          <span className="dr-turn-label">{lobby ? 'Draft lobby' : complete ? 'Draft complete' : paused ? 'Draft paused' : expired ? 'Resolving pick…' : yourTurn ? 'Your turn' : 'Now picking'}</span>
-          <strong>{lobby ? '16 teams · 6 rounds' : target?.name ?? 'Ready to compete'}</strong>
-          <span className="dr-turn-meta">{lobby ? 'Team-owned rosters · Snake draft' : complete ? 'Your players are saved with their teams' : `Pick ${pickLabel(pickIndex)} · Round ${Math.floor(pickIndex / 16) + 1} of 6`}</span>
+          <span className="dr-turn-label">{complete ? 'Draft complete' : paused ? 'Draft paused' : expired ? 'Resolving pick…' : yourTurn ? 'Your turn' : 'Now picking'}</span>
+          <strong>{target?.name ?? 'Ready to compete'}</strong>
+          <span className="dr-turn-meta">{complete ? 'All 96 picks are in' : `Pick ${pickLabel(pickIndex)} · Round ${Math.floor(pickIndex / 16) + 1} of 6`}</span>
         </div>
         {timer}
-      </div>
+      </div>}
       <div className="dr-header-actions">
         {lobby && state.nfl && <Button variant={browsing ? 'primary' : 'secondary'} onClick={() => { setBrowsing(!browsing); setMobileTab('players'); }}>{browsing ? 'Back to lobby' : 'View players & queue'}</Button>}
         {(practice || lobby || complete) && practiceAction}
@@ -370,19 +411,36 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             void act({ type: 'draft.autopick' }, 'Automatic pick made.');
           }
         }}>Autopick</Button>}
-        {commissioner && !lobby && !complete && <Button disabled={!writable || expired} onClick={() => { void act({ type: paused ? 'draft.resume' : 'draft.pause' }, paused ? 'Draft resumed.' : 'Draft paused.'); }}>{paused ? 'Resume draft' : 'Pause draft'}</Button>}</div>
+        {commissioner && !lobby && !complete && <Button disabled={!writable || expired} onClick={() => { void act({ type: paused ? 'draft.resume' : 'draft.pause' }, paused ? 'Draft resumed.' : 'Draft paused.'); }}>
+          {paused ? <DraftPlay size={15} aria-hidden="true" /> : <DraftPause size={15} aria-hidden="true" />}
+          {paused ? 'Resume draft' : 'Pause draft'}
+        </Button>}</div>
     </header>}
 
     {lobby && !browsing ? <div className="dr-lobby">
-      <Panel title="Draft at a glance"><div className="panel-body">
-        {state.nfl && <div className="dr-field-summary"><strong>{state.nfl.projected ? 'Projected field' : 'Playoff field'} · {state.players.length} draft options</strong>
-          <p>{state.nfl.teams.map(t => t.code).join(' · ')}</p>
-          <small>{state.nfl.projected ? 'The pool locks when the draft starts. Players who miss the playoffs score zero.' : 'First seeds have a Wild Card bye.'}</small>
-        </div>}
-        <p>Each team drafts six starters.</p>
-        <div className="slot-pills">{SLOTS.map(slot => <span key={slot}>{slot}</span>)}</div>
-        <dl className="summary-list"><div><dt>Draft</dt><dd>6 snake rounds · 96 picks</dd></div><div><dt>Initial bench</dt><dd>None</dd></div></dl>
-        {clockSettings}
+      <Panel className="dr-format" title="Draft format" accessory={<span className="dr-format-type">Snake</span>}>
+        <div className="panel-body">
+          <dl className="dr-format-numbers">
+            <div><dt>Teams</dt><dd>16</dd></div>
+            <div><dt>Rounds</dt><dd>6</dd></div>
+            <div><dt>Total picks</dt><dd>96</dd></div>
+          </dl>
+          {state.nfl && <div className="dr-field-summary">
+            <h3>{state.nfl.projected ? 'Projected field' : 'Playoff field'}</h3>
+            <span>{state.players.length} draft options</span>
+            {(['AFC', 'NFC'] as const).map(conference => <div className="dr-seeds" key={conference}>
+              <strong>{conference}</strong>
+              {state.nfl!.teams.filter(t => t.conference === conference).sort((a,b) => a.seed - b.seed).map(t =>
+                <span key={t.code} title={t.name + ' · Seed ' + t.seed}>{t.code}</span>)}
+            </div>)}
+            <p>{state.nfl.projected ? 'The pool locks at draft start. Players who miss the playoffs score zero.' : 'The top seed in each conference has a Wild Card bye.'}</p>
+          </div>}
+          <div className="dr-lobby-slots">
+            <h3>Six starters per team</h3>
+            <span>No initial bench</span>
+            <div className="slot-pills">{SLOTS.map(slot => <span key={slot}>{slot}</span>)}</div>
+          </div>
+          {clockSettings}
         {commissioner && setupDirty ? <div className="callout">Save or discard your setup changes before starting the draft. <Button variant="quiet" onClick={onSetup}>Return to setup</Button></div>
           : commissioner && state.nfl ? <StartDraft state={state} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}
             invite={() => { onInvite?.(); }} start={() => act({ type: 'draft.start' }, 'Draft started.')} />
@@ -397,27 +455,123 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     </div> : <>
       {paused && commissioner && clockSettings}
       {paused && state.nfl && <div className="callout">The draft will finish automatically at the first playoff kickoff, even if paused. Update your queues before then.</div>}
-      {lobby ? <p className="hint">Ranked by regular-season production. Your queue is private to each team. Players who leave the projected field are removed before the draft.</p> : <><div className="dr-progress"><div className="dr-progress-count"><strong>{pickIndex}<span>/96</span></strong><span>picks made</span></div><progress value={pickIndex} max={96} aria-label="Draft picks completed" /><div className="dr-upcoming" aria-label="Upcoming picks">{upcoming.map(({ index, team }) => <div key={index} className={isOwn(team, viewerId) ? 'mine' : ''}><span>{pickLabel(index)}</span><b>{team.name}</b></div>)}</div><button type="button" className="button secondary dr-board-toggle" ref={boardTriggerRef} aria-expanded={boardVisible} aria-controls={boardId} onClick={toggleBoard}>{boardVisible ? 'Hide draft board' : 'View draft board'} <span aria-hidden="true">{boardVisible ? '−' : '+'}</span></button></div>
-
-      <PickSchedule seating={seating} managerId={viewerId} picks={state.draft.picks} players={state.players} paused={paused} resolving={expired} /></>}
-      <div className="dr-mobile-tabs" role="group" aria-label="Draft workspace">{(['players', 'queue', 'roster', 'board'] as const).map(tab => <button key={tab} ref={tab === 'players' ? mobilePlayersTabRef : undefined} aria-pressed={mobileTab === tab} onClick={() => setMobileTab(tab)}>{tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
-
-      <div className="dr-board-anchor"><section id={boardId} className="panel dr-board" aria-label="Draft board" hidden={!boardVisible} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeBoard(); } }}><div className="dr-board-header"><h2>Draft board</h2><span>16 teams · 6 snake rounds</span><button type="button" className="button quiet" onClick={closeBoard}>Close board</button></div><div className="dr-board-scroll" tabIndex={0} aria-label="Six-round draft board; scroll for all teams"><div className="board-grid"><div />{state.draft.order.map((id, index) => { const team = teamById(state, id)!; return <button key={id} className={`board-team ${isOwn(team, viewerId) ? 'mine' : ''}`} onClick={() => setViewTeamId(id)}><b>{state.managers.find(manager => manager.id === team.managerId)?.name}</b><span>{practice || state.managers.length === 16 ? `Seat ${index + 1}` : `#${index + 1} · Team ${team.name.match(/\d+$/)?.[0]}`}</span></button>; })}{Array.from({ length: 6 }, (_, round) => <BoardRound key={round} state={state} round={round} pickIndex={pickIndex} onPlayer={selectBoardPlayer} />)}</div></div></section></div>
-
-      <div className="dr-workspace">
-        <Panel title="Players" accessory={<span className="small">{available.length} shown</span>} className="dr-pool">
-          <div className="dr-pool-tools"><input type="search" aria-label="Search draft players" placeholder={practice ? 'Player or NFL team' : 'Search players or NFL team'} value={query} onChange={event => setQuery(event.target.value)} /><select aria-label="Draft position filter" value={position} onChange={event => setPosition(event.target.value)}>{['ALL', ...POSITIONS].map(pos => <option key={pos} value={pos}>{pos === 'ALL' ? 'All' : pos}</option>)}</select><label className="checkbox-label"><input type="checkbox" checked={availableOnly} onChange={event => setAvailableOnly(event.target.checked)} />Available only</label>
-            {eligibleIds && <label className="checkbox-label"><input type="checkbox" checked={fitsOnly} onChange={event => setFitsOnly(event.target.checked)} />Fits roster</label>}
+      {lobby ? <p className="dr-lobby-guide">Ranked by regular-season production. Each team has its own private queue. Players who leave the projected field drop out of your queue.</p> :
+        <div className="dr-progress">
+          <div className="dr-progress-count">
+            <strong>{pickIndex}<span>/96</span></strong>
+            <progress value={pickIndex} max={96} aria-label="Draft picks completed" />
           </div>
-          <div className="dr-pool-queue-context"><span>{ownViewedTeam ? 'Queue for' : 'Public roster · Queue private'} <b>{viewed.name}</b></span>{target && viewed.id !== target.id && <button type="button" className="link-button" onClick={() => setViewTeamId(target.id)}>View picking team</button>}</div>
-          <div className="dr-player-scroll"><table className="player-table"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Pos</th><th scope="col">NFL</th><th scope="col">Queue</th></tr></thead><tbody>{available.map(player => <tr key={player.id} className={selectedId === player.id ? 'selected' : ''}><td>{player.rank}</td><td><button className="player-name" onClick={() => selectPlayer(player.id)}>{player.name}</button>{state.nfl && <span className="dr-form-line">{[player.pprPerGame != null && player.pprPerGame.toFixed(1) + (['K','DEF'].includes(player.position) ? ' pts/g' : ' PPR/g'), bye.has(player.nflTeam) && 'Bye', player.inactive && 'Last game inactive'].filter(Boolean).join(' · ')}</span>}{takenIds.has(player.id) && <span className="small taken">Drafted</span>}</td><td><PositionBadge position={player.position} /></td><td>{player.nflTeam}</td><td><button type="button" className="queue-button" disabled={!queueWritable || takenIds.has(player.id)} aria-label={`${viewQueue.includes(player.id) ? 'Remove' : 'Queue'} ${player.name} for ${viewed.name}`} onClick={() => { void toggleQueue(player.id); }}>{viewQueue.includes(player.id) ? '✓' : '+'}</button></td></tr>)}</tbody></table>{!available.length && <div className="empty-state"><b>No players found.</b><p>{fitsOnly ? 'Change your filters or clear Fits roster.' : 'Try a different name or position.'}</p></div>}</div>
+          <div className="dr-upcoming" aria-label="Upcoming picks">
+            {upcoming.map(({ index, team }, i) => <div key={index} className={isOwn(team, viewerId) ? 'mine' : ''}>
+              <span>{i === 0 && 'Next · '}{pickLabel(index)}</span><b>{team.name}</b>
+            </div>)}
+            {!upcoming.length && <b>{complete ? 'Draft complete' : 'Last pick'}</b>}
+          </div>
+          <PickSchedule seating={seating} managerId={viewerId} picks={state.draft.picks} players={state.players} paused={paused} resolving={expired} />
+          <Button className="dr-board-toggle" ref={boardTriggerRef} aria-expanded={boardVisible} aria-controls={boardId} onClick={toggleBoard}>
+            <DraftGrid size={15} aria-hidden="true" />{boardVisible ? 'Hide draft board' : 'View draft board'}
+          </Button>
+        </div>}
+      <div className="dr-mobile-tabs" role="group" aria-label="Draft workspace">
+        {(['players', 'queue', 'roster', 'board'] as const).map(tab =>
+          <button key={tab} ref={tab === 'players' ? mobilePlayersTabRef : undefined} aria-pressed={mobileTab === tab}
+            onClick={() => setMobileTab(tab)}>
+            {tab[0].toUpperCase() + tab.slice(1)}
+            {tab === 'queue' && ownViewedTeam && !!viewQueue.length && <span aria-hidden="true">{viewQueue.length}</span>}
+          </button>)}
+      </div>
+
+      <div className="dr-board-anchor">
+        <section id={boardId} className="panel dr-board" aria-label="Draft board" hidden={!boardVisible}
+          onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeBoard(); } }}>
+          <div className="dr-board-header">
+            <h2>Draft board</h2>
+            <span>16 teams · 6 snake rounds</span>
+            <Button variant="quiet" onClick={closeBoard}>Close board</Button>
+          </div>
+          <div className="dr-board-scroll" ref={boardScrollRef} tabIndex={0} aria-label="Six-round draft board; scroll for all teams">
+            <div className="board-grid">
+              <div />
+              {state.draft.order.map((id, index) => {
+                const team = teamById(state, id)!;
+                return <button key={id} className={`board-team ${isOwn(team, viewerId) ? 'mine' : ''}`}
+                  title={'View roster for ' + team.name} onClick={() => selectBoardTeam(id)}>
+                  <b>{state.managers.find(manager => manager.id === team.managerId)?.name}</b>
+                  <span>{practice || state.managers.length === 16 ? `Seat ${index + 1}` : `#${index + 1} · Team ${team.name.match(/\d+$/)?.[0]}`}</span>
+                </button>;
+              })}
+              {Array.from({ length: 6 }, (_, round) =>
+                <BoardRound key={round} state={state} round={round} pickIndex={pickIndex} onPlayer={selectBoardPlayer} />)}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="dr-workspace" onFocus={boardVisible && !(practice && complete) ? hideBoard : undefined}
+        onPointerDown={boardVisible && !(practice && complete) ? hideBoard : undefined}>
+        <Panel title="Players" accessory={<span className="small">{available.length} shown</span>} className="dr-pool">
+          <div className="dr-pool-tools">
+            <div className="dr-search">
+              <DraftSearch size={16} aria-hidden="true" />
+              <input type="search" aria-label="Search draft players" placeholder="Player or NFL team"
+                value={query} onChange={event => setQuery(event.target.value)} />
+            </div>
+            <select aria-label="Draft position filter" value={position} onChange={event => setPosition(event.target.value)}>
+              {['ALL', ...POSITIONS].map(pos => <option key={pos} value={pos}>{pos === 'ALL' ? 'All' : pos}</option>)}
+            </select>
+            <div className="dr-filters">
+              <label className="checkbox-label"><input type="checkbox" checked={availableOnly} onChange={event => setAvailableOnly(event.target.checked)} />Available only</label>
+              {eligibleIds && <label className="checkbox-label"><input type="checkbox" checked={fitsOnly} onChange={event => setFitsOnly(event.target.checked)} />Fits roster</label>}
+              <span className="dr-shown">{available.length} shown</span>
+            </div>
+          </div>
+          <div className="dr-pool-queue-context">
+            <span>{ownViewedTeam ? 'Queue for' : 'Private queue for'} <b>{viewed.name}</b></span>
+            {target && viewed.id !== target.id && <button type="button" className="link-button" onClick={() => setViewTeamId(target.id)}>View picking team</button>}
+          </div>
+          <div className="dr-player-scroll">
+            <table className="player-table">
+              <thead><tr>
+                <th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Pos</th><th scope="col">NFL</th>
+                {state.nfl && <th scope="col" className="dr-rate" title="Regular season points per game, using PPR for skill positions">Pts/g</th>}
+                <th scope="col">Queue</th>
+              </tr></thead>
+              <tbody>{available.map(player => {
+                const queued = viewQueue.includes(player.id);
+                const drafted = takenIds.has(player.id);
+                const rate = player.pprPerGame?.toFixed(1);
+                return <tr key={player.id} className={selectedId === player.id ? 'selected' : ''}>
+                  <td>{player.rank}</td>
+                  <td>
+                    <button className="player-name" onClick={() => selectPlayer(player.id)}>{player.name}</button>
+                    {state.nfl && <span className="dr-form-line">
+                      {rate && <span className="dr-rate-mobile">{rate} {['K','DEF'].includes(player.position) ? 'pts/g' : 'PPR/g'}</span>}
+                      {bye.has(player.nflTeam) && <span>Bye</span>}
+                      {player.inactive && <span>Last game inactive</span>}
+                    </span>}
+                    {drafted && <span className="small taken">Drafted</span>}
+                  </td>
+                  <td><PositionBadge position={player.position} /></td>
+                  <td>{player.nflTeam}</td>
+                  {state.nfl && <td className="dr-rate">{rate ?? '—'}</td>}
+                  <td>
+                    <button type="button" className="queue-button" disabled={!queueWritable || drafted} aria-pressed={queued}
+                      aria-label={`${queued ? 'Remove' : 'Queue'} ${player.name} for ${viewed.name}`} onClick={() => { void toggleQueue(player.id); }}>
+                      {queued ? <DraftCheck size={17} aria-hidden="true" /> : <DraftPlus size={17} aria-hidden="true" />}
+                    </button>
+                  </td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {!available.length && <div className="empty-state"><b>No players found.</b><p>{fitsOnly ? 'Change your filters or clear Fits roster.' : 'Try a different name or position.'}</p></div>}
+          </div>
         </Panel>
 
         <Panel className="dr-research">{researchContent(false)}</Panel>
 
         <aside className="dr-sidebar" aria-label="Team roster and private draft queue">
-          <div className="dr-team-context"><label htmlFor={selectId}>Roster & queue</label><select id={selectId} aria-label="Viewing team roster and queue" value={viewed.id} onChange={event => setViewTeamId(event.target.value)}>{state.managers.map(manager => <optgroup key={manager.id} label={manager.id === viewerId ? 'My teams' : `${manager.name}’s teams`}>{state.teams.filter(team => team.managerId === manager.id).map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</optgroup>)}</select>{ownTeams.length > 1 && <div className="dr-my-team-switches" role="group" aria-label="Quick switch my teams">{ownTeams.map(team => <button key={team.id} aria-pressed={viewed.id === team.id} onClick={() => setViewTeamId(team.id)}>Team {team.name.match(/\d+$/)?.[0]}</button>)}</div>}</div>
-          <Panel title="Queue" accessory={<span className="small">{ownViewedTeam ? `${viewQueue.length} ${viewQueue.length === 1 ? 'player' : 'players'} · Private` : 'Private'}</span>} className="dr-queue"><div className="dr-queue-list" ref={queueListRef}>{!ownViewedTeam ? <div className="empty-state"><b>Private queue</b><p>Only this manager can view or edit their queue.</p></div> : !viewQueue.length ? <div className="empty-state"><b>Who’s next?</b><p>Use + to add players for {viewed.name}.</p></div> : viewQueue.map((id, index) => { const player = playerById(state, id); return player ? <div className="queue-row" data-queue-player-id={id} data-queue-team-id={viewed.id} key={id}><span>{index + 1}</span><div><button className="dr-queue-player" onClick={() => selectPlayer(id)}>{player.name}</button><small>{player.position} · {player.nflTeam}</small></div><button data-queue-direction="up" aria-label={`Move ${player.name} up`} disabled={!queueWritable || index === 0} onClick={event => reorderQueue(index, -1, event.detail === 0)}>↑</button><button data-queue-direction="down" aria-label={`Move ${player.name} down`} disabled={!queueWritable || index === viewQueue.length - 1} onClick={event => reorderQueue(index, 1, event.detail === 0)}>↓</button><button aria-label={`Remove ${player.name} from queue`} disabled={!queueWritable} onClick={() => { void toggleQueue(id); }}>×</button></div> : null; })}</div></Panel>
+          <div className="dr-team-context"><label htmlFor={selectId}>Roster & queue</label><select id={selectId} aria-label="Viewing team roster and queue" value={viewed.id} onChange={event => setViewTeamId(event.target.value)}>{state.managers.map(manager => <optgroup key={manager.id} label={manager.id === viewerId ? 'My teams' : `${manager.name}’s teams`}>{state.teams.filter(team => team.managerId === manager.id).map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</optgroup>)}</select>{ownTeams.length > 1 && <div className="dr-my-team-switches" data-many={ownTeams.length > 4} role="group" aria-label="Quick switch my teams">{ownTeams.map(team => <button key={team.id} aria-pressed={viewed.id === team.id} onClick={() => setViewTeamId(team.id)}><span>Team </span>{team.name.match(/\d+$/)?.[0]}</button>)}</div>}</div>
+          <Panel title="Queue" accessory={<span className="small">{ownViewedTeam && <DraftLock size={12} aria-hidden="true" />}{ownViewedTeam ? `${viewQueue.length} ${viewQueue.length === 1 ? 'player' : 'players'} · Private` : 'Private'}</span>} className="dr-queue"><div className="dr-queue-list" ref={queueListRef}>{!ownViewedTeam ? <div className="empty-state"><b>Private queue</b><p>Only this manager can view or edit their queue.</p></div> : !viewQueue.length ? <div className="empty-state"><b>Who’s next?</b><p>Use + to add players for {viewed.name}.</p></div> : viewQueue.map((id, index) => { const player = playerById(state, id); return player ? <div className="queue-row" data-queue-player-id={id} data-queue-team-id={viewed.id} key={id}><span>{index + 1}</span><div><button className="dr-queue-player" onClick={() => selectPlayer(id)}>{player.name}</button><small>{player.position} · {player.nflTeam}</small></div><button data-queue-direction="up" aria-label={`Move ${player.name} up`} disabled={!queueWritable || index === 0} onClick={event => reorderQueue(index, -1, event.detail === 0)}><DraftUp size={15} aria-hidden="true" /></button><button data-queue-direction="down" aria-label={`Move ${player.name} down`} disabled={!queueWritable || index === viewQueue.length - 1} onClick={event => reorderQueue(index, 1, event.detail === 0)}><DraftDown size={15} aria-hidden="true" /></button><button aria-label={`Remove ${player.name} from queue`} disabled={!queueWritable} onClick={() => { void toggleQueue(id); }}><DraftX size={15} aria-hidden="true" /></button></div> : null; })}</div></Panel>
           <Panel title={complete ? "Draft roster" : "Roster"} accessory={<span className="small">{picks.length}/{SLOTS.length} drafted</span>} className="dr-roster"><div className="dr-roster-list">{SLOTS.map(slot => { const player = playerById(state, assignment[slot]); return <div className="compact-roster-row" key={slot}><span>{slot}</span>{player ? <><b>{player.name}</b><small>{player.position}</small></> : <em>Open</em>}</div>; })}</div></Panel>
         </aside>
       </div>
@@ -502,12 +656,21 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
   async function save() { try { await send({ type: 'lineup.set', teamId: team.id, lineup: draft.lineup }, draft.revision); setDrafts(previous => ({ ...previous, [team.id]: { ...draft, dirty: false, conflict: false } })); notify(`Lineup saved for ${team.name}.`); } catch (error) { setLocalError(errorMessage(error)); } }
   function discard() { setDrafts(previous => ({ ...previous, [team.id]: { round: state.round, lineup: clone(team.lineup), revision: state.revision, origin: JSON.stringify(team.lineup), dirty: false, conflict: false } })); setLocalError(''); }
   const alive = nflAlive(state, state.round - 1);
-  return <>
-    <div className="page-title"><div><div className="eyebrow">Round {state.round} / {ROUNDS[state.round - 1]}</div><h1>Your teams.</h1><p>Pick the lineup. Keep the rest in reserve.</p></div><TeamSelect state={state} value={team.id} viewerId={viewerId} onChange={setTeamId} /></div>
-    {state.nfl ? <TeamTabs state={state} selected={team} viewerId={viewerId} change={setTeamId} /> :
-    <div className="team-tabs" role="group" aria-label="Your teams">{state.teams.filter(value => isOwn(value, viewerId)).map(value => <button key={value.id} aria-pressed={team.id === value.id} onClick={() => setTeamId(value.id)}>{value.name}{value.eliminatedRound ? ' · Out' : ''}</button>)}</div>
-    }
-    {state.phase !== 'active' && <div className="callout">{state.phase === 'archived' ? 'This competition is archived. Historical lineups remain available in matchups.' : 'Starting lineups become editable when the draft is complete.'}</div>}
+  const drafting = state.draft.status !== 'complete';
+  const teamScore = scoreTeam(state, team.id);
+  const result = state.matchups.find(m => m.round === state.round && m.teamIds.includes(team.id));
+  const points = result?.scoreAtSettlement?.[result.teamIds.indexOf(team.id)] ?? teamScore.total;
+  const saved = published ? 'Lineup locked' : draft.dirty ? 'Unsaved lineup' : 'Saved lineup';
+  return <div className="gd-teams">
+    <div className="page-title gd-title">
+      <div>
+        <div className="eyebrow">{drafting ? 'Draft roster' : 'Round ' + state.round + ' · ' + ROUNDS[state.round - 1]}</div>
+        <h1>{isOwn(team, viewerId) ? 'Your teams' : 'League teams'}</h1>
+      </div>
+      <TeamSelect state={state} value={team.id} viewerId={viewerId} onChange={setTeamId} />
+    </div>
+    <TeamTabs state={state} selected={team} viewerId={viewerId} change={setTeamId} />
+    {state.phase === 'archived' && <div className="callout">This competition is archived. Historical lineups remain available in matchups.</div>}
     {team.eliminatedRound && <div className="callout">This team was eliminated in round {team.eliminatedRound}. Its historical results stay with the team.</div>}
     {!isOwn(team, viewerId) && <div className="callout">You’re viewing another manager’s public roster. Only that manager can change its lineup.</div>}
     {published && state.phase === 'active' && !team.eliminatedRound && <div className="callout" role="status">
@@ -516,19 +679,30 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
     {published && draft.dirty && <div className="inline-error" role="alert">The result was published before your edits were saved. The lineup below is final.</div>}
     {!published && (localError || draft.conflict) && <div className="inline-error" role="alert">{draft.conflict ? draft.round !== state.round ? 'The round changed. Your previous-round edits are preserved; load the current round lineup before editing.' : 'This lineup changed in another session. Your edits are preserved; review the latest saved lineup before replacing it.' : localError}<Button variant="quiet" onClick={discard}>Load latest lineup</Button></div>}
     <div className="roster-columns">
-      <Panel title={team.name} accessory={<span className="status-pill">{published ? 'Lineup locked' : draft.dirty ? 'Unsaved lineup' : 'Saved lineup'}</span>}>
+      <Panel className="gd-starters">
+        <div className="gd-scorehead">
+          <div>
+            <h2>{team.name}</h2>
+            <span>{drafting ? 'Starting slots' : saved}</span>
+          </div>
+          <div>
+            <strong>{drafting ? team.playerIds.length + '/6' : money(points)}</strong>
+            <span>{drafting ? 'Drafted' : published ? 'Final pts' : 'Fantasy pts'}</span>
+          </div>
+        </div>
         {state.nfl && editable && !draft.dirty && !draft.conflict && <LineupGuide key={team.id + '-' + state.round}
           state={state} team={team} now={now} writable={writable} apply={applySwaps} />}
         <div className="lineup-editor">{SLOTS.map(slot => {
           const player = playerById(state, lineup[slot]);
           const locked = player ? gameLocked(state, player, now) : false;
+          const note = !player ? drafting ? '' : 'Unfilled'
+            : !alive.has(player.nflTeam) ? 'NFL eliminated'
+            : byes.has(player.nflTeam) ? state.nfl?.projected ? 'Projected bye' : 'Bye'
+            : locked ? 'Game started' : '';
           return <div className={`lineup-row ${published || locked ? 'locked' : ''}`} key={slot}>
             <div className="lineup-slot">{slot}</div>
-            <div className="lineup-choice">
-              {published ? <>
-                <b>{player?.name ?? 'Empty slot'}</b>
-                {player && <span className="small">{player.position} · {player.nflTeam}</span>}
-              </> : <>
+            <div className="lineup-choice" data-editable={editable && !locked && !pending}>
+              {editable && <>
                 <label className="sr-only" htmlFor={`lineup-${slot}`}>{slot} player</label>
                 <select id={`lineup-${slot}`} value={player?.id ?? ''} disabled={!editable || locked || pending} onChange={event => changeSlot(slot, event.target.value)}>
                   <option value="">Empty slot</option>
@@ -537,23 +711,59 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
                       {value.name} · {value.position}{!alive.has(value.nflTeam) ? ' · NFL eliminated' : byes.has(value.nflTeam) ? ' · Bye' : ''}
                     </option>)}
                 </select>
-                <span className="small">{locked ? 'Game started · locked' : player ? `${player.position} · ${player.nflTeam}${!alive.has(player.nflTeam) ? ' · NFL eliminated' : byes.has(player.nflTeam) ? state.nfl?.projected ? ' · Projected bye' : ' · Bye' : ' · Not locked'}` : 'An empty starting slot is allowed.'}</span>
               </>}
+              <LineupChoice player={player} locked={locked || published} editable={editable} note={note} />
             </div>
-            <strong className="lineup-points">{player ? money(scorePlayer(state, player.id).total) : '—'}</strong>
+            {!drafting && <strong className="lineup-points">{player ? money(scorePlayer(state, player.id).total) : '—'}</strong>}
           </div>;
         })}</div>
-        <div className="save-row">
-          <div><b>{published ? 'Round lineup' : 'Saved lineup'} · {money(scoreTeam(state, team.id).total)} points</b>
-            {!published && <p className="hint">Team assignment and individual game locks are different.</p>}
-          </div>
-          {editable && draft.dirty && !draft.conflict && <Button variant="quiet" disabled={pending} onClick={discard}>Discard edits</Button>}
-          {!published && <Button variant="primary" onClick={() => { void save(); }} disabled={!writable || !editable || !draft.dirty || draft.conflict || !validation.ok}>{pending ? 'Saving…' : 'Save lineup'}</Button>}
-        </div>
+        {editable && <div className="save-row">
+          <p className="hint">{draft.dirty ? 'Save to update your starters. The team total reflects your saved lineup.' :
+            'Tap a starter to change your lineup. Players lock at kickoff.'}</p>
+          {draft.dirty && !draft.conflict && <Button variant="quiet" disabled={pending} onClick={discard}>Discard edits</Button>}
+          <Button variant="primary" onClick={() => { void save(); }} disabled={!writable || !draft.dirty || draft.conflict || !validation.ok}>{pending ? 'Saving…' : 'Save lineup'}</Button>
+        </div>}
         {!published && !validation.ok && draft.dirty && <p className="inline-error">{validation.error}</p>}
       </Panel>
-    <aside><Panel title={state.rules.benchAllocation === 'team' ? 'Team bench' : 'Team-assigned reserves'} accessory={<span className="small">{bench.length} players</span>}><div className="bench-list">{bench.length ? bench.map(player => <div className="bench-player" key={player.id}><PositionBadge position={player.position} /><div><b>{player.name}</b><span>{player.nflTeam}{captured.has(player.id) ? ' · Inherited' : ''}{!alive.has(player.nflTeam) ? ' · NFL eliminated' : ''}</span></div></div>) : <div className="empty-state"><p>No reserves on this team yet. Winning a matchup can add an inherited roster.</p></div>}</div></Panel>{sharedBench.length > 0 && <Panel title="Manager shared bench"><div className="bench-list">{sharedBench.map(id => { const player = playerById(state, id); return player ? <div className="bench-player" key={id}><PositionBadge position={player.position} /><div><b>{player.name}</b><span>{player.nflTeam}</span></div></div> : null; })}<p className="hint panel-padding">Assign an eligible shared reserve before the configured assignment lock.</p></div></Panel>}<Panel title="Full roster"><div className="panel-body"><p className="muted">{players.length} players available to this team.</p><details className="full-roster"><summary>View full new roster</summary>{players.map(player => <div className="roster-detail-row" key={player.id}><PositionBadge position={player.position} /><b>{player.name}</b><span>{captured.has(player.id) ? 'Inherited' : 'Original'}</span></div>)}</details></div></Panel></aside></div>
-  </>;
+      <aside>
+        {drafting ? <Panel><DraftPath state={state} team={team} /></Panel> : <>
+          <Panel title={state.rules.benchAllocation === 'team' ? 'Team bench' : 'Team-assigned reserves'}
+            accessory={<span className="small">{bench.length} {bench.length === 1 ? 'player' : 'players'}</span>}>
+            <div className="bench-list">
+              {bench.length ? bench.map(player => <div className="bench-player" key={player.id}>
+                <PositionBadge position={player.position} />
+                <div><b>{player.name}</b><span>{player.nflTeam}{captured.has(player.id) ? ' · Inherited' : ''}{!alive.has(player.nflTeam) ? ' · NFL eliminated' : ''}</span></div>
+              </div>) : <p className="gd-empty">No reserves yet. A win can add inherited players.</p>}
+            </div>
+          </Panel>
+          {sharedBench.length > 0 && <Panel title="Manager shared bench">
+            <div className="bench-list">
+              {sharedBench.map(id => {
+                const player = playerById(state, id);
+                return player ? <div className="bench-player" key={id}>
+                  <PositionBadge position={player.position} />
+                  <div><b>{player.name}</b><span>{player.nflTeam}</span></div>
+                </div> : null;
+              })}
+              <p className="gd-empty">Assign shared reserves before your league’s assignment deadline.</p>
+            </div>
+          </Panel>}
+        </>}
+        {players.length > 0 && <Panel title="Full roster">
+          <div className="panel-body">
+            <p className="muted">{players.length} {players.length === 1 ? 'player' : 'players'} on this team</p>
+            <details className="full-roster">
+              <summary>View full new roster</summary>
+              {players.map(player => <div className="roster-detail-row" key={player.id}>
+                <PositionBadge position={player.position} /><b>{player.name}</b>
+                <span>{captured.has(player.id) ? 'Inherited' : 'Original'}</span>
+              </div>)}
+            </details>
+          </div>
+        </Panel>}
+      </aside>
+    </div>
+  </div>;
 }
 
 function TeamSelect({ state, value, viewerId, onChange }: { state: LeagueState; value: string; viewerId: string; onChange: (id: string) => void }) { return <label className="team-select"><span>Viewing team</span><select aria-label="Viewing team" value={value} onChange={event => onChange(event.target.value)}>{state.managers.map(manager => <optgroup label={manager.id === viewerId ? 'My teams' : manager.name} key={manager.id}>{state.teams.filter(team => team.managerId === manager.id).map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</optgroup>)}</select></label>; }
@@ -571,11 +781,18 @@ function Matchups({ state, feed, active, viewerId, commissioner, send, writable,
   const list = state.matchups.filter(matchup => matchup.round === round);
   const matchup = list.find(value => value.id === selectedId) ??
     (state.nfl && list.find(m => m.teamIds.some(id => teamById(state, id)?.managerId === viewerId))) ?? list[0];
-  const matchupDetail = useRef<HTMLDivElement>(null);
+  const matchupRail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const rail = matchupRail.current;
+    const selected = rail?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (active && rail && selected && rail.scrollWidth > rail.clientWidth) {
+      rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2;
+    }
+  }, [active, matchup?.id, state.draft.status]);
   function selectMatchup(id: string) {
     setSelectedId(id);
-    if (state.nfl && window.matchMedia('(max-width: 1000px)').matches) {
-      window.requestAnimationFrame(() => matchupDetail.current?.scrollIntoView({ block: 'start' }));
+    if (window.matchMedia('(max-width: 1000px)').matches) {
+      window.requestAnimationFrame(() => matchupRail.current?.scrollIntoView({ block: 'start' }));
     }
   }
   const unsettled = list.filter(m => m.status === 'ready' || m.status === 'tied');
@@ -590,7 +807,17 @@ function Matchups({ state, feed, active, viewerId, commissioner, send, writable,
   function openSettlement() { if (!matchup || !computation) return; setDialogError(''); setReason(state.nfl && computation.status === 'ready' ? 'Verified final ' + ROUNDS[round - 1] + ' scores' : ''); setSettlement({ matchupId: matchup.id, revision: state.revision, winnerTeamId: computation.winnerTeamId ?? '', tied: computation.status === 'tied' }); }
   async function settle() { if (!settlement || !reason.trim() || !settlement.winnerTeamId) return; try { await send({ type: 'matchup.settle', matchupId: settlement.matchupId, ...(settlement.tied ? { winnerTeamId: settlement.winnerTeamId } : {}), reason: reason.trim() }, settlement.revision); setSettlement(null); notify('Result settled. Captured players are recorded with the winning roster.'); } catch (error) { setDialogError(errorMessage(error)); } }
   return <>
-    <div className="page-title matchup-title"><div><div className="eyebrow">Your league / Game day</div><h1>{state.nfl ? 'Matchups' : 'Every matchup matters.'}</h1>{state.fixture && <p>Follow the score. Understand the result.</p>}</div><label className="team-select"><span>Playoff round</span><select aria-label="NFL round" value={round} onChange={event => { setRound(Number(event.target.value)); setSelectedId(''); }}>{Array.from({ length: state.round }, (_, index) => <option key={index} value={index + 1}>{ROUNDS[index]}</option>)}</select></label></div>
+    <div className="page-title matchup-title gd-title">
+      <div>
+        <div className="eyebrow">{state.fixture ? 'Demo' : state.nfl?.season} · Game day</div>
+        <h1>Matchups</h1>
+      </div>
+      <label className="team-select"><span>Playoff round</span>
+        <select aria-label="NFL round" value={round} onChange={event => { setRound(Number(event.target.value)); setSelectedId(''); }}>
+          {Array.from({ length: state.round }, (_, index) => <option key={index} value={index + 1}>{ROUNDS[index]}</option>)}
+        </select>
+      </label>
+    </div>
     {active && state.nfl && <NflScores state={state} viewerId={viewerId} round={round} feed={feed} />}
     {state.nfl && commissioner && roundReady && <div className="callout">
       <strong>All {ROUNDS[round - 1]} results are settled. </strong>
@@ -600,15 +827,86 @@ function Matchups({ state, feed, active, viewerId, commissioner, send, writable,
     </div>}
     {corrections.length > 0 && <div className="correction-inbox"><b>Result updates</b>{corrections.map(value => <button key={value.id} onClick={() => { setRound(value.round); setSelectedId(value.id); }}><span>{ROUNDS[value.round - 1]} · {value.teamIds.map(id => teamById(state, id)?.name).join(' vs. ')}</span><strong>{value.correction?.status === 'pending' ? 'Needs decision' : 'Review lineup'} →</strong></button>)}</div>}
     {!complete && <div className="callout">Fantasy matchups open when the draft is complete.</div>}
-    {!complete && state.nfl ? null : !matchup || !computation ? <Panel><div className="empty-state"><h2>No matchups yet.</h2></div></Panel> : <div className="matchup-layout"><aside className="matchup-list">{list.map(value => { const result = computeMatchup(state, value.id), final = value.status === 'settled' || value.status === 'review' ? value.scoreAtSettlement : null; return <button key={value.id} className={matchup.id === value.id ? 'selected' : ''} aria-pressed={matchup.id === value.id} onClick={() => selectMatchup(value.id)}><span className="small">{value.status === 'settled' ? 'Settled' : value.status === 'review' ? 'Needs review' : result.status}</span>{value.teamIds.map((id, i) => <span key={id}><b data-mine={state.nfl && teamById(state, id)?.managerId === viewerId}>{teamById(state, id)?.name}</b><strong>{money(final?.[i] ?? result.scores[i])}</strong></span>)}</button>; })}</aside><div className="matchup-content" ref={matchupDetail}>
+    {!complete && state.nfl ? null : !matchup || !computation ? <Panel><div className="empty-state"><h2>No matchups yet.</h2></div></Panel> :
+      <div className="matchup-layout">
+        <aside className="matchup-list" aria-label="League matchups" ref={matchupRail}>
+          {list.map((value, index) => {
+            const result = computeMatchup(state, value.id);
+            const final = value.status === 'settled' || value.status === 'review' ? value.scoreAtSettlement : null;
+            return <button key={value.id} className={matchup.id === value.id ? 'selected' : ''}
+              aria-pressed={matchup.id === value.id} onClick={() => selectMatchup(value.id)}>
+              <span className="small">
+                <span>Matchup {index + 1}</span>
+                <span>{value.status === 'settled' ? 'Settled' : value.status === 'review' ? 'Needs review' : result.status}</span>
+              </span>
+              {value.teamIds.map((id, i) => <span key={id}>
+                <b data-mine={teamById(state, id)?.managerId === viewerId}>{teamById(state, id)?.name}</b>
+                <strong>{money(final?.[i] ?? result.scores[i])}</strong>
+              </span>)}
+            </button>;
+          })}
+        </aside>
+        <div className="matchup-content">
       {state.nfl && commissioner && nextDecision && matchup.status === 'settled' && <div className="lg-next">
         <strong>{unsettled.length} {unsettled.length === 1 ? 'result' : 'results'} waiting</strong>
         <Button onClick={() => selectMatchup(nextDecision.id)}>Review next</Button>
       </div>}
-      <Panel className="matchup-detail"><div className="matchup-header"><span className={`status-pill ${matchup.status === 'review' ? 'warn' : ''}`}>{matchup.status === 'settled' ? 'Result settled' : matchup.status === 'review' ? 'Correction needs review' : computation.status === 'provisional' ? 'Provisional' : computation.status === 'tied' ? 'Tiebreak unresolved' : 'Ready to settle'}</span><p className="small">{ROUNDS[matchup.round - 1]} · {matchup.id}</p></div><div className="matchup-score">{teams.map((team, index) => <div key={team.id} className={team.id === matchup.winnerTeamId ? 'winner' : ''}><h2>{team.name}</h2><b>{money(scores[index])}</b><span>{matchup.winnerTeamId === team.id ? 'Advances' : `${computation.survivingStarters[index]} starters still in NFL playoffs`}</span></div>)}</div>
+      <Panel className="matchup-detail">
+        <div className="gd-board">
+          <div className="matchup-header">
+            <p>{ROUNDS[matchup.round - 1]} · Matchup {list.indexOf(matchup) + 1}</p>
+            <span data-alert={matchup.status === 'review'}>{matchup.status === 'settled' ? 'Result settled'
+              : matchup.status === 'review' ? 'Correction needs review'
+              : computation.status === 'provisional' ? 'Provisional'
+              : computation.status === 'tied' ? 'Tiebreak unresolved' : 'Ready to settle'}</span>
+          </div>
+          <div className="matchup-score">
+            {teams.map((team, index) => <div key={team.id} className={team.id === matchup.winnerTeamId ? 'winner' : ''}>
+              <h2>{team.name}</h2>
+              <b>{money(scores[index])}</b>
+              <span>{matchup.winnerTeamId === team.id ? round === 4 ? 'Champion' : 'Advances'
+                : `${computation.survivingStarters[index]} starters still in NFL playoffs`}</span>
+            </div>)}
+          </div>
+        </div>
       <CorrectionResult commissioner={commissioner} state={state} matchup={matchup} send={send} writable={writable} pending={pending} notify={notify} />
       {matchup.status === 'review' && !matchup.correction && <div className="inline-error">A correction needs commissioner review. The published result and captured roster remain unchanged. Corrected facts currently score {money(computation.scores[0])}–{money(computation.scores[1])}; the published score is {money(scores[0])}–{money(scores[1])}.</div>}
-      <div className="lineups-caption">{matchup.correction?.status === 'pending' || matchup.correction?.status === 'kept' ? 'Player scoring · corrected facts' : 'Player scoring'}</div><div className="matchup-lineups">{teams.map(team => { const lineup = settledLineup(state, team.id, matchup.round) ?? team.lineups[String(matchup.round)] ?? {}; return <div key={team.id}><h3>{team.name}</h3>{SLOTS.map(slot => { const player = playerById(state, lineup[slot]), score = player ? scorePlayer(state, player.id, matchup.round) : null; return <details key={slot} className="matchup-player"><summary><span className="small">{slot}</span><b>{player?.name ?? 'Empty slot'}</b><strong>{score ? money(score.total) : '—'}</strong></summary>{player && score && <div className="score-breakdown"><div className="player-meta"><PositionBadge position={player.position} />{player.nflTeam}</div>{score.parts.map((part, index) => <div key={`${part.key}-${index}`}><span>{part.label}{part.key !== 'roundingAdjustment' && <small> ({scoreFormula(state, player, part)})</small>}</span><b>{money(part.points)}</b></div>)}{score.issues.map(issue => <p className="field-warning" key={issue}>{issue}</p>)}{!score.parts.length && !score.issues.length && <p className="hint">No scoring contribution for this round.</p>}</div>}</details>; })}</div>; })}</div></Panel>
+        <div className="lineups-caption">
+          {matchup.correction?.status === 'pending' || matchup.correction?.status === 'kept'
+            ? 'Player scoring · corrected facts' : 'Player scoring'}
+        </div>
+        <div className="matchup-lineups">
+          {teams.map(team => {
+            const lineup = settledLineup(state, team.id, matchup.round) ?? team.lineups[String(matchup.round)] ?? {};
+            return <div key={team.id}>
+              <h3>{team.name}</h3>
+              {SLOTS.map(slot => {
+                const player = playerById(state, lineup[slot]);
+                const score = player ? scorePlayer(state, player.id, matchup.round) : null;
+                return <details key={slot} className="matchup-player">
+                  <summary>
+                    <span className="small">{slot}</span>
+                    <b>{player?.name ?? 'Empty slot'}
+                      {player && <small>{player.position} · {player.nflTeam}</small>}
+                    </b>
+                    <strong>{score ? money(score.total) : '—'}</strong>
+                  </summary>
+                  {player && score ? <div className="score-breakdown">
+                    {score.parts.map((part, index) => <div key={`${part.key}-${index}`}>
+                      <span>{part.label}{part.key !== 'roundingAdjustment' &&
+                        <small> ({scoreFormula(state, player, part)})</small>}
+                      </span>
+                      <b>{money(part.points)}</b>
+                    </div>)}
+                    {score.issues.map(issue => <p className="field-warning" key={issue}>{issue}</p>)}
+                    {!score.parts.length && !score.issues.length && <p className="hint">No scoring contribution for this round.</p>}
+                  </div> : <p className="hint">No starter assigned for this round.</p>}
+                </details>;
+              })}
+            </div>;
+          })}
+        </div>
+      </Panel>
       {(matchup.status === 'settled' || matchup.status === 'review') && matchup.winnerTeamId ? <PostWinReceipt state={state} matchup={matchup} onRoster={onRoster} /> : !commissioner ? <Panel title="Result"><div className="panel-body">{computation.status === 'provisional' ? 'Waiting for final scores.' : 'Waiting for the commissioner to settle this result.'}</div></Panel> : <Panel title="Matchup result"><div className="panel-body"><p className="muted">{computation.status === 'tied' ? 'Still tied after tiebreakers. Choose the winner and record the reason.' : computation.status === 'provisional' ? 'Results stay provisional until the round’s games and stats are final.' : 'Confirm the result to advance the winner and transfer the defeated roster.'}</p>{computation.issues.length > 0 && <details><summary>What is still pending?</summary>{computation.issues.slice(0, 8).map((issue, index) => <p className="hint" key={index}>{issue}</p>)}</details>}<div className="save-row"><p className="hint">The correction window is {state.rules.correctionWindowHours ?? 48} hours after NFL round completion and ends at the next round’s kickoff.</p><Button variant="primary" disabled={!writable || !complete || computation.status === 'provisional' || matchup.status === 'review'} onClick={openSettlement}>{state.fixture ? 'Settle sample matchup' : 'Settle matchup'}</Button></div></div></Panel>}
     </div></div>}
     {settlement && <Modal title="Confirm matchup result" onClose={() => setSettlement(null)}><div className="modal-body"><p className="muted">Confirming advances the winner and transfers players. Your decision will appear in league activity.</p>{settlement.tied ? <label className="field-label">Advancing team<select value={settlement.winnerTeamId} onChange={event => setSettlement(previous => previous ? { ...previous, winnerTeamId: event.target.value } : null)}><option value="">Select the advancing team</option>{state.matchups.find(value => value.id === settlement.matchupId)?.teamIds.map(id => <option key={id} value={id}>{teamById(state, id)?.name}</option>)}</select></label> : <div className="destination-card"><span>Advancing team</span><b>{teamById(state, settlement.winnerTeamId)?.name}</b></div>}<label className="field-label" htmlFor="settlement-reason">Reason for this decision</label><textarea id="settlement-reason" value={reason} maxLength={500} placeholder="Explain the result being accepted." onChange={event => setReason(event.target.value)} />{dialogError && <p className="inline-error" role="alert">{dialogError}</p>}</div><div className="modal-actions"><Button disabled={pending} onClick={() => setSettlement(null)}>Keep reviewing</Button><Button variant="primary" disabled={!writable || !reason.trim() || !settlement.winnerTeamId} onClick={() => { void settle(); }}>{pending ? 'Settling…' : 'Confirm result & transfer'}</Button></div></Modal>}
@@ -661,7 +959,7 @@ function ReplayTools({ state, send, writable, pending, notify }: SharedProps) {
   async function run(command: Command, message: string) { setError(''); try { await send(command, state.revision); notify(message); } catch (cause) { setError(errorMessage(cause)); } }
   const timed = Boolean(state.draft.clock && state.draft.status !== 'complete');
   return <details className="replay-tools">
-    <summary><span>Local replay controls</span><small>Fixture actions, not live league operations</small></summary>
+    <summary><span>Demo controls</span><small>Simulate picks, scores and playoff rounds in this sample league.</small></summary>
     <div className="replay-body">
       <p>{timed
         ? 'The server handles timed picks. To use manual autopick or fill the draft, turn off the pick clock in the draft lobby or while paused.'

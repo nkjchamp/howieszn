@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { Button } from './controls';
 import { draftedRoster, fitRoster, SLOTS, type DraftPick, type LeagueState } from '@howieszn/domain';
 import './practice-recap.css';
 
@@ -33,7 +35,7 @@ export function PracticeRecap({ state, viewerId, onReplay, onNew }: PracticeReca
         </div>
         <div>
           {teams.length > 1 ? (
-            <select aria-label="Recap team" value={team.id} onChange={event => setSelectedId(event.target.value)}>
+            <select className="hz-select" aria-label="Recap team" value={team.id} onChange={event => setSelectedId(event.target.value)}>
               {teams.map(t => <option key={t.id} value={t.id}>{t.name} · Seat {order.indexOf(t.id) + 1}</option>)}
             </select>
           ) : <strong>{team.name} · Seat {order.indexOf(team.id) + 1}</strong>}
@@ -41,8 +43,8 @@ export function PracticeRecap({ state, viewerId, onReplay, onNew }: PracticeReca
           {passes.length > 0 && <p className="recap-passes">Passed on {passes.map(pickLabel).join(', ')}</p>}
         </div>
         <div className="recap-actions">
-          <button type="button" className="button primary" onClick={onReplay}>Draft again</button>
-          <button type="button" className="button" onClick={onNew}>Change setup</button>
+          <Button variant="accent" onClick={onReplay}><RotateCcw size={15} aria-hidden="true" />Draft again</Button>
+          <Button onClick={onNew}>Change setup</Button>
         </div>
       </div>
       <ul className="recap-lineup" aria-label={`Starting lineup for ${team.name}`}>

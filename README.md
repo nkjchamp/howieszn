@@ -23,6 +23,8 @@ HOWIESZN_DB_PATH=/tmp/howieszn-another-preview.sqlite npm run dev
 
 The API supports separate leagues and a demo. Without a manager cookie the development server grants commissioner access. Keep it on loopback. Use the protected hosted preview to test on a phone.
 
+The [web design system](docs/product/17-web-design-system.md) includes a [local component gallery](http://127.0.0.1:5173/design-system). Run `npm run dev:web` to use it without a league or database.
+
 ## Native app
 
 ```sh

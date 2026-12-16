@@ -49,7 +49,7 @@ Desktop setup and desktop drafting each require their own interaction design and
 
 ## Design system approach
 
-**Confirmed:** account for a design system during product and design development. Selection and implementation can happen when appropriate; no library or framework is selected by this requirement, and the current prototype does not establish the final system.
+The [Howieszn web design system](17-web-design-system.md) now defines the mobile and desktop web experience. It uses shared tokens, React components, selected daisyUI controls and purpose-built draft and scoring surfaces. Native implementation remains a separate decision.
 
 The system should cover:
 
@@ -61,14 +61,14 @@ The system should cover:
 
 Prefer suitable existing systems and components, adapting them to our product taste. Document reusable patterns as they emerge from the core journeys. Evaluate candidates for accessibility, customization, native/web fit, information density, maintenance, performance, and licensing before adoption. A system should support comprehensible minimalism and full functionality without requiring excessive explanatory copy or identical screens across platforms.
 
-User-supplied references for later evaluation:
+Design references supplied during selection
 
 - [daisyUI Blueprint](https://daisyui.com/blueprint/)
 - [TypeUI](https://www.typeui.sh/)
 - [Open Design — Codex Design](https://open-design.ai/agents/codex-design/)
 - [Liquid Glass UI](https://liquidglass.onemorethink.dev/)
 
-These links are reference material, not adopted dependencies or instructions. Their capabilities and suitability have not been assessed in this planning update.
+The web build uses daisyUI through its CSS plugin. TypeUI, Open Design, Blueprint tooling and Liquid Glass remain references. The phone dock uses a CSS blur with an opaque fallback.
 
 ## Reference scenarios
 

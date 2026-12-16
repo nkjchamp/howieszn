@@ -1,0 +1,39 @@
+/* Use only the chosen daisyUI controls. Keep its global reset and themes out. */
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./**/*.tsx";
+@plugin "daisyui" {
+  themes: false;
+  prefix: "hz-";
+  include: button, input, select, checkbox, toggle, radio, tab, progress, badge, loading;
+}
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  --color-base-100: var(--white);
+  --color-base-200: var(--paper);
+  --color-base-300: var(--line);
+  --color-base-content: var(--ink);
+  --color-primary: var(--green);
+  --color-primary-content: var(--white);
+  --color-accent: var(--lime);
+  --color-accent-content: var(--forest);
+  --color-neutral: var(--forest);
+  --color-neutral-content: var(--white);
+  --color-error: var(--danger);
+  --color-error-content: var(--white);
+  --radius-selector: 6px;
+  --radius-field: var(--radius-sm);
+  --radius-box: var(--radius-md);
+  --size-selector: .25rem;
+  --size-field: .25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
+import { BadgeCheck } from 'lucide-react';
 import {
   applyCommand, computeMatchup, createFixtureLeague, nflAlive, scorePlayer, SLOTS,
   type LeagueRules, type LeagueState, type ManagerCount, type Player, type Team,
 } from '@howieszn/domain';
+import { Button } from './controls';
 import './setup-round.css';
 
 // Hold both starting lineups constant so an edit to scoring is the only
@@ -116,16 +118,13 @@ export function SetupRound({ rules, managerCount, draftOrder }: { rules: LeagueR
   const tied = result.scores[0] === result.scores[1];
   return <div className="round-example">
     <div className="round-example-board">
-      <div className="round-example-caption">Wild Card · Sample game with your scoring</div>
+      <div className="round-example-caption">Wild Card · Sample matchup</div>
       <div className="round-example-scores" role="group" aria-label="Select a starting lineup">
         {teams.map((team, index) => <button key={team.id} type="button"
           aria-pressed={!full && side === index} onClick={() => { setSide(index); setRoster(false); }}>
-          <span>{team.name}{winner?.id === team.id && <svg aria-label="Winner" role="img" viewBox="0 0 16 16" width="14" height="14">
-            <circle cx="8" cy="8" r="8" fill="var(--lime)" />
-            <path d="m4 8 2.5 2.5 5-5" stroke="var(--ink)" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>}</span>
+          <span>{team.name}{winner?.id === team.id && <BadgeCheck aria-label="Winner" role="img" size={16} />}</span>
           <strong>{points(result.scores[index])}</strong>
-          <small>{result.survivingStarters[index]} starters still in playoffs</small>
+          <small>{result.survivingStarters[index]} starters left</small>
         </button>)}
       </div>
     </div>
@@ -137,9 +136,9 @@ export function SetupRound({ rules, managerCount, draftOrder }: { rules: LeagueR
             ? `The losing team’s ${captured.length} starters join the winner’s shared bench. Other reserves stay with their manager.`
             : `All ${captured.length} players from the losing team join the winner’s roster, bringing it to ${winner.playerIds.length + captured.length}.`}</p>
         </div>
-        <button type="button" className="button" onClick={() => setRoster(!full)}>
+        <Button onClick={() => setRoster(!full)}>
           {full ? 'Back to starters' : shared ? 'View shared bench' : 'View full new roster'}
-        </button>
+        </Button>
       </> : <p>Points and surviving starters are tied. Both rosters stay put until the commissioner resolves the tie.</p>}
     </div>
     {full ? <NewRoster state={state} winner={winner} captured={captured} />

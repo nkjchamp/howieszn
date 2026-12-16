@@ -1,0 +1,50 @@
+# Howieszn web design system
+
+Mobile and desktop web · First release December 16, 2026
+
+[League home](../validation/web-design/league-desktop.png) · [Phone setup](../validation/web-design/settings.png) · [Desktop draft](../validation/web-design/draft-desktop.png) · [Mobile pick](../validation/web-design/pick-mobile.png) · [Game day](../validation/web-design/score.png)
+
+## Start with a decision
+
+A manager should be able to answer “Which of my teams needs me, how much time is left, and what can I do?” from the first screen. Show the next action and the number that informs it together. Keep league administration within reach for commissioners. Let managers go straight from the invite to their teams.
+
+| Moment | First thing to show | Where detail belongs |
+| --- | --- | --- |
+| Joining | League, open spots and teams per manager | Show recovery for an existing member and explain full, reserved and closed states |
+| Setup | Current step, saved state and Continue | Keep custom seats, overrides and review errors next to the relevant control |
+| League home | First or next pick across all owned teams, then each team’s turn | Use the same schedule as My picks, including custom seats and reversed rounds |
+| Live draft | Current team, pick and remaining time | Keep player research and queue beside the pool on desktop. On phones use a player sheet and switch between the pool, queue, roster and board |
+| Game day | Score, matchup status and starters | Expand a player for raw stats, multipliers and points. Keep recorded, projected, live and corrected results distinguishable |
+
+## Build a screen
+
+Run `npm run dev:web` and open the [local component gallery](http://127.0.0.1:5173/design-system). Change the pick clock, toggle signup and dismiss the sample confirmation with Escape. It uses live components and local React state. Vite excludes the gallery from production.
+
+| Layer | Source | How to extend it |
+| --- | --- | --- |
+| Web tokens | [web.css](../../packages/tokens/src/web.css) | Reuse roles for color, type, spacing, radius, shadows, gutters, header and safe areas. Introduce a new role when it will be used in multiple contexts. |
+| Controls | [system.css](../../apps/web/src/system.css), [foundation.css](../../apps/web/src/foundation.css), [controls.tsx](../../apps/web/src/controls.tsx) | Configure selected daisyUI controls with the `hz-` prefix and shared token values. Keep native button, label, input and dialog semantics. |
+| App frame | [LeagueNavigation](../../apps/web/src/LeagueNavigation.tsx), [BackHeader](../../apps/web/src/BackHeader.tsx), [Brand](../../apps/web/src/Brand.tsx) | The five destinations use one definition. Practice and updates use a back action. Preserve the current league and unsaved setup when returning. |
+| Entry | [Entry layout](../../apps/server/src/entry-layout.ts) | Sign-in and invitation pages share a self-contained server layout. They must work before protected assets are available. |
+| Sports patterns | [Home](../../apps/web/src/Home.tsx), [pick schedule](../../apps/web/src/pickScheduleModel.ts), [draft](../../apps/web/src/draft-room.css), [game day](../../apps/web/src/gameday.css) | Keep league state and calculations in the existing models. Use scoped styles for the interaction and layout unique to each sport screen. |
+| Examples | [DesignSystem.tsx](../../apps/web/src/DesignSystem.tsx) | Add an interactive example when adding a shared pattern. Exercise its default and exceptional states. |
+
+Use `Panel` for a named section with an optional accessory. Use a single `Button variant="primary"` for the main action in that section, `secondary` for alternatives, `quiet` for navigation, `danger` for destructive changes, and `accent` for an action on pine. The default button type is `button`. Specify `type="submit"` for forms. Use `Modal` for changes that require confirmation. It keeps uncertain saves visible and restores focus on dismissal. Use `PositionBadge` for the six position labels.
+
+### Visual language
+
+- **Color.** Pine frames the product. Green means action on light surfaces. Lime draws attention to the active turn, key score or primary action on pine. White groups related content against pale gray. Always pair status colors with words or symbols.
+- **Type.** Use Inter for names, controls and explanations. Use Barlow Semi Condensed for headings, picks, clocks and scores. Keep numeric columns aligned and use tabular figures for changing values. Keep pick numbers such as 2.04 distinct from overall picks such as #20.
+- **Spacing.** Use the 4, 8, 12, 16, 24 and 32px spacing tokens. Favor dividers for repeated rows. Reserve shadows for separation and overlays. Allow league and manager names to wrap before they push critical actions off screen.
+- **Icons and art.** Use Lucide for actions and give icon-only controls an accessible name. Keep the custom H, helmet and football illustrations for identity and orientation. Leave space for the data on the clock and in scoring tables.
+- **Navigation.** At 1000px and below, reserve `--dock-offset` for the five destinations and device safe area. Keep pick and setup controls above the dock. Only the dock uses background blur, with an opaque fallback for reduced transparency or unsupported devices.
+
+The web app loads font files locally. The production build collects the fonts, icon and CSS licenses in `/ui-licenses.txt`. The daisyUI allowlist lives in one file. Global themes and Tailwind preflight are off. TypeUI, Open Design and Liquid Glass informed evaluation. Native clients keep their own component implementation.
+
+## Before shipping
+
+1. Check phone widths of 320 and 390px, tablet and a short desktop viewport. Check zoom and long names. Only intentional boards and score strips should scroll horizontally.
+2. Follow the keyboard path, inspect visible focus, close dialogs and verify focus returns. Aim for 44px phone targets. Keep focused inputs at least 16px on phones. Respect reduced motion and transparency.
+3. Cover loading, empty, offline, pending, uncertain, rejected, saved and locked states where relevant. Keep the last confirmed state visible and prevent duplicate submissions.
+4. Run the web tests, workspace typecheck and production build. The [contrast check](../../apps/web/test/designSystem.test.ts) guards core text pairs at 4.5 to 1 and focus colors at 3 to 1. Check other combinations and overlays visually.
+5. Capture examples using disposable leagues. Keep credentials and invitation URLs out of screenshots. Add a device walkthrough and evidence to the [release log](CHANGELOG.md).

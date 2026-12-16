@@ -34,6 +34,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C26 | Evaluate data providers and pricing before selecting a provider | User's explicit answer; no existing Sportradar contract assumed |
 | C27 | Prepare a protected hosted preview reachable from the user's browser | User selected hosted preview after this chat's cloud viewer proved inaccessible; no current hosting account, prior Vercel experience. Hosting charges and account access remain external prerequisites |
 | C28 | Use Render with managed PostgreSQL for the first lasting cloud environment, initially serving React and the API together | User approved the architecture after comparing setup effort and future needs. The local SQLite workflow remains available; hosting account connection and displayed charges are user steps |
+| C29 | Apply the [Howieszn design system](17-web-design-system.md) across mobile and desktop web with reusable controls and custom sports layouts | Approved web design direction, December 16, 2026 |
 
 ## Private NFL pilot · December 15, 2026
 
@@ -107,7 +108,7 @@ These decisions apply to the working replay. The timing of initial live publicat
 | O13 | What postseason format, pilot group, clients, feature subset, and go/no-go review make a January 2027 test useful and safe to depend on? | PM and pilot commissioner define rules and acceptance; engineering verifies data and distribution feasibility |
 | O15 | How are reserve limits, unassigned shared-reserve eligibility, movement override details, initial shared-draft assignment, and in-competition rule changes resolved? | Round-start assignment and bench-based capture are selected; walk through remaining policies in [07](07-playoff-absorption.md) |
 | O16 | What are the survival measurement time, cumulative-point scopes, later tiebreak priority/fallback, and available commissioner remedies for a late correction? | Correction gates are selected in C25. The local slice supports an attributed keep-published decision; late override/appeal powers require further design |
-| O17 | Which design-system foundations and libraries fit our visual direction, accessibility requirements, React Native, and React web? | Evaluate user-supplied references in the [product brief](01-product-brief.md) alongside core journey designs before adoption |
+| O17 | How should native components express the web design foundations with platform navigation, accessibility and dynamic type? | The [mobile and desktop web system](17-web-design-system.md) is in use. Evaluate native separately against the same workflows. |
 | O18 | What draft seat allocation, queue defaults, timer policy, legal-pick/pass rules, and undo/dependent-pick behavior should the operational draft support? | Validate the proposed team-owned experience in [09](09-draft-room-walkthrough.md); shared-manager-pool drafting remains a later design |
 
 ## Resolved questions

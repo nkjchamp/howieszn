@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyCommand, createFixtureLeague, draftTeamIdAt } from '@howieszn/domain';
 import { swapSeats, type Seating } from '../src/draftOrderModel.ts';
-import { buildPickSchedule } from '../src/pickScheduleModel.ts';
+import { buildPickSchedule, homePicks } from '../src/pickScheduleModel.ts';
 
 test('every schedule agrees with all 96 engine turns after a custom order at every league size', () => {
   for (const managerCount of [2, 4, 8, 16] as const) {
@@ -88,4 +88,28 @@ test('a missing manager or invalid order produces no guessed pick schedule', () 
   const { managers, teams, draft: { order } } = createFixtureLeague({ now: 0 });
   assert.equal(buildPickSchedule({ managers, teams, order }, 'absent'), null);
   assert.equal(buildPickSchedule({ managers, teams, order: order.with(1, order[0]) }, 'alex'), null);
+});
+
+test('home tracks each manager and team through a custom snake order and clears finished teams', () => {
+  for (const managerCount of [2, 4, 8, 16] as const) {
+    const state = createFixtureLeague({ managerCount, now: 0 });
+    const { draft, teams, managers } = state;
+    draft.order = swapSeats(swapSeats(draft.order, 1, 16), 5, 15);
+    for (let cursor = 0; cursor <= 96; cursor++) {
+      const upcoming = new Map<string, string>();
+      for (let i = cursor; i < 96; i++) {
+        const team = draftTeamIdAt(state, i)!;
+        if (!upcoming.has(team)) upcoming.set(team, (1 + Math.floor(i / 16)) + '.' + String(i % 16 + 1).padStart(2, '0'));
+      }
+      for (const manager of managers) {
+        const mine = new Set(teams.filter(t => t.managerId === manager.id).map(t => t.id));
+        const expected = [...upcoming].filter(([id]) => mine.has(id));
+        const picks = homePicks(state, manager.id);
+        assert.deepEqual([...picks.byTeam], expected);
+        assert.equal(picks.next, expected[0]?.[1]);
+      }
+      if (cursor < 96) draft.picks.push({ index: cursor, round: 1 + Math.floor(cursor / 16),
+        teamId: draftTeamIdAt(state, cursor)!, playerId: null, source: 'fixture' });
+    }
+  }
 });

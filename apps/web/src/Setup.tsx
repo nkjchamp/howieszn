@@ -1,11 +1,12 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Eye, RotateCcw, UserRoundPlus } from 'lucide-react';
 import { draftOrderIssue, fixtureSeats, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
 import { withoutDuplicateOffRules } from './scoringOverrides';
 import { SetupScoring, scoringIssue } from './SetupScoring';
-import { LeagueIdentity, ManagersStep, Review, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
+import { clockText, LeagueIdentity, ManagersStep, Review, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
 import './setup.css';
 
 interface Props {
@@ -88,6 +89,16 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     value.rules.correctionWindowHours !== base.rules.correctionWindowHours && 'correction window',
     (value.rules.fractionalYardage !== base.rules.fractionalYardage || JSON.stringify(value.rules.scoring) !== JSON.stringify(base.rules.scoring)) && 'scoring',
   ].filter(Boolean);
+  const stepNotes = [
+    value.name.trim() || 'League name',
+    value.rules.benchAllocation === 'manager' ? 'Shared manager bench' : 'Team bench',
+    value.managerCount + ' managers · ' + (16 / value.managerCount) + (value.managerCount === 16 ? ' team each' : ' teams each'),
+    clockText(value.seconds),
+    (value.rules.scoring.base.receptions.enabled ? value.rules.scoring.base.receptions.value + ' PPR' : 'Non-PPR')
+      + ' · ' + value.rules.correctionWindowHours + 'h corrections',
+    'Sample matchup',
+    changes.length ? changes.length + (changes.length === 1 ? ' change' : ' changes') : 'League summary',
+  ];
 
   function reset(config: Configuration) {
     orders.current.clear();
@@ -197,28 +208,35 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
       <h2>League setup</h2>
       <nav aria-label="Setup steps">
         {STEPS.map((label, index) => <button key={label} type="button" aria-current={step === index ? 'step' : undefined}
-          disabled={blocked} onClick={() => go(index)}>
-          <span aria-hidden="true">{index + 1}</span>{label}
+          aria-label={label} aria-description={stepNotes[index]} disabled={blocked} onClick={() => go(index)}>
+          <span className="su-step-index" aria-hidden="true">{index + 1}</span>
+          <span className="su-step-name">{label}<small>{stepNotes[index]}</small></span>
+          {step === index && <ChevronRight size={16} aria-hidden="true" />}
         </button>)}
       </nav>
       <div className="su-mobile-step">
-        <label htmlFor="setup-step">Step {step + 1} of {STEPS.length}</label>
-        <select id="setup-step" value={step} disabled={blocked} onChange={e => go(Number(e.target.value))}>
-          {STEPS.map((name, i) => <option key={name} value={i}>{name}</option>)}
-        </select>
+        <strong>{isPrivate ? 'Private preview' : 'League setup'}</strong>
+        <label htmlFor="setup-step">
+          Step {step + 1} of {STEPS.length} <ChevronDown size={16} aria-hidden="true" />
+          <select id="setup-step" value={step} disabled={blocked} onChange={e => go(Number(e.target.value))}>
+            {STEPS.map((name, i) => <option key={name} value={i}>{name}</option>)}
+          </select>
+        </label>
       </div>
       <div className="su-progress" aria-hidden="true">{STEPS.map((name, i) => <i key={name} className={step >= i ? 'filled' : ''} />)}</div>
     </aside>
     <section className="su-body panel" data-step={step + 1}>
       <div className="su-main">
         <div className="su-top">
-          <div className="eyebrow">Step {step + 1} of {STEPS.length}</div>
-          {isPrivate ? <button type="button" className="link-button" onClick={endTrial}>Exit preview</button> :
-            dirty ? <button type="button" className="link-button" disabled={blocked} onClick={() => setDiscard(true)}>Discard changes</button> :
-            <span>Saved settings</span>}
+          <div>
+            <div className="eyebrow">Step {step + 1} of {STEPS.length}</div>
+            <h1 ref={heading} tabIndex={-1}>{STEPS[step]}</h1>
+          </div>
+          {isPrivate ? <button type="button" className="link-button" onClick={endTrial}><Eye aria-hidden="true" size={15} />Exit preview</button> :
+            dirty ? <button type="button" className="link-button" disabled={blocked} onClick={() => setDiscard(true)}><RotateCcw aria-hidden="true" size={15} />Discard changes</button> :
+            <span><Check aria-hidden="true" size={16} /> Saved</span>}
         </div>
-        <h1 ref={heading} tabIndex={-1}>{STEPS[step]}</h1>
-        {isPrivate && <p className="su-warning">Private preview · Your league is locked. Changes stay here until you exit.</p>}
+        {isPrivate && <p className="su-warning">Your league is locked. Preview changes last until you exit.</p>}
         {state.draft.status === 'running' && state.draft.clock && <p className="su-warning" role="status">
           The draft clock is running. <button type="button" className="link-button" onClick={() => navigate('draft')}>Return to draft</button>
         </p>}
@@ -231,12 +249,13 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open the draft lobby.
         </div>}
         <fieldset className="su-content" disabled={blocked}>
-          {!state.fixture && !isPrivate && !dirty && step === 0 && <p className="su-info">
-            Your league is ready for {value.managerCount} managers and {value.seconds ? 'a ' + value.seconds + '-second clock' : 'a manual draft'}.
-            {' '}<button type="button" className="link-button" onClick={onInvite}>Invite managers</button> or customize the settings below.
-          </p>}
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>
-            <LeagueIdentity name={value.name} onChange={name => change({ name })} />
+            <LeagueIdentity name={value.name} shared={draft.rules.benchAllocation === 'manager'} onChange={name => change({ name })}>
+              {!state.fixture && !isPrivate && !dirty && <div className="su-invite">
+                <div><b>{value.managerCount} managers</b><span>{value.seconds ? value.seconds + 's per pick' : 'No pick clock'}</span></div>
+                <Button onClick={onInvite}><UserRoundPlus size={16} aria-hidden="true" />Invite managers</Button>
+              </div>}
+            </LeagueIdentity>
           </form>}
           {step === 1 && <RosterStep rules={draft.rules} onChange={rules => change({ rules })} />}
           {step === 2 && <ManagersStep fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
@@ -254,9 +273,9 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
         </fieldset>
       </div>
       <div className="su-actions">
-        {step ? <Button disabled={blocked} onClick={() => go(step - 1)}>Back</Button> : <span>16 teams · 4 rounds</span>}
+        {step ? <Button disabled={blocked} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</Button> : <span>16 teams · 4 rounds</span>}
         {step === 2 && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
-        {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <span aria-hidden="true">→</span></Button>
+        {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <ArrowRight size={16} aria-hidden="true" /></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
           : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
           : !state.fixture ? <Button variant="primary" onClick={onInvite}>Invite managers</Button>

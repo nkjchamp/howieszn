@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { SLOTS, nflAlive } from '@howieszn/domain';
+import { ArrowDownUp, Check, ChevronDown, LockKeyhole } from 'lucide-react';
+import { SLOTS, draftTeamIdAt, nflAlive } from '@howieszn/domain';
 import type { LeagueState, Player, Slot, Team } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { planLineup } from './lineupPlan';
@@ -18,16 +19,49 @@ export function TeamTabs({ state, selected, viewerId, change }: {
   const teams = state.teams.filter(team => team.managerId === viewerId);
   const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
   const players = new Map(state.players.map(player => [player.id, player]));
-  return <div className="team-tabs lineup-teams" role="group" aria-label="Your teams">
+  if (teams.length === 1 && selected.id === teams[0].id) return null;
+  return <div className="team-tabs lineup-teams" data-count={teams.length} role="group" aria-label="Your teams">
     {teams.map((team, i) => {
       const count = Object.values(team.lineup).filter(id => !slotLabel(players.get(id), alive, bye)).length;
       const out = !!team.eliminatedRound;
-      return <button key={team.id} aria-pressed={selected.id === team.id} data-out={out} onClick={() => change(team.id)}>
+      return <button key={team.id} aria-pressed={selected.id === team.id} data-out={out} onClick={() => change(team.id)}
+        aria-label={state.fixture ? team.name + (out ? ' · Out' : '') : undefined}>
         <b>Team {String(i + 1).padStart(2, '0')}</b>
         <span>{out ? 'Out · R' + team.eliminatedRound : state.phase === 'archived' ? 'Champion' :
           state.phase === 'active' ? count + '/6 in play' : team.playerIds.length + '/6 drafted'}</span>
       </button>;
     })}
+  </div>;
+}
+
+export function LineupChoice({ player, locked, editable, note }: {
+  player?: Player; locked: boolean; editable: boolean; note: string;
+}) {
+  return <div className="lg-choice">
+    <div>
+      <b>{player?.name ?? 'Empty slot'}</b>
+      <small>{player && player.position + ' · ' + player.nflTeam}{note && (player ? ' · ' : '') + note}</small>
+    </div>
+    {locked ? <LockKeyhole size={15} aria-label="Locked" /> : editable && <ChevronDown size={17} aria-hidden="true" />}
+  </div>;
+}
+
+export function DraftPath({ state, team }: { state: LeagueState; team: Team }) {
+  const seat = state.draft.order.indexOf(team.id);
+  const picks = Array.from({ length: state.draft.order.length * SLOTS.length }, (_, i) => i)
+    .filter(index => draftTeamIdAt(state, index) === team.id);
+  return <div className="lg-path">
+    <div><h2>Draft picks</h2><span>Seat {seat + 1}</span></div>
+    <ol>{picks.map((index, round) => {
+      const pick = state.draft.picks[index];
+      const player = pick?.playerId && state.players.find(p => p.id === pick.playerId);
+      return <li key={index} data-current={index === state.draft.picks.length && state.phase === 'draft'}>
+        <span>Round {round + 1}</span>
+        <strong>{player ? player.name : pick ? 'Passed' : 'Pick ' + (index + 1)}</strong>
+        {pick && <Check aria-hidden="true" size={15} />}
+      </li>;
+    })}</ol>
+    <p>Set your starters after the last pick.</p>
   </div>;
 }
 
@@ -51,7 +85,7 @@ export function LineupGuide({ state, team, now, writable, apply }: {
       <p>{missing.map(slot => slot + ' · ' + explanation(slot)).join(' / ')}</p>
       {!plan && <p>No eligible replacements available right now.</p>}
     </div>
-    {plan && <Button onClick={() => setReview(plan)}>Review swaps</Button>}
+    {plan && <Button onClick={() => setReview(plan)}><ArrowDownUp aria-hidden="true" size={16} />Review swaps</Button>}
     {review && <Modal title="Review lineup swaps" onClose={() => setReview(null)}>
       <div className="modal-body lg-body">
         <div className="eyebrow">{team.name}</div>

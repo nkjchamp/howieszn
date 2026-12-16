@@ -107,12 +107,12 @@ export function SetupScoring({ rules, draftRules, onChange, numeric, setNumeric,
     const overridden = !!override(rules, scope, key);
     return <div className="setup-stat" key={key}>
       <label>
-        <input id={`enable-${key}`} type="checkbox" checked={rule.enabled} disabled={disabled}
+        <input className="hz-checkbox" id={`enable-${key}`} type="checkbox" checked={rule.enabled} disabled={disabled}
           onChange={event => edit(key, { enabled: event.target.checked })} />
         {label(key)}
       </label>
       <div className="setup-stat-value">
-        <input aria-label={`${scopeName(scope)} ${label(key)} value`} type="number" step="any" max={LIMIT}
+        <input className="hz-input" aria-label={`${scopeName(scope)} ${label(key)} value`} type="number" step="any" max={LIMIT}
           min={yards ? 0 : -LIMIT} disabled={disabled || !rule.enabled} value={numeric[rawKey] ?? rule.value}
           aria-invalid={!!error} aria-describedby={error ? `invalid-${key}` : undefined}
           onChange={event => {
@@ -135,25 +135,25 @@ export function SetupScoring({ rules, draftRules, onChange, numeric, setNumeric,
 
   return <div className="setup-scoring">
     <label className="setup-fraction">
-      <input type="checkbox" disabled={disabled} checked={rules.fractionalYardage}
+      <input type="checkbox" className="hz-toggle" disabled={disabled} checked={rules.fractionalYardage}
         onChange={event => onChange({ ...draftRules, fractionalYardage: event.target.checked })} />
       <b>Fractional yardage points</b>
       <span>{rules.fractionalYardage ? 'Every yard counts toward a point.' : 'Only complete yardage increments earn points.'}</span>
     </label>
-    <div className="setup-score-tabs" role="group" aria-label="Scoring position">
+    <div className="hz-tabs setup-score-tabs" role="group" aria-label="Scoring position">
       {SCOPES.map(position => {
         const name = position === 'BASE' ? 'Base rules' : position;
         const count = position === 'BASE' ? 0 : Object.keys(positions[position] ?? {}).length;
         const invalid = errors.includes(position);
-        return <button type="button" key={position} aria-pressed={scope === position} onClick={() => setScope(position)}
+        return <button type="button" className="hz-tab" key={position} aria-pressed={scope === position} onClick={() => setScope(position)}
           aria-label={name} aria-description={invalid ? 'Check values' : count ? `${count} custom ${count === 1 ? 'rule' : 'rules'}` : undefined}>
           {name}{invalid ? <b>!</b> : count > 0 && <span>{count}</span>}
         </button>;
       })}
     </div>
     <p className="setup-score-guide">{scope === 'BASE'
-      ? 'Base rules apply to all positions. Select a position to give it a different value or turn a rule off.'
-      : `Changes apply only to ${scope} players, even in a flex slot. Each override replaces the entire base rule.`}</p>
+      ? 'These rules apply to all players. Select a position to customize its scoring.'
+      : `Changes replace the base rule for ${scope} players, even in a flex slot.`}</p>
 
     <div className="setup-score-groups">
       {GROUPS.map(group => {
@@ -163,7 +163,7 @@ export function SetupScoring({ rules, draftRules, onChange, numeric, setNumeric,
         return <details key={name} open={expanded.includes(group)}>
           <summary>
             <strong>{name}</strong>
-            <span>{invalid ? 'Check values' : count ? `${count} custom` : `${keys.filter(key => current(key).enabled).length} of ${keys.length} on`}</span>
+            <span className={invalid ? 'invalid' : count ? 'custom' : undefined}>{invalid ? 'Check values' : count ? `${count} custom` : `${keys.filter(key => current(key).enabled).length} of ${keys.length} on`}</span>
           </summary>
           {keys.map(control)}
         </details>;
@@ -175,7 +175,7 @@ export function SetupScoring({ rules, draftRules, onChange, numeric, setNumeric,
       <p>{tieRule}</p>
       <label htmlFor="correction-window">Stat correction window</label>
       <div className="setup-stat-value">
-        <input id="correction-window" type="number" min={24} max={48} step={1} disabled={disabled}
+        <input className="hz-input" id="correction-window" type="number" min={24} max={48} step={1} disabled={disabled}
           aria-invalid={!!hoursError} aria-describedby={hoursError ? 'invalid-window' : undefined}
           value={numeric.correctionWindowHours ?? rules.correctionWindowHours}
           onChange={event => {

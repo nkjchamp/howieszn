@@ -1,73 +1,80 @@
-.home-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.home-actions .practice-open { background: transparent; border: 1px solid #739086; color: white; }
-.home-actions .practice-open:hover { border-color: var(--lime); color: var(--lime); }
-.home-actions .practice-open:focus-visible { outline-color: var(--lime); }
-
 .practice-bar {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 12px;
-  background: var(--ink);
-  padding: 8px 24px;
-  color: white;
+  gap: 10px;
+  min-height: var(--header-height);
+  padding-inline: var(--page-gutter);
+  background: var(--forest);
+  color: var(--white);
 }
 .practice-bar > :first-child { justify-self: start; }
 .practice-bar > :last-child { justify-self: end; }
-.practice-bar .button { gap: 7px; color: white; background: transparent; border: 1px solid #657771; padding: 8px 13px; }
-.practice-bar .button:hover { color: var(--lime); border-color: var(--lime); }
+.practice-bar .button {
+  gap: 7px;
+  color: white;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 8px;
+}
+.practice-bar .button:hover { color: var(--lime); background: transparent; }
 .practice-bar .button:focus-visible { outline-color: var(--lime); }
-.practice-bar > span { font-size: 12px; color: var(--lime); font-weight: 600; }
-.practice-bar > span b { padding-inline: 4px; }
-.practice-live { position: sticky; top: 0; z-index: 9; text-align: center; color: #724714; background: #fff0d9; padding: 12px; font-size: 13px; }
+.practice-bar > span { color: #dbe7e0; font-size: 12px; }
+.practice-bar > span b {
+  color: var(--lime);
+  margin-right: 7px;
+  font: 700 17px/1.2 var(--display);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.practice-live {
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  text-align: center;
+  color: var(--warning);
+  background: #fff0d9;
+  padding: 12px;
+  font-size: 13px;
+}
 .practice-live button { margin-left: 6px; }
-.practice-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.practice-controls { display: flex; gap: 6px; }
 .practice-controls .button { padding-inline: 12px; min-height: 40px; font-size: 12px; }
-.practice-shell .dr-pool-tools .checkbox-label { grid-column: auto; }
-.practice-shell .dr-pool-tools { grid-template-columns: minmax(0, 1fr) 89px; }
-.practice-shell .dr-title h1 { font-size: 23px; }
-.practice-result { color: #455e53; font-size: 12px; line-height: 1.45; padding: 0 0 12px; }
+.practice-result { color: var(--muted); font-size: 12px; line-height: 1.45; padding-bottom: 12px; }
 .practice-result:empty { display: none; }
-.practice-shell .dr-board .board-team b { white-space: normal; line-height: 1.15; }
-.practice-shell .dr-room .dr-board .board-team { min-height: 51px; }
-.practice-shell .dr-workspace { height: clamp(385px, calc(100dvh - 298px), 740px); }
+@media (min-width: 901px) and (max-width: 1200px) {
+  .practice-shell .dr-title h1 { font-size: clamp(26px, 2.9vw, 34px); }
+}
 @media (max-width: 1000px) {
-  .home-actions .button { min-height: 44px; }
   .practice-controls .button { padding-inline: 9px; }
 }
 @media (max-width: 900px) {
-  .practice-bar { padding: 8px 12px; gap: 8px; position: sticky; top: 0; z-index: 10; min-height: 59px; }
-  .practice-bar .button { min-height: 43px; padding: 8px 9px; font-size: 11px; }
-  .practice-bar > span { font-size: 11px; }
-  .practice-bar + .practice-live { top: 59px; }
-  .practice-shell .app-main.app-main-draft { padding-block: 12px 24px; }
+  .practice-bar { position: sticky; top: 0; z-index: 10; gap: 6px; }
+  .practice-bar .button { min-height: 44px; gap: 5px; padding-inline: 0; font-size: 12px; }
+  .practice-bar + .practice-live { top: var(--header-height); }
+  .practice-shell .app-main.app-main-draft { padding-block: 12px max(24px, env(safe-area-inset-bottom)); }
   .practice-shell .practice-result { padding-bottom: 8px; }
   .practice-shell .dr-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .practice-shell .dr-turn-info { display: grid; width: 100%; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; }
-  .practice-shell .dr-turn-info strong { grid-row: 1; }
-  .practice-shell .dr-turn-meta { grid-column: 1 / -1; }
-  .practice-shell .dr-workspace .dr-pool .panel-heading { min-height: 34px; padding: 7px 12px; }
-  .practice-shell .dr-pool-tools { padding-block: 8px; }
-  .practice-shell .dr-header { grid-template-columns: 1fr; gap: 10px; }
+  .practice-shell .dr-header { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .practice-shell .dr-live-turn { grid-column: 1; grid-row: 1; }
   .practice-shell .dr-header-actions { grid-column: 1; grid-row: 2; }
   .practice-shell .dr-header-actions:empty { display: none; }
   .practice-controls { width: 100%; }
-  .practice-controls .button { flex: 1; min-height: 44px; padding-inline: 8px; }
-  .practice-shell .dr-workspace { height: auto; }
-  .practice-shell .dr-title .eyebrow { display: none; }
-  .practice-shell .dr-pool-tools input[type="search"], .practice-shell .dr-pool-tools select { font-size: 16px; }
-  .practice-shell .dr-pool-tools { grid-template-columns: minmax(0, 1fr) 95px; }
+  .practice-controls .button { flex: 1; min-height: 44px; padding-inline: 6px; }
 }
 @media (max-width: 500px) {
-  .home-actions { gap: 8px; }
-  .home-actions .button { padding-inline: 11px; gap: 6px; }
   .practice-bar { grid-template-columns: auto 1fr auto; }
-  .practice-bar > span { text-align: center; }
-  .practice-bar > span b { display: block; height: 0; visibility: hidden; }
+  .practice-bar > span { text-align: center; font-size: 11px; }
+  .practice-bar > span b { display: block; margin: 0; font-size: 15px; }
+}
+@media (max-width: 359px) {
+  .practice-bar .button svg, .practice-controls .button svg { display: none; }
 }
 
-/* Let the finished board stay open alongside the recap and player details. */
 @media (min-width: 901px) {
+  /* Leave room for the practice notices above the live turn. */
+  .practice-shell [data-status="running"] .dr-workspace { max-height: max(440px, 100dvh - 286px); }
+  /* Keep the finished board available alongside the recap and player details. */
   .practice-shell [data-status="complete"] .dr-board-anchor { position: static; height: auto; }
   .practice-shell [data-status="complete"] .dr-board { position: static; margin-bottom: 14px; box-shadow: none; }
   .practice-shell [data-status="complete"] .dr-board-scroll { max-height: none; }

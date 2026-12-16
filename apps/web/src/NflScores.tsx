@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { STAT_DEFINITIONS } from '@howieszn/domain';
 import type { Game, LeagueState, StatKey, Team } from '@howieszn/domain';
 import type { FeedStatus } from '@howieszn/client';
@@ -6,6 +7,7 @@ import { Modal } from './controls';
 import { feedDelayed, playerLines, starterTeams } from './nflScoresModel';
 import type { NflWeek, PlayerLine } from './nflScoresModel';
 import './nfl-scores.css';
+import './gameday.css';
 
 interface Props {
   state: LeagueState;
@@ -17,6 +19,17 @@ const rounds = ['', 'Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const stamp = (at: number) => day.format(at) + ' · ' + clock.format(at);
+
+// A small team-color stripe lets fans scan a scoreboard without relying on color alone.
+const jersey: Record<string, string> = {
+  ARI: '#97233f', ATL: '#a71930', BAL: '#241773', BUF: '#00338d', CAR: '#0085ca',
+  CHI: '#c83803', CIN: '#fb4f14', CLE: '#5c2e14', DAL: '#003594', DEN: '#fb4f14',
+  DET: '#0076b6', GB: '#203731', HOU: '#03202f', IND: '#002c5f', JAX: '#006778',
+  KC: '#e31837', LAC: '#0080c6', LAR: '#003594', LV: '#101010', MIA: '#008e97',
+  MIN: '#4f2683', NE: '#002244', NO: '#b79d69', NYG: '#0b2265', NYJ: '#125740',
+  PHI: '#004c54', PIT: '#ffb612', SEA: '#002244', SF: '#aa0000', TB: '#d50a0a',
+  TEN: '#4b92db', WAS: '#5a1414', WSH: '#5a1414',
+};
 
 function useRegularSeason(leagueId?: string) {
   const [week, setWeek] = useState<NflWeek>();
@@ -78,13 +91,13 @@ function PlayoffField({ state, onView }: { state: LeagueState; onView: () => voi
   return <div className="nfl-field">
     <div className="nfl-head">
       <h2>{field.projected ? 'Projected playoff field' : 'Playoff field'}</h2>
-      <button type="button" className="button quiet" onClick={() => { onView(); setExpanded(true); }}>View seeds →</button>
+      <button type="button" className="button quiet" onClick={() => { onView(); setExpanded(true); }}>View seeds <ArrowRight aria-hidden size={16} /></button>
     </div>
     <div className="nfl-seeds">
       {conferences.map(conference => <div key={conference}>
         <strong>{conference}</strong>
         {seeds(conference).map(team => <span key={team.code} data-bye={team.seed === 1}>
-          <span className="sr-only">Seed {team.seed} </span>{team.code}
+          <small><span className="sr-only">Seed </span>{team.seed}</small>{team.code}
         </span>)}
       </div>)}
     </div>
@@ -173,6 +186,39 @@ function StatLine({ line }: { line: PlayerLine }) {
   return <small>{values.slice(0, 3).map(k => stats[k] + ' ' + metrics[k]).join(' · ')}</small>;
 }
 
+function StatRow({ line, state, delayed, starter, viewerId, selected }: {
+  line: PlayerLine; state: LeagueState; delayed: boolean; starter?: Team; viewerId?: string; selected?: boolean;
+}) {
+  const { player, score, game, status } = line;
+  const opponent = game?.nflTeams.find(code => code !== player.nflTeam);
+  return <details>
+    <summary>
+      <span className={'position pos-' + player.position.toLowerCase()}>{player.position}</span>
+      <span>
+        <b>{player.name}</b>
+        <small>{player.nflTeam}{!selected && <>{opponent && ' vs ' + opponent} · {game ? <GameStatus game={game} delayed={delayed} />
+          : status === 'out' ? 'Eliminated' : status === 'bye' ? 'Bye' : 'TBD'}</>}</small>
+        <StatLine line={line} />
+        {starter && <small data-mine={starter.managerId === viewerId}>
+          {starter.managerId === viewerId ? 'Your starter' : 'Starter'} · {starter.name}
+        </small>}
+      </span>
+      <strong>{score ? score.total.toFixed(2) : status === 'waiting' ? <small>Pending</small> : '—'}</strong>
+      <ChevronDown aria-hidden size={14} />
+    </summary>
+    <div className="nfl-breakdown"><PlayerBreakdown state={state} line={line} /></div>
+  </details>;
+}
+
+function WeekLeaders({ state, week, delayed }: { state: LeagueState; week: NflWeek; delayed: boolean }) {
+  const leaders = useMemo(() => playerLines(state, 1, week).filter(line => line.score).slice(0, 5), [state, week]);
+  if (!leaders.length) return null;
+  return <div className="nfl-lines nfl-leaders">
+    <div className="nfl-caption"><b>Draft pool leaders · Week {week.week}</b><b>Fantasy pts</b></div>
+    {leaders.map(line => <StatRow key={line.player.id} line={line} state={state} delayed={delayed} />)}
+  </div>;
+}
+
 function PlayerStats({ state, round, games, week, initialGame, feed, delayed, starters, viewerId, close }: StatsProps) {
   const [gameId, setGameId] = useState(initialGame);
   const [query, setQuery] = useState('');
@@ -192,41 +238,22 @@ function PlayerStats({ state, round, games, week, initialGame, feed, delayed, st
         </select>
         {starters.size > 0 && <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)}>My starters</button>}
       </div>
-      <input type="search" aria-label="Find a player, team or position" placeholder="Player, team or position" value={query} onChange={e => setQuery(e.target.value)} />
+      <div className="nfl-search">
+        <Search aria-hidden size={17} />
+        <input type="search" aria-label="Find a player, team or position" placeholder="Player, team or position" value={query} onChange={e => setQuery(e.target.value)} />
+      </div>
       {selected && <div className="nfl-selected">
         <b>{selected.nflTeams.map((team, i) => team + (selected.status !== 'scheduled' && selected.scores ? ' ' + selected.scores[i] : '')).join(' · ')}</b>
         <GameStatus game={selected} delayed={delayed} />
       </div>}
-      <p>{week ? 'Your scoring rules applied to the regular season. These points don’t count in your bracket.' : 'Fantasy points use your league rules. Only starters count.'}</p>
+      <p>{week ? 'League scoring preview. Regular-season points stay out of the bracket.' : 'Fantasy points use your league rules. Only starters count.'}</p>
       <Freshness feed={feed} delayed={delayed} />
     </div>
     <div className="nfl-lines" key={JSON.stringify([query, mine, selected?.id])}>
       <div className="nfl-caption"><b>Draft pool · {visible.length}</b><b>Fantasy pts</b></div>
       {!visible.length && <p>{mine || query ? 'No matching players. Try another filter.' : 'No players in this game are in your league’s draft pool.'}</p>}
-      {visible.map(line => {
-        const { player, score, game, status } = line;
-        const starter = starters.get(player.id);
-        const opponent = game?.nflTeams.find(code => code !== player.nflTeam);
-        return <details key={player.id}>
-          <summary>
-            <span className={'position pos-' + player.position.toLowerCase()}>{player.position}</span>
-            <span>
-              <b>{player.name}</b>
-              <small>{player.nflTeam}{!selected && <>{opponent && ' vs ' + opponent} · {game ? <GameStatus game={game} delayed={delayed} />
-                : status === 'out' ? 'Eliminated' : status === 'bye' ? 'Bye' : 'TBD'}</>}</small>
-              <StatLine line={line} />
-              {starter && <small data-mine={starter.managerId === viewerId}>
-                {starter.managerId === viewerId ? 'Your starter' : 'Starter'} · {starter.name}
-              </small>}
-            </span>
-            <strong>{score ? score.total.toFixed(2) : status === 'waiting' ? <small>Pending</small> : '—'}</strong>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </summary>
-          <div className="nfl-breakdown"><PlayerBreakdown state={state} line={line} /></div>
-        </details>;
-      })}
+      {visible.map(line => <StatRow key={line.player.id} line={line} state={state} delayed={delayed}
+        starter={starters.get(line.player.id)} viewerId={viewerId} selected={!!selected} />)}
     </div>
   </Modal>;
 }
@@ -245,7 +272,9 @@ function GameArrows({ rail }: { rail: RefObject<HTMLDivElement | null> }) {
   return <div>
     {[-1, 1].map(direction => <button type="button" key={direction} disabled={direction === -1 ? ends.start : ends.end}
       aria-label={direction === -1 ? 'Previous NFL games' : 'Next NFL games'}
-      onClick={() => rail.current?.scrollBy({ left: direction * rail.current.clientWidth * .8 })}>{direction === -1 ? '←' : '→'}</button>)}
+      onClick={() => rail.current?.scrollBy({ left: direction * rail.current.clientWidth * .8 })}>
+      {direction === -1 ? <ChevronLeft aria-hidden size={18} /> : <ChevronRight aria-hidden size={18} />}
+    </button>)}
   </div>;
 }
 
@@ -278,7 +307,7 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
       <div className="nfl-head nfl-status">
         {tabs ?? <h2>{heading}</h2>}
         <Freshness feed={source} delayed={delayed} />
-        <button type="button" className="button quiet" onClick={() => setStats('')}>Player stats →</button>
+        <button type="button" className="button quiet" onClick={() => setStats('')}>Player stats <ArrowRight size={16} aria-hidden /></button>
       </div>
       <div ref={rail} className="nfl-games" key={heading}>
         {games.map(game => {
@@ -287,18 +316,22 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
           return <button key={game.id} type="button" onClick={() => setStats(game.id)} aria-haspopup="dialog">
             <GameStatus game={game} delayed={delayed} />
             {game.nflTeams.map((code, i) => <span key={code} className="nfl-team" data-winner={game.winner === code}>
-              <span>{code}{game.winner === code && <><span aria-hidden="true"> ✓</span><span className="sr-only"> winner</span></>}</span>
+              <span><i aria-hidden style={{ backgroundColor: jersey[code] }} />{code}
+                {game.winner === code && <><span aria-hidden="true">▸</span><span className="sr-only"> winner</span></>}
+              </span>
               <b>{game.status === 'scheduled' ? '—' : game.scores?.[i] ?? '—'}</b>
             </span>)}
-            <span data-mine={myCount > 0}>{myCount ? myCount + ' of your starters' : pool.length ? 'View players →' : 'No pool players'}</span>
+            <span data-mine={myCount > 0}>{myCount ? myCount + ' of your starters'
+              : pool.length ? pool.length + (pool.length === 1 ? ' player' : ' players') : 'No pool players'}</span>
           </button>;
         })}
       </div>
       <div className="nfl-foot">
-        <p>{current ? 'Regular season · Only playoff games count toward matchups.'
+        <p>{current ? 'Regular season · Only the playoffs count in your bracket.'
           : state.byeTeams?.[String(round)]?.length ? 'Bye · ' + state.byeTeams[String(round)].join(' and ') : 'Choose a game for player stats.'}</p>
         {games.length > 1 && <GameArrows key={heading + games.length} rail={rail} />}
       </div>
+      {current && state.draft.status !== 'complete' && <WeekLeaders state={state} week={current} delayed={delayed} />}
       {stats !== undefined && <PlayerStats state={state} viewerId={viewerId} round={round} games={games} feed={source} delayed={delayed}
         starters={starters} week={current} initialGame={stats} close={() => setStats(undefined)} />}
     </> : <>

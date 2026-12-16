@@ -1,4 +1,6 @@
 import type { DraftPick, Player } from '@howieszn/domain';
+import { useEffect, useRef } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { Seating } from './draftOrderModel';
 import { buildPickSchedule } from './pickScheduleModel';
 import './pick-schedule.css';
@@ -28,6 +30,21 @@ function showNextPick(node: HTMLDetailsElement) {
 
 export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving }: Props) {
   const schedule = buildPickSchedule(seating, managerId, picks, players);
+  const details = useRef<HTMLDetailsElement>(null);
+  const floating = picks !== undefined;
+  useEffect(() => {
+    if (!floating) return;
+    const dismiss = (event: Event) => {
+      const node = details.current;
+      if (node?.open && event.target instanceof Node && !node.contains(event.target)) node.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [floating]);
   if (!schedule) return null;
   const { total, backToBacks, next, rounds } = schedule;
   const status = paused ? 'Paused' : resolving ? 'Resolving pick…' : 'Your turn';
@@ -38,14 +55,18 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
   } else if (picks) summary += ' complete';
   else if (backToBacks) summary += ' · ' + backToBacks + (backToBacks === 1 ? ' back-to-back' : ' back-to-backs');
 
-  return <details className="pick-schedule" onToggle={event => showNextPick(event.currentTarget)}
+  return <details ref={details} className="pick-schedule" onToggle={event => showNextPick(event.currentTarget)}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return;
+      event.stopPropagation();
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector('summary')?.focus();
+    }}
     data-current={next?.away === 0 && !paused && !resolving}>
     <summary>
       <strong>{label}</strong>
       <span>{summary}</span>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <ChevronDown aria-hidden="true" size={16} />
     </summary>
     <div className="ps-rounds" tabIndex={0} role="region" aria-label={label + ' by round'}>
       {rounds.map(({ round, reverse, turns }) => <div key={round}>

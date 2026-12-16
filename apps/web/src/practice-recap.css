@@ -9,16 +9,16 @@
   gap: 14px;
   min-width: 0;
   padding: 20px;
-  background: var(--ink);
+  background: var(--forest);
   color: var(--white);
 }
 .recap-summary .eyebrow { margin-bottom: 3px; color: var(--lime); }
-.recap-summary h1 { font-size: 23px; line-height: 1.2; letter-spacing: -.6px; }
+.recap-summary h1 { font: 700 32px/1.08 var(--display); letter-spacing: -.02em; }
 .recap-summary select {
   width: 100%;
-  padding: 8px;
-  background: #34433f;
-  border-color: #758680;
+  padding-inline: 10px 30px;
+  background-color: var(--white);
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
 }
@@ -30,9 +30,9 @@
 }
 .recap-passes { color: var(--lime); }
 .recap-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.recap-actions .button { padding: 9px 6px; border-color: #778780; background: transparent; }
-.recap-actions .button.primary { background: var(--lime); border-color: var(--lime); color: var(--ink); }
-.recap-actions .button:hover { border-color: white; }
+.recap-actions .button { gap: 5px; padding: 9px 5px; }
+.recap-actions .button.secondary { --btn-bg: transparent; --btn-fg: white; --btn-border: #82948f; }
+.recap-actions .button.secondary:hover:enabled { color: var(--forest); background: white; }
 .recap-summary :focus-visible { outline-color: var(--lime); }
 
 .recap-lineup {
@@ -52,13 +52,14 @@
   background: var(--white);
   line-height: 1.35;
 }
+.recap-lineup li > strong { font-size: 15px; letter-spacing: -.02em; }
 .recap-slot, .recap-player-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #53625d;
+  color: var(--muted);
 }
 .recap-slot { justify-content: space-between; font-variant-numeric: tabular-nums; }
 .recap-slot b { font-size: 11px; letter-spacing: .6px; color: var(--green); }

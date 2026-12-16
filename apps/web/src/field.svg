@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" fill="none">
+  <defs>
+    <linearGradient id="fade">
+      <stop stop-color="#102e29"/>
+      <stop offset=".28" stop-color="#102e29" stop-opacity=".58"/>
+      <stop offset=".64" stop-color="#102e29" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="lines" width="640" height="135" patternUnits="userSpaceOnUse">
+      <path d="M0 0H640" stroke="#b7dec5" stroke-width="4"/>
+      <path d="M36 24V120M296 24V120M344 24V120M604 24V120" stroke="#d6e8e0" stroke-width="14" stroke-dasharray="3 24"/>
+    </pattern>
+    <pattern id="dot" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+      <circle cx="2" cy="2" r="1.2" fill="#0a3426"/>
+    </pattern>
+    <pattern id="speed" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(27)">
+      <path d="M2 0V8" stroke="#e9ffbb" stroke-width="2"/>
+    </pattern>
+    <path id="shell" d="M21 169C12 142-3 105 12 66Q31 11 96 5C166-3 210 31 226 78L226 91 194 102Q166 113 169 143L175 188 126 203 104 174 60 172Z"/>
+    <path id="cage" d="M220 94Q232 118 262 127L277 129Q282 130 281 136L274 164 252 199Q248 204 240 203L205 197 178 175 151 171M278 146L214 146 154 131M274 166L206 163 151 154M153 130L193 195Q213 216 246 215L252 200M208 146L204 164 222 200M248 148L242 165 240 203M267 129L262 146"/>
+  </defs>
+  <path fill="#11483c" d="M0 0H760V280H0Z"/>
+  <g transform="rotate(24 515 140)" opacity=".21">
+    <path d="M-300-325H1150V640H-300Z" fill="url(#lines)"/>
+    <g fill="#cee7d8" font-family="Arial,sans-serif" font-weight="900" font-size="48" text-anchor="middle">
+      <text transform="translate(113 270) rotate(90)">40</text>
+      <text transform="translate(527 135) rotate(-90)">50</text>
+      <text transform="translate(750 135) rotate(90)">50</text>
+    </g>
+  </g>
+  <path d="M588-26 435 309H487L649-26Z" fill="url(#speed)" opacity=".35"/>
+  <path d="M760 242H209L760 94Z" fill="#07503c" opacity=".48"/>
+  <path d="M0 0H760V280H0Z" fill="url(#fade)"/>
+  <g transform="translate(402 25) rotate(-10 135 111)">
+    <path d="M-98 34H88M-185 54H28M-59 193H133" stroke="#8cbf8b" stroke-width="2"/>
+    <path d="M-128 64H42M-84 77H47M-60 142H68M-3 185H67" stroke="#cbf564" stroke-width="3"/>
+    <path d="M-150 101H49M-37 152H60M-24 70H41M-49 179H26" stroke="#f0ffd2" stroke-width="2"/>
+    <path d="M-57 118H46M-140 88H10M-39 160H54" stroke="#71b071" stroke-width="6"/>
+    <path d="M-194 112H10M-83 131H62M-78 83H51M-120 168H62" stroke="#81bb76"/>
+    <!-- Helmet shell, stripe and ear pad -->
+    <path d="M110 193 165 201 188 183 181 149 191 112 223 95 223 75H86Z" fill="#071e1a"/>
+    <use href="#shell" fill="#ccf760" stroke="#06291f" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M7 101Q64 181 178 65L221 67 226 91 194 102Q166 113 169 143L175 188 126 203 104 174 60 172 21 169Z" fill="#a5dc41"/>
+    <path d="M10 118Q74 169 147 118L131 181 112 183 104 174 21 169Z" fill="url(#dot)" opacity=".5"/>
+    <path d="M110 6Q176 19 197 92L217 86Q190 10 121 5Z" fill="#103e32"/>
+    <path d="M108 8Q167 22 190 89M124 6Q194 15 221 84" stroke="#f7ffdc" stroke-width="4"/>
+    <path d="M16 84Q26 21 93 14Q36 28 16 84Z" fill="#f8ffdd"/>
+    <path d="M99 12Q165 24 180 76L120 80 59 107 20 97Q19 32 99 12Z" fill="#f3ffa2" opacity=".3"/>
+    <path d="M-1 158H72L115 163 128 191 167 182 161 150Q151 104 201 97L176 115 168 145 174 188 126 203 104 174 21 169Z" fill="#628f34"/>
+    <path d="M23 171H75L108 175 126 203 175 188 170 153Q158 110 202 99L226 91" stroke="#06291f" stroke-width="6"/>
+    <path d="M152 108C151 78 175 75 187 74M135 58Q141 45 152 48M124 45Q129 34 140 35" stroke="#496f2c" stroke-width="4" stroke-linecap="round"/>
+    <path transform="translate(43 46) scale(2.65)" d="M9 2H18L14.6 13H23L26.4 2H35L26 30H17.3L20.7 19H12.4L9 30H.5Z" fill="#092e27"/>
+    <circle cx="139" cy="151" r="29" fill="#b9eb51" stroke="#739337" stroke-width="3"/>
+    <circle cx="139" cy="151" r="14" fill="#0a2e26" stroke="#eaff96" stroke-width="4"/>
+    <path d="M16 163 55 163" stroke="white" stroke-width="8"/>
+    <path d="M22 162H44" stroke="#11644b" stroke-width="3"/>
+    <path d="M190 89 229 78 236 92 198 105Z" fill="#fcffed" stroke="#0a3028" stroke-width="4"/>
+    <!-- Dark visor and chrome face mask -->
+    <path d="M177 135Q172 110 194 105L224 97 249 129 215 140Z" fill="#0d221f" stroke="#05241e" stroke-width="4"/>
+    <path d="M180 124Q183 108 211 105L202 128ZM217 105 225 107 215 132H206Z" fill="#3a6255"/>
+    <path d="M172 168 200 188 219 188 225 208 197 211 171 190Z" fill="#92ac96" stroke="#172d29" stroke-width="6"/>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <use href="#cage" stroke="#061d18" stroke-width="10"/>
+      <use href="#cage" stroke="#a1bcae" stroke-width="5"/>
+      <use href="#cage" transform="translate(0 -1)" stroke="#f5fff6" stroke-width="2"/>
+    </g>
+    <path d="M151 122 165 127 161 146 151 139ZM155 150 168 152 166 167 153 164Z" fill="white" stroke="#14362d" stroke-width="2"/>
+    <path d="M79 161 139 206 180 208 207 200 210 215 183 227 143 222 78 172Z" fill="#ecf2da" stroke="#0e2e23" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M169 210 200 201 210 220 183 229 167 220Z" fill="#c3d5ca" stroke="#0a2e26" stroke-width="4"/>
+    <circle cx="81" cy="165" r="7" fill="#093d34" stroke="#eaffbe" stroke-width="3"/>
+    <path d="M88 173 137 210" stroke="#769386" stroke-width="3" stroke-dasharray="3 4"/>
+  </g>
+</svg>

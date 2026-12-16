@@ -3,6 +3,7 @@ import {
   canUndoPractice, playPractice, restorePractice, savePractice, startPractice, undoPractice,
   type Command, type LeagueState, type PracticeDraft, type PracticeLayout, type PracticeOrder,
 } from '@howieszn/domain';
+import { ArrowLeft, RotateCcw, Undo2 } from 'lucide-react';
 import { Button, Modal } from './controls';
 import type { ProposedPractice } from './practiceOrder';
 import { PracticeSetup } from './PracticeSetup';
@@ -143,7 +144,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
     <Button disabled={!canUndoPractice(draft)} onClick={() => {
       update(undoPractice(draft));
       setNotice('Restored the previous turn and queues.');
-    }}>{complete && draft.inputs.at(-1)?.type === 'fixture.draftRemaining' ? 'Undo finish' : 'Undo pick'}</Button>
+    }}><Undo2 size={15} aria-hidden="true" />{complete && draft.inputs.at(-1)?.type === 'fixture.draftRemaining' ? 'Undo finish' : 'Undo pick'}</Button>
     {!complete && <>
       <Button onClick={() => void autopick()}>Autopick</Button>
       <Button onClick={() => setConfirm('finish')}>Finish draft</Button>
@@ -151,9 +152,9 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
   </div>;
   return <div className="practice-shell">
     <header className="practice-bar">
-      <Button variant="quiet" onClick={onBack}><span aria-hidden="true">←</span> {backLabel}</Button>
-      <span>Practice <b>·</b> This tab only</span>
-      {complete ? actions : <Button variant="quiet" onClick={() => setConfirm('restart')}>Start over</Button>}
+      <Button variant="quiet" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" /> {backLabel}</Button>
+      <span><b>Practice</b> This tab only</span>
+      {complete ? actions : <Button variant="quiet" onClick={() => setConfirm('restart')}><RotateCcw size={15} aria-hidden="true" /> Start over</Button>}
     </header>
     {warning}
     {field && state.nfl && field.asOf !== state.nfl.asOf && <aside className="practice-live">

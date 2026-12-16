@@ -41,6 +41,13 @@ On startup a dated Week 14 field is available before the first successful refres
 
 This release supports a private commissioner and invited friends on mobile and desktop web. People with the commissioner password control every league on the installation. Friends see only their invitation’s league. Membership recovery uses a new invitation. The native client still targets development. No login emails, public signup or paid scoring guarantee are included.
 
+## Web design verification on December 16, 2026
+
+- The [web design system](17-web-design-system.md) and [seven screenshots](CHANGELOG.md) cover the commissioner and friend experience from invitation to game day. The local Chromium review covered widths from 320 to 1920 pixels.
+- A fresh four-manager league on isolated PostgreSQL over HTTPS and WSS completed group signup, replacement and closure, a race for the last spot, the first two picks and turn handoff. Screenshots, release checks and dialog focus worked after navigating on both mobile and desktop.
+- Recorded playoff stats on local SQLite covered score expansion, saving a lineup change, settling a matchup, roster transfer and lineup locks. The rehearsal used historical games. A physical device check and scoring during an actual 2026 postseason game remain open.
+- All 209 automated checks passed with PostgreSQL 18 and zero skips. Workspace typechecking, the production web build and the existing native export passed.
+
 ## Verification on December 15, 2026
 
 - TypeScript, production web build and 207 automated checks passed with disposable PostgreSQL 18. No tests skipped. The preceding 200-check release also passed native export. Group invitations change only server and web behavior.

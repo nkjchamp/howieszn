@@ -98,7 +98,7 @@ export function preparePreview(options: PreviewOptions) {
       let candidate: string;
       if (pathname === '/' || pathname === '/index.html') candidate = join(root, 'index.html');
       else if (pathname.startsWith('/assets/') && TYPES[extension] && !['.html', '.webmanifest', '.txt'].includes(extension)) candidate = resolve(root, `.${pathname}`);
-      else if (IMAGES.has(extension) || pathname === '/manifest.webmanifest' || pathname === '/robots.txt') candidate = resolve(root, `.${pathname}`);
+      else if (IMAGES.has(extension) || pathname === '/manifest.webmanifest' || pathname === '/robots.txt' || pathname === '/ui-licenses.txt') candidate = resolve(root, `.${pathname}`);
       else if (!extension && wantsHtml(request.headers.accept)) candidate = join(root, 'index.html');
       else return false;
       let file: string;

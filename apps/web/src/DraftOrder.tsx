@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { ArrowDown, ArrowRight, ArrowUp, Check, Undo2 } from 'lucide-react';
+import { Button } from './controls';
 import { practiceOrder, type ProposedPractice } from './practiceOrder';
 import { PickSchedule } from './PickSchedule';
 import { describeOrder, moveManager, swapSeats, type ManagerSeats, type Seat, type Seating } from './draftOrderModel';
@@ -7,11 +9,6 @@ import './draft-order.css';
 const seatList = (row: ManagerSeats) => row.seats.map(seat => seat.number).join(', ');
 const teamLabel = (seat: Seat) => seat.team.name.replace(seat.manager.name + ' · ', '');
 const seatText = (seat: Seat) => 'Seat ' + seat.number + ' · ' + seat.team.name;
-
-function Arrow({ down }: { down: boolean }) {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"
-    strokeLinejoin="round" aria-hidden="true"><path transform={down ? 'rotate(180 8 8)' : undefined} d="M8 14V2m-5 5 5-5 5 5" /></svg>;
-}
 
 export function DraftOrderSummary({ seating, viewerId }: { seating: Seating; viewerId?: string }) {
   const { groups, seats, issue } = describeOrder(seating);
@@ -96,16 +93,16 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
   return <div className="order-editor" onKeyDown={event => { if (event.key === 'Escape') setFirst(null); }}>
     <div className="order-heading">
       <h2>Draft order</h2>
-      <span><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" fill="none" stroke="currentColor" strokeWidth="2" /></svg>16 of 16 filled</span>
+      <span><Check aria-hidden="true" size={15} />16 of 16 filled</span>
     </div>
     <div className="order-controls">
-      <div role="group" aria-label="Edit draft order" className="order-tabs">
-        <button type="button" aria-pressed={!byManager} onClick={() => mode(false)}>Swap seats</button>
-        <button type="button" aria-pressed={byManager} onClick={() => mode(true)}>Manager order</button>
+      <div role="group" aria-label="Edit draft order" className="hz-tabs order-tabs">
+        <button type="button" className="hz-tab" aria-pressed={!byManager} onClick={() => mode(false)}>Swap seats</button>
+        <button type="button" className="hz-tab" aria-pressed={byManager} onClick={() => mode(true)}>Manager order</button>
       </div>
       {!byManager && <div className="order-highlight">
         <label htmlFor="seat-preview" className="sr-only">Highlight a manager</label>
-        <select id="seat-preview" value={managers.indexOf(selected.manager)} onChange={e => {
+        <select className="hz-select" id="seat-preview" value={managers.indexOf(selected.manager)} onChange={e => {
           setHighlight(managers[Number(e.target.value)].id); setFirst(null); setMessage('');
         }}>
           {managers.map((manager, i) => <option key={manager.id} value={i}>{manager.name}</option>)}
@@ -117,12 +114,12 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
       <p className="order-instructions">Rank managers by first pick. Their seats move together. Other managers shift to make room.</p>
       <ol className="order-managers" aria-label="Managers by first pick">
         {groups.map((row, index) => <li key={row.manager.id}>
-          <select aria-label={row.manager.name + ' draft position'} value={index + 1} onChange={e => move(index, Number(e.target.value) - 1)}>
+          <select className="hz-select" aria-label={row.manager.name + ' draft position'} value={index + 1} onChange={e => move(index, Number(e.target.value) - 1)}>
             {groups.map((_, i) => <option value={i + 1} key={i}>{i + 1}</option>)}
           </select>
           <div><strong>{row.manager.name}</strong><span>{row.seats.length === 1 ? 'Seat ' : 'Seats '}{seatList(row)}</span></div>
-          <button type="button" aria-label={'Move ' + row.manager.name + ' up'} disabled={!index} onClick={() => move(index, index - 1)}><Arrow down={false} /></button>
-          <button type="button" aria-label={'Move ' + row.manager.name + ' down'} disabled={index === groups.length - 1} onClick={() => move(index, index + 1)}><Arrow down /></button>
+          <button type="button" aria-label={'Move ' + row.manager.name + ' up'} disabled={!index} onClick={() => move(index, index - 1)}><ArrowUp aria-hidden="true" size={17} /></button>
+          <button type="button" aria-label={'Move ' + row.manager.name + ' down'} disabled={index === groups.length - 1} onClick={() => move(index, index + 1)}><ArrowDown aria-hidden="true" size={17} /></button>
         </li>)}
       </ol>
     </> : <>
@@ -138,23 +135,23 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
           onClick={() => pick(seat)}>
           <b>{seat.number}</b>
           <strong>{seat.manager.name}</strong>
-          <span>{teamLabel(seat)}</span>
+          {teamLabel(seat) !== seat.manager.name && <span>{teamLabel(seat)}</span>}
         </button>)}
       </div>
     </>}
     <div className="order-result">
       <div className="order-feedback" role="status">{message || (custom ? 'Custom order' : 'Default order · Evenly spaced')}</div>
       <div className="order-actions">
-        <button type="button" disabled={!history.length} onClick={undo}>Undo</button>
+        <button type="button" disabled={!history.length} onClick={undo}><Undo2 size={15} aria-hidden="true" />Undo</button>
         <button type="button" disabled={!custom} onClick={reset}>Reset to default</button>
       </div>
     </div>
     <PickSchedule seating={seating} managerId={selected.manager.id} label={selected.manager.name + '’s picks'} />
     {plan && <div className="order-rehearsal">
-      <button type="button" className="button secondary" disabled={!!first}
+      <Button disabled={!!first}
         onClick={() => onPractice({ order: plan, managerName: selected.manager.name })}>
-        Practice as {selected.manager.name} <span aria-hidden="true">→</span>
-      </button>
+        Practice as {selected.manager.name} <ArrowRight size={16} aria-hidden="true" />
+      </Button>
       <p className="order-note">{first ? 'Finish or cancel your swap first.' : 'Try this order privately before saving.'}</p>
     </div>}
     <p className="order-note">Each round reverses the order. Teams keep their managers and queues.</p>

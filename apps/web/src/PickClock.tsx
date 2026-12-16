@@ -25,7 +25,7 @@ export function PickClockSettings({ seconds, paused, writable, onChange }: Setti
     </div>
     <div id="pick-clock-help">
       {paused && onChange && <p><strong>Changing the limit resets this pick.</strong> Resume without changes to keep the remaining time.</p>}
-      {Boolean(seconds || onChange) && <p>At zero, the server picks the first eligible player in the team’s queue. If none qualify, it takes the highest-ranked eligible player. The clock runs even with all tabs closed.</p>}
+      {Boolean(seconds) && <p>At zero, autopick uses the first eligible player in the team’s queue, then draft rank. The clock keeps running when you leave.</p>}
     </div>
   </div>;
 }

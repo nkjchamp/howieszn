@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, Check, ChevronDown, ChevronRight, Link2, Plus, Trophy, UsersRound } from 'lucide-react';
 import type { LeagueState, ManagerCount, NflField } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import { allocation } from './SetupSteps';
@@ -20,26 +21,28 @@ async function directory(): Promise<Directory> {
 
 function PlayoffField({ field, playerCount }: Pick<Directory, 'field' | 'playerCount'>) {
   const asOf = new Date(field.asOf).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const seeds = Array.from(new Set(field.teams.map(team => team.seed))).sort((a, b) => a - b);
+  const conferences = ['AFC', 'NFC'] as const;
   return <div>
     <details className="league-field">
       <summary>
-        <span className="eyebrow">{field.season} NFL season · As of {asOf}</span>
-        <strong>{field.projected ? 'Projected playoff field' : 'Playoff field'}</strong>
-        <span>{field.teams.length} teams · {playerCount} players &amp; defenses</span>
-        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-          <path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <span>
+          <span>{field.season} NFL season · As of {asOf}</span>
+          <strong>{field.projected ? 'Projected playoff field' : 'Playoff field'}</strong>
+          {field.teams.length} teams · {playerCount} players &amp; defenses
+        </span>
+        <ChevronDown aria-hidden="true" size={19} />
       </summary>
-      <div className="league-conferences">
-        {(['AFC', 'NFC'] as const).map(conference => <div key={conference}>
-          <h3>{conference}</h3>
-          <ol>{field.teams.filter(team => team.conference === conference).sort((a, b) => a.seed - b.seed).map(team =>
-            <li key={team.code}><b>{team.seed}</b>{team.name}</li>)}</ol>
-        </div>)}
-      </div>
+      <table className="league-conferences" aria-label="Playoff seeds">
+        <thead><tr><th scope="col">Seed</th>{conferences.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
+        <tbody>{seeds.map(seed => <tr key={seed}>
+          <th scope="row">{seed}</th>
+          {conferences.map(c => <td key={c}>{field.teams.find(t => t.seed === seed && t.conference === c)?.name ?? 'TBD'}</td>)}
+        </tr>)}</tbody>
+      </table>
       <p>{field.source}</p>
     </details>
-    <p className="league-hint">The player pool locks when the draft starts.{field.projected && ' Players who miss the playoffs score zero.'}</p>
+    <p className="league-hint">The pool locks at draft start.{field.projected && ' Players who miss the playoffs score zero.'}</p>
   </div>;
 }
 
@@ -53,7 +56,8 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
   const [sending, setSending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [recovered, setRecovered] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; field?: number } | null>(null);
+  const errorId = useId();
   const started = useRef(false);
   const body = useRef<HTMLDivElement>(null);
   const friends = useRef<HTMLDetailsElement>(null);
@@ -64,14 +68,22 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     if (friends.current && names.slice(1, count).some(Boolean)) friends.current.open = true;
   }, [naming]);
 
+  // Focus after the error has resized the footer so even the last friend stays in view.
+  useEffect(() => {
+    if (error?.field === undefined) return;
+    const input = body.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+    input?.focus();
+    input?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
+
   function openSetup(id: string) { window.location.assign('/setup?league=' + encodeURIComponent(id)); }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (started.current || uncertain) return;
-    setError('');
+    setError(null);
     if (!naming) {
-      if (!name.trim()) { setError('Enter a league name.'); return; }
+      if (!name.trim()) { setError({ field: 0, message: 'Enter a league name.' }); return; }
       setNaming(true);
       return;
     }
@@ -80,9 +92,8 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     const keys = managerNames.map(value => value.normalize().toLowerCase());
     const invalid = keys.findIndex((key, i) => !key || keys.indexOf(key) !== i);
     if (invalid >= 0) {
-      setError(invalid === 0 ? 'Enter your name.' : 'Give each manager a different name. Blank fields use the friend label shown.');
       if (invalid > 0 && friends.current) friends.current.open = true;
-      body.current?.querySelectorAll('input')[invalid]?.focus();
+      setError({ field: invalid, message: invalid === 0 ? 'Enter your name.' : 'Give each manager a different name. Blank fields use the friend label shown.' });
       return;
     }
 
@@ -95,7 +106,7 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
       });
       const result = await response.json();
       if (!response.ok && response.status < 500) {
-        setError(result.error?.message || 'Couldn’t create this league. Review your settings and try again.');
+        setError({ message: result.error?.message || 'Couldn’t create this league. Review your settings and try again.' });
         started.current = false;
         setSending(false);
         return;
@@ -105,13 +116,13 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     } catch {
       // The write may have succeeded. Never resubmit it on a connection error.
       setUncertain(true);
-      setError('Couldn’t confirm creation. Check My leagues before trying again.');
+      setError({ message: 'Couldn’t confirm creation. Check My leagues before trying again.' });
       try {
         const latest = await directory();
         const matches = latest.leagues.filter(item => item.name === name.trim() && !data.leagues.some(previous => previous.id === item.id));
         if (matches.length === 1) {
           setRecovered(matches[0].id);
-          setError('A new league with this name is saved. Open it to review the managers.');
+          setError({ message: 'A new league with this name is saved. Open it to review the managers.' });
         }
       } catch { /* The list can be reloaded independently. */ }
       setSending(false);
@@ -121,8 +132,9 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
   function managerField(value: string, i: number) {
     return <label key={i}>
       <span>{i ? 'Friend ' + i : 'Your name'}{!i && <small>Commissioner</small>}</span>
-      <input value={value} aria-label={i ? 'Friend ' + i : 'Your name'} placeholder={i ? 'Name' : 'Your name'} autoComplete={i ? 'off' : 'nickname'}
+      <input className="hz-input" value={value} aria-label={i ? 'Friend ' + i : 'Your name'} placeholder={i ? 'Name' : 'Display name'} autoComplete={i ? 'off' : 'nickname'}
         maxLength={32} required={!i} disabled={sending || uncertain} autoCapitalize="words"
+        aria-invalid={error?.field === i} aria-describedby={error?.field === i ? errorId : undefined}
         enterKeyHint={i && i + 1 < count ? 'next' : 'done'}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && friends.current?.open && i + 1 < count) {
@@ -130,7 +142,7 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
             body.current?.querySelectorAll('input')[i + 1]?.focus();
           }
         }}
-        onChange={event => { setError(''); setNames(names.with(i, event.target.value)); }} />
+        onChange={event => { setError(null); setNames(names.with(i, event.target.value)); }} />
     </label>;
   }
 
@@ -138,25 +150,28 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     <form onSubmit={submit} aria-busy={sending}>
       <div className="league-body" ref={body} tabIndex={-1}>
         {naming ? <>
-          <div>
-            <h3>{name.trim()} · {count} managers</h3>
-            <p className="league-hint">You have {count - 1} {count === 2 ? 'spot' : 'spots'} for friends. The manager limit is fixed once you create the league.</p>
+          <div className="league-summary">
+            <h3>{name.trim()}</h3>
+            <p>{count} managers · {count - 1} open {count === 2 ? 'spot' : 'spots'}</p>
+            <p className="league-hint">The manager limit is fixed after creation.</p>
           </div>
           <div className="league-names">{managerField(names[0], 0)}</div>
           <div className="league-inviting">
-            <h3>One link for the group</h3>
-            <p>After setup, choose <strong>Invite managers</strong> and share a link in your group chat. Friends enter their own names and claim an open spot.</p>
+            <Link2 aria-hidden="true" size={19} />
+            <div><h3>One link for the group</h3>
+              <p>After setup, choose <strong>Invite managers</strong> to share one link. Friends enter their own names when they join.</p>
+            </div>
           </div>
           <details ref={friends} className="league-friends">
-            <summary>Enter friends’ names yourself <small>Optional</small></summary>
-            <p className="league-hint">Leave any field blank to use its label. To reserve a spot for someone, create their private link before sharing the group link. A name alone doesn’t reserve a spot.</p>
+            <summary>Enter friends’ names yourself <small>Optional</small><ChevronDown aria-hidden="true" size={16} /></summary>
+            <p className="league-hint">Names don’t reserve spots. To hold one, create a private link before sharing the group link. Blank fields use the labels below.</p>
             <div className="league-names">{names.slice(0, count).map((value, i) => i ? managerField(value, i) : null)}</div>
           </details>
         </> : <>
-          <PlayoffField {...data} />
           <label className="league-title">League name
-            <input value={name} placeholder="Sunday Crew" autoComplete="off" maxLength={80} required
-              onChange={event => { setError(''); setName(event.target.value); }} />
+            <input className="hz-input" value={name} placeholder="Sunday Crew" autoComplete="off" maxLength={80} required
+              aria-invalid={error?.field === 0} aria-describedby={error?.field === 0 ? errorId : undefined}
+              onChange={event => { setError(null); setName(event.target.value); }} />
           </label>
           <fieldset className="su-choices su-count">
             <legend>Managers, including you</legend>
@@ -165,19 +180,21 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
                 onChange={() => setCount(n)} />
               <strong>{n}</strong>
             </label>)}</div>
-            <p className="league-hint" aria-live="polite">{allocation(count)} · 6 draft rounds</p>
+            <p className="league-split" aria-live="polite"><UsersRound size={16} aria-hidden="true" /> {allocation(count)} · 6 rounds</p>
           </fieldset>
+          <PlayoffField {...data} />
         </>}
       </div>
       <div className="league-actions">
-        {error && <p className="inline-error" role="alert">{error}</p>}
+        {error && <p className="inline-error" id={errorId} role="alert">{error.message}</p>}
         {uncertain && !sending ? <>
           <Button onClick={onList}>My leagues</Button>
           {recovered && <Button variant="primary" onClick={() => openSetup(recovered)}>Open league</Button>}
         </> : <>
-          <Button disabled={sending} onClick={() => { setError(''); naming ? setNaming(false) : onClose(); }}>{naming ? 'Back' : 'Cancel'}</Button>
+          <Button disabled={sending} onClick={() => { setError(null); naming ? setNaming(false) : onClose(); }}>{naming ? 'Back' : 'Cancel'}</Button>
+          <span className="league-step">Step {naming ? 2 : 1} of 2</span>
           <Button type="submit" variant="primary" disabled={sending}>
-            {sending ? 'Creating…' : naming ? 'Create league' : <>Continue <span aria-hidden="true">→</span></>}
+            {sending ? 'Creating…' : naming ? 'Create league' : <>Continue <ArrowRight aria-hidden="true" size={16} /></>}
           </Button>
         </>}
       </div>
@@ -205,12 +222,10 @@ export function LeagueHub({ state, setupDirty = false }: { state: LeagueState; s
   return <section className="league-hub" aria-label="League options">
     <Button disabled={recovery.pending || recovery.uncertain} onClick={() => setMode('list')}>
       My leagues
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <ChevronDown aria-hidden="true" size={16} />
     </Button>
     <Button variant={state.fixture ? 'primary' : 'secondary'} disabled={recovery.pending || recovery.uncertain} onClick={create}>
-      <span aria-hidden="true">+</span> Create league
+      <Plus aria-hidden="true" size={17} /> Create league
     </Button>
     {mode && (!data ? <Modal title={mode === 'list' ? 'My leagues' : 'Create league'} onClose={close}>
       <div className="modal-body">{failed ? <>
@@ -227,13 +242,14 @@ export function LeagueHub({ state, setupDirty = false }: { state: LeagueState; s
               if (item.id === state.id) close();
               else if (canLeave()) window.location.assign('/?league=' + encodeURIComponent(item.id));
             }}>
+            <Trophy size={18} aria-hidden="true" />
             <span><strong>{item.name}</strong>
               <small>{item.fixture ? 'Sample league' : item.season ? `${item.season} NFL season` : 'NFL playoffs'} · {phaseLabels[item.phase]}</small>
             </span>
-            {state.id === item.id ? <b>Current</b> : <span aria-hidden="true">→</span>}
+            {state.id === item.id ? <b><Check aria-hidden="true" size={15} /> Current</b> : <ChevronRight size={17} aria-hidden="true" />}
           </button>)}
         </div>
-        <div className="league-actions"><Button onClick={close}>Close</Button><Button variant="primary" onClick={create}>Create league</Button></div>
+        <div className="league-actions"><Button onClick={close}>Close</Button><Button variant="primary" onClick={create}><Plus aria-hidden="true" size={17} />Create league</Button></div>
       </Modal>)}
   </section>;
 }

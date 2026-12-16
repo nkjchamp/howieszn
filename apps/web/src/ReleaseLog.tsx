@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { ArrowRight, Check, ChevronDown, Download, Images } from 'lucide-react';
+import { BackHeader } from './BackHeader';
+import { Button } from './controls';
 import changelog from '../../../docs/product/CHANGELOG.md?raw';
 import { changeCheck, checkedMarkdown, checkKey, readChecks } from './releaseChecks';
 import './release-log.css';
@@ -9,6 +12,7 @@ type Props = { storageKey: string; onGo: (path: Destination) => void };
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/web-design/{league,league-desktop,settings,join,draft-desktop,pick-mobile,score}.png',
   '../../../docs/validation/group-invites/{host,join,filled,full}.png',
   '../../../docs/validation/lineup-swaps/{teams,swaps}.png',
   '../../../docs/validation/nfl-leagues/{create,invitations,scores,stats}.png',
@@ -67,13 +71,17 @@ function download(tested: ReadonlySet<string>) {
 function Screenshots({ images }: { images: typeof releases[number]['screenshots'] }) {
   const [visible, setVisible] = useState(false);
   return <details className="release-images" onToggle={event => setVisible(event.currentTarget.open)}>
-    <summary>{images.length === 1 ? 'View screenshot' : 'View screenshots'}</summary>
-    {visible && images.map(({ url, caption }) => <figure key={url}>
+    <summary>
+      <Images size={16} aria-hidden="true" />
+      {images.length === 1 ? 'View screenshot' : 'View screenshots'}
+      <ChevronDown className="release-chevron" size={17} aria-hidden="true" />
+    </summary>
+    {visible && <div className="release-gallery">{images.map(({ url, caption }) => <figure key={url}>
       <a href={url} target="_blank" rel="noreferrer" aria-label={'Open ' + caption + ' in a new tab'}>
         <img src={url} alt={caption} loading="lazy" decoding="async" />
       </a>
       <figcaption>{caption}</figcaption>
-    </figure>)}
+    </figure>)}</div>}
   </details>;
 }
 
@@ -99,60 +107,57 @@ function ReleasePage({ storageKey, onGo }: Props) {
     return () => { document.title = prior; };
   }, []);
   return <main className="release-log">
-    <header>
-      <div className="wordmark"><b aria-hidden="true">h</b>howieszn</div>
-      <button className="button quiet" onClick={() => onGo('/')}><span aria-hidden="true">←</span> Back to league</button>
-    </header>
-    <div className="release-heading">
-      <div>
-        <div className="eyebrow">Web preview</div>
-        <h1>Release log</h1>
-      </div>
-      <button className="button" onClick={() => download(checks.tested)}>
-        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
-          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M10 2v11m-4-4 4 4 4-4M3 14v3h14v-3" />
-        </svg>
-        Download log
-      </button>
-    </div>
-    <div className="release-progress">
-      <div role="status">
-        <strong>{checks.tested.size} of {versions.length} tested</strong>
-        <span>{checks.temporary ? 'Storage unavailable. Changes last until you leave this page.' : 'Your checks stay in this browser.'}</span>
-      </div>
-      <progress value={checks.tested.size} max={versions.length} aria-label="Releases tested" />
-    </div>
-    {releases.map(({ version, title, day, sequence, description, example, note, action, screenshots }, i) =>
-      <details className="release-entry" key={version} open={i === 0}>
-        <summary>
-          <span className="release-meta">
-            {i === 0 && <strong>Latest</strong>}
-            <time dateTime={day}>{date.format(new Date(day))}</time>
-            <span className="release-number"><span>Update </span>{sequence}</span>
-            <span className="release-state">
-              {checks.tested.has(version) ? 'Tested' : 'To test'}
-            </span>
-          </span>
-          <span className="release-title">{title}</span>
-        </summary>
-        <div className="release-body">
-          <p>{description}</p>
-          <div className="release-trial">
-            <p><b>Try it</b> {example}</p>
-            <label className="release-check">
-              <input type="checkbox" checked={checks.tested.has(version)}
-                onChange={event => setChecks(changeCheck(storageKey, checks, version, event.currentTarget.checked))} />
-              Mark as tested<span className="sr-only"> · {title}</span>
-            </label>
-          </div>
-          <p><b>Good to know</b> {note}</p>
-          {action && <button className="button primary" onClick={() => onGo(action.path)}>
-            {action.label} <span aria-hidden="true">→</span>
-          </button>}
-          {screenshots.length > 0 && <Screenshots images={screenshots} />}
+    <BackHeader onBack={() => onGo('/')} />
+    <div className="release-content">
+      <div className="release-heading">
+        <div>
+          <div className="eyebrow">Web preview</div>
+          <h1>Release log</h1>
         </div>
-      </details>)}
-    <p className="release-footnote">Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.</p>
+        <Button onClick={() => download(checks.tested)}>
+          <Download size={16} aria-hidden="true" />Download log
+        </Button>
+      </div>
+      <div className="release-progress">
+        <div role="status">
+          <strong>{checks.tested.size} of {versions.length} tested</strong>
+          <span>{checks.temporary ? 'Storage unavailable. Changes last until you leave this page.' : 'Your checks stay in this browser.'}</span>
+        </div>
+        <progress className="hz-progress" value={checks.tested.size} max={versions.length} aria-label="Releases tested" />
+      </div>
+      {releases.map(({ version, title, day, sequence, description, example, note, action, screenshots }, i) =>
+        <details className="release-entry" key={version} open={i === 0}>
+          <summary>
+            <span className="release-meta">
+              {i === 0 && <strong>Latest</strong>}
+              <time dateTime={day}>{date.format(new Date(day))}</time>
+              <span className="release-number"><span>Update </span>{sequence}</span>
+              <span className="release-state">
+                {checks.tested.has(version) && <Check size={15} aria-hidden="true" />}
+                {checks.tested.has(version) ? 'Tested' : 'To test'}
+              </span>
+            </span>
+            <span className="release-title">{title}</span>
+            <ChevronDown className="release-chevron" size={20} aria-hidden="true" />
+          </summary>
+          <div className="release-body">
+            <p>{description}</p>
+            <div className="release-trial">
+              <p><b>Try it</b> {example}</p>
+              <label className="release-check">
+                <input className="hz-checkbox" type="checkbox" checked={checks.tested.has(version)}
+                  onChange={event => setChecks(changeCheck(storageKey, checks, version, event.currentTarget.checked))} />
+                Mark as tested<span className="sr-only"> · {title}</span>
+              </label>
+            </div>
+            <p><b>Good to know</b> {note}</p>
+            {action && <Button variant="primary" onClick={() => onGo(action.path)}>
+              {action.label} <ArrowRight size={16} aria-hidden="true" />
+            </Button>}
+            {screenshots.length > 0 && <Screenshots images={screenshots} />}
+          </div>
+        </details>)}
+      <p className="release-footnote">Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.</p>
+    </div>
   </main>;
 }

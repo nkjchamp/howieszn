@@ -1,5 +1,6 @@
 import { leagueQuery } from './leagueUrl';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Check, ChevronDown, Clock3, Copy, Link2, RefreshCw, Share, UserPlus, UserRound } from 'lucide-react';
 import type { LeagueState, Manager } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { describeOrder } from './draftOrderModel';
@@ -65,16 +66,19 @@ function ShareLink({ name, invite, dismiss }: { name: string; invite: Invite; di
     }
   }
   return <div className="managers-link">
-    <div>
+    <div className="managers-link-title">
       <strong>{label}</strong>
-      <p>{invite.managerId ? 'Copy it now. Once hidden, this link can’t be shown again.' : 'Send this same link to your group chat.'}</p>
+      <Button variant="quiet" onClick={dismiss}>Hide link</Button>
     </div>
+    {invite.managerId && <p>Copy it now. Once hidden, this link can’t be shown again.</p>}
     <div className="managers-copy">
-      <input ref={field} aria-label={label} autoComplete="off" spellCheck={false}
+      <input ref={field} className="hz-input" aria-label={label} autoComplete="off" spellCheck={false}
         readOnly value={url} onFocus={event => event.currentTarget.select()} />
-      <button type="button" className="button primary" onClick={copy} autoFocus>Copy link</button>
-      {typeof navigator.share === 'function' && <button type="button" className="button" onClick={share}>Share</button>}
-      <button type="button" className="button quiet" onClick={dismiss}>Hide link</button>
+      <Button variant="primary" onClick={copy} autoFocus>
+        {notice === 'Link copied.' ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}
+        Copy link
+      </Button>
+      {typeof navigator.share === 'function' && <Button onClick={share}><Share aria-hidden="true" size={16} />Share</Button>}
     </div>
     <span role="status">{notice}</span>
   </div>;
@@ -116,25 +120,24 @@ function GroupLink({ group, busy, link, dismiss, change, confirm }: {
       <div aria-hidden="true">{Array.from({ length: managerCount }, (_, i) =>
         <span key={i} className={i < claimedCount ? 'joined' : i < claimedCount + reserved ? 'reserved' : ''} />)}</div>
     </div>
-    {full ? <p>Everyone has joined. Signing out won’t reopen a spot.</p> : <>
-      <p>{openCount ?
-        'Anyone with this link can claim an open spot and choose their own name. Reserve specific spots with private links below.' :
-        'Private invitations hold all remaining spots. A spot reopens if its link expires or you revoke it.'}</p>
-      {(expiresAt || openCount > 0) && <p className="managers-expiry">{expiresAt
-        ? 'Group link expires ' + expiry.format(expiresAt) + ' or when the draft starts.'
-        : 'The link lasts 7 days or until the draft starts.'}</p>}
-      {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} dismiss={dismiss} />}
-      {(expiresAt || openCount > 0) && <div className="managers-group-actions">
-        {openCount > 0 && !visible &&
-          <Button variant="primary" disabled={busy} onClick={() => change({ action: expiresAt ? 'group/show' : 'group' })}>
-            {expiresAt ? 'Show group link' : 'Create group link'}
-          </Button>}
-        {expiresAt && <>
-          {openCount > 0 && <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group' })}>Replace group link</Button>}
-          <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group/revoke' })}>Close group link</Button>
-        </>}
-      </div>}
-    </>}
+    <div className="managers-group-summary">
+      <p>{full ? 'Everyone has joined. Signing out won’t reopen a spot.' : openCount ?
+        'Share one link with the group. Anyone with it can enter their name and take an open spot.' :
+        'Private links hold the remaining spots until they expire or you revoke them.'}</p>
+      {!full && (expiresAt || openCount > 0) && <p className="managers-expiry">
+        <Clock3 aria-hidden="true" size={14} />
+        {expiresAt ? (openCount ? 'Expires ' : 'Group link expires ') + expiry.format(expiresAt) + ' or at draft start.' : 'Valid for 7 days or until draft start.'}
+      </p>}
+    </div>
+    {openCount > 0 && !visible && <Button variant="primary" className="managers-create"
+      disabled={busy} onClick={() => change({ action: expiresAt ? 'group/show' : 'group' })}>
+      <Link2 aria-hidden="true" size={18} />{expiresAt ? 'Show group link' : 'Create group link'}
+    </Button>}
+    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} dismiss={dismiss} />}
+    {!full && expiresAt && <div className="managers-group-actions">
+      {openCount > 0 && <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group' })}>Replace group link</Button>}
+      <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group/revoke' })}>Close group link</Button>
+    </div>}
   </div>;
 }
 
@@ -246,11 +249,10 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
   return <section className="panel managers">
     <h2>
       <button className="managers-toggle" ref={heading} type="button" aria-expanded={open} aria-controls={panel} onClick={toggle}>
+        <UserPlus aria-hidden="true" size={19} />
         {state.fixture ? 'Manager access' : 'Invite managers'}
         <span aria-hidden="true">{state.managers.length} managers</span>
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <path d="m4 7 5 5 5-5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <ChevronDown aria-hidden="true" size={18} />
       </button>
     </h2>
     <div hidden={!open} id={panel} className="managers-body">
@@ -260,13 +262,16 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
       <div role="status" className="managers-notice">{changing || (loading && !status) ? 'Updating access…' : notice}</div>
       <div className="managers-intro">
         <div>
-          <p><strong>Private links</strong> · One use · 24 hours</p>
+          <h3>Private links</h3>
           <p>{state.fixture ? 'Joining replaces that manager’s active session. To test, use a different browser or a private tab.' :
-            group ? 'Reserve a spot for one friend or help a manager sign back in. Creating a link cancels their previous link.' :
+            group?.openCount ? 'Reserve a spot or help a manager sign back in.' :
             'Send each link privately. Joining on a new device signs out the previous one.'}</p>
+          <p>One use, valid for 24 hours. Only the newest link works for each manager.</p>
         </div>
-        <button type="button" className="button" disabled={busy}
-          onClick={() => { setError(''); setNotice(''); setRefresh(value => value + 1); }}>Refresh status</button>
+        <Button variant="quiet" className="managers-refresh" aria-label="Refresh status" title="Refresh status" disabled={busy}
+          onClick={() => { setError(''); setNotice(''); setRefresh(value => value + 1); }}>
+          <RefreshCw aria-hidden="true" size={16} /><span>Refresh status</span>
+        </Button>
       </div>
       <ul>
         {state.managers.map(manager => {
@@ -279,27 +284,30 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
           const action = invite ? 'Replace link' : 'Create link';
           return <li key={manager.id}>
             <div className="managers-assignment">
-              <span className="avatar" aria-hidden="true">{Array.from(manager.name)[0]}</span>
+              <span className="managers-avatar" aria-hidden="true">
+                {!manager.commissioner && group && !item?.claimed ? <UserRound size={17} /> : Array.from(manager.name)[0]}
+              </span>
               <div>
-                <h3>{manager.name} <span>· {teams.length} {teams.length === 1 ? 'team' : 'teams'}</span></h3>
-                {seats ? <p>Draft {seats.length === 1 ? 'seat' : 'seats'} {seats.map(seat => seat.number).join(', ')}</p>
+                <h4>{manager.name} <span>· {teams.length} {teams.length === 1 ? 'team' : 'teams'}</span></h4>
+                {seats ? <p className="managers-seats">Draft {seats.length === 1 ? 'seat' : 'seats'} {seats.map((seat, i) =>
+                  <b key={seat.number}>{i > 0 && <span className="sr-only">, </span>}{seat.number}</b>)}</p>
                   : <p>{teams.map(team => team.name.replace(`${manager.name} · `, '')).join(' · ')}</p>}
               </div>
             </div>
             <div className="managers-status">
               {manager.commissioner ? <strong>Commissioner · You</strong> : !access ? busy ? 'Checking…' : 'Status unavailable' : <>
                 {item?.claimed && <strong>Joined · {session ? 'Signed in' : 'Signed out'}</strong>}
-                {!item?.claimed && group && <strong>{invite ? 'Reserved' : 'Open spot'}</strong>}
-                {session && <span>Session active until {expiry.format(session)}</span>}
+                {!item?.claimed && group && <strong className={invite ? 'reserved' : 'available'}>{invite ? 'Reserved' : 'Open spot'}</strong>}
+                {session && <span>Session ends {expiry.format(session)}</span>}
                 {invite && <span>Link expires {expiry.format(invite)}</span>}
                 {!item?.claimed && !group && !session && !invite && 'No active access'}
               </>}
             </div>
             {!manager.commissioner && access && <div className="managers-actions">
-              <button type="button" className="button" disabled={busy} aria-label={`${action} for ${manager.name}`}
-                onClick={() => change({ action: 'invite', manager, expectedClaimed })}>{action}</button>
-              {(session || invite) && <button type="button" className="button quiet" disabled={busy}
-                aria-label={`Revoke access for ${manager.name}`} onClick={() => setConfirming({ action: 'revoke', manager, expectedClaimed })}>Revoke access</button>}
+              <Button disabled={busy} aria-label={`${action} for ${manager.name}`}
+                onClick={() => change({ action: 'invite', manager, expectedClaimed })}>{action}</Button>
+              {(session || invite) && <Button variant="quiet" disabled={busy}
+                aria-label={`Revoke access for ${manager.name}`} onClick={() => setConfirming({ action: 'revoke', manager, expectedClaimed })}>Revoke access</Button>}
             </div>}
             {open && invite && link?.managerId === manager.id && link.expiresAt === invite &&
               <ShareLink key={link.expiresAt} name={manager.name} invite={link} dismiss={() => setLink(null)} />}

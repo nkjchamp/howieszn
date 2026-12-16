@@ -1,0 +1,15 @@
+.ui-guide { max-width: 1000px; }
+.ui-guide > p { color: var(--muted); margin: var(--space-sm) 0 var(--space-xl); }
+.ui-palette, .ui-samples { display: grid; gap: var(--space-lg); }
+.ui-palette { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+.ui-palette > div { display: grid; gap: var(--space-xs); }
+.ui-palette span { height: 56px; border-radius: var(--radius-sm); }
+.ui-palette code { color: var(--muted); }
+.ui-samples { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); row-gap: 0; }
+.ui-row, .ui-guide label, .ui-turn span {
+  display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap;
+}
+.ui-guide select { width: 100%; margin-bottom: var(--space-lg); }
+.ui-turn { color: white; background: var(--forest); padding: var(--space-lg); }
+.ui-turn strong { display: block; color: var(--lime); font: 800 46px/1.3 var(--display); margin-bottom: var(--space-sm); }
+.ui-turn .button:focus-visible { outline-color: var(--white); }

@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-16.1 · A new look from signup to game day
+
+League home shows your next pick across all your teams. The new phone navigation keeps Draft, Teams and Matchups within reach. On desktop, you can compare players, check your queue and watch the clock side by side.
+
+**Try it** Open Home and find your first pick. Compare it with My picks in the draft lobby. Start a practice draft, queue a player, then switch to Board and back. On a phone, open your avatar to find What’s new.
+
+**Good to know** Practice is private. Your league’s rules, draft order and invitations stay the same. The scoring example below uses a recorded playoff game.
+
+[Open league home](https://howieszn-preview.onrender.com/)
+
+[Phone home](../validation/web-design/league.png) · [Desktop home](../validation/web-design/league-desktop.png) · [League setup](../validation/web-design/settings.png) · [Joining a league](../validation/web-design/join.png) · [Desktop draft](../validation/web-design/draft-desktop.png) · [Your turn on mobile](../validation/web-design/pick-mobile.png) · [Scoring breakdown](../validation/web-design/score.png)
+
 ## 2026-12-15.3 · One invite link for your group chat
 
 Create an NFL league with just your name and share one link. Friends choose their own display names and join without a password. Invite managers shows who has joined, how many spots are left and each manager’s draft seats.
