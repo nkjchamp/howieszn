@@ -48,11 +48,12 @@ In your NFL league, open **Set Up → [Timing](https://howieszn-preview.onrender
 
 Open **Draft → View players & queue** before the draft, or **Players** during the draft. Tap [a column heading](../validation/draft-sorting/sorted.png) to sort and tap again to reverse. **Rank** restores the default order. **Player** uses the displayed name. **Pos** and **NFL** use the position and team abbreviations. **Queue** brings your [numbered priorities](../validation/draft-sorting/queue.png) to the top. In a completed Draft pool, [Pick](../validation/draft-sorting/picks.png) sorts by draft order. Sorting changes only your view. Autopick still checks your queue and then rank.
 
-**FPPG** is regular-season fantasy points divided by games played. The first tap shows the highest averages. A dash means no average is available and sorts last in either direction. A recorded zero counts. The demo uses fictional players without regular-season stats. Tap the [FPPG label](../validation/draft-sorting/info.png) for scoring details.
+**FPPG** is regular-season fantasy points divided by games played. The first tap shows the highest averages. Tap [League FPPG](../validation/league-fppg/saved-rules.png) to check the saved scoring rules. Open [player details](../validation/league-fppg/wr-math.png) to see points and games. Live drafts, practice and reserve recommendations use the same league averages.
 
-- **League FPPG** applies league rules and position overrides to regular-season totals. Howieszn defaults to half a point per catch. A receiver with 800 yards, 60 catches and four touchdowns over ten games earns (80 + 30 + 24) ÷ 10 = **13.4 FPPG** with those settings.
-- **Reference FPPG** uses full PPR for offense, like the previous PPR/g. That’s one point per reception, so the same receiver earns **16.4**. The whole table uses reference scoring if a win bonus or per-game yardage rounding requires individual game data, or if an older player pool lacks detailed totals. Actual playoff results always use league scoring.
-- **Rank** uses [reference season totals](../../apps/server/src/nfl-data/README.md) and places inactive players after active players. A high average over a few games can come with a low rank. Open [player details](../validation/draft-sorting/details.png) to check the sample size when available.
+- Each game uses your saved scoring rules and the player’s position. For example, a receiver with 800 yards, 60 catches and four touchdowns over ten games earns (80 + 30 + 24) ÷ 10 = **13.4 FPPG** under the defaults. Set WR receptions to 1.5 points and save. That player’s average becomes (80 + 90 + 24) ÷ 10 = **19.4 FPPG**. The change leaves tight ends alone.
+- Whole yardage scoring drops partial increments in each game. A team-win bonus counts when the player qualified and their club won that game. A recorded game with zero points still counts.
+- A dash means the player lacks enough data for your rules. These rows sort last in either direction. Older drafts can recover game details that match their frozen totals. The demo uses fictional players without regular-season stats.
+- **Rank** still uses [reference season totals](../../apps/server/src/nfl-data/README.md) and places inactive players after active players. A high average over a few games can come with a low rank.
 
 ## Game day
 

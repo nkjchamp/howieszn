@@ -1,39 +1,49 @@
 import { seasonAverage, STAT_DEFINITIONS } from './scoring.ts';
-import type { LeagueState, Player } from './types.ts';
+import type { LeagueState, Player, StatKey } from './types.ts';
 
 export type DraftRates = {
   rates: Map<string, number>;
-  basis: 'league' | 'reference' | 'missing';
-  reason?: 'winBonus' | 'wholeYards' | 'totals';
+  basis: 'league' | 'missing';
 };
 
-// Field snapshots and private practice saves cross a trust boundary. A
-// season total must never inject a win bonus, unknown rule or bad divisor.
-export function validSeason(value: Player['regularSeason']): boolean {
-  if (value === undefined) return true;
-  if (!value || typeof value !== 'object' || Object.keys(value).length !== 2 ||
-      !Number.isInteger(value.games) || value.games < 1 || value.games > 18 ||
-      !value.stats || typeof value.stats !== 'object' || Array.isArray(value.stats)) return false;
-  return Object.entries(value.stats).every(([key, total]) =>
-    key !== 'nflTeamWins' && Object.hasOwn(STAT_DEFINITIONS, key) &&
-    Number.isSafeInteger(total) && (total >= 0 || key.endsWith('Yards')));
+type Stats = Partial<Record<StatKey, number>>;
+
+function validStats(stats: Stats, game: boolean) {
+  return stats && typeof stats === 'object' && !Array.isArray(stats) &&
+    Object.entries(stats).every(([key, raw]) => key === 'nflTeamWins'
+      ? game && (raw === 0 || raw === 1)
+      : Object.hasOwn(STAT_DEFINITIONS, key) && Number.isSafeInteger(raw) && (raw >= 0 || key.endsWith('Yards')));
 }
 
-/** Keep a single comparable scoring system across the entire table.
- * A season summary cannot reconstruct per-game yardage truncation or
- * participation in team wins. Older drafts only have the reference rate. */
+// Field snapshots and tab saves cross a trust boundary. Only individual games
+// can attest to a win bonus. Reject partial logs and inconsistent totals.
+export function validSeason(value: Player['regularSeason']): boolean {
+  if (value === undefined) return true;
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some(k => !['games', 'stats', 'lines'].includes(k)) ||
+      !Number.isInteger(value.games) || value.games < 1 || value.games > 18 ||
+      !validStats(value.stats, false)) return false;
+  const { lines } = value;
+  if (lines === undefined) return true;
+  if (!Array.isArray(lines) || lines.length !== value.games) return false;
+  const totals: Stats = {};
+  for (const line of lines) {
+    if (!validStats(line, true)) return false;
+    for (const key of Object.keys(line) as StatKey[]) {
+      if (key === 'nflTeamWins') continue;
+      const sum = (totals[key] ?? 0) + line[key]!;
+      if (!Number.isSafeInteger(sum)) return false;
+      totals[key] = sum;
+    }
+  }
+  return (Object.keys(STAT_DEFINITIONS) as StatKey[]).every(key => (totals[key] ?? 0) === (value.stats[key] ?? 0));
+}
+
 export function draftRates({ players, rules }: Pick<LeagueState, 'players' | 'rules'>): DraftRates {
-  const { base, positions } = rules.scoring;
-  const hasWinBonus = players.some(p => (positions[p.position]?.nflTeamWins ?? base.nflTeamWins).enabled);
-  const hasWholeYards = !rules.fractionalYardage && players.some(p =>
-    (['passingYards', 'rushingYards', 'receivingYards'] as const).some(key => (positions[p.position]?.[key] ?? base[key]).enabled));
-  const reason = hasWinBonus ? 'winBonus' : hasWholeYards ? 'wholeYards'
-    : players.some(p => p.pprPerGame != null && !p.regularSeason) ? 'totals' : undefined;
   const rates = new Map<string, number>();
   for (const player of players) {
-    const value = reason ? player.pprPerGame : seasonAverage(player, rules);
+    const value = seasonAverage(player, rules);
     if (value != null && Number.isFinite(value)) rates.set(player.id, value);
   }
-  if (!rates.size) return { rates, basis: 'missing' };
-  return reason ? { rates, basis: 'reference', reason } : { rates, basis: 'league' };
+  return { rates, basis: rates.size ? 'league' : 'missing' };
 }

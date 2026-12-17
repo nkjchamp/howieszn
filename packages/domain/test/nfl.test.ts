@@ -289,3 +289,31 @@ test('NFL practice keeps its starting pool and private turns across refresh and 
     { ...saved.field, players: saved.field.players.map((p: Player) => ({ ...p, leagueId: original.id })) },
   ]) assert.equal(restorePractice(JSON.stringify({ ...saved, field: invalidField })), null);
 });
+
+test('matching weekly data can complete frozen draft research without adding later games or losing history in an outage', () => {
+  const early = pool();
+  for (const p of early.players.slice(0, 3)) p.regularSeason = { games: 2, stats: { receptions: 3 } };
+  early.players[2].regularSeason!.lines = [{ receptions: 1 }, { receptions: 2, nflTeamWins: 0 }];
+  const started = send(league(early), { type: 'draft.start' });
+  const fresh = structuredClone(early);
+  fresh.asOf = 7;
+  fresh.players[0].regularSeason!.lines = [{ receptions: 1, nflTeamWins: 0 }, { receptions: 2, nflTeamWins: 1 }];
+  fresh.players[0].rank = 101;
+  fresh.players[1].regularSeason = { games: 3, stats: { receptions: 3 },
+    lines: [{ receptions: 1, nflTeamWins: 0 }, { receptions: 2, nflTeamWins: 1 }, { nflTeamWins: 1 }] };
+  fresh.players[2].regularSeason!.lines![0].nflTeamWins = 1;
+  const enriched = sync(started, [], [], fresh);
+  assert.deepEqual(enriched.players[0].regularSeason, fresh.players[0].regularSeason);
+  assert.deepEqual(enriched.players[2].regularSeason, fresh.players[2].regularSeason);
+  assert.equal(enriched.players[0].rank, 1);
+  assert.equal(started.players[0].regularSeason!.lines, undefined);
+  assert.deepEqual(enriched.players[1], started.players[1]);
+  assert.deepEqual(enriched.nfl, started.nfl);
+  assert.deepEqual(enriched.draft, started.draft);
+  assert.equal(sync(enriched, [], [], fresh), enriched);
+  const lobby = league(fresh);
+  const outage = structuredClone(fresh);
+  outage.asOf++;
+  delete outage.players[0].regularSeason!.lines;
+  assert.equal(sync(lobby, [], [], outage), lobby);
+});

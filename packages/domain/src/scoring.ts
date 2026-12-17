@@ -38,19 +38,64 @@ function round([n, d]: Fraction, scale = 100n): number {
   const sign = n < 0n ? -1 : 1, abs = n < 0n ? -n : n;
   return sign * Number((abs * 2n * scale + d) / (2n * d)) / Number(scale);
 }
-// Reuse the playoff scoring math on season totals. Divide before rounding
-// so ties at a tenth of a point are consistent, including negative totals.
-export function seasonAverage(player: Player, rules: LeagueRules): number | undefined {
+const statKeys = Object.keys(STAT_DEFINITIONS) as StatKey[];
+type Stats = Partial<Record<StatKey, number>>;
+
+function ruleFor(rules: LeagueRules, player: Player, key: StatKey) {
+  return rules.scoring.positions[player.position]?.[key] ?? rules.scoring.base[key];
+}
+
+// Live results and historical averages use the same per-game scoring and
+// round the sum once, after applying every enabled rule.
+function gamePoints(player: Player, rules: LeagueRules, stats: Stats, parts?: ScorePart[]) {
+  let sum: Fraction = [0n, 1n];
+  for (const key of statKeys) {
+    const raw = stats[key];
+    if (!raw) continue;
+    const rule = ruleFor(rules, player, key);
+    if (!rule.enabled) continue;
+    const points = contribution(raw, rule, rules.fractionalYardage);
+    sum = add(sum, points);
+    parts?.push({ key, label: STAT_DEFINITIONS[key].label, raw, value: rule.value, points: round(points) });
+  }
+  return round(sum);
+}
+
+// For older snapshots, totals suffice only for rules that commute with
+// per-game rounding. Whole-yard increments and sub-cent units need game logs.
+function canUseTotals(player: Player, rules: LeagueRules, season: NonNullable<Player['regularSeason']>) {
+  if (season.games === 1) return true;
+  for (const key of statKeys) {
+    const rule = ruleFor(rules, player, key);
+    if (!rule.enabled || key === 'nflTeamWins') continue;
+    if (!season.stats[key] && (!key.endsWith('Yards') || player.position === 'DEF' || player.position === 'K')) continue;
+    const [n, d] = contribution(1, rule, true);
+    const scale = rule.mode === 'yardsPerPoint' && !rules.fractionalYardage ? 1n : 100n;
+    if ((n * scale) % d !== 0n) return false;
+  }
+  return true;
+}
+
+export function seasonScore(player: Player, rules: LeagueRules) {
   const season = player.regularSeason;
   if (!season) return;
-  let sum: Fraction = [0n, 1n];
-  for (const key of Object.keys(season.stats) as StatKey[]) {
-    const rule = rules.scoring.positions[player.position]?.[key] ?? rules.scoring.base[key];
-    const raw = season.stats[key];
-    if (raw && rule.enabled) sum = add(sum, contribution(raw, rule, rules.fractionalYardage));
+  const win = ruleFor(rules, player, 'nflTeamWins');
+  const needsWins = win.enabled && win.value !== 0;
+  if (!season.lines && (needsWins || !canUseTotals(player, rules, season))) return;
+  let total: Fraction = [0n, 1n];
+  for (const line of season.lines ?? [season.stats]) {
+    if (needsWins && line.nflTeamWins == null) return;
+    total = add(total, fraction(gamePoints(player, rules, line)));
   }
-  const [n, d] = sum;
-  return round([n, d * BigInt(season.games)], 10n) || 0;
+  return {
+    total: round(total),
+    games: season.games,
+    average: round([total[0], total[1] * BigInt(season.games)], 10n) || 0,
+  };
+}
+
+export function seasonAverage(player: Player, rules: LeagueRules) {
+  return seasonScore(player, rules)?.average;
 }
 
 export function nflAlive(state:LeagueState,afterRound:number):Set<string>{
@@ -87,20 +132,14 @@ export function scorePlayer(state:LeagueState,playerId:string,roundNumber=state.
   const fact=state.stats.find(s=>s.gameId===game.id&&s.playerId===playerId),issues:string[]=[];
   if (!state.fixture && game.status === 'final' && !game.boxScoreComplete) issues.push('Awaiting the complete NFL box score');
   if(!fact)issues.push('Awaiting player statistics or explicit inactive record');
-  let sum:Fraction=[0n,1n];const parts:ScorePart[]=[];
-  for(const key of Object.keys(STAT_DEFINITIONS) as StatKey[]){
-    const rule=state.rules.scoring.positions[player.position]?.[key]||state.rules.scoring.base[key];
-    if(!rule.enabled)continue;
-    let raw=fact?.stats[key]||0;
-    if(key==='nflTeamWins'){
-      if(fact?.winBonusEligible===null||!fact)issues.push('NFL win-bonus eligibility is unresolved');
-      raw=game.status==='final'&&game.winner===player.nflTeam&&fact?.winBonusEligible===true?1:0;
-    }
-    if(!raw)continue;
-    const points=contribution(raw,rule,state.rules.fractionalYardage);sum=add(sum,points);
-    parts.push({key,label:STAT_DEFINITIONS[key].label,raw,value:rule.value,points:round(points)});
+  if (ruleFor(state.rules, player, 'nflTeamWins').enabled && (!fact || fact.winBonusEligible === null)) {
+    issues.push('NFL win-bonus eligibility is unresolved');
   }
-  const total=round(sum),displayed=round(parts.reduce((sum,p)=>add(sum,fraction(p.points)),[0n,1n] as Fraction));
+  // Never accept a bonus directly from a live stat line.
+  const nflTeamWins = game.status === 'final' && game.winner === player.nflTeam && fact?.winBonusEligible === true ? 1 : 0;
+  const parts: ScorePart[] = [];
+  const total = gamePoints(player, state.rules, { ...fact?.stats, nflTeamWins }, parts);
+  const displayed = round(parts.reduce((sum,p)=>add(sum,fraction(p.points)),[0n,1n] as Fraction));
   const adjustment=round(add(fraction(total),fraction(-displayed)));
   if(adjustment)parts.push({key:'roundingAdjustment',label:'Rounding adjustment',raw:0,value:0,points:adjustment});
   return {total,parts,provisional:game.status!=='final'||issues.length>0,issues};

@@ -19,7 +19,7 @@ import { StartDraft } from './StartDraft';
 import type { FeedStatus } from '@howieszn/client';
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { SLOTS, benchSpots, draftLayout, draftRates, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, canArrangePool, canFitDraftPlayer, draftPool, draftQueueKey, remainingPoolSlots } from '@howieszn/domain';
+import { SLOTS, benchSpots, draftLayout, draftRates, seasonScore, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, canArrangePool, canFitDraftPlayer, draftPool, draftQueueKey, remainingPoolSlots } from '@howieszn/domain';
 import { pickLabel } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
 import { practiceOrder, type ProposedPractice } from './practiceOrder';
@@ -303,7 +303,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const queueId = pooled && mySeatId ? draftQueueKey(state, mySeatId) : viewed.id;
   const selected = playerById(state, selectedId);
   const averages = useMemo(() => draftRates({ players: state.players, rules: rateRules }), [state.players, rateRules]);
-  const selectedRate = averages.rates.get(selectedId);
+  const season = selected && seasonScore(selected, rateRules);
   useEffect(() => {
     if ((!state.nfl && !pooled) || !target || !ownTurn || researchOpen || confirmation || !availableOnly ||
         (selected && !takenIds.has(selected.id))) return;
@@ -472,16 +472,15 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         <div><dt>{state.nfl ? 'Draft rank' : 'Demo rank'}</dt><dd>#{selected.rank}</dd></div>
         {state.nfl && <div>
           <dt>FPPG</dt>
-          <dd>{selectedRate?.toFixed(1) ?? '—'}</dd>
+          <dd>{season?.average.toFixed(1) ?? '—'}</dd>
         </div>}
         {nflClub && <div><dt>{nflClub.conference} seed</dt><dd>#{nflClub.seed}</dd></div>}
       </dl>
       {state.nfl && <div className="dr-player-facts">
-        <span>{selectedRate == null ? 'No regular-season average available' : <>
-          Fantasy points per game · {averages.basis === 'league' ? 'League scoring' : 'Reference scoring'}
-          <br />Regular season{selected.regularSeason && ' · ' + selected.regularSeason.games +
-            (selected.regularSeason.games === 1 ? ' game' : ' games')}
-        </>}</span>
+        <span>{season ? <>
+          Fantasy points per game · League scoring
+          <br />Regular season · {season.total.toFixed(2)} pts ÷ {season.games} {season.games === 1 ? 'game' : 'games'}
+        </> : 'Not enough regular-season data to calculate league FPPG.'}</span>
         {bye.has(selected.nflTeam) && <strong>{state.nfl.projected ? 'Projected Wild Card bye' : 'Wild Card bye'}</strong>}
         {selected.inactive && <strong>Inactive last game</strong>}
       </div>}
@@ -673,7 +672,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
               <span>{ownQueue ? 'Queue for' : 'Private queue for'} <b>{viewed.name}</b></span>
               {target && viewed.id !== target.id && <button type="button" className="link-button" onClick={() => setViewTeamId(target.id)}>View picking team</button>}
             </>)}
-            <RateInfo {...averages} />
+            <RateInfo basis={averages.basis} rules={rateRules} />
           </div>
           <DraftPlayers key={poolHistory ? 'history' : 'draft'} players={available} picks={state.draft.picks}
             queue={viewQueue} queueLabel={queueLabel} queueWritable={queueWritable} poolHistory={poolHistory}

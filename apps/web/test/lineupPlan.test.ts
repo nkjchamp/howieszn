@@ -8,7 +8,10 @@ import { planLineup } from '../src/lineupPlan.ts';
 
 const now = 1_000;
 function player(id: string, position: Position, nflTeam = 'NEXT', points = 5, rank = 10): Player {
-  return { id, position, nflTeam, name: id, fixture: false, pprPerGame: points, rank };
+  const stats = position === 'DEF' ? { sacks: points } : position === 'K' ? { extraPoints: points }
+    : position === 'QB' ? { passingYards: points * 25 } : position === 'RB' ? { rushingYards: points * 10 }
+    : { receivingYards: points * 10 };
+  return { id, position, nflTeam, name: id, fixture: false, regularSeason: { games: 1, stats }, rank };
 }
 function roster(lineup: Team['lineup'], players: Player[]) {
   const state = createFixtureLeague({ now: 0 });
@@ -62,6 +65,31 @@ test('filling an empty slot favors last-game active, then regular-season per-gam
   assert.equal(planLineup(state, team.id, now)?.lineup['DEF/K'], 'best');
   team.playerIds = ['inactive'];
   assert.equal(planLineup(state, team.id, now)?.lineup['DEF/K'], 'inactive');
+});
+
+test('reserve suggestions use league FPPG and follow position overrides in FLEX', () => {
+  const receiver = { ...player('receiver', 'WR'), pprPerGame: 10, regularSeason: { games: 2, stats: { receptions: 20 } } };
+  const back = { ...player('back', 'RB'), pprPerGame: 7, regularSeason: { games: 2, stats: { rushingYards: 140 } } };
+  const { state, team } = roster({ SFLEX: 'qb', WR: 'wr', RB: 'rb' }, [
+    player('qb', 'QB'), player('wr', 'WR'), player('rb', 'RB'), receiver, back,
+  ]);
+  const flex = () => planLineup(state, team.id, now)?.lineup.FLEX;
+  assert.equal(flex(), 'back'); // Half PPR gives the receiver 5 FPPG.
+  const { positions, base } = state.rules.scoring;
+  positions.WR = { receptions: { ...base.receptions, value: 1 } };
+  assert.equal(flex(), 'receiver');
+  positions.WR.receptions!.enabled = false;
+  assert.equal(flex(), 'back');
+});
+
+test('a missing league average never supplies reference points or outranks a measured negative', () => {
+  const missing = { ...player('unknown', 'DEF', 'NEXT', 20, 1), regularSeason: undefined, pprPerGame: 20 };
+  const { state, team } = roster({}, [missing, player('rated', 'K', 'NEXT', 2)]);
+  state.rules.scoring.base.extraPoints.value = -1;
+  assert.equal(planLineup(state, team.id, now)?.lineup['DEF/K'], 'rated');
+  delete state.players[1].regularSeason;
+  state.players[1].pprPerGame = 50;
+  assert.equal(planLineup(state, team.id, now)?.lineup['DEF/K'], 'unknown');
 });
 
 test('move a FLEX starter only if it increases coverage, keeping both moves visible', () => {

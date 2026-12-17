@@ -191,7 +191,7 @@ export function SetupScoring({ rules, draftRules, onChange, numeric, setNumeric,
   </div>;
 }
 
-export function ScoringReview({ rules }: { rules: LeagueRules }) {
+export function ScoringReview({ rules, draft = false }: { rules: LeagueRules; draft?: boolean }) {
   const { base } = rules.scoring;
   const changed = STATS.filter(key => {
     const original = STAT_DEFINITIONS[key].rule;
@@ -204,23 +204,22 @@ export function ScoringReview({ rules }: { rules: LeagueRules }) {
 
   return <div className="setup-score-review">
     <p><strong>Base rules</strong> · {base.receptions.enabled ? rate(base.receptions) + ' per reception' : 'Receptions off'} · {base.passingTouchdowns.enabled ? rate(base.passingTouchdowns) + ' per passing TD' : 'Passing TDs off'}</p>
-    <p>{rules.fractionalYardage ? 'Fractional yardage' : 'Whole yardage points'} · {rules.correctionWindowHours}h correction window</p>
+    <p>{rules.fractionalYardage ? 'Fractional yardage' : 'Whole yardage points'}{!draft && <> · {rules.correctionWindowHours}h correction window</>}</p>
     {(changed.length > 0 || overrides.length > 0) && <dl>
       {changed.map(key => <div key={key}>
-        <dt>Base · {label(key)}</dt><dd>{rate(STAT_DEFINITIONS[key].rule)} → {rate(base[key])}</dd>
+        <dt>Base · {label(key)}</dt><dd>{!draft && <>{rate(STAT_DEFINITIONS[key].rule)} → </>}{rate(base[key])}</dd>
       </div>)}
       {overrides.map(({ position, key, rule }) => <div key={position + key}>
         <dt>{position} · {label(key)}</dt>
-        <dd>{rate(base[key]) === rate(rule) ? rate(rule) + ' · override' : rate(base[key]) + ' → ' + rate(rule)}</dd>
+        <dd>{draft ? rate(rule) : rate(base[key]) === rate(rule) ? rate(rule) + ' · override' : rate(base[key]) + ' → ' + rate(rule)}</dd>
       </div>)}
     </dl>}
     <details>
-      <summary>Full base scoring and tiebreaker</summary>
+      <summary>{draft ? 'All base scoring rules' : 'Full base scoring and tiebreaker'}</summary>
       <dl>
         {STATS.map(key => <div key={key}><dt>{label(key)}</dt><dd>{rate(base[key])}</dd></div>)}
       </dl>
-      <p>{tieRule}</p>
-      <p>{correctionRule}</p>
+      {!draft && <><p>{tieRule}</p><p>{correctionRule}</p></>}
     </details>
   </div>;
 }

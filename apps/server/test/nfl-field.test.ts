@@ -110,7 +110,7 @@ test('league scoring inputs use regular-season totals and games without changing
   assert.equal(player('espn-2').pprPerGame, 15);
 });
 
-test('incomplete scoring inputs keep the reference average and never supply partial league totals', async () => {
+test('incomplete scoring inputs leave only the affected league average blank', async () => {
   for (const invalid of ['', ' ', 'NaN', '-3', '0.5']) {
     const { players, request } = withTotals();
     players[1] = players[1].slice(0, -1) + invalid;
@@ -119,7 +119,10 @@ test('incomplete scoring inputs keep the reference average and never supply part
     assert.equal(first.regularSeason, undefined);
     assert.equal(first.pprPerGame, 10);
     const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
-    assert.equal(draftRates(league).basis, 'reference');
+    const { basis, rates } = draftRates(league);
+    assert.equal(basis, 'league');
+    assert.equal(rates.has(first.id), false);
+    assert.equal(rates.get('espn-2'), 0);
   }
   const missingReference = feeds();
   missingReference.players[1] = missingReference.players[1].replace(',180,', ',,');
@@ -152,6 +155,9 @@ test('the dated offline field is a full draft pool, including fourteen defenses 
   });
   assert.equal(league.players.filter(p => p.position === 'DEF').length, 14);
   assert.equal(draftRates(league).basis, 'league');
+  league.rules.fractionalYardage = false;
+  league.rules.scoring.base.nflTeamWins.enabled = true;
+  assert.equal(draftRates(league).rates.size, field.players.filter(p => !!p.regularSeason).length);
   league.players.forEach((p, i) => {
     assert.equal(p.rank, i + 1);
     assert.match(p.id, p.position === 'DEF' ? /^def-[A-Z]{2,3}$/ : /^espn-\d+$/);
@@ -161,4 +167,72 @@ test('the dated offline field is a full draft pool, including fourteen defenses 
   });
   field.players.length = 0;
   assert.deepEqual(fallbackField().players, league.players);
+});
+
+function history() {
+  const source = withTotals();
+  const { players, teams } = source;
+  players[2] = '2026,player-2,REG,18,0,0,5,0,0,0,0,0,2,28,0,0,0,0';
+  players[0] += ',fumbles_lost_total';
+  for (let i = 1; i < players.length; i++) players[i] += i === 2 ? ',1' : ',0';
+  teams[1] = '2026,DEN,REG,2,0,0,2';
+  const weekly = [
+    players[0] + ',game_id,team,attempts,sacks_suffered,carries,targets,fumbles_total,fg_att,pat_att,kickoff_returns,punt_returns',
+    // Player now in Denver played the opener for LA. A return fumble counts, too.
+    '2026,player-2,REG,0,0,0,1,0,0,0,0,0,1,19,0,0,0,0,1,g1,LA,0,0,0,2,1,0,0,1,0',
+    '2026,player-2,REG,0,0,0,1,0,0,0,0,0,1,9,0,0,0,0,0,g2,DEN,0,0,0,1,0,0,0,0,0',
+    '2026,player-2,REG,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,g3,DEN,0,0,0,1,0,0,0,0,0',
+    '2026,player-2,REG,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,g4,DEN,0,0,0,0,0,0,0,0,0',
+    '2026,player-2,REG,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,g5,DEN,0,0,0,0,0,0,0,0,1',
+    '2026,player-2,POST,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,g6,DEN,0,0,0,0,0,0,0,0,1',
+  ];
+  const defenses = [
+    'season,game_id,team,season_type,def_sacks,def_interceptions,def_tds',
+    '2026,g1,DEN,REG,1,0,0', '2026,g3,DEN,REG,1,0,0',
+  ];
+  const schedule = ['season,game_type,game_id,home_team,away_team,home_score,away_score',
+    '2025,REG,g1,DEN,LAR,21,0', '2026,REG,g1,DEN,LAR,10,21', '2026,REG,g2,DEN,WAS,14,14',
+    '2026,REG,g3,KC,DEN,0,7', '2026,REG,g4,DEN,BUF,14,7', '2026,REG,g5,DEN,PIT,20,10'];
+  const request: typeof fetch = async input => {
+    const url = String(input);
+    if (url.endsWith('/stats_player_week_2026.csv')) return new Response(weekly.join('\n'));
+    if (url.endsWith('/stats_team_week_2026.csv')) return new Response(defenses.join('\n'));
+    if (url.endsWith('/games.csv')) return new Response(schedule.join('\n'));
+    return source.request(input);
+  };
+  return { weekly, defenses, schedule, request };
+}
+
+test('weekly FPPG follows trades, target-only games, return fumbles, ties, team defense and recorded zeros', async () => {
+  const field = await fetchField(2026, history().request);
+  const wr = field.players.find(p => p.id === 'espn-2')!;
+  assert.equal(wr.regularSeason?.stats.fumblesLost, 1);
+  assert.deepEqual(wr.regularSeason?.lines?.map(row => row.nflTeamWins), [1, 0, 1, 0, 1]);
+  const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
+  league.rules.fractionalYardage = false;
+  league.rules.scoring.base.nflTeamWins.enabled = true;
+  const { rates } = draftRates(league);
+  assert.equal(rates.get(wr.id), 3); // (1 whole yardage pt + 1 reception pt − 2 lost fumble pts + 15 win pts) / 5
+  assert.equal(rates.get('def-DEN'), 3.5);
+});
+
+test('an unknown win or partial weekly feed never substitutes a provider average or changes the draft pool', async () => {
+  for (const kind of ['unplayed', 'missing', 'duplicate', 'mismatch', 'malformed']) {
+    const { schedule, weekly, request } = history();
+    if (kind === 'unplayed') schedule[2] = '2026,REG,g1,DEN,LAR,,';
+    if (kind === 'missing') weekly.splice(1, 1);
+    if (kind === 'duplicate') weekly[1] = weekly[1].replace('g1', 'g2');
+    if (kind === 'mismatch') weekly[1] = weekly[1].replace(',19,', ',18,');
+    if (kind === 'malformed') weekly[1] = '2026,partial';
+    const field = await fetchField(2026, request);
+    const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
+    assert.equal(league.players.length, 14 * 9 + 1);
+    assert.equal(draftRates(league).rates.get('espn-2'), 0.4);
+    league.rules.fractionalYardage = false;
+    assert.equal(draftRates(league).rates.get('espn-2'), kind === 'unplayed' ? 0 : undefined);
+    league.rules.scoring.base.nflTeamWins.enabled = true;
+    const { rates } = draftRates(league);
+    assert.equal(rates.has('espn-2'), false);
+    assert.equal(rates.has('def-DEN'), kind !== 'unplayed');
+  }
 });

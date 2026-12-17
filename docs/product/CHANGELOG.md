@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.9 · FPPG follows your league scoring
+
+The draft and practice room use your saved league rules for every FPPG value. That includes position overrides, team-win bonuses and whole yardage points. Tap League FPPG to see the rules, or a player to see points and games played.
+
+**Try it** In a test NFL league, note a receiver’s FPPG. Before drafting, open Set Up → Scoring & Ties → WR → Receiving. Change Receptions to 1.5, then Review → Save setup. Open Draft → View players & queue. Check the same receiver and try sorting by FPPG. Choose Use base rule and save again to restore the original value.
+
+**Good to know** A dash means we don’t have enough stats for that player. We removed the full-PPR fallback. Games with zero points count. Rank, queue priority and autopick order stay the same.
+
+[Scoring & Ties](https://howieszn-preview.onrender.com/setup/scoring) · [Open draft](https://howieszn-preview.onrender.com/draft) · [Practice draft](https://howieszn-preview.onrender.com/practice)
+
+[Setup review](../validation/league-fppg/review.png) · [Receivers](../validation/league-fppg/saved-wr.png) · [Saved rules](../validation/league-fppg/saved-rules.png) · [Player math](../validation/league-fppg/wr-math.png) · [Desktop](../validation/league-fppg/desktop-math.png) · [Practice](../validation/league-fppg/practice-restored.png)
+
 ## 2026-12-17.8 · Sort the draft by fantasy points per game
 
 Every player column now sorts. FPPG shows fantasy points per game during the regular season. Tap a player to see how many games went into the average.

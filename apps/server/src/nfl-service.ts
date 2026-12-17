@@ -84,7 +84,15 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
     status: () => ({ ...playoffStatus }),
     week: () => ({ ...week, feed: { ...weekStatus } }),
     health: () => ({
-      season, field: { ...fieldStatus, asOf: field.asOf, projected: field.projected, teams: field.teams.length, players: field.players.length },
+      season, field: {
+        ...fieldStatus, asOf: field.asOf, projected: field.projected, teams: field.teams.length, players: field.players.length,
+        // Aggregate public feed coverage only. No league or scoring settings.
+        fppg: {
+          seasonTotals: field.players.filter(p => p.regularSeason).length,
+          gameLogs: field.players.filter(p => p.regularSeason?.lines).length,
+          winResults: field.players.filter(p => p.regularSeason?.lines?.every(line => line.nflTeamWins != null)).length,
+        },
+      },
       playoffs: { ...playoffStatus, games: playoffs.games.length },
       regular: { ...weekStatus, week: week.week, games: week.games.length, rows: week.stats.length },
     }),

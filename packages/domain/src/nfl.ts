@@ -78,17 +78,47 @@ export function createNflLeague(options: {
   };
 }
 
+// Restore missing game detail after a feed outage or an upgrade. Never
+// import a newer game's stats into an already drafted player pool.
+function completeHistory(players: Player[], source: Player[]) {
+  const byId = new Map(source.map(p => [p.id, p]));
+  let changed = false;
+  const result = players.map(player => {
+    const saved = player.regularSeason;
+    if (!saved || saved.lines?.every(line => line.nflTeamWins != null)) return player;
+    const match = byId.get(player.id);
+    const history = match?.regularSeason;
+    if (!history?.lines || match?.position !== player.position || match.nflTeam !== player.nflTeam ||
+        saved.games !== history.games || !sameData(saved.stats, history.stats) ||
+        !history.lines.every(line => line.nflTeamWins != null)) return player;
+    // An incomplete schedule can leave participation known for only some
+    // games. Accept the rest only if all recorded values still agree.
+    if (saved.lines && !saved.lines.every((line, i) =>
+      sameData({ nflTeamWins: history.lines![i].nflTeamWins, ...line }, history.lines![i]))) return player;
+    changed = true;
+    return { ...player, regularSeason: copy(history) };
+  });
+  return changed ? result : players;
+}
+
 // The pool follows the field until the draft starts. Afterwards, teams missing
 // the playoffs score zero, but no incumbent or queued pick is ever replaced.
 export function refreshNflField(state: LeagueState, field: NflField): boolean {
   const current = state.nfl!;
   const lobby = state.draft.status === 'lobby';
-  if (field.season !== current.season || field.asOf < current.asOf ||
-    (field.projected && (!lobby || !current.projected))) return false;
+  if (field.season !== current.season || field.asOf < current.asOf || (field.projected && !current.projected)) return false;
   validField(field);
-  const { players, ...nfl } = field;
+  const { players: incoming, ...nfl } = field;
+  let enriched = false;
+  if (!lobby) {
+    const frozen = completeHistory(state.players, incoming);
+    enriched = frozen !== state.players;
+    state.players = frozen;
+    if (field.projected) return enriched;
+  }
+  const players = lobby ? completeHistory(incoming, state.players) : incoming;
   const poolChanged = lobby && !sameData(players, state.players);
-  if (!poolChanged && sameData({ ...current, asOf: nfl.asOf }, nfl)) return false;
+  if (!poolChanged && sameData({ ...current, asOf: nfl.asOf }, nfl)) return enriched;
   if (poolChanged) {
     state.players = copy(players);
     const eligible = new Set(players.map(p => p.id));

@@ -1,6 +1,6 @@
 import { sharedBenchClosed } from '@howieszn/client';
 import {
-  canAssignLineup, eligibleSlots, nflAlive, playerGame, SLOTS,
+  canAssignLineup, draftRates, eligibleSlots, nflAlive, playerGame, SLOTS,
   type LeagueState, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 
@@ -15,7 +15,8 @@ interface Option {
   additions: number;
   moves: number;
   inactive: number;
-  points: number;
+  unrated: number;
+  tenths: number;
   rank: number;
 }
 
@@ -26,7 +27,8 @@ function better(a: Option, b: Option | undefined) {
   if (a.additions !== b.additions) return a.additions > b.additions;
   if (a.moves !== b.moves) return a.moves < b.moves;
   if (a.inactive !== b.inactive) return a.inactive < b.inactive;
-  if (a.points !== b.points) return a.points > b.points;
+  if (a.unrated !== b.unrated) return a.unrated < b.unrated;
+  if (a.tenths !== b.tenths) return a.tenths > b.tenths;
   return a.rank < b.rank;
 }
 
@@ -72,12 +74,16 @@ export function planLineup(state: LeagueState, teamId: string, now: number, rese
     if (player && !starting.has(id) && playing(player) && !locked(player)) candidates.push({ player });
   }
 
+  const { rates } = draftRates({ players: candidates.map(c => c.player), rules: state.rules });
   // Keep the best assignment for each subset of the six positions. A greedy
   // fill can strand a QB when a WR could have moved from SFLEX to WR.
   let options = new Map<number, Option>([[0, {
-    lineup: { ...team.lineup }, additions: 0, moves: 0, inactive: 0, points: 0, rank: 0,
+    lineup: { ...team.lineup }, additions: 0, moves: 0, inactive: 0, unrated: 0, tenths: 0, rank: 0,
   }]]);
   for (const { player, from } of candidates) {
+    const fppg = rates.get(player.id);
+    // Compare sums at the displayed precision so floating-point noise can't break a rank tie.
+    const tenths = Math.round((fppg ?? 0) * 10);
     // Incumbent flex players must start somewhere. Reserves may be skipped.
     const next = from ? new Map<number, Option>() : new Map(options);
     const slots = eligibleSlots(player).filter(slot => (holes | movable) & bit(slot));
@@ -90,7 +96,8 @@ export function planLineup(state: LeagueState, teamId: string, now: number, rese
           additions: choice.additions + (from ? 0 : 1),
           moves: choice.moves + (from && slot !== from ? 1 : 0),
           inactive: choice.inactive + (player.inactive ? 1 : 0),
-          points: choice.points + (player.pprPerGame ?? 0),
+          unrated: choice.unrated + (fppg == null ? 1 : 0),
+          tenths: choice.tenths + tenths,
           rank: choice.rank + player.rank,
         };
         if (better(option, next.get(mask))) next.set(mask, option);

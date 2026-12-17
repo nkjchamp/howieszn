@@ -4,7 +4,7 @@ Commissioner-first fantasy football, with React web and Expo/React Native client
 
 [Create a league from Home](https://howieszn-preview.onrender.com/) · [Play with friends](docs/product/16-nfl-leagues.md) · [What’s new](https://howieszn-preview.onrender.com/updates) · [Release log in this repository](docs/product/CHANGELOG.md)
 
-In an NFL league, open **Draft → View players & queue** to [sort players by fantasy points per game](docs/product/16-nfl-leagues.md#sorting-draft-players) with your scoring rules. Tap the FPPG label for the scoring basis.
+In an NFL league, open **Draft → View players & queue** to [sort players by fantasy points per game](docs/product/16-nfl-leagues.md#sorting-draft-players) with your scoring rules. Tap League FPPG for the saved rules or a player for season points and games played.
 
 ## Run locally
 

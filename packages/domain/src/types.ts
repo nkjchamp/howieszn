@@ -26,8 +26,14 @@ export interface Player {
   fixture: boolean; inactive?: boolean;
   /** Reference points per game. Offense uses full PPR, independent of league settings. */
   pprPerGame?: number;
-  /** Regular-season production for draft research only. Omit zero counts. */
-  regularSeason?: { games: number; stats: Partial<Record<StatKey, number>> };
+  /** Draft research only. Older fields may have just the totals. */
+  regularSeason?: {
+    games: number;
+    stats: Partial<Record<StatKey, number>>;
+    /** One sparse stat line per game. nflTeamWins is 1 for an eligible win,
+     * 0 for a known non-bonus and absent when the result is unknown. */
+    lines?: Partial<Record<StatKey, number>>[];
+  };
 }
 export interface NflField {
   season: number;

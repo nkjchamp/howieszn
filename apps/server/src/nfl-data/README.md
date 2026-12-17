@@ -10,9 +10,13 @@
 
 ## Draft FPPG
 
-The player and team summaries also provide games played and regular-season totals for each scoring category. In the dated copy, 241 of 254 options have a recorded average. A player without recorded production has no average. A recorded game with zero points counts toward the average.
+FPPG uses the same per-game scoring function as playoff results. Each game applies the saved position overrides and yardage policy, then rounds the game sum to cents. Divide the sum of those scores by recorded games, including zeros, and round once to tenths. Neither the full-PPR reference nor the draft rank supplies a missing average.
 
-FPPG applies the league’s scoring rules, including position overrides, to the season totals and divides by games played. The offense totals combine lost fumbles on sacks, runs and catches. Only team defenses receive defensive stats. When the league uses per-game whole-yard scoring or a win bonus, the season summaries cannot reproduce those rules. The entire table then uses the reference averages above. Older drafts or incomplete stat breakdowns use the same fallback. Sorting the table leaves the reference ranks and automatic pick order unchanged.
+The weekly tables from the player and team releases above provide regular-season stat lines. Match each player by GSIS ID and each defense by team. Require distinct game IDs, matching game counts and the same scoring totals as the corresponding summary. The overall fumbles lost column includes returns. The offline field includes complete game details for 241 of 254 draft options. It uses the same December 15 cutoff for summaries and weekly lines.
+
+Join [nflverse results](https://github.com/nflverse/nfldata/blob/master/data/games.csv) on game ID and the club in that game, including before a trade. A win requires two recorded scores and a higher final score. Defense qualifies as a unit. Player eligibility uses evidence of passing, rushing, receiving, fumbling, kicking or returning, including a target without a reception or a missed kick. A week with only unrelated activity counts toward games but earns no bonus.
+
+If game logs are missing, season totals can still support rules that produce the same result without game-by-game rounding. An unknown team result suppresses the affected average only if a win bonus could change it. Matching game counts and scoring totals can restore missing detail on a frozen roster without changing draft rank, availability or pick order.
 
 ## Refreshing the offline copy
 

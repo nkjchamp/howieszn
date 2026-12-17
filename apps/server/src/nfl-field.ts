@@ -1,9 +1,11 @@
-import type { NflField, Player, Position, StatKey } from '@howieszn/domain';
+import type { NflField, Player, Position } from '@howieszn/domain';
+import {
+  defense, gameLogs, kicking, numeric, offense, records, seasonStats, teamCode, type Row,
+} from './nfl-production.ts';
 import snapshot from './nfl-data/field.json' with { type: 'json' };
 
 const releases = 'https://github.com/nflverse/nflverse-data/releases/download';
 const positions = new Set(['QB', 'RB', 'WR', 'TE', 'K']);
-const teamCode = (code: string) => code === 'WAS' ? 'WSH' : code === 'LA' ? 'LAR' : code;
 type Team = NflField['teams'][number];
 
 interface Standings {
@@ -56,61 +58,14 @@ function playoffPicture(data: Standings, season: number) {
   return { teams: teams.sort((a, b) => a.conference.localeCompare(b.conference) || a.seed - b.seed), projected };
 }
 
-type Row = Record<string, string>;
-
-// nflverse publishes these tables one record per line. Preserve quoted commas
-// (including player/college names) and reject truncated or malformed records.
-function records(csv: string, season: number, required: string[], optional: string[] = []): Row[] {
-  const [head, ...lines] = csv.trim().split(/\r?\n/);
-  const header = head.split(',');
-  const columns = [...required, ...optional.filter(column => header.includes(column))];
-  const indexes = ['season', ...columns].map(column => header.indexOf(column));
-  if (!lines.length || indexes.includes(-1)) throw new Error('Missing nflverse columns');
-  return lines.map(line => {
-    const fields = line.includes('"')
-      ? Array.from((',' + line).matchAll(/,(?:"((?:[^"]|"")*)"|([^,"]*))/g),
-        m => m[1] === undefined ? m[2] : m[1].replaceAll('""', '"'))
-      : line.split(',');
-    if (fields.length !== header.length || Number(fields[indexes[0]]) !== season) throw new Error('Invalid nflverse row');
-    return Object.fromEntries(columns.map((column, i) => [column, fields[indexes[i + 1]]]));
-  });
-}
-
-// The reference rank remains based on provider totals. Keep the separate
-// scoring inputs so changing a league rule never requires another NFL fetch.
-const offense = {
-  passing_yards: 'passingYards', passing_tds: 'passingTouchdowns', passing_interceptions: 'interceptions',
-  rushing_yards: 'rushingYards', rushing_tds: 'rushingTouchdowns', receptions: 'receptions',
-  receiving_yards: 'receivingYards', receiving_tds: 'receivingTouchdowns',
-  sack_fumbles_lost: 'fumblesLost', rushing_fumbles_lost: 'fumblesLost', receiving_fumbles_lost: 'fumblesLost',
-} as const;
-const kicking = { pat_made: 'extraPoints', fg_made: 'fieldGoals' } as const;
-const defense = { def_sacks: 'sacks', def_interceptions: 'defensiveInterceptions', def_tds: 'defensiveTouchdowns' } as const;
-const athlete = { ...offense, ...kicking };
-// Number('') is zero. Do not publish blank production cells as earned points.
-const numeric = (raw: string) => raw?.trim() ? Number(raw) : NaN;
-
-function seasonStats(row: Row, position: Position) {
-  const stats: Partial<Record<StatKey, number>> = {};
-  // A missing column or blank cell is different from a recorded zero.
-  // Keep the reference average alone if this provider version lacks detail.
-  for (const [column, key] of Object.entries(position === 'DEF' ? defense : athlete)) {
-    const value = numeric(row[column]);
-    if (!Number.isSafeInteger(value) || (value < 0 && !key.endsWith('Yards'))) return;
-    const total = (stats[key] ?? 0) + value;
-    if (!Number.isSafeInteger(total)) return;
-    if (total) stats[key] = total;
-  }
-  return stats;
-}
-
-function roster(teams: Team[], season: number, rosters: string, playerStats: string, teamStats: string) {
+function roster(teams: Team[], season: number, rosters: string, playerStats: string, teamStats: string,
+  history: ReturnType<typeof gameLogs>) {
   const players: Player[] = [];
   const pool = new Set(teams.map(t => t.code));
   const depth = new Map(teams.map(t => [t.code, new Set<Position>()]));
   const totals = new Map<string, number>();
   const production = records(playerStats, season,
-    ['player_id', 'season_type', 'fantasy_points_ppr', ...Object.keys(kicking), 'games'], Object.keys(offense));
+    ['player_id', 'season_type', 'fantasy_points_ppr', ...Object.keys(kicking), 'games'], [...Object.keys(offense), 'fumbles_lost_total']);
   const defenses = records(teamStats, season, ['team', 'season_type', ...Object.keys(defense), 'games']);
   const byPlayer = new Map(production.map(r => [r.player_id, r]));
   const byTeam = new Map(defenses.map(r => [teamCode(r.team), r]));
@@ -124,7 +79,9 @@ function roster(teams: Team[], season: number, rosters: string, playerStats: str
       }
       player.pprPerGame = Math.round(10 * points / games) / 10;
       const stats = seasonStats(row, player.position);
-      if (stats) player.regularSeason = { games, stats };
+      if (stats) {
+        player.regularSeason = history(player.position, player.position === 'DEF' ? player.nflTeam : row.player_id, { games, stats });
+      }
     }
     totals.set(player.id, points);
     depth.get(player.nflTeam)!.add(player.position);
@@ -179,14 +136,20 @@ export async function fetchField(season: number, request = fetch): Promise<NflFi
     if (!response.ok) throw new Error('NFL field feed unavailable');
     return response.text();
   }
-  const [standings, rosters, production, defenses] = await Promise.all([
+  // Standings and rosters must keep refreshing even if one supplemental
+  // game log is unavailable. Only publish averages supported by the data.
+  const supplemental = (url: string) => get(url).catch(() => undefined);
+  const [standings, rosters, production, defenses, weekly, teamWeekly, schedule] = await Promise.all([
     get('https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season=' + season),
     get(releases + '/rosters/roster_' + season + '.csv'),
     get(releases + '/stats_player/stats_player_reg_' + season + '.csv'),
     get(releases + '/stats_team/stats_team_reg_' + season + '.csv'),
+    supplemental(releases + '/stats_player/stats_player_week_' + season + '.csv'),
+    supplemental(releases + '/stats_team/stats_team_week_' + season + '.csv'),
+    supplemental('https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv'),
   ]);
   const { teams, projected } = playoffPicture(JSON.parse(standings), season);
-  const players = roster(teams, season, rosters, production, defenses);
+  const players = roster(teams, season, rosters, production, defenses, gameLogs(season, weekly, teamWeekly, schedule));
   return { season, asOf: Date.now(), source: 'ESPN standings · nflverse rosters and stats', projected, teams, players };
 }
 

@@ -96,7 +96,7 @@ export function LineupGuide({ state, team, now, writable, apply, reserved }: {
     {review && <Modal title="Review lineup swaps" onClose={() => setReview(null)}>
       <div className="modal-body lg-body">
         <div className="eyebrow">{team.name}</div>
-        <p>Keep every starter still in play. Fill gaps with eligible reserves, using regular-season points per game to choose between players.</p>
+        <p>Keep every starter still in play. Fill gaps with eligible reserves, using your league’s regular-season FPPG to break ties.</p>
         <div className="lg-rows">
           {review.changes.map(({ slot, before, after }) => <div key={slot}>
             <b>{slot}</b><div>

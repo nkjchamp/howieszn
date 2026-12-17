@@ -3,7 +3,7 @@ export * from './types.ts';
 export * from './scoring.ts';
 export * from './bench.ts';
 export * from './draftLayout.ts';
-export { draftRates, type DraftRates } from './draftRates.ts';
+export { draftRates, type DraftRates, validSeason as validRegularSeason } from './draftRates.ts';
 import { draftLayout, draftTeamIdAt } from './draftLayout.ts';
 import { draftPickCount, isBenchRound, maxBenchSpots } from './bench.ts';
 export { eligibleSlots, fitRoster, fitDraftRoster } from './roster.ts';

@@ -2,7 +2,13 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 356 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 365 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [League scoring for FPPG](16-nfl-leagues.md#sorting-draft-players)
+
+FPPG uses the playoff scoring engine on regular-season game logs. This supersedes the full-PPR fallback from the previous release. The [draft room](../validation/league-fppg/saved-wr.png) and [practice](../validation/league-fppg/practice-restored.png) show the same values. The [rules summary](../validation/league-fppg/saved-rules.png) includes position overrides. Reserve suggestions use these averages when comparing otherwise eligible replacements. The draft rank and autopick policy are unchanged.
+
+In a disposable PostgreSQL league the commissioner [saved a WR override, whole yardage points and team-win bonuses](../validation/league-fppg/review.png). Two browsers checked the same player after reloading. A separate calculation matched the [418.50 points over 13 games](../validation/league-fppg/wr-math.png), or 32.2 FPPG. Another run changed and restored the rules with both browsers open, completed 128 picks and reloaded practice. The screenshots use the dated offline pool. A fresh public field check found weekly data and results for all 240 rated options out of 252. Native checks ran headlessly. No physical device or private hosted league was used.
 
 ### [Sortable draft columns and FPPG](16-nfl-leagues.md#sorting-draft-players)
 

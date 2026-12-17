@@ -17,20 +17,14 @@ const rateLabel = (rate?: number) => rate == null ? '—' : rate.toFixed(1);
 export function DraftRateDetails({ player, ratings }: { player: Player; ratings: DraftRates }) {
   const rate = ratings.rates.get(player.id);
   const games = player.regularSeason?.games;
-  const reason = ratings.reason === 'winBonus' ? 'Season totals omit eligibility for team-win bonuses.'
-    : ratings.reason === 'wholeYards' ? 'Season totals cannot reproduce per-game yardage rounding.'
-    : 'Detailed season totals are unavailable.';
-  const reference = player.position === 'K' ? '1 per extra point and 3 per field goal'
-    : player.position === 'DEF' ? '1 per sack, 2 per interception and 6 per touchdown'
-    : 'full PPR (one point per reception)';
   return <View style={s.details}>
     <View style={s.row}>
       <Text style={[s.name, s.player]}>FPPG · Fantasy points per game</Text>
       <Text style={[s.number, s.fppg]}>{rateLabel(rate)}</Text>
     </View>
-    <Text style={s.note}>{rate == null ? 'Regular-season stats unavailable.'
-      : ratings.basis === 'league' ? 'Regular-season points under your league rules divided by games played.'
-      : 'Regular-season reference using ' + reference + '. ' + reason + ' Playoff scores use your league rules.'}</Text>
+    <Text style={s.note}>{rate == null
+      ? 'We don’t have enough regular-season stats to calculate FPPG under your league rules.'
+      : 'Regular-season points under your league rules divided by games played.'}</Text>
     {rate != null && games != null && <Text style={s.note}>{games} {games === 1 ? 'game' : 'games'} played</Text>}
   </View>;
 }
@@ -42,7 +36,7 @@ export function DraftPlayers({ state, query, position, sort, onSort, ratings, qu
 }) {
   const list = useRef<SectionList<Player>>(null);
   const { players, draft } = state;
-  const { rates, basis } = ratings;
+  const { rates } = ratings;
   const available = useMemo(() => {
     const drafted = new Set(draft.picks.map(pick => pick.playerId));
     const search = query.trim().toLowerCase();
@@ -56,9 +50,7 @@ export function DraftPlayers({ state, query, position, sort, onSort, ratings, qu
     contentContainerStyle={s.content} stickySectionHeadersEnabled keyboardShouldPersistTaps="handled"
     ListHeaderComponent={<View style={s.heading}>
       {header}
-      <Text style={s.note}>{basis === 'league' ? 'FPPG · Regular season with your league scoring'
-        : basis === 'reference' ? 'FPPG · Regular season with full PPR for offense'
-        : 'FPPG · Regular-season stats unavailable'}</Text>
+      <Text style={s.note}>FPPG · Regular season with your league scoring{rates.size < players.length && '\n— means the required stats are unavailable.'}</Text>
     </View>}
     renderSectionHeader={() => <View style={[s.row, s.headings]}>
       {columns.map(([key, label, description]) => {
