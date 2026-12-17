@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.6 · Compare starters and share a matchup
+
+See both teams side by side, tap a position to check the scoring math and send a matchup or a full round to your group chat. You can preview all four rounds before the draft.
+
+**Try it** Open Matchups → Scores and choose a future round. Open a matchup to see who can advance into it. After the draft, tap a starter row and check both players’ points. Tap Share and copy the message. Open the link in a league member’s browser and refresh. Then try sharing a round with My games selected.
+
+**Good to know** Sharing a round includes every matchup. Anyone you send the message to can read the names and scores. Opening a private league link requires league access. A copied score is a snapshot. The link shows the latest results.
+
+[League scores](https://howieszn-preview.onrender.com/matchups/scores) · [Open bracket](https://howieszn-preview.onrender.com/matchups)
+
+[Compare starters](../validation/share-scores/head-to-head.png) · [Scoring details](../validation/share-scores/breakdown.png) · [Later rounds](../validation/share-scores/paths.png) · [Results](../validation/share-scores/round-scores.png) · [Share a round](../validation/share-scores/round-message.png) · [Share a champion](../validation/share-scores/champion-phone.png)
+
 ## 2026-12-17.5 · From draft night to game day
 
 Schedule a draft, see who’s ready and fix a mistaken pick. After the draft, Home shows your opponents and lineup gaps. Scores puts every matchup and the manager standings in one place.

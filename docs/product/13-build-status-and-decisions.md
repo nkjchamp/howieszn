@@ -2,7 +2,13 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 309 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 323 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Compare starters and share scores](16-nfl-leagues.md#sharing-matchups)
+
+[Matchups](../validation/share-scores/head-to-head.png) pair each team’s starters by position and show [the scoring math](../validation/share-scores/breakdown.png) on demand. There are stable links for the 15 games and four scoreboards. A manager can preview and copy [all scores from a round](../validation/share-scores/round-message.png) or send one game through the device share sheet where available.
+
+The full run covered 106 domain, 16 client, 117 server, 16 native, 64 web and four launcher checks without skips. Server checks exercised each link signed out, as a member and from another league. In a disposable NFL league the commissioner and a guest opened the same game after 128 picks. A separate simulated postseason ran through 15 matchup decisions, the championship and a review of earlier rounds. Mobile and desktop browsers exercised the six screenshots, checklist persistence and downloadable test log. Browser fixtures covered live preview updates and clipboard fallback. The device share sheet was simulated.
 
 ### [Draft night and game day](16-nfl-leagues.md#draft-night)
 

@@ -4,6 +4,11 @@ import { entryHeader, entryIcon, entryStyles } from './entry-layout.ts';
 
 // Both the form action and the post-login location come from this fixed list.
 export const APP_PAGES = [
+  ...[8, 4, 2, 1].flatMap((count, index) => {
+    const round = index + 1;
+    return ['matchups/scores/' + round, ...Array.from({ length: count }, (_, i) => 'matchups/' + round + '/' + (i + 1))]
+      .map(slug => ({ path: '/' + slug, action: '/sign-in?next=' + slug }));
+  }),
   { path: '/teams', action: '/sign-in?next=teams' },
   { path: '/draft', action: '/sign-in?next=draft' },
   { path: '/matchups/scores', action: '/sign-in?next=matchups/scores' },
@@ -27,6 +32,7 @@ function escapeHtml(text: string): string {
 export function serveSignIn(response: ServerResponse, options: { username: string; destination?: string; error?: string; status?: number; page?: typeof APP_PAGES[number] }): void {
   const destination = options.destination && /^\?league=[a-f0-9-]{36}$/.test(options.destination) ? options.destination : '';
   const action = (options.page?.action ?? '/sign-in') + (options.page ? destination.replace('?', '&') : destination);
+  const sharedPage = options.page?.path.startsWith('/matchups/') || options.page?.path === '/draft';
   const nonce = randomBytes(18).toString('base64');
   response.writeHead(options.status ?? 200, {
     'Content-Type': 'text/html; charset=utf-8',
@@ -63,8 +69,10 @@ export function serveSignIn(response: ServerResponse, options: { username: strin
         <button type="submit">Sign in</button>
       </form>
       <footer>
-        <strong>Joining as a manager?</strong>
-        <p>Open your commissioner’s invite link.</p>
+        ${sharedPage ? `<strong>Playing as a manager?</strong>
+        <p>Open this link in the browser you joined with. On a new device, ask your commissioner for a private invite.</p>` :
+        `<strong>Joining as a manager?</strong>
+        <p>Open your commissioner’s invite link.</p>`}
       </footer>
     </div>
   </main>

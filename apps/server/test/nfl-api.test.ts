@@ -141,6 +141,34 @@ test('a bracket link keeps the NFL league through sign-in and opens for a joined
   assert.equal((await f.get('/matchups' + query(other), manager)).status, 403);
 });
 
+test('all 15 games and four round links preserve league and manager boundaries through sign-in', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const other = await f.create(admin, 'A separate league');
+  const manager = cookie(await f.redeem(id, await f.invite(admin, id)));
+  for (let round = 1; round <= 4; round++) {
+    const paths = ['matchups/scores/' + round];
+    for (let number = 1; number <= 16 / 2 ** round; number++) paths.push('matchups/' + round + '/' + number);
+    for (const slug of paths) {
+      const path = '/' + slug + query(id);
+      const form = await (await f.get(path)).text();
+      assert.ok(form.includes('action="/sign-in?next=' + slug + '&amp;league=' + id + '"'));
+      assert.ok(!form.includes(registration.name) && !form.includes('Protected app'));
+      assert.match(form, /browser you joined with/);
+      assert.match(await (await f.get(path, manager)).text(), /Protected app/);
+      assert.equal((await f.get('/' + slug + query(other), manager)).status, 403);
+      if (round === 4) await f.signIn('/sign-in?next=' + slug + '&league=' + id, path);
+    }
+  }
+  for (const slug of ['matchups/2/5', 'matchups/4/2', 'matchups/scores/5', 'matchups/1/0', 'matchups/1/01']) {
+    const denied = await f.post('/sign-in?next=' + slug + '&league=' + id, '', {});
+    assert.ok(denied.status >= 400);
+    assert.equal(denied.headers.has('location'), false);
+    assert.equal(denied.headers.has('set-cookie'), false);
+  }
+});
+
 test('NFL creation is commissioner-only and public requests cannot supply players, override scores or replay games', async t => {
   const f = await fixture(t);
   const admin = await f.signIn();

@@ -129,6 +129,11 @@
 .gd-teams .full-roster summary { display: list-item; padding: 11px 0; font-size: 13px; }
 .gd-teams .roster-detail-row > span:last-child:not(.position) { font-size: 11px; }
 .matchup-layout { display: grid; grid-template-columns: clamp(264px, 24vw, 306px) minmax(0,1fr); gap: 20px; }
+.matchup-layout:has(.matchup-content:only-child), .bt-bar[data-final=true] {
+  grid-template-columns: minmax(0,1fr);
+  max-width: 900px;
+  margin-inline: auto;
+}
 .matchup-layout .matchup-list {
   position: relative;
   align-self: start;
@@ -175,7 +180,7 @@
 }
 .gd-board .matchup-header span { color: var(--lime); font-weight: 700; text-align: right; }
 .gd-board .matchup-header span[data-alert=true] { color: #ffd695; }
-.matchup-score, .matchup-lineups { display: grid; }
+.matchup-score { display: grid; }
 .matchup-score > div { display: flex; flex-direction: column; }
 .matchup-score > div:last-child { text-align: right; }
 .gd-board .matchup-score {
@@ -211,31 +216,16 @@
   letter-spacing: .075em;
   text-transform: uppercase;
 }
-.matchup-detail .matchup-lineups { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.matchup-detail .matchup-lineups > div { padding: 16px var(--gd-inset) 6px; }
-.matchup-lineups > div:first-child { border-right: 1px solid var(--line); }
-.matchup-lineups h3 { font-size: 14px; margin-bottom: 12px; }
 .matchup-player { padding: 0; border-top: 1px solid var(--line); }
 .matchup-player > summary {
   list-style: none;
-  display: grid; grid-template-columns: auto 1fr auto 12px; align-items: center;
+  display: grid; align-items: center;
   font-size: 13px;
   min-height: 62px;
   padding: 10px 0;
   gap: 10px;
 }
 .matchup-player > summary::-webkit-details-marker { display: none; }
-.matchup-player > summary::after {
-  content: "";
-  width: 7px; height: 7px; margin-right: 3px;
-  border-right: 1.5px solid var(--green);
-  border-bottom: 1.5px solid var(--green);
-  transform: rotate(45deg);
-}
-.matchup-player[open] > summary::after { transform: rotate(225deg); }
-.matchup-player > summary > b { font-weight: 650; }
-.matchup-player > summary > b small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
-.matchup-player > summary > strong { font: 700 20px/1 var(--display); }
 .matchup-player .score-breakdown { background: var(--paper); padding: 8px 12px; margin-bottom: 12px; border-radius: var(--radius-sm); }
 .score-breakdown > div {
   display: flex; justify-content: space-between; gap: 10px;
@@ -258,15 +248,8 @@
 @media (max-width: 1000px) {
   .gd-teams .roster-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .matchup-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .matchup-layout .matchup-list {
-    flex-direction: row;
-    scroll-snap-type: x proximity;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-  .matchup-layout .matchup-list button { flex: 1 0 min(245px,88%); scroll-snap-align: center; }
-  .matchup-list button b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .matchup-layout .matchup-list > button.selected { box-shadow: inset 0 -2px var(--green); }
+  /* The matchup selector covers this navigation on phones. */
+  .matchup-layout .matchup-list { display: none; }
 }
 @media (max-width: 660px) {
   .page-title.gd-title { margin-bottom: 16px; flex-wrap: wrap; }
@@ -277,14 +260,10 @@
   .gd-starters .lineup-slot { width: 42px; font-size: 10px; }
   .gd-starters .save-row .hint { flex-basis: 100%; }
   .gd-starters .save-row .button.primary { flex: 1; }
-  .matchup-layout .matchup-list button { padding: 10px 13px; }
-  .matchup-layout .matchup-list button > span:not(.small) { margin-top: 4px; }
   .gd-board .matchup-score { gap: 28px; padding-block: 17px; }
   .gd-board .matchup-score b { font-size: clamp(30px, 9vw, 39px); }
   .gd-board .matchup-score span { font-size: 11px; min-height: 2.8em; }
   .gd-board .matchup-header { padding-block: 12px; font-size: 11px; }
-  .matchup-detail .matchup-lineups { grid-template-columns: 1fr; }
-  .matchup-detail .matchup-lineups > div:first-child { border-right: 0; border-bottom: 1px solid var(--line); }
   .matchup-player > summary { gap: 8px; }
 }
 @media (max-width: 355px) {

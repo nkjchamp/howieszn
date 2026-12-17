@@ -157,7 +157,7 @@ test('practice sign-in requires the preview origin and accepts only the fixed pr
   }
 });
 
-for (const path of ['/draft', '/teams', '/matchups', '/matchups/scores', '/matchups/nfl', '/setup/timing', '/setup', '/setup/rosters', '/setup/order', '/setup/scoring', '/updates']) {
+for (const path of ['/matchups/1/8', '/matchups/4/1', '/matchups/scores/3', '/draft', '/teams', '/matchups', '/matchups/scores', '/matchups/nfl', '/setup/timing', '/setup', '/setup/rosters', '/setup/order', '/setup/scoring', '/updates']) {
   test(path + ' is protected and returns to the right page after sign-in', async t => {
     const { get, submit, password } = await fixture(t);
     const action = '/sign-in?next=' + path.slice(1);

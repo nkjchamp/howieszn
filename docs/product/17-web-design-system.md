@@ -49,6 +49,10 @@ The [lobby](../../apps/web/src/DraftCheckIn.tsx) separates a saved meeting from 
 
 [Home](../../apps/web/src/GameDayHome.tsx) and [Scores](../../apps/web/src/Scoreboard.tsx) share one matchup row. Home brings the viewer’s team first. Scores retains the bracket order. Keep each score and status attached to its team. Tap a row for details. Back returns to the original row, preserving round and manager filters. The bracket keeps the two-stage zoom path. On small screens use **NFL** for the separate NFL scores tab.
 
+[Matchup detail](../../apps/web/src/MatchupStarters.tsx) keeps each player on the same side as the team above. The slot anchors the center of the row. Expand the row to explain both scores without leaving the game. Show kickoff, game status or a bye next to the affected player. Never mark a stale feed as live.
+
+[Sharing](../../apps/web/src/ShareScores.tsx) opens a preview first. Explain who can open the link and how many games it covers. Provide a copy option on every device. Keep the preview current and clear the copied confirmation if the message changes. Opening a direct game link should give the viewer a path back to the same round.
+
 ## Before shipping
 
 1. Check phone widths of 320 and 390px, tablet and a short desktop viewport. Check zoom and long names. Only intentional boards and score strips should scroll horizontally.

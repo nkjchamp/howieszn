@@ -1,0 +1,38 @@
+.matchup-detail .matchup-score h2 em { color: var(--lime); font: 660 12px/1.2 var(--font); white-space: nowrap; }
+.matchup-detail .mc-stale {
+  color: #ffd695; border-top: 1px solid #ffffff20; padding: 9px var(--gd-inset);
+  font-size: 12px; font-weight: 530;
+}
+.mc-lineups { container-type: inline-size; }
+.mc-lineups .matchup-player:first-child { border-top: 0; }
+.mc-lineups .matchup-player > summary {
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  padding: var(--space-md) var(--gd-inset); gap: 16px;
+}
+.mc-lineups .matchup-player > summary::after { display: none; }
+.mc-lineups summary:focus-visible { outline-offset: -4px; }
+.mc-slot { display: grid; justify-items: center; grid-area: 1 / 2; gap: 4px; color: var(--green); }
+.mc-lineups .matchup-player[open] .mc-slot svg { transform: rotate(180deg); }
+.mc-player { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.mc-player:nth-child(2) { flex-direction: row-reverse; }
+.mc-player:last-child { text-align: right; }
+.mc-player b { font-size: 14px; font-weight: 670; }
+.mc-player strong { font: 700 23px/1 var(--display); flex-shrink: 0; }
+.mc-player small { display: block; color: var(--muted); font-size: 12px; line-height: 1.55; font-weight: 510; }
+.mc-player [data-state="live"] { color: var(--green); font-weight: 700; }
+.mc-player :is([data-state="paused"],[data-state="waiting"],[data-state="stale"],[data-state="out"],[data-state="bye"],[data-state="projected"]) { color: var(--warning); }
+.mc-breakdowns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding-inline: var(--gd-inset); }
+.mc-breakdowns .score-breakdown h3 { font-size: 13px; font-weight: 670; margin-bottom: 2px; }
+.mc-breakdowns .score-breakdown > div b { flex-shrink: 0; }
+@media (hover: hover) {
+  .mc-lineups summary:hover { background: var(--paper); }
+}
+@container (max-width: 560px) {
+  .mc-lineups .matchup-player > summary { gap: 6px; }
+  .mc-lineups .mc-player { display: block; }
+  .mc-player strong { display: block; font-size: 20px; margin-bottom: 4px; }
+  .mc-player b { font-size: 13px; }
+  .mc-player small { font-size: 11px; }
+  .mc-lineups .matchup-player > summary .small { width: 42px; font-size: 10px; }
+  .mc-breakdowns { grid-template-columns: 1fr; gap: 0; }
+}

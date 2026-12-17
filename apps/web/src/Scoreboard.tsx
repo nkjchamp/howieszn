@@ -7,6 +7,7 @@ import {
 import type { FeedStatus } from '@howieszn/client';
 import { Button, Panel } from './controls';
 import { feedDelayed } from './nflScoresModel';
+import { ShareScores } from './ShareScores';
 import { managerStandings, scoreStatus, startersLeft } from './scoreboardModel';
 import './scoreboard.css';
 
@@ -17,6 +18,8 @@ interface Props {
   feed?: FeedStatus;
   serverOffsetMs: number;
   rounds?: BracketGame[][];
+  initialRound?: number;
+  onRoundChange?: (round: number) => void;
 }
 
 const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -27,6 +30,9 @@ function jump(target: HTMLElement | null) {
 }
 
 function roundNote(state: LeagueState, round: number, games: BracketGame[], delayed: boolean) {
+  if (round > state.round) return games.some(game => game.teams.includes(null))
+    ? 'Waiting for ' + matchLabel(round - 1) + ' results'
+    : 'Waiting for the commissioner to open ' + matchLabel(round);
   if (state.draft.status !== 'complete') return 'Scoring starts at kickoff';
   if (games.every(game => game.winnerId)) {
     return games.some(game => game.matchup?.status === 'review') ? 'Published scores · Under review'
@@ -123,15 +129,16 @@ function Standings({ state, rounds, viewerId, codes }: Pick<Props, 'state' | 'vi
   </>;
 }
 
-export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds: supplied }: Props) {
+export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds: supplied, initialRound, onRoundChange }: Props) {
   const rounds = useMemo(() => supplied ?? playoffBracket(state), [state, supplied]);
   const codes = useMemo(() => bracketCodes(rounds), [rounds]);
-  const [selected, setSelected] = useState<number>();
+  const [localRound, setLocalRound] = useState(initialRound);
+  const selected = onRoundChange ? initialRound : localRound;
   const [mine, setMine] = useState(false);
   const [now, setNow] = useState(Date.now);
   const standings = useRef<HTMLSpanElement>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const round = Math.min(selected ?? state.round, state.round);
+  const round = selected !== undefined && rounds[selected - 1] ? selected : state.round;
   const games = rounds[round - 1];
   const owned = games.filter(game => game.teams.some(team => team?.managerId === viewerId));
   const shown = mine ? owned : games;
@@ -151,13 +158,14 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds
       <h2 className="sr-only">Fantasy scores</h2>
       <div className="sb-controls" ref={controls} tabIndex={-1} role="group" aria-label="Score filters">
         <label>
-          <select value={round} aria-label="Fantasy round" disabled={state.round === 1} onChange={event => {
+          <select value={round} aria-label="Fantasy round" onChange={event => {
             const value = Number(event.target.value);
-            setSelected(value === state.round ? undefined : value);
+            if (onRoundChange) onRoundChange(value);
+            else setLocalRound(value);
           }}>
-            {rounds.slice(0, state.round).map((_, i) => <option key={i} value={i + 1}>{matchLabel(i + 1)}</option>)}
+            {rounds.map((_, i) => <option key={i} value={i + 1}>{matchLabel(i + 1)}</option>)}
           </select>
-          {state.round > 1 && <ChevronDown aria-hidden size={17} />}
+          <ChevronDown aria-hidden size={17} />
         </label>
         <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)}>
           {mine && <Check aria-hidden size={15} />}My games · {owned.length}
@@ -165,6 +173,7 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds
       </div>
       <div className="sb-pulse">
         <span role="status" data-delayed={delayed}>{roundNote(state, round, games, delayed)}</span>
+        <ShareScores state={state} games={games} roundSummary />
         <Button variant="quiet" onClick={() => jump(standings.current)}>
           Standings <ArrowDown aria-hidden size={15} />
         </Button>
@@ -174,7 +183,8 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds
           open={open} codes={codes} inProgress={inProgress} />)}
       </div>
       {!shown.length && <div className="empty-state">
-        <p>None of your teams reached this round.</p>
+        <p>{round > state.round && state.teams.some(team => team.managerId === viewerId && !team.eliminatedRound)
+          ? 'Your matchups will appear as your teams advance.' : 'None of your teams reached this round.'}</p>
         <Button variant="quiet" onClick={() => setMine(false)}>See all matchups</Button>
       </div>}
     </Panel>

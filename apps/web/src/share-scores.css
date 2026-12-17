@@ -1,0 +1,62 @@
+.share-scores-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  min-width: 44px;
+  padding: var(--space-sm);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--green);
+}
+.sb-pulse .share-scores-open {
+  margin-left: auto;
+  gap: var(--space-sm);
+  background: transparent;
+  border: 0;
+}
+.sb-pulse .share-scores-open span { display: none; }
+.sb-pulse .share-scores-open:focus-visible { outline-offset: -3px; }
+@container (min-width: 460px) {
+  .sb-pulse .share-scores-open span { display: inline; }
+}
+@media (hover:hover) {
+  .share-scores-open:hover { background: var(--paper); }
+  .sb-pulse .share-scores-open:hover { text-decoration: underline; }
+}
+.share-scores-dialog .modal-body { display: grid; gap: var(--space-md); }
+.share-scores-dialog .icon-button { width: 44px; height: 44px; }
+.share-scores-hint { color: var(--muted); font-size: 13px; }
+.share-scores-hint b { color: var(--ink); }
+.share-scores-message {
+  max-height: min(48dvh, 420px);
+  min-width: 0;
+  padding: var(--space-lg);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+}
+.share-scores-message strong { font-size: 15px; font-weight: 700; }
+.share-scores-message b { color: var(--green); font-weight: 640; }
+.share-scores-message span { color: var(--muted); font-size: 12px; }
+.share-scores-message:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+textarea.share-scores-message { height: min(44dvh, 320px); font-size: 16px; resize: none; }
+.share-scores-dialog .modal-actions { gap: var(--space-sm); }
+.share-scores-dialog .modal-actions .button { flex: 1 0 auto; min-height: 44px; }
+.share-scores-feedback { font-size: 13px; color: var(--green); }
+.share-scores-feedback:empty { display: none; }
+@media (max-width: 390px) {
+  .share-scores-dialog .modal-heading h2 { font-size: 22px; }
+  .share-scores-dialog .modal-body, .share-scores-message { padding: var(--space-md); }
+  .share-scores-dialog .modal-actions .button { padding-inline: var(--space-sm); }
+}
+@media (max-width: 350px) {
+  div.share-scores-message { font-size: 13px; padding: var(--space-sm); }
+}

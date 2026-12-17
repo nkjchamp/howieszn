@@ -37,6 +37,14 @@ Use **Matchups → [Scores](https://howieszn-preview.onrender.com/matchups/score
 
 [Manager standings](../validation/game-day/standings.png) rank by deepest round reached, then teams still alive, published wins and total fantasy points across all teams and rounds. Equal records under these criteria share a rank. Provisional points can move the table. A same-manager matchup gives that manager one win and one loss. Bracket results determine the champion. An outcome under review retains its published score and winner until resolved.
 
+## Sharing matchups
+
+In **Scores**, choose any round, even before the draft. [Future games](../validation/share-scores/paths.png) show which winners will meet. Open a matchup to [compare starters](../validation/share-scores/head-to-head.png) by slot. Tap the row for both players’ [scoring details](../validation/share-scores/breakdown.png), including byes. Published results preserve the lineups from that round.
+
+Use **Share** inside one matchup or on the [round scoreboard](../validation/share-scores/round-scores.png). Review the message before sending. The [full round](../validation/share-scores/round-message.png) includes everyone even if **My games** is selected. The [championship message](../validation/share-scores/champion-phone.png) names the champion once the result is settled. The example screenshots show a local test address. Your links use the league site.
+
+Anyone who receives the text can see the names and scores it contains. The link opens the game or round with current scores in the browser where you joined. It cannot admit a new member. Use a group invitation for friends who still need to join. If the score changes after you copy, copy again to send a fresh snapshot.
+
 ## Playoff bracket
 
 [Matchups](https://howieszn-preview.onrender.com/matchups) opens on the full 16-team draw. Choose your league on Home first if you have more than one. Find your teams in dark green on the [phone overview](../validation/bracket-zoom/preview.png). On [desktop](../validation/bracket-zoom/desktop.png), names appear beside the codes.
