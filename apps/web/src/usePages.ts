@@ -1,4 +1,4 @@
-import type { BracketGame } from '@howieszn/domain';
+import { bracketSections, type BracketGame, type BracketSection } from '@howieszn/domain';
 import { leagueQuery } from './leagueUrl';
 import { useEffect, useState } from 'react';
 
@@ -15,6 +15,11 @@ function readPage(): Page {
 }
 
 export type GamePosition = Pick<BracketGame, 'round' | 'number'>;
+function readSection(): BracketSection | undefined {
+  const section = window.history.state?.section;
+  return readPage() === 'matchups' && bracketSections.includes(section) ? section : undefined;
+}
+
 function readGame(): GamePosition | undefined {
   return readPage() === 'matchups' ? window.history.state?.game : undefined;
 }
@@ -22,7 +27,9 @@ function readGame(): GamePosition | undefined {
 export function usePages() {
   const [view, setView] = useState(readPage);
   const [game, setGame] = useState(readGame);
+  const [section, setSection] = useState(readSection);
   function show(page: Page) {
+    setSection(readSection());
     setGame(readGame());
     setView(page);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -33,7 +40,8 @@ export function usePages() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   function navigate(next: Page) {
-    if (next === 'matchups' && game) return window.history.back();
+    // Tapping the main destination again returns to the whole bracket.
+    if (next === 'matchups' && (game || section)) return window.history.go(game && section ? -2 : -1);
     if (next !== view) {
       const url = (linkedPages.includes(next) ? '/' + next : '/') + leagueQuery;
       const fromLeague = view !== 'practice' && view !== 'updates';
@@ -42,8 +50,14 @@ export function usePages() {
     }
     show(next);
   }
-  // One history entry for the whole exploration. Back always returns to
-  // the full draw even after following several winners to later rounds.
+  // One entry per zoom level. Stepping sideways through sections or games
+  // should never add a stack of Back presses to reach the overview.
+  function openSection(sectionId: BracketSection) {
+    const entry = { ...window.history.state, view: 'matchups', section: sectionId };
+    if (section) window.history.replaceState(entry, '');
+    else window.history.pushState(entry, '');
+    show('matchups');
+  }
   function openGame({ round, number }: GamePosition) {
     const entry = { ...window.history.state, view: 'matchups', game: { round, number } };
     if (game) window.history.replaceState(entry, '');
@@ -55,5 +69,5 @@ export function usePages() {
     else navigate('home');
   }
   const linkedSetup = view === 'setup/order' || view === 'setup/scoring';
-  return { view: linkedSetup ? 'setup' as const : view, setupPage: linkedSetup ? view : undefined, navigate, backToLeague, game, openGame };
+  return { view: linkedSetup ? 'setup' as const : view, setupPage: linkedSetup ? view : undefined, navigate, backToLeague, game, openGame, section, openSection };
 }

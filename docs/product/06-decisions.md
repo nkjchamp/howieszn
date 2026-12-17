@@ -37,6 +37,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C29 | Apply the [Howieszn design system](17-web-design-system.md) across mobile and desktop web with reusable controls and custom sports layouts | Approved web design direction, December 16, 2026 |
 | C30 | Add [Draft pool](16-nfl-leagues.md#draft-pool) alongside Team bench and Shared manager bench. Keep the snake seats, draft together across a manager's teams, then assign all players to team-specific rosters and benches. | Product request for a third format. The suggested split takes effect at draft completion and managers can adjust it until the first Wild Card kickoff. |
 | C31 | Preview the [entire playoff bracket](16-nfl-leagues.md#playoff-bracket) in Matchups, with a detail view for every game. Give each manager as many different Wild Card opponents as possible. | In a four-manager league each team faces a different manager from its own. Each manager faces all three others and repeats one in the opposite half. Draft order stays independent. |
+| C32 | Show [four sections around a central Final four](16-nfl-leagues.md#playoff-bracket). Tap a section to zoom, then a game for details. Give each team a short, unique code based on manager initials and team number. | A full draw should fit on one phone screen. The entire section is a tap target, so managers can inspect each path without aiming at a tiny team label. |
 
 ## Private NFL pilot · December 15, 2026
 

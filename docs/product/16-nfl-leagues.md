@@ -18,9 +18,13 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 
 ## Playoff bracket
 
-[Matchups](https://howieszn-preview.onrender.com/matchups) opens on the full 16-team draw. Choose your league on Home first if you have more than one. Your teams have a dark green background. The small number after a manager’s name identifies their team. Draft seats are separate.
+[Matchups](https://howieszn-preview.onrender.com/matchups) opens on the full 16-team draw. Choose your league on Home first if you have more than one. Find your teams in dark green on the [phone overview](../validation/bracket-zoom/preview.png). On [desktop](../validation/bracket-zoom/desktop.png), names appear beside the codes.
 
-Select a Wild Card game for both draft seats. Follow picks during a team draft or check each manager’s progress in a pool draft. After drafting, check the starting lineups. Once play begins, open a starter for their scoring breakdown. Select a future matchup to see the two games that decide it. **Bracket** or your browser’s Back button returns to the full draw.
+N1 means Neil’s Team 1. The number stays with the team regardless of draft seat. Managers with [shared initials](../validation/bracket-zoom/names-zoom.png) get extra letters from their names when possible. If those still match, each gets a distinct letter. The same codes follow teams through every round.
+
+1. Tap anywhere in [a section](../validation/bracket-zoom/zoom.png) to see names and scores for two Wild Card games and their Divisional matchup. The arrows move between sections. Tap [Final four](../validation/bracket-zoom/champion-final-four.png) in the center of the full draw to see both Conference games and the Super Bowl.
+2. Choose a [matchup](../validation/bracket-zoom/matchup.png) to see draft seats, picks or pool progress. After drafting, check starting lineups and open a starter for their scoring breakdown. Future matchups show the games that decide who advances.
+3. Use the section name to return to those three games, then **Full bracket** to zoom out. Browser Back also returns one level at a time.
 
 | Managers | Teams each | Wild Card opponents per manager | Earliest two of your teams could meet |
 | --- | --- | --- | --- |
@@ -31,7 +35,7 @@ Select a Wild Card game for both draft seats. Follow picks during a team draft o
 
 For example, Taylor’s first four teams face Maya, Jordan, Chris and Maya. The repeat is on the opposite side of the draw. Each quarter has one team per manager. The same draw applies across all roster formats and survives changes to the draft order. Existing leagues that started drafting keep their original matchups.
 
-A published winner appears in the next round immediately. The commissioner still needs to confirm every result to open that round. An outcome under review keeps its published score and winner until an authorized correction changes it. See the [phone preview](../validation/playoff-bracket/preview.png) and [completed demo](../validation/playoff-bracket/champion-desktop.png).
+A published winner appears in the next round immediately. The commissioner still needs to confirm every result to open that round. An outcome under review keeps its published score and winner until an authorized correction changes it. The champion appears under the trophy.
 
 ## Draft pool
 

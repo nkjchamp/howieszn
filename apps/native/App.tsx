@@ -456,19 +456,14 @@ function LeagueApp() {
     if (!state || !bracket) return null;
     const updates = bracket.flat().filter(({ matchup }) => matchup?.status === 'review' ||
       matchup?.correction?.requiresLineupReview || (commissioner && (matchup?.status === 'ready' || matchup?.status === 'tied')));
-    return <ScrollView contentContainerStyle={styles.matchups}>
-      <View>
-        <Text accessibilityRole="header" style={styles.heroSmall}>Playoff bracket</Text>
-        <Text style={styles.bodyMuted}>Tap a matchup for details.</Text>
-      </View>
-      <PlayoffBracket rounds={bracket} viewerId={viewerId} onSelect={showGame} />
+    return <PlayoffBracket rounds={bracket} viewerId={viewerId} onSelect={showGame}>
       {updates.length > 0 && <Card title="Results to review">
         {updates.map(game => <Button key={game.matchup!.id} secondary onPress={() => showGame(game)}
           title={gameTitle(game) + (game.matchup?.status === 'review' ? ' · Correction' :
             game.matchup?.correction?.requiresLineupReview ? ' · Check lineup' : ' · Settle')} />)}
       </Card>}
       {replayTools()}
-    </ScrollView>;
+    </PlayoffBracket>;
   }
 
   function gameDetails(game: BracketGame) {
@@ -810,7 +805,6 @@ const styles = StyleSheet.create({
   teamChipActive: { backgroundColor: '#eaf2df', borderColor: C.green }, teamChipText: { color: C.ink, fontSize: 12, fontWeight: '600' }, filterChip: { backgroundColor: C.white, borderColor: C.line, borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
   playerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }, rank: { color: C.muted, fontSize: 11, minWidth: 23 }, playerName: { fontSize: 14, lineHeight: 20, color: C.ink, fontWeight: '600' },
   lineupRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderBottomWidth: 1, borderColor: C.line }, slot: { color: C.muted, width: 45, fontSize: 10, fontWeight: '600' },
-  matchups: { paddingHorizontal: 12, paddingTop: 10, gap: 12, paddingBottom: 28 },
   mine: { color: C.green }, bracketPlayer: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   matchSide: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }, warning: { fontSize: 12, lineHeight: 18, color: C.warning, backgroundColor: '#fbf2df', padding: 12, borderRadius: 8 },
   activityRow: { gap: 3, paddingVertical: 9, borderBottomWidth: 1, borderColor: C.line }, disclosure: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28 },

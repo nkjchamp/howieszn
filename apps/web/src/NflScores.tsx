@@ -7,7 +7,6 @@ import { Modal } from './controls';
 import { feedDelayed, playerLines, starterTeams } from './nflScoresModel';
 import type { NflWeek, PlayerLine } from './nflScoresModel';
 import './nfl-scores.css';
-import './gameday.css';
 
 interface Props {
   state: LeagueState;

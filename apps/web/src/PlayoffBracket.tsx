@@ -1,43 +1,26 @@
-import type { CSSProperties } from 'react';
-import { ChevronRight, Trophy } from 'lucide-react';
-import { draftNote, gameLabel, gameTitle, matchLabel, sourceLabel, teamMarker } from '@howieszn/domain';
-import type { BracketGame, LeagueState, Team } from '@howieszn/domain';
-import { Panel } from './controls';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Trophy } from 'lucide-react';
+import {
+  bracketCodes, bracketSections, draftNote, gameLabel, gameTitle, matchLabel,
+  sectionGames, sourceLabel, teamMarker, type BracketSection, type BracketGame, type LeagueState,
+} from '@howieszn/domain';
+import { Button, Panel } from './controls';
 import './bracket.css';
 
 type Navigate = (game: BracketGame) => void;
+type Zoom = (section: BracketSection) => void;
 interface Props {
   rounds: BracketGame[][];
   viewerId: string;
   open: Navigate;
 }
-
-function TeamLine({ team, game, index, viewerId }: {
-  team: Team | null; game: BracketGame; index: number; viewerId: string;
-}) {
-  if (!team) return <span className="bt-line bt-pending"><i /></span>;
-  const marker = teamMarker(team);
-  const won = game.winnerId === team.id;
-  return <span className="bt-line" data-mine={team.managerId === viewerId}
-    data-result={won ? 'won' : game.winnerId ? 'out' : undefined}>
-    <span className="bt-name">{marker.name}</span>
-    {marker.number && <span className="bt-number">{marker.number.padStart(2, '0')}</span>}
-    {game.scores && <strong>{game.scores[index].toFixed(2)}</strong>}
-    {won && <i className="bt-winner" />}
-  </span>;
+interface Draw {
+  codes: Map<string, string>;
+  viewerId: string;
 }
 
-// Each game spans twice as many grid tracks as its two sources. On a wide
-// board fold the second half inwards so both finalists meet in the middle.
-function placement(game: BracketGame, count: number) {
-  const half = count / 2;
-  const index = game.number - 1;
-  const span = 2 ** game.round;
-  return {
-    '--round': game.round, '--span': span, '--start': index * span + 1,
-    '--wide-col': index < half ? game.round : 8 - game.round,
-    '--wide-start': (index % half) * span + 1,
-  } as CSSProperties;
+export function sectionTitle(section: BracketSection) {
+  return section === 'final' ? 'Final four' : 'Section ' + section;
 }
 
 function Cup() {
@@ -61,41 +44,154 @@ function Cup() {
   </span>;
 }
 
-export function PlayoffBracket({ rounds, viewerId, open }: Props) {
-  const champion = rounds[3][0].teams.find(t => t && t.id === rounds[3][0].winnerId);
-  const active = rounds.filter(r => r.some(game => game.matchup)).length;
+// Only the enclosing section is interactive at this scale. Percentages keep
+// each team centered on its connector, including the reflected right side.
+function Chip({ draw, game, slot, x, y, fallback }: {
+  draw: Draw; game: BracketGame; slot: 0 | 1 | 'winner'; x: number; y: number; fallback?: string;
+}) {
+  const team = slot === 'winner' ? game.teams.find(t => t?.id === game.winnerId) : game.teams[slot];
+  const code = team && draw.codes.get(team.id);
+  const active = team && (!game.winnerId || game.winnerId === team.id);
+  return <span className="bt-chip" style={{ '--x': x + '%', '--y': y + '%' } as CSSProperties}
+    data-code={code || undefined} data-chars={code && Array.from(code).length} data-mine={team?.managerId === draw.viewerId}
+    data-out={active === false} title={team?.name}>
+    {team ? <><b>{code}</b><span>{teamMarker(team).name}</span></> : fallback}
+  </span>;
+}
+
+function Quarter({ games, section, draw, zoom }: {
+  games: BracketGame[]; section: BracketSection; draw: Draw; zoom: Zoom;
+}) {
+  const [top, bottom, division] = games;
+  const title = sectionTitle(section);
+  return <button type="button" className="bt-quarter" data-section={section}
+    aria-label={'Zoom into ' + title + ', ' + games.slice(0, 2).map(g => g.teams.map(t => t?.name).join(' versus ')).join(', ')}
+    onClick={() => zoom(section)}>
+    <svg aria-hidden="true" className="bt-wires" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <path d="M17 11H33.5V32H17M33.5 21.5H50 M17 68H33.5V89H17M33.5 78.5H50 M50 21.5H66.5V78.5H50M66.5 50H83" />
+    </svg>
+    <Chip draw={draw} game={top} slot={0} x={17} y={11} />
+    <Chip draw={draw} game={top} slot={1} x={17} y={32} />
+    <Chip draw={draw} game={bottom} slot={0} x={17} y={68} />
+    <Chip draw={draw} game={bottom} slot={1} x={17} y={89} />
+    <Chip draw={draw} game={division} slot={0} x={50} y={21.5} />
+    <Chip draw={draw} game={division} slot={1} x={50} y={78.5} />
+    <Chip draw={draw} game={division} slot="winner" x={83} y={50} />
+    <span className="bt-region"><Maximize2 aria-hidden size={13} />{title}</span>
+  </button>;
+}
+
+function FinalFour({ games, draw, zoom }: { games: BracketGame[]; draw: Draw; zoom: Zoom }) {
+  const [left, right, final] = games;
+  const champion = final.teams.find(team => team?.id === final.winnerId);
+  return <button type="button" className="bt-center" data-section="final" onClick={() => zoom('final')}
+    aria-label={'Zoom into Final four, Conference games and Super Bowl' + (champion ? '. Champion ' + champion.name : '')}>
+    <svg aria-hidden="true" className="bt-wires" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <path d="M9 25H17V75H9M17 50H83M91 25H83V75H91" />
+    </svg>
+    <Chip draw={draw} game={left} slot={0} x={9} y={25} fallback="A" />
+    <Chip draw={draw} game={left} slot={1} x={9} y={75} fallback="B" />
+    <Chip draw={draw} game={right} slot={0} x={91} y={25} fallback="C" />
+    <Chip draw={draw} game={right} slot={1} x={91} y={75} fallback="D" />
+    <Chip draw={draw} game={final} slot={0} x={25} y={50} />
+    <Chip draw={draw} game={final} slot={1} x={75} y={50} />
+    <span className="bt-medallion">
+      <span className="bt-region"><Maximize2 aria-hidden size={13} />Final four</span>
+      <Cup />
+      {champion && <strong title={champion.name}>{draw.codes.get(champion.id)}</strong>}
+    </span>
+  </button>;
+}
+
+function MatchupCard({ game, draw, open }: { game: BracketGame; draw: Draw; open: Navigate }) {
+  const title = matchLabel(game.round) + (game.round === 4 ? '' : ' ' + game.number);
+  return <button type="button" className="bt-game" data-game={game.round + '-' + game.number}
+    aria-label={gameLabel(game, draw.viewerId)} onClick={() => open(game)}>
+    <span className="bt-game-label">{title}<ChevronRight size={16} aria-hidden /></span>
+    {game.teams.map((team, index) => {
+      const won = game.winnerId === team?.id;
+      const source = game.round === 3 ? 'Section ' + bracketSections[(game.number - 1) * 2 + index] + ' winner'
+        : sourceLabel(game, index).replace(' matchup', '');
+      return team ? <span key={index} className="bt-side" data-mine={team.managerId === draw.viewerId}
+        data-won={won} data-out={!!game.winnerId && !won}>
+        <b>{draw.codes.get(team.id)}</b>
+        <span>{teamMarker(team).name}</span>
+        {game.scores && <strong>{game.scores[index].toFixed(2)}{won && <i />}</strong>}
+      </span> : <span key={index} className="bt-side bt-wait">{source}</span>;
+    })}
+    {game.matchup?.status === 'review' && <span className="bt-review">Under review</span>}
+  </button>;
+}
+
+function ZoomControls({ section, zoom }: { section: BracketSection; zoom: Zoom }) {
+  const index = bracketSections.indexOf(section);
+  const count = bracketSections.length;
+  return <div className="bt-zoom-bar">
+    <Button variant="quiet" className="bt-return" onClick={() => window.history.back()}>
+      <ArrowLeft size={16} aria-hidden />Full bracket
+    </Button>
+    <h1 aria-live="polite">{sectionTitle(section)}</h1>
+    <div>
+      <button type="button" aria-label="Previous section" onClick={() => zoom(bracketSections[(index + count - 1) % count])}>
+        <ChevronLeft size={18} aria-hidden />
+      </button>
+      <button type="button" aria-label="Next section" onClick={() => zoom(bracketSections[(index + 1) % count])}>
+        <ChevronRight size={18} aria-hidden />
+      </button>
+    </div>
+  </div>;
+}
+
+// Scale from the actual tapped region, rather than the center of the page.
+// Keeping the overview mounted lets us reverse the move on browser Back.
+function useZoom(section?: BracketSection) {
+  const field = useRef<HTMLDivElement>(null);
+  const previous = useRef(section);
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = section;
+    if (before === section || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const tile = field.current?.querySelector<HTMLElement>(`[data-section="${section ?? before}"]`);
+    const node = section ? field.current?.querySelector<HTMLElement>('.bt-zoom') : tile;
+    if (!tile || !node?.animate || !field.current) return;
+    const small = tile.getBoundingClientRect(), large = field.current.getBoundingClientRect();
+    const x = small.left - large.left, y = small.top - large.top;
+    const transform = section
+      ? `translate(${x}px, ${y}px) scale(${small.width / large.width}, ${small.height / large.height})`
+      : `translate(${-x}px, ${-y}px) scale(${large.width / small.width}, ${large.height / small.height})`;
+    const frames = before && section ? [{ opacity: .6 }, { opacity: 1 }] :
+      [{ transformOrigin: '0 0', transform, opacity: .5 }, { transformOrigin: '0 0', transform: 'none', opacity: 1 }];
+    const animation = node.animate(frames, { duration: section ? 260 : 200, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    return () => animation.cancel();
+  }, [section]);
+  return field;
+}
+
+export function PlayoffBracket({ rounds, viewerId, open, section, zoom }: Props & { section?: BracketSection; zoom: Zoom }) {
+  const field = useZoom(section);
+  const draw = { codes: bracketCodes(rounds), viewerId };
   const mine = rounds[0].filter(game => game.teams.some(team => team?.managerId === viewerId));
   const opponents = new Set(mine.flatMap(game => game.teams.flatMap(team =>
     team && team.managerId !== viewerId ? [team.managerId] : [])));
-  const legend = mine.length === 1 ? 'Your team' : active === 1 && opponents.size ?
+  const legend = mine.length === 1 ? 'Your team' : !section && !rounds[1][0].matchup && opponents.size ?
     'Your ' + mine.length + ' teams · ' + opponents.size + (opponents.size === 1 ? ' opponent' : ' opponents') : 'Your teams';
-  // Use a single set of controls in both layouts for predictable tab order.
-  return <section className="bt-board" data-active={active} aria-label="Playoff bracket">
-    <div className="bt-labels" aria-hidden="true">
-      {[1, 2, 3, 4, 3, 2, 1].map((round, i) => <span key={i}>
-        <span>{matchLabel(round)}</span><b>{['Wild Card', 'Div.', 'Conf.', 'Final'][round - 1]}</b>
-      </span>)}
-    </div>
-    <div className="bt-tree">
-      {rounds.map(games => games.map(game => {
-        const final = game.round === 4;
-        const right = game.number > games.length / 2 && !final;
-        const label = gameLabel(game, viewerId);
-        return <div key={game.round + '-' + game.number} className="bt-node" style={placement(game, games.length)}
-          data-round={game.round} data-active={game.round === active} data-right={right} data-top={game.number % 2 === 1}
-          data-through={!!game.winnerId}>
-          {final && <Cup />}
-          <button type="button" data-game={game.round + '-' + game.number}
-            className="bt-game" data-empty={!game.teams.some(Boolean)} data-review={game.matchup?.status === 'review'}
-            aria-label={label} title={label} onClick={() => open(game)}>
-            {game.teams.map((team, i) => <TeamLine key={i} team={team} game={game} viewerId={viewerId} index={i} />)}
-          </button>
-          {final && champion && <p className="bt-champion"><span>Champion</span>{champion.name}</p>}
-        </div>;
-      }))}
-    </div>
-    <div className="bt-legend"><span><i />{legend}</span><span>Choose a matchup</span></div>
-  </section>;
+  return <>
+    {section && <ZoomControls section={section} zoom={zoom} />}
+    <section className="bt-board" aria-label="Playoff bracket">
+      <div className="bt-field" ref={field}>
+        <div className="bt-map" inert={!!section}>
+          {bracketSections.map(id => id === 'final' ?
+            <FinalFour key={id} games={sectionGames(rounds, id)} draw={draw} zoom={zoom} /> :
+            <Quarter key={id} section={id} games={sectionGames(rounds, id)} draw={draw} zoom={zoom} />)}
+        </div>
+        {section && <div className="bt-zoom" data-zoom={section} role="group" aria-label={sectionTitle(section)}>
+          {sectionGames(rounds, section).map(game =>
+            <MatchupCard key={game.round + '-' + game.number} game={game} draw={draw} open={open} />)}
+        </div>}
+      </div>
+      <div className="bt-legend"><span><i />{legend}</span><span>{section ? 'Choose a matchup' : 'Tap a section to zoom'}</span></div>
+    </section>
+  </>;
 }
 
 function Source({ game, open, label }: { game: BracketGame; open: Navigate; label?: string }) {

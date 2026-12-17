@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.3 · Zoom into the playoff bracket
+
+All 16 teams fit on one phone screen. Your teams are dark green. Four sections surround the Final four in the center. The trophy shows the champion once the Super Bowl result is confirmed.
+
+**Try it** Tap Section A, then Wild Card 1. Check the two teams and their draft seats or scores. Tap Section A to go back, then Full bracket. Tap Final four to see which games feed the Super Bowl.
+
+**Good to know** N1 means Neil’s first team. If Nick joins, Neil becomes NE1 and Nick gets NI1. Zoom in to see the names behind the codes. The number stays with the team even if its draft seat changes.
+
+[Open Matchups](https://howieszn-preview.onrender.com/matchups)
+
+[Phone overview](../validation/bracket-zoom/preview.png) · [Section A](../validation/bracket-zoom/zoom.png) · [Wild Card 1](../validation/bracket-zoom/matchup.png) · [Desktop overview](../validation/bracket-zoom/desktop.png) · [Shared initials](../validation/bracket-zoom/names-zoom.png) · [Final four in the demo](../validation/bracket-zoom/champion-final-four.png)
+
 ## 2026-12-17.2 · See your path to the Super Bowl
 
 Open Matchups before the draft to see all 16 teams and all four rounds. Your teams have a dark green background. In a four-manager league, you face all three friends in the Wild Card round. One opponent repeats on the other side of the bracket.
