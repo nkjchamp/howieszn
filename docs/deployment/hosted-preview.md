@@ -32,6 +32,11 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-17.3 | `db09972633f6` | [One-screen bracket](../validation/bracket-zoom/preview.png), [section zoom](../validation/bracket-zoom/zoom.png), team codes and [device walkthrough](../product/CHANGELOG.md) |
 | 2026-12-17.4 | `933f5a23034e` | [Configurable bench spots](../product/16-nfl-leagues.md#bench-spots), reserve rounds, [Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters) and [device walkthrough](../product/CHANGELOG.md) |
 | 2026-12-17.5 | `04769f14806b` | [Draft scheduling, live check-ins, pause and undo](../product/16-nfl-leagues.md#draft-night), [game-day Home, lineup moves, league scores and standings](../product/16-nfl-leagues.md#game-day) |
+| 2026-12-17.6 | `7ab1f94f8b6a` | [Starter comparisons and sharing](../product/16-nfl-leagues.md#sharing-matchups), protected links to all games and rounds, and [device checks](../product/CHANGELOG.md) |
+
+For 2026-12-17.6 both health routes returned HTTP 200 with commit `7ab1f94f8b6a`. All three NFL feeds reported success. The projected field included 14 teams and 252 draft options. The schedule had 16 Week 15 games and no confirmed playoff games. All 33 protected entry routes served a sign-in form, including all 15 game and four round links with the correct return destinations. The invitation page without a token showed missing-link guidance.
+
+All 323 automated checks passed. A clean offline install passed workspace type checks and reproduced the web assets. [Signed-in testing](../product/13-build-status-and-decisions.md#compare-starters-and-share-scores) used local HTTPS and disposable PostgreSQL. It covered the same game link in two browsers after a 128-pick draft, all 15 simulated playoff decisions, the champion, earlier rounds, the mobile and desktop walkthrough and its six screenshots. Hosted verification used read-only requests.
 
 For 2026-12-17.5 both health routes returned HTTP 200 with commit `04769f14806b`. The field showed 14 projected teams and 252 draft options. Each NFL feed reported success, with 16 Week 15 games and no confirmed playoff games. Fourteen entry routes served the commissioner sign-in form. The invitation page without a token showed missing-link guidance. The new Timing, Draft, Teams, Scores and NFL pages each preserved their sign-in destination.
 
