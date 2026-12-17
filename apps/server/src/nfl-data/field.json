@@ -96,6 +96,16 @@
       "nflTeam": "SEA",
       "position": "WR",
       "pprPerGame": 25.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 14,
+          "rushingYards": 29,
+          "receptions": 95,
+          "receivingYards": 1548,
+          "receivingTouchdowns": 14
+        }
+      },
       "rank": 1,
       "fixture": false
     },
@@ -105,6 +115,16 @@
       "nflTeam": "CAR",
       "position": "RB",
       "pprPerGame": 23.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 1254,
+          "rushingTouchdowns": 15,
+          "receptions": 41,
+          "receivingYards": 331,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 2,
       "fixture": false
     },
@@ -114,6 +134,17 @@
       "nflTeam": "CIN",
       "position": "QB",
       "pprPerGame": 22.8,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 3759,
+          "passingTouchdowns": 30,
+          "interceptions": 7,
+          "rushingYards": 139,
+          "rushingTouchdowns": 5,
+          "fumblesLost": 2
+        }
+      },
       "rank": 3,
       "fixture": false
     },
@@ -123,6 +154,19 @@
       "nflTeam": "BUF",
       "position": "QB",
       "pprPerGame": 22.7,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 3081,
+          "passingTouchdowns": 20,
+          "interceptions": 13,
+          "rushingYards": 452,
+          "rushingTouchdowns": 12,
+          "receptions": 1,
+          "receivingYards": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 4,
       "fixture": false
     },
@@ -132,6 +176,17 @@
       "nflTeam": "SF",
       "position": "RB",
       "pprPerGame": 21.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 787,
+          "rushingTouchdowns": 11,
+          "receptions": 55,
+          "receivingYards": 550,
+          "receivingTouchdowns": 5,
+          "fumblesLost": 1
+        }
+      },
       "rank": 5,
       "fixture": false
     },
@@ -141,6 +196,16 @@
       "nflTeam": "SF",
       "position": "QB",
       "pprPerGame": 22.8,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "passingYards": 3149,
+          "passingTouchdowns": 29,
+          "interceptions": 5,
+          "rushingYards": 260,
+          "rushingTouchdowns": 2
+        }
+      },
       "rank": 6,
       "fixture": false
     },
@@ -150,6 +215,15 @@
       "nflTeam": "DET",
       "position": "WR",
       "pprPerGame": 19.8,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 9,
+          "receptions": 93,
+          "receivingYards": 1091,
+          "receivingTouchdowns": 9
+        }
+      },
       "rank": 7,
       "fixture": false
     },
@@ -159,6 +233,14 @@
       "nflTeam": "CIN",
       "position": "WR",
       "pprPerGame": 19.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 89,
+          "receivingYards": 1176,
+          "receivingTouchdowns": 7
+        }
+      },
       "rank": 8,
       "fixture": false
     },
@@ -168,6 +250,17 @@
       "nflTeam": "BUF",
       "position": "RB",
       "pprPerGame": 19.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 1326,
+          "rushingTouchdowns": 13,
+          "receptions": 20,
+          "receivingYards": 152,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 2
+        }
+      },
       "rank": 9,
       "fixture": false
     },
@@ -177,6 +270,18 @@
       "nflTeam": "DET",
       "position": "QB",
       "pprPerGame": 18.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 3573,
+          "passingTouchdowns": 24,
+          "interceptions": 5,
+          "rushingYards": 59,
+          "rushingTouchdowns": 2,
+          "receivingYards": 3,
+          "fumblesLost": 1
+        }
+      },
       "rank": 10,
       "fixture": false
     },
@@ -186,6 +291,17 @@
       "nflTeam": "CAR",
       "position": "QB",
       "pprPerGame": 18.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 3522,
+          "passingTouchdowns": 26,
+          "interceptions": 7,
+          "rushingYards": 43,
+          "rushingTouchdowns": 1,
+          "fumblesLost": 2
+        }
+      },
       "rank": 11,
       "fixture": false
     },
@@ -195,6 +311,17 @@
       "nflTeam": "KC",
       "position": "QB",
       "pprPerGame": 18.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 3441,
+          "passingTouchdowns": 24,
+          "interceptions": 8,
+          "rushingYards": 150,
+          "rushingTouchdowns": 1,
+          "fumblesLost": 2
+        }
+      },
       "rank": 12,
       "fixture": false
     },
@@ -204,6 +331,17 @@
       "nflTeam": "MIN",
       "position": "QB",
       "pprPerGame": 16.5,
+      "regularSeason": {
+        "games": 14,
+        "stats": {
+          "passingYards": 3616,
+          "passingTouchdowns": 25,
+          "interceptions": 14,
+          "rushingYards": 19,
+          "rushingTouchdowns": 2,
+          "fumblesLost": 1
+        }
+      },
       "rank": 13,
       "fixture": false
     },
@@ -213,6 +351,16 @@
       "nflTeam": "KC",
       "position": "RB",
       "pprPerGame": 22.6,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 991,
+          "rushingTouchdowns": 8,
+          "receptions": 32,
+          "receivingYards": 228,
+          "receivingTouchdowns": 4
+        }
+      },
       "rank": 14,
       "fixture": false
     },
@@ -222,6 +370,17 @@
       "nflTeam": "JAX",
       "position": "QB",
       "pprPerGame": 17.8,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "passingYards": 2992,
+          "passingTouchdowns": 22,
+          "interceptions": 10,
+          "rushingYards": 160,
+          "rushingTouchdowns": 2,
+          "fumblesLost": 1
+        }
+      },
       "rank": 15,
       "fixture": false
     },
@@ -231,6 +390,15 @@
       "nflTeam": "CAR",
       "position": "WR",
       "pprPerGame": 15.7,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 71,
+          "receivingYards": 973,
+          "receivingTouchdowns": 6,
+          "fumblesLost": 1
+        }
+      },
       "rank": 16,
       "fixture": false
     },
@@ -240,6 +408,14 @@
       "nflTeam": "NYG",
       "position": "TE",
       "pprPerGame": 15.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 71,
+          "receivingYards": 763,
+          "receivingTouchdowns": 9
+        }
+      },
       "rank": 17,
       "fixture": false
     },
@@ -249,6 +425,16 @@
       "nflTeam": "MIN",
       "position": "WR",
       "pprPerGame": 16.4,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": -10,
+          "receptions": 75,
+          "receivingYards": 929,
+          "receivingTouchdowns": 5,
+          "fumblesLost": 1
+        }
+      },
       "rank": 18,
       "fixture": false
     },
@@ -258,6 +444,14 @@
       "nflTeam": "CIN",
       "position": "WR",
       "pprPerGame": 17.4,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 58,
+          "receivingYards": 913,
+          "receivingTouchdowns": 7
+        }
+      },
       "rank": 19,
       "fixture": false
     },
@@ -267,6 +461,16 @@
       "nflTeam": "CHI",
       "position": "QB",
       "pprPerGame": 18.8,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "passingYards": 2528,
+          "passingTouchdowns": 17,
+          "interceptions": 7,
+          "rushingYards": 189,
+          "rushingTouchdowns": 2
+        }
+      },
       "rank": 20,
       "fixture": false
     },
@@ -276,6 +480,15 @@
       "nflTeam": "NYG",
       "position": "WR",
       "pprPerGame": 14.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 78,
+          "receivingYards": 917,
+          "receivingTouchdowns": 3,
+          "fumblesLost": 1
+        }
+      },
       "rank": 21,
       "fixture": false
     },
@@ -285,6 +498,15 @@
       "nflTeam": "SF",
       "position": "TE",
       "pprPerGame": 14.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 55,
+          "receivingYards": 724,
+          "receivingTouchdowns": 10,
+          "fumblesLost": 1
+        }
+      },
       "rank": 22,
       "fixture": false
     },
@@ -294,6 +516,17 @@
       "nflTeam": "DEN",
       "position": "QB",
       "pprPerGame": 14.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "passingYards": 2696,
+          "passingTouchdowns": 16,
+          "interceptions": 8,
+          "rushingYards": 135,
+          "rushingTouchdowns": 2,
+          "fumblesLost": 3
+        }
+      },
       "rank": 23,
       "fixture": false
     },
@@ -303,6 +536,16 @@
       "nflTeam": "DET",
       "position": "WR",
       "pprPerGame": 14.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 20,
+          "rushingTouchdowns": 1,
+          "receptions": 49,
+          "receivingYards": 839,
+          "receivingTouchdowns": 7
+        }
+      },
       "rank": 24,
       "fixture": false
     },
@@ -312,6 +555,17 @@
       "nflTeam": "CIN",
       "position": "RB",
       "pprPerGame": 13.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 580,
+          "rushingTouchdowns": 2,
+          "receptions": 61,
+          "receivingYards": 346,
+          "receivingTouchdowns": 2,
+          "fumblesLost": 2
+        }
+      },
       "rank": 25,
       "fixture": false
     },
@@ -321,6 +575,17 @@
       "nflTeam": "PIT",
       "position": "RB",
       "pprPerGame": 14.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 856,
+          "rushingTouchdowns": 2,
+          "receptions": 36,
+          "receivingYards": 345,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 26,
       "fixture": false
     },
@@ -330,6 +595,16 @@
       "nflTeam": "KC",
       "position": "TE",
       "pprPerGame": 13.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 1,
+          "rushingTouchdowns": 1,
+          "receptions": 55,
+          "receivingYards": 771,
+          "receivingTouchdowns": 5
+        }
+      },
       "rank": 27,
       "fixture": false
     },
@@ -339,6 +614,16 @@
       "nflTeam": "CHI",
       "position": "WR",
       "pprPerGame": 13.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 33,
+          "receptions": 61,
+          "receivingYards": 794,
+          "receivingTouchdowns": 5,
+          "fumblesLost": 2
+        }
+      },
       "rank": 28,
       "fixture": false
     },
@@ -348,6 +633,15 @@
       "nflTeam": "CHI",
       "position": "WR",
       "pprPerGame": 12.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 51,
+          "receivingYards": 852,
+          "receivingTouchdowns": 5,
+          "fumblesLost": 1
+        }
+      },
       "rank": 29,
       "fixture": false
     },
@@ -357,6 +651,16 @@
       "nflTeam": "CLE",
       "position": "TE",
       "pprPerGame": 12.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": -3,
+          "receptions": 61,
+          "receivingYards": 702,
+          "receivingTouchdowns": 5,
+          "fumblesLost": 2
+        }
+      },
       "rank": 30,
       "fixture": false
     },
@@ -366,6 +670,15 @@
       "nflTeam": "JAX",
       "position": "WR",
       "pprPerGame": 15.6,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 13,
+          "receptions": 44,
+          "receivingYards": 748,
+          "receivingTouchdowns": 6
+        }
+      },
       "rank": 31,
       "fixture": false
     },
@@ -375,6 +688,16 @@
       "nflTeam": "JAX",
       "position": "RB",
       "pprPerGame": 15.6,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 642,
+          "rushingTouchdowns": 5,
+          "receptions": 21,
+          "receivingYards": 226,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 32,
       "fixture": false
     },
@@ -384,6 +707,17 @@
       "nflTeam": "MIN",
       "position": "RB",
       "pprPerGame": 11.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 681,
+          "rushingTouchdowns": 5,
+          "receptions": 26,
+          "receivingYards": 191,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 33,
       "fixture": false
     },
@@ -393,6 +727,16 @@
       "nflTeam": "BUF",
       "position": "WR",
       "pprPerGame": 11.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 26,
+          "receptions": 55,
+          "receivingYards": 730,
+          "receivingTouchdowns": 3,
+          "fumblesLost": 1
+        }
+      },
       "rank": 34,
       "fixture": false
     },
@@ -402,6 +746,16 @@
       "nflTeam": "KC",
       "position": "RB",
       "pprPerGame": 11.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 391,
+          "rushingTouchdowns": 3,
+          "receptions": 31,
+          "receivingYards": 401,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 35,
       "fixture": false
     },
@@ -411,6 +765,17 @@
       "nflTeam": "CLE",
       "position": "WR",
       "pprPerGame": 11.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 44,
+          "rushingTouchdowns": 1,
+          "receptions": 57,
+          "receivingYards": 683,
+          "receivingTouchdowns": 2,
+          "fumblesLost": 1
+        }
+      },
       "rank": 36,
       "fixture": false
     },
@@ -420,6 +785,14 @@
       "nflTeam": "CAR",
       "position": "WR",
       "pprPerGame": 12,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 50,
+          "receivingYards": 702,
+          "receivingTouchdowns": 4
+        }
+      },
       "rank": 37,
       "fixture": false
     },
@@ -429,6 +802,15 @@
       "nflTeam": "SEA",
       "position": "QB",
       "pprPerGame": 14.3,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "passingYards": 2060,
+          "passingTouchdowns": 17,
+          "interceptions": 11,
+          "rushingYards": 106
+        }
+      },
       "rank": 38,
       "fixture": false
     },
@@ -438,6 +820,15 @@
       "nflTeam": "DEN",
       "position": "RB",
       "pprPerGame": 15.6,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 457,
+          "rushingTouchdowns": 8,
+          "receptions": 27,
+          "receivingYards": 195
+        }
+      },
       "rank": 39,
       "fixture": false
     },
@@ -447,6 +838,14 @@
       "nflTeam": "MIN",
       "position": "TE",
       "pprPerGame": 11.4,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 55,
+          "receivingYards": 572,
+          "receivingTouchdowns": 4
+        }
+      },
       "rank": 40,
       "fixture": false
     },
@@ -456,6 +855,16 @@
       "nflTeam": "BUF",
       "position": "WR",
       "pprPerGame": 12.1,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 16,
+          "receptions": 44,
+          "receivingYards": 614,
+          "receivingTouchdowns": 5,
+          "fumblesLost": 2
+        }
+      },
       "rank": 41,
       "fixture": false
     },
@@ -465,6 +874,14 @@
       "nflTeam": "SF",
       "position": "WR",
       "pprPerGame": 10.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 60,
+          "receivingYards": 591,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 42,
       "fixture": false
     },
@@ -474,6 +891,15 @@
       "nflTeam": "DET",
       "position": "TE",
       "pprPerGame": 10,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 2,
+          "receptions": 49,
+          "receivingYards": 572,
+          "receivingTouchdowns": 4
+        }
+      },
       "rank": 43,
       "fixture": false
     },
@@ -483,6 +909,14 @@
       "nflTeam": "SF",
       "position": "WR",
       "pprPerGame": 13,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 40,
+          "receivingYards": 640,
+          "receivingTouchdowns": 4
+        }
+      },
       "rank": 44,
       "fixture": false
     },
@@ -492,6 +926,17 @@
       "nflTeam": "SF",
       "position": "WR",
       "pprPerGame": 13.9,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 207,
+          "rushingTouchdowns": 1,
+          "receptions": 34,
+          "receivingYards": 424,
+          "receivingTouchdowns": 4,
+          "fumblesLost": 1
+        }
+      },
       "rank": 45,
       "fixture": false
     },
@@ -501,6 +946,15 @@
       "nflTeam": "JAX",
       "position": "WR",
       "pprPerGame": 10.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 2,
+          "receptions": 48,
+          "receivingYards": 636,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 46,
       "fixture": false
     },
@@ -510,6 +964,15 @@
       "nflTeam": "KC",
       "position": "WR",
       "pprPerGame": 8.8,
+      "regularSeason": {
+        "games": 14,
+        "stats": {
+          "rushingYards": 7,
+          "receptions": 52,
+          "receivingYards": 582,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 47,
       "fixture": false
     },
@@ -519,6 +982,15 @@
       "nflTeam": "DEN",
       "position": "WR",
       "pprPerGame": 9.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 35,
+          "receptions": 47,
+          "receivingYards": 552,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 48,
       "fixture": false
     },
@@ -528,6 +1000,13 @@
       "nflTeam": "BUF",
       "position": "K",
       "pprPerGame": 9.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 37,
+          "fieldGoals": 27
+        }
+      },
       "rank": 49,
       "fixture": false
     },
@@ -537,6 +1016,15 @@
       "nflTeam": "BUF",
       "position": "TE",
       "pprPerGame": 9.8,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 42,
+          "receivingYards": 579,
+          "receivingTouchdowns": 3,
+          "fumblesLost": 1
+        }
+      },
       "rank": 50,
       "fixture": false
     },
@@ -546,6 +1034,15 @@
       "nflTeam": "PIT",
       "position": "WR",
       "pprPerGame": 9.8,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 11,
+          "receptions": 43,
+          "receivingYards": 529,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 51,
       "fixture": false
     },
@@ -555,6 +1052,16 @@
       "nflTeam": "NYG",
       "position": "RB",
       "pprPerGame": 11.7,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 628,
+          "rushingTouchdowns": 4,
+          "receptions": 19,
+          "receivingYards": 151,
+          "fumblesLost": 2
+        }
+      },
       "rank": 52,
       "fixture": false
     },
@@ -564,6 +1071,16 @@
       "nflTeam": "PIT",
       "position": "TE",
       "pprPerGame": 9.5,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 6,
+          "rushingTouchdowns": 1,
+          "receptions": 37,
+          "receivingYards": 338,
+          "receivingTouchdowns": 6
+        }
+      },
       "rank": 53,
       "fixture": false
     },
@@ -573,6 +1090,14 @@
       "nflTeam": "CLE",
       "position": "WR",
       "pprPerGame": 9.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 36,
+          "receivingYards": 554,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 54,
       "fixture": false
     },
@@ -582,6 +1107,15 @@
       "nflTeam": "DEN",
       "position": "WR",
       "pprPerGame": 12.4,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 16,
+          "receptions": 32,
+          "receivingYards": 457,
+          "receivingTouchdowns": 5
+        }
+      },
       "rank": 55,
       "fixture": false
     },
@@ -591,6 +1125,13 @@
       "nflTeam": "JAX",
       "position": "K",
       "pprPerGame": 9.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "extraPoints": 33,
+          "fieldGoals": 26
+        }
+      },
       "rank": 56,
       "fixture": false
     },
@@ -600,6 +1141,14 @@
       "nflTeam": "KC",
       "position": "WR",
       "pprPerGame": 10.9,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 45,
+          "receivingYards": 523,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 57,
       "fixture": false
     },
@@ -609,6 +1158,13 @@
       "nflTeam": "DET",
       "position": "K",
       "pprPerGame": 8.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 42,
+          "fieldGoals": 22
+        }
+      },
       "rank": 58,
       "fixture": false
     },
@@ -618,6 +1174,13 @@
       "nflTeam": "CHI",
       "position": "K",
       "pprPerGame": 8.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 38,
+          "fieldGoals": 23
+        }
+      },
       "rank": 59,
       "fixture": false
     },
@@ -627,6 +1190,13 @@
       "nflTeam": "MIN",
       "position": "K",
       "pprPerGame": 8.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 22,
+          "fieldGoals": 28
+        }
+      },
       "rank": 60,
       "fixture": false
     },
@@ -636,6 +1206,14 @@
       "nflTeam": "CIN",
       "position": "TE",
       "pprPerGame": 8.8,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 29,
+          "receivingYards": 400,
+          "receivingTouchdowns": 6
+        }
+      },
       "rank": 61,
       "fixture": false
     },
@@ -645,6 +1223,15 @@
       "nflTeam": "NYG",
       "position": "QB",
       "pprPerGame": 11.6,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "passingYards": 1760,
+          "passingTouchdowns": 7,
+          "interceptions": 6,
+          "rushingYards": 157
+        }
+      },
       "rank": 62,
       "fixture": false
     },
@@ -654,6 +1241,14 @@
       "nflTeam": "CAR",
       "position": "TE",
       "pprPerGame": 8,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 36,
+          "receivingYards": 377,
+          "receivingTouchdowns": 5
+        }
+      },
       "rank": 63,
       "fixture": false
     },
@@ -663,6 +1258,13 @@
       "nflTeam": "CLE",
       "position": "K",
       "pprPerGame": 7.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 22,
+          "fieldGoals": 27
+        }
+      },
       "rank": 64,
       "fixture": false
     },
@@ -672,6 +1274,13 @@
       "nflTeam": "CIN",
       "position": "K",
       "pprPerGame": 7.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 40,
+          "fieldGoals": 21
+        }
+      },
       "rank": 65,
       "fixture": false
     },
@@ -681,6 +1290,15 @@
       "nflTeam": "CHI",
       "position": "RB",
       "pprPerGame": 12.6,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 494,
+          "rushingTouchdowns": 6,
+          "receptions": 8,
+          "receivingYards": 76
+        }
+      },
       "rank": 66,
       "fixture": false
     },
@@ -690,6 +1308,16 @@
       "nflTeam": "DEN",
       "position": "RB",
       "pprPerGame": 12.5,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 119,
+          "rushingTouchdowns": 1,
+          "receptions": 37,
+          "receivingYards": 332,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 67,
       "fixture": false
     },
@@ -699,6 +1327,13 @@
       "nflTeam": "PIT",
       "position": "K",
       "pprPerGame": 8.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "extraPoints": 22,
+          "fieldGoals": 26
+        }
+      },
       "rank": 68,
       "fixture": false
     },
@@ -708,6 +1343,13 @@
       "nflTeam": "NYG",
       "position": "K",
       "pprPerGame": 7.5,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 25,
+          "fieldGoals": 24
+        }
+      },
       "rank": 69,
       "fixture": false
     },
@@ -717,6 +1359,15 @@
       "nflTeam": "CHI",
       "position": "WR",
       "pprPerGame": 7.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 37,
+          "receptions": 42,
+          "receivingYards": 387,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 70,
       "fixture": false
     },
@@ -726,6 +1377,13 @@
       "nflTeam": "DEN",
       "position": "K",
       "pprPerGame": 7.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 27,
+          "fieldGoals": 23
+        }
+      },
       "rank": 71,
       "fixture": false
     },
@@ -735,6 +1393,14 @@
       "nflTeam": "JAX",
       "position": "TE",
       "pprPerGame": 8.7,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 40,
+          "receivingYards": 439,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 72,
       "fixture": false
     },
@@ -744,6 +1410,14 @@
       "nflTeam": "NYG",
       "position": "WR",
       "pprPerGame": 7.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 30,
+          "receivingYards": 539,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 73,
       "fixture": false
     },
@@ -753,6 +1427,13 @@
       "nflTeam": "SEA",
       "position": "K",
       "pprPerGame": 7.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 31,
+          "fieldGoals": 21
+        }
+      },
       "rank": 74,
       "fixture": false
     },
@@ -762,6 +1443,17 @@
       "nflTeam": "SEA",
       "position": "RB",
       "pprPerGame": 10.4,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 562,
+          "rushingTouchdowns": 3,
+          "receptions": 7,
+          "receivingYards": 80,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 75,
       "fixture": false
     },
@@ -771,6 +1463,13 @@
       "nflTeam": "CAR",
       "position": "K",
       "pprPerGame": 7.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 33,
+          "fieldGoals": 20
+        }
+      },
       "rank": 76,
       "fixture": false
     },
@@ -780,6 +1479,16 @@
       "nflTeam": "SEA",
       "position": "TE",
       "pprPerGame": 7.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 10,
+          "rushingTouchdowns": 4,
+          "receptions": 32,
+          "receivingYards": 289,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 77,
       "fixture": false
     },
@@ -789,6 +1498,14 @@
       "nflTeam": "SEA",
       "position": "WR",
       "pprPerGame": 7,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 29,
+          "receivingYards": 324,
+          "receivingTouchdowns": 5
+        }
+      },
       "rank": 78,
       "fixture": false
     },
@@ -798,6 +1515,17 @@
       "nflTeam": "NYG",
       "position": "QB",
       "pprPerGame": 7.5,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "passingYards": 1028,
+          "passingTouchdowns": 8,
+          "interceptions": 6,
+          "rushingYards": 73,
+          "rushingTouchdowns": 4,
+          "fumblesLost": 1
+        }
+      },
       "rank": 79,
       "fixture": false
     },
@@ -807,6 +1535,17 @@
       "nflTeam": "CIN",
       "position": "RB",
       "pprPerGame": 6.7,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 314,
+          "rushingTouchdowns": 3,
+          "receptions": 17,
+          "receivingYards": 173,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 80,
       "fixture": false
     },
@@ -816,6 +1555,14 @@
       "nflTeam": "KC",
       "position": "WR",
       "pprPerGame": 6.7,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 38,
+          "receivingYards": 371,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 81,
       "fixture": false
     },
@@ -825,6 +1572,13 @@
       "nflTeam": "SF",
       "position": "K",
       "pprPerGame": 6.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "extraPoints": 44,
+          "fieldGoals": 14
+        }
+      },
       "rank": 82,
       "fixture": false
     },
@@ -834,6 +1588,15 @@
       "nflTeam": "PIT",
       "position": "WR",
       "pprPerGame": 7.8,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 10,
+          "receptions": 40,
+          "receivingYards": 389,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 83,
       "fixture": false
     },
@@ -843,6 +1606,15 @@
       "nflTeam": "JAX",
       "position": "RB",
       "pprPerGame": 7.1,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 316,
+          "rushingTouchdowns": 7,
+          "receptions": 6,
+          "receivingYards": 54
+        }
+      },
       "rank": 84,
       "fixture": false
     },
@@ -852,6 +1624,14 @@
       "nflTeam": "BUF",
       "position": "WR",
       "pprPerGame": 6.6,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 27,
+          "receivingYards": 347,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 85,
       "fixture": false
     },
@@ -861,6 +1641,15 @@
       "nflTeam": "CLE",
       "position": "WR",
       "pprPerGame": 6.6,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 31,
+          "receivingYards": 379,
+          "receivingTouchdowns": 2,
+          "fumblesLost": 1
+        }
+      },
       "rank": 86,
       "fixture": false
     },
@@ -870,6 +1659,16 @@
       "nflTeam": "SEA",
       "position": "RB",
       "pprPerGame": 13.1,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "rushingYards": 428,
+          "rushingTouchdowns": 2,
+          "receptions": 11,
+          "receivingYards": 65,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 87,
       "fixture": false
     },
@@ -879,6 +1678,13 @@
       "position": "DEF",
       "nflTeam": "MIN",
       "pprPerGame": 5.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 47,
+          "defensiveInterceptions": 15
+        }
+      },
       "rank": 88,
       "fixture": false
     },
@@ -888,6 +1694,14 @@
       "nflTeam": "PIT",
       "position": "TE",
       "pprPerGame": 6.9,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 24,
+          "receivingYards": 335,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 89,
       "fixture": false
     },
@@ -897,6 +1711,15 @@
       "nflTeam": "MIN",
       "position": "QB",
       "pprPerGame": 12.3,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "passingYards": 1022,
+          "passingTouchdowns": 5,
+          "interceptions": 3,
+          "rushingYards": 167
+        }
+      },
       "rank": 90,
       "fixture": false
     },
@@ -906,6 +1729,15 @@
       "nflTeam": "MIN",
       "position": "RB",
       "pprPerGame": 8.2,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 430,
+          "rushingTouchdowns": 4,
+          "receptions": 5,
+          "receivingYards": 15
+        }
+      },
       "rank": 91,
       "fixture": false
     },
@@ -915,6 +1747,16 @@
       "nflTeam": "SF",
       "position": "RB",
       "pprPerGame": 5.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 449,
+          "rushingTouchdowns": 3,
+          "receptions": 8,
+          "receivingYards": 36,
+          "fumblesLost": 1
+        }
+      },
       "rank": 92,
       "fixture": false
     },
@@ -924,6 +1766,15 @@
       "nflTeam": "CLE",
       "position": "RB",
       "pprPerGame": 8.9,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 160,
+          "rushingTouchdowns": 1,
+          "receptions": 26,
+          "receivingYards": 234
+        }
+      },
       "rank": 93,
       "fixture": false
     },
@@ -933,6 +1784,14 @@
       "position": "DEF",
       "nflTeam": "SF",
       "pprPerGame": 5.5,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 31,
+          "defensiveInterceptions": 14,
+          "defensiveTouchdowns": 2
+        }
+      },
       "rank": 94,
       "fixture": false
     },
@@ -942,6 +1801,14 @@
       "nflTeam": "JAX",
       "position": "WR",
       "pprPerGame": 5.9,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 22,
+          "receivingYards": 307,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 95,
       "fixture": false
     },
@@ -951,6 +1818,14 @@
       "nflTeam": "DEN",
       "position": "WR",
       "pprPerGame": 5.9,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 28,
+          "receivingYards": 285,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 96,
       "fixture": false
     },
@@ -960,6 +1835,15 @@
       "nflTeam": "MIN",
       "position": "WR",
       "pprPerGame": 7.8,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 2,
+          "receptions": 26,
+          "receivingYards": 358,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 97,
       "fixture": false
     },
@@ -969,6 +1853,14 @@
       "position": "DEF",
       "nflTeam": "DEN",
       "pprPerGame": 5.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 37,
+          "defensiveInterceptions": 9,
+          "defensiveTouchdowns": 2
+        }
+      },
       "rank": 98,
       "fixture": false
     },
@@ -978,6 +1870,14 @@
       "position": "DEF",
       "nflTeam": "CHI",
       "pprPerGame": 5.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 36,
+          "defensiveInterceptions": 12,
+          "defensiveTouchdowns": 1
+        }
+      },
       "rank": 99,
       "fixture": false
     },
@@ -987,6 +1887,14 @@
       "position": "DEF",
       "nflTeam": "PIT",
       "pprPerGame": 5.4,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "sacks": 33,
+          "defensiveInterceptions": 10,
+          "defensiveTouchdowns": 2
+        }
+      },
       "rank": 100,
       "fixture": false
     },
@@ -996,6 +1904,16 @@
       "nflTeam": "PIT",
       "position": "RB",
       "pprPerGame": 7.1,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 286,
+          "rushingTouchdowns": 1,
+          "receptions": 21,
+          "receivingYards": 105,
+          "fumblesLost": 1
+        }
+      },
       "rank": 101,
       "fixture": false
     },
@@ -1005,6 +1923,16 @@
       "nflTeam": "DEN",
       "position": "TE",
       "pprPerGame": 4.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 1,
+          "rushingTouchdowns": 1,
+          "receptions": 24,
+          "receivingYards": 270,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 102,
       "fixture": false
     },
@@ -1014,6 +1942,13 @@
       "position": "DEF",
       "nflTeam": "DET",
       "pprPerGame": 4.8,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 45,
+          "defensiveInterceptions": 9
+        }
+      },
       "rank": 103,
       "fixture": false
     },
@@ -1023,6 +1958,15 @@
       "nflTeam": "JAX",
       "position": "RB",
       "pprPerGame": 6.3,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 324,
+          "rushingTouchdowns": 3,
+          "receptions": 9,
+          "receivingYards": 31
+        }
+      },
       "rank": 104,
       "fixture": false
     },
@@ -1032,6 +1976,13 @@
       "position": "DEF",
       "nflTeam": "SEA",
       "pprPerGame": 4.8,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 36,
+          "defensiveInterceptions": 13
+        }
+      },
       "rank": 105,
       "fixture": false
     },
@@ -1041,6 +1992,14 @@
       "nflTeam": "KC",
       "position": "TE",
       "pprPerGame": 4.7,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 26,
+          "receivingYards": 289,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 106,
       "fixture": false
     },
@@ -1050,6 +2009,14 @@
       "nflTeam": "PIT",
       "position": "WR",
       "pprPerGame": 7.6,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "receptions": 19,
+          "receivingYards": 299,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 107,
       "fixture": false
     },
@@ -1059,6 +2026,15 @@
       "nflTeam": "CLE",
       "position": "QB",
       "pprPerGame": 10.1,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "passingYards": 743,
+          "passingTouchdowns": 5,
+          "rushingYards": 126,
+          "fumblesLost": 1
+        }
+      },
       "rank": 108,
       "fixture": false
     },
@@ -1068,6 +2044,15 @@
       "nflTeam": "CIN",
       "position": "WR",
       "pprPerGame": 4.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 42,
+          "receptions": 23,
+          "receivingYards": 271,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 109,
       "fixture": false
     },
@@ -1077,6 +2062,14 @@
       "nflTeam": "BUF",
       "position": "RB",
       "pprPerGame": 5.5,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 20,
+          "receptions": 29,
+          "receivingYards": 292
+        }
+      },
       "rank": 110,
       "fixture": false
     },
@@ -1086,6 +2079,15 @@
       "nflTeam": "CAR",
       "position": "TE",
       "pprPerGame": 4.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 1,
+          "receptions": 23,
+          "receivingYards": 246,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 111,
       "fixture": false
     },
@@ -1095,6 +2097,16 @@
       "nflTeam": "NYG",
       "position": "RB",
       "pprPerGame": 5.7,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 182,
+          "rushingTouchdowns": 1,
+          "receptions": 13,
+          "receivingYards": 79,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 112,
       "fixture": false
     },
@@ -1104,6 +2116,14 @@
       "position": "DEF",
       "nflTeam": "CAR",
       "pprPerGame": 4.4,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 27,
+          "defensiveInterceptions": 12,
+          "defensiveTouchdowns": 1
+        }
+      },
       "rank": 113,
       "fixture": false
     },
@@ -1113,6 +2133,15 @@
       "nflTeam": "SF",
       "position": "WR",
       "pprPerGame": 6.9,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 9,
+          "receptions": 16,
+          "receivingYards": 322,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 114,
       "fixture": false
     },
@@ -1122,6 +2151,13 @@
       "position": "DEF",
       "nflTeam": "CLE",
       "pprPerGame": 4.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 39,
+          "defensiveInterceptions": 8
+        }
+      },
       "rank": 115,
       "fixture": false
     },
@@ -1131,6 +2167,14 @@
       "nflTeam": "DET",
       "position": "WR",
       "pprPerGame": 4.5,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 15,
+          "receivingYards": 265,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 116,
       "fixture": false
     },
@@ -1140,6 +2184,14 @@
       "position": "DEF",
       "nflTeam": "NYG",
       "pprPerGame": 4.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 25,
+          "defensiveInterceptions": 11,
+          "defensiveTouchdowns": 1
+        }
+      },
       "rank": 117,
       "fixture": false
     },
@@ -1149,6 +2201,16 @@
       "nflTeam": "SEA",
       "position": "WR",
       "pprPerGame": 4.7,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 39,
+          "rushingTouchdowns": 1,
+          "receptions": 21,
+          "receivingYards": 210,
+          "fumblesLost": 1
+        }
+      },
       "rank": 118,
       "fixture": false
     },
@@ -1158,6 +2220,13 @@
       "position": "DEF",
       "nflTeam": "CIN",
       "pprPerGame": 3.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 35,
+          "defensiveInterceptions": 8
+        }
+      },
       "rank": 119,
       "fixture": false
     },
@@ -1167,6 +2236,14 @@
       "position": "DEF",
       "nflTeam": "JAX",
       "pprPerGame": 4.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "sacks": 21,
+          "defensiveInterceptions": 12,
+          "defensiveTouchdowns": 1
+        }
+      },
       "rank": 120,
       "fixture": false
     },
@@ -1176,6 +2253,14 @@
       "nflTeam": "DET",
       "position": "RB",
       "pprPerGame": 3.9,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 267,
+          "receptions": 14,
+          "receivingYards": 96
+        }
+      },
       "rank": 121,
       "fixture": false
     },
@@ -1185,6 +2270,14 @@
       "nflTeam": "JAX",
       "position": "WR",
       "pprPerGame": 4.6,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 15,
+          "receivingYards": 171,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 122,
       "fixture": false
     },
@@ -1194,6 +2287,14 @@
       "nflTeam": "NYG",
       "position": "WR",
       "pprPerGame": 3.8,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 32,
+          "receptions": 18,
+          "receivingYards": 279
+        }
+      },
       "rank": 123,
       "fixture": false
     },
@@ -1203,6 +2304,14 @@
       "nflTeam": "KC",
       "position": "WR",
       "pprPerGame": 4.3,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 13,
+          "receivingYards": 222,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 124,
       "fixture": false
     },
@@ -1212,6 +2321,15 @@
       "nflTeam": "CLE",
       "position": "RB",
       "pprPerGame": 5.8,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 163,
+          "rushingTouchdowns": 2,
+          "receptions": 11,
+          "receivingYards": 74
+        }
+      },
       "rank": 125,
       "fixture": false
     },
@@ -1221,6 +2339,13 @@
       "position": "DEF",
       "nflTeam": "BUF",
       "pprPerGame": 3.5,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 29,
+          "defensiveInterceptions": 8
+        }
+      },
       "rank": 126,
       "fixture": false
     },
@@ -1230,6 +2355,14 @@
       "nflTeam": "CAR",
       "position": "WR",
       "pprPerGame": 4,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 19,
+          "receivingYards": 190,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 127,
       "fixture": false
     },
@@ -1239,6 +2372,13 @@
       "position": "DEF",
       "nflTeam": "KC",
       "pprPerGame": 3.3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "sacks": 25,
+          "defensiveInterceptions": 9
+        }
+      },
       "rank": 128,
       "fixture": false
     },
@@ -1248,6 +2388,14 @@
       "nflTeam": "MIN",
       "position": "WR",
       "pprPerGame": 3.9,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 9,
+          "receivingYards": 134,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 129,
       "fixture": false
     },
@@ -1257,6 +2405,14 @@
       "nflTeam": "JAX",
       "position": "TE",
       "pprPerGame": 4.2,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 13,
+          "receivingYards": 169,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 130,
       "fixture": false
     },
@@ -1266,6 +2422,15 @@
       "nflTeam": "SF",
       "position": "RB",
       "pprPerGame": 4.5,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 4,
+          "receptions": 12,
+          "receivingYards": 100,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 131,
       "fixture": false
     },
@@ -1275,6 +2440,14 @@
       "nflTeam": "BUF",
       "position": "TE",
       "pprPerGame": 3,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 19,
+          "receivingYards": 143,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 132,
       "fixture": false
     },
@@ -1284,6 +2457,15 @@
       "nflTeam": "CHI",
       "position": "WR",
       "pprPerGame": 3.3,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 41,
+          "receptions": 11,
+          "receivingYards": 149,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 133,
       "fixture": false
     },
@@ -1293,6 +2475,14 @@
       "nflTeam": "CIN",
       "position": "TE",
       "pprPerGame": 4.5,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "receptions": 14,
+          "receivingYards": 96,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 134,
       "fixture": false
     },
@@ -1302,6 +2492,15 @@
       "nflTeam": "DEN",
       "position": "TE",
       "pprPerGame": 3.5,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 6,
+          "receptions": 10,
+          "receivingYards": 63,
+          "receivingTouchdowns": 3
+        }
+      },
       "rank": 135,
       "fixture": false
     },
@@ -1311,6 +2510,17 @@
       "nflTeam": "NYG",
       "position": "RB",
       "pprPerGame": 4.3,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 60,
+          "rushingTouchdowns": 2,
+          "receptions": 6,
+          "receivingYards": 61,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 136,
       "fixture": false
     },
@@ -1320,6 +2530,14 @@
       "nflTeam": "DEN",
       "position": "WR",
       "pprPerGame": 3,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 26,
+          "receptions": 14,
+          "receivingYards": 169
+        }
+      },
       "rank": 137,
       "fixture": false
     },
@@ -1329,6 +2547,14 @@
       "nflTeam": "MIN",
       "position": "WR",
       "pprPerGame": 3.7,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 33,
+          "receptions": 15,
+          "receivingYards": 149
+        }
+      },
       "rank": 138,
       "fixture": false
     },
@@ -1338,6 +2564,16 @@
       "nflTeam": "CHI",
       "position": "RB",
       "pprPerGame": 4,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 103,
+          "rushingTouchdowns": 1,
+          "receptions": 9,
+          "receivingYards": 86,
+          "fumblesLost": 1
+        }
+      },
       "rank": 139,
       "fixture": false
     },
@@ -1347,6 +2583,16 @@
       "nflTeam": "JAX",
       "position": "WR",
       "pprPerGame": 2.6,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 29,
+          "receptions": 12,
+          "receivingYards": 123,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 140,
       "fixture": false
     },
@@ -1356,6 +2602,14 @@
       "nflTeam": "CIN",
       "position": "TE",
       "pprPerGame": 4.2,
+      "regularSeason": {
+        "games": 7,
+        "stats": {
+          "receptions": 13,
+          "receivingYards": 105,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 141,
       "fixture": false
     },
@@ -1365,6 +2619,14 @@
       "nflTeam": "SEA",
       "position": "WR",
       "pprPerGame": 4.2,
+      "regularSeason": {
+        "games": 7,
+        "stats": {
+          "receptions": 10,
+          "receivingYards": 115,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 142,
       "fixture": false
     },
@@ -1374,6 +2636,14 @@
       "nflTeam": "JAX",
       "position": "RB",
       "pprPerGame": 2.6,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 182,
+          "receptions": 6,
+          "receivingYards": 42
+        }
+      },
       "rank": 143,
       "fixture": false
     },
@@ -1383,6 +2653,14 @@
       "nflTeam": "DEN",
       "position": "TE",
       "pprPerGame": 3.1,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "receptions": 12,
+          "receivingYards": 102,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 144,
       "fixture": false
     },
@@ -1392,6 +2670,14 @@
       "nflTeam": "DEN",
       "position": "WR",
       "pprPerGame": 2.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 5,
+          "receptions": 12,
+          "receivingYards": 152
+        }
+      },
       "rank": 145,
       "fixture": false
     },
@@ -1401,6 +2687,14 @@
       "nflTeam": "MIN",
       "position": "TE",
       "pprPerGame": 4.6,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "receptions": 12,
+          "receivingYards": 95,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 146,
       "fixture": false
     },
@@ -1410,6 +2704,14 @@
       "nflTeam": "SF",
       "position": "WR",
       "pprPerGame": 6.8,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 9,
+          "receivingYards": 122,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 147,
       "fixture": false
     },
@@ -1419,6 +2721,15 @@
       "nflTeam": "CAR",
       "position": "RB",
       "pprPerGame": 6.8,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "rushingYards": 69,
+          "receptions": 6,
+          "receivingYards": 81,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 148,
       "fixture": false
     },
@@ -1428,6 +2739,14 @@
       "nflTeam": "PIT",
       "position": "WR",
       "pprPerGame": 8.6,
+      "regularSeason": {
+        "games": 3,
+        "stats": {
+          "receptions": 8,
+          "receivingYards": 117,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 149,
       "fixture": false
     },
@@ -1437,6 +2756,13 @@
       "nflTeam": "CHI",
       "position": "TE",
       "pprPerGame": 2.5,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 12,
+          "receivingYards": 134
+        }
+      },
       "rank": 150,
       "fixture": false
     },
@@ -1446,6 +2772,15 @@
       "nflTeam": "PIT",
       "position": "QB",
       "pprPerGame": 4.9,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "passingYards": 430,
+          "passingTouchdowns": 2,
+          "interceptions": 1,
+          "rushingYards": 12
+        }
+      },
       "rank": 151,
       "fixture": false
     },
@@ -1455,6 +2790,15 @@
       "nflTeam": "NYG",
       "position": "WR",
       "pprPerGame": 6,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "rushingYards": 57,
+          "rushingTouchdowns": 1,
+          "receptions": 3,
+          "receivingYards": 31
+        }
+      },
       "rank": 152,
       "fixture": false
     },
@@ -1464,6 +2808,13 @@
       "nflTeam": "PIT",
       "position": "WR",
       "pprPerGame": 4.5,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "receptions": 10,
+          "receivingYards": 125
+        }
+      },
       "rank": 153,
       "fixture": false
     },
@@ -1473,6 +2824,14 @@
       "nflTeam": "CIN",
       "position": "WR",
       "pprPerGame": 3.6,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "receptions": 6,
+          "receivingYards": 38,
+          "receivingTouchdowns": 2
+        }
+      },
       "rank": 154,
       "fixture": false
     },
@@ -1482,6 +2841,13 @@
       "nflTeam": "CAR",
       "position": "WR",
       "pprPerGame": 1.6,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "receptions": 8,
+          "receivingYards": 132
+        }
+      },
       "rank": 155,
       "fixture": false
     },
@@ -1491,6 +2857,14 @@
       "nflTeam": "DEN",
       "position": "RB",
       "pprPerGame": 2.6,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "rushingYards": 57,
+          "receptions": 6,
+          "receivingYards": 67
+        }
+      },
       "rank": 156,
       "fixture": false
     },
@@ -1500,6 +2874,13 @@
       "nflTeam": "CIN",
       "position": "WR",
       "pprPerGame": 4.9,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 8,
+          "receivingYards": 115
+        }
+      },
       "rank": 157,
       "fixture": false
     },
@@ -1509,6 +2890,14 @@
       "nflTeam": "SF",
       "position": "TE",
       "pprPerGame": 1.8,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 7,
+          "receivingYards": 63,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 158,
       "fixture": false
     },
@@ -1518,6 +2907,13 @@
       "nflTeam": "DET",
       "position": "TE",
       "pprPerGame": 2.1,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "receptions": 10,
+          "receivingYards": 86
+        }
+      },
       "rank": 159,
       "fixture": false
     },
@@ -1527,6 +2923,14 @@
       "nflTeam": "CHI",
       "position": "RB",
       "pprPerGame": 4.4,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "rushingYards": 123,
+          "receptions": 3,
+          "receivingYards": 22
+        }
+      },
       "rank": 160,
       "fixture": false
     },
@@ -1536,6 +2940,14 @@
       "nflTeam": "KC",
       "position": "WR",
       "pprPerGame": 1.9,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "receptions": 4,
+          "receivingYards": 72,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 161,
       "fixture": false
     },
@@ -1545,6 +2957,13 @@
       "nflTeam": "KC",
       "position": "K",
       "pprPerGame": 8.5,
+      "regularSeason": {
+        "games": 2,
+        "stats": {
+          "extraPoints": 2,
+          "fieldGoals": 5
+        }
+      },
       "rank": 162,
       "fixture": false
     },
@@ -1554,6 +2973,13 @@
       "nflTeam": "CLE",
       "position": "WR",
       "pprPerGame": 2.1,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "receptions": 9,
+          "receivingYards": 77
+        }
+      },
       "rank": 163,
       "fixture": false
     },
@@ -1563,6 +2989,15 @@
       "nflTeam": "SF",
       "position": "QB",
       "pprPerGame": 4.1,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "passingYards": 230,
+          "passingTouchdowns": 2,
+          "interceptions": 1,
+          "rushingYards": 12
+        }
+      },
       "rank": 164,
       "fixture": false
     },
@@ -1572,6 +3007,14 @@
       "nflTeam": "MIN",
       "position": "RB",
       "pprPerGame": 1.2,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 14,
+          "receptions": 8,
+          "receivingYards": 67
+        }
+      },
       "rank": 165,
       "fixture": false
     },
@@ -1581,6 +3024,14 @@
       "nflTeam": "BUF",
       "position": "RB",
       "pprPerGame": 1.3,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 67,
+          "receptions": 4,
+          "receivingYards": 46
+        }
+      },
       "rank": 166,
       "fixture": false
     },
@@ -1590,6 +3041,13 @@
       "nflTeam": "MIN",
       "position": "TE",
       "pprPerGame": 2.5,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "receptions": 7,
+          "receivingYards": 81
+        }
+      },
       "rank": 167,
       "fixture": false
     },
@@ -1599,6 +3057,14 @@
       "nflTeam": "CLE",
       "position": "TE",
       "pprPerGame": 1.5,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 4,
+          "receivingYards": 48,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 168,
       "fixture": false
     },
@@ -1608,6 +3074,14 @@
       "nflTeam": "BUF",
       "position": "TE",
       "pprPerGame": 1.2,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 55,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 169,
       "fixture": false
     },
@@ -1617,6 +3091,14 @@
       "nflTeam": "SEA",
       "position": "TE",
       "pprPerGame": 1.3,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 4,
+          "receivingYards": 30,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 170,
       "fixture": false
     },
@@ -1626,6 +3108,14 @@
       "nflTeam": "CAR",
       "position": "RB",
       "pprPerGame": 1.4,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 42,
+          "receptions": 5,
+          "receivingYards": 33
+        }
+      },
       "rank": 171,
       "fixture": false
     },
@@ -1635,6 +3125,14 @@
       "nflTeam": "CHI",
       "position": "QB",
       "pprPerGame": 4.1,
+      "regularSeason": {
+        "games": 3,
+        "stats": {
+          "passingYards": 409,
+          "interceptions": 3,
+          "rushingYards": 18
+        }
+      },
       "rank": 172,
       "fixture": false
     },
@@ -1644,6 +3142,13 @@
       "nflTeam": "JAX",
       "position": "TE",
       "pprPerGame": 2.2,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "receptions": 6,
+          "receivingYards": 49
+        }
+      },
       "rank": 173,
       "fixture": false
     },
@@ -1653,6 +3158,14 @@
       "nflTeam": "BUF",
       "position": "WR",
       "pprPerGame": 2.5,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 20,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 174,
       "fixture": false
     },
@@ -1662,6 +3175,13 @@
       "nflTeam": "DET",
       "position": "TE",
       "pprPerGame": 1.7,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "receptions": 5,
+          "receivingYards": 49
+        }
+      },
       "rank": 175,
       "fixture": false
     },
@@ -1671,6 +3191,14 @@
       "nflTeam": "DET",
       "position": "RB",
       "pprPerGame": 8.7,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "rushingYards": 57,
+          "receptions": 1,
+          "receivingYards": 20
+        }
+      },
       "rank": 176,
       "fixture": false
     },
@@ -1680,6 +3208,13 @@
       "nflTeam": "CAR",
       "position": "RB",
       "pprPerGame": 0.8,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 23,
+          "rushingTouchdowns": 1
+        }
+      },
       "rank": 177,
       "fixture": false
     },
@@ -1689,6 +3224,13 @@
       "nflTeam": "CLE",
       "position": "WR",
       "pprPerGame": 0.7,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 4,
+          "receivingYards": 42
+        }
+      },
       "rank": 178,
       "fixture": false
     },
@@ -1698,6 +3240,13 @@
       "nflTeam": "CHI",
       "position": "TE",
       "pprPerGame": 2,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 4,
+          "receivingYards": 40
+        }
+      },
       "rank": 179,
       "fixture": false
     },
@@ -1707,6 +3256,13 @@
       "nflTeam": "KC",
       "position": "TE",
       "pprPerGame": 0.8,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 4,
+          "receivingYards": 38
+        }
+      },
       "rank": 180,
       "fixture": false
     },
@@ -1716,6 +3272,14 @@
       "nflTeam": "CHI",
       "position": "WR",
       "pprPerGame": 0.9,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 1,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 181,
       "fixture": false
     },
@@ -1725,6 +3289,13 @@
       "nflTeam": "SEA",
       "position": "RB",
       "pprPerGame": 0.8,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "receptions": 3,
+          "receivingYards": 40
+        }
+      },
       "rank": 182,
       "fixture": false
     },
@@ -1734,6 +3305,14 @@
       "nflTeam": "JAX",
       "position": "RB",
       "pprPerGame": 0.7,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 2,
+          "receptions": 5,
+          "receivingYards": 18
+        }
+      },
       "rank": 183,
       "fixture": false
     },
@@ -1743,6 +3322,14 @@
       "nflTeam": "PIT",
       "position": "RB",
       "pprPerGame": 0.7,
+      "regularSeason": {
+        "games": 9,
+        "stats": {
+          "rushingYards": 52,
+          "receptions": 1,
+          "receivingYards": 2
+        }
+      },
       "rank": 184,
       "fixture": false
     },
@@ -1752,6 +3339,13 @@
       "nflTeam": "MIN",
       "position": "WR",
       "pprPerGame": 1.5,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 40
+        }
+      },
       "rank": 185,
       "fixture": false
     },
@@ -1761,6 +3355,14 @@
       "nflTeam": "SF",
       "position": "RB",
       "pprPerGame": 0.6,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "rushingYards": 39,
+          "receptions": 1,
+          "receivingYards": 11
+        }
+      },
       "rank": 186,
       "fixture": false
     },
@@ -1770,6 +3372,13 @@
       "nflTeam": "NYG",
       "position": "TE",
       "pprPerGame": 1.4,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 37
+        }
+      },
       "rank": 187,
       "fixture": false
     },
@@ -1779,6 +3388,14 @@
       "nflTeam": "SEA",
       "position": "RB",
       "pprPerGame": 1.1,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "rushingYards": 27,
+          "receptions": 2,
+          "receivingYards": 7
+        }
+      },
       "rank": 188,
       "fixture": false
     },
@@ -1788,6 +3405,13 @@
       "nflTeam": "CAR",
       "position": "QB",
       "pprPerGame": 1.8,
+      "regularSeason": {
+        "games": 3,
+        "stats": {
+          "passingYards": 47,
+          "rushingYards": 35
+        }
+      },
       "rank": 189,
       "fixture": false
     },
@@ -1797,6 +3421,14 @@
       "nflTeam": "DEN",
       "position": "RB",
       "pprPerGame": 0.4,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 13,
+          "receptions": 2,
+          "receivingYards": 12
+        }
+      },
       "rank": 190,
       "fixture": false
     },
@@ -1806,6 +3438,13 @@
       "nflTeam": "NYG",
       "position": "RB",
       "pprPerGame": 0.8,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "receptions": 3,
+          "receivingYards": 11
+        }
+      },
       "rank": 191,
       "fixture": false
     },
@@ -1815,6 +3454,13 @@
       "nflTeam": "DET",
       "position": "WR",
       "pprPerGame": 0.4,
+      "regularSeason": {
+        "games": 10,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 21
+        }
+      },
       "rank": 192,
       "fixture": false
     },
@@ -1824,6 +3470,12 @@
       "nflTeam": "CIN",
       "position": "RB",
       "pprPerGame": 0.3,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 36
+        }
+      },
       "rank": 193,
       "fixture": false
     },
@@ -1833,6 +3485,13 @@
       "nflTeam": "BUF",
       "position": "TE",
       "pprPerGame": 0.5,
+      "regularSeason": {
+        "games": 7,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 15
+        }
+      },
       "rank": 194,
       "fixture": false
     },
@@ -1842,6 +3501,12 @@
       "nflTeam": "KC",
       "position": "RB",
       "pprPerGame": 0.6,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "rushingYards": 31
+        }
+      },
       "rank": 195,
       "fixture": false
     },
@@ -1851,6 +3516,13 @@
       "nflTeam": "CLE",
       "position": "TE",
       "pprPerGame": 0.7,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 18
+        }
+      },
       "rank": 196,
       "fixture": false
     },
@@ -1860,6 +3532,13 @@
       "nflTeam": "PIT",
       "position": "TE",
       "pprPerGame": 0.9,
+      "regularSeason": {
+        "games": 3,
+        "stats": {
+          "receptions": 2,
+          "receivingYards": 7
+        }
+      },
       "rank": 197,
       "fixture": false
     },
@@ -1869,6 +3548,13 @@
       "nflTeam": "NYG",
       "position": "TE",
       "pprPerGame": 0.5,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 14
+        }
+      },
       "rank": 198,
       "fixture": false
     },
@@ -1878,6 +3564,14 @@
       "nflTeam": "DET",
       "position": "RB",
       "pprPerGame": 0.2,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 10,
+          "receptions": 1,
+          "receivingYards": 4
+        }
+      },
       "rank": 199,
       "fixture": false
     },
@@ -1887,6 +3581,13 @@
       "nflTeam": "JAX",
       "position": "WR",
       "pprPerGame": 1.1,
+      "regularSeason": {
+        "games": 2,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 11
+        }
+      },
       "rank": 200,
       "fixture": false
     },
@@ -1896,6 +3597,13 @@
       "nflTeam": "JAX",
       "position": "TE",
       "pprPerGame": 0.2,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 7
+        }
+      },
       "rank": 201,
       "fixture": false
     },
@@ -1905,6 +3613,12 @@
       "nflTeam": "PIT",
       "position": "RB",
       "pprPerGame": 0.3,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "rushingYards": 15
+        }
+      },
       "rank": 202,
       "fixture": false
     },
@@ -1914,6 +3628,13 @@
       "nflTeam": "NYG",
       "position": "WR",
       "pprPerGame": 0.5,
+      "regularSeason": {
+        "games": 3,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 4
+        }
+      },
       "rank": 203,
       "fixture": false
     },
@@ -1923,6 +3644,12 @@
       "nflTeam": "CIN",
       "position": "QB",
       "pprPerGame": 0.9,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "passingYards": 23
+        }
+      },
       "rank": 204,
       "fixture": false
     },
@@ -1932,6 +3659,12 @@
       "nflTeam": "BUF",
       "position": "WR",
       "pprPerGame": 0.1,
+      "regularSeason": {
+        "games": 13,
+        "stats": {
+          "rushingYards": 7
+        }
+      },
       "rank": 205,
       "fixture": false
     },
@@ -1941,6 +3674,13 @@
       "nflTeam": "DEN",
       "position": "QB",
       "pprPerGame": 0.4,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "passingYards": 14,
+          "rushingYards": -2
+        }
+      },
       "rank": 206,
       "fixture": false
     },
@@ -1950,6 +3690,12 @@
       "nflTeam": "JAX",
       "position": "QB",
       "pprPerGame": 0.3,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "passingYards": 8
+        }
+      },
       "rank": 207,
       "fixture": false
     },
@@ -1959,6 +3705,13 @@
       "nflTeam": "DET",
       "position": "QB",
       "pprPerGame": 0.1,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "passingYards": 7,
+          "rushingYards": -2
+        }
+      },
       "rank": 208,
       "fixture": false
     },
@@ -1968,6 +3721,10 @@
       "nflTeam": "SF",
       "position": "TE",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 10,
+        "stats": {}
+      },
       "rank": 209,
       "fixture": false
     },
@@ -1993,6 +3750,10 @@
       "nflTeam": "DET",
       "position": "WR",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 1,
+        "stats": {}
+      },
       "rank": 212,
       "fixture": false
     },
@@ -2010,6 +3771,10 @@
       "nflTeam": "PIT",
       "position": "RB",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 2,
+        "stats": {}
+      },
       "rank": 214,
       "fixture": false
     },
@@ -2019,6 +3784,10 @@
       "nflTeam": "CAR",
       "position": "TE",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 8,
+        "stats": {}
+      },
       "rank": 215,
       "fixture": false
     },
@@ -2036,6 +3805,10 @@
       "nflTeam": "SEA",
       "position": "WR",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 6,
+        "stats": {}
+      },
       "rank": 217,
       "fixture": false
     },
@@ -2045,6 +3818,10 @@
       "nflTeam": "CAR",
       "position": "TE",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 1,
+        "stats": {}
+      },
       "rank": 218,
       "fixture": false
     },
@@ -2054,6 +3831,10 @@
       "nflTeam": "SEA",
       "position": "QB",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 1,
+        "stats": {}
+      },
       "rank": 219,
       "fixture": false
     },
@@ -2071,6 +3852,10 @@
       "nflTeam": "PIT",
       "position": "WR",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 9,
+        "stats": {}
+      },
       "rank": 221,
       "fixture": false
     },
@@ -2080,6 +3865,10 @@
       "nflTeam": "MIN",
       "position": "RB",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 4,
+        "stats": {}
+      },
       "rank": 222,
       "fixture": false
     },
@@ -2089,6 +3878,10 @@
       "nflTeam": "SEA",
       "position": "TE",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 2,
+        "stats": {}
+      },
       "rank": 223,
       "fixture": false
     },
@@ -2098,6 +3891,10 @@
       "nflTeam": "CHI",
       "position": "TE",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 1,
+        "stats": {}
+      },
       "rank": 224,
       "fixture": false
     },
@@ -2107,6 +3904,10 @@
       "nflTeam": "PIT",
       "position": "RB",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 6,
+        "stats": {}
+      },
       "rank": 225,
       "fixture": false
     },
@@ -2124,6 +3925,10 @@
       "nflTeam": "CLE",
       "position": "TE",
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 4,
+        "stats": {}
+      },
       "rank": 227,
       "fixture": false
     },
@@ -2133,6 +3938,12 @@
       "nflTeam": "BUF",
       "position": "QB",
       "pprPerGame": -0.2,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "rushingYards": -7
+        }
+      },
       "rank": 228,
       "fixture": false
     },
@@ -2142,6 +3953,13 @@
       "nflTeam": "KC",
       "position": "QB",
       "pprPerGame": -0.8,
+      "regularSeason": {
+        "games": 3,
+        "stats": {
+          "rushingYards": -3,
+          "fumblesLost": 1
+        }
+      },
       "rank": 229,
       "fixture": false
     },
@@ -2152,6 +3970,17 @@
       "position": "RB",
       "inactive": true,
       "pprPerGame": 29.4,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 1337,
+          "rushingTouchdowns": 17,
+          "receptions": 55,
+          "receivingYards": 542,
+          "receivingTouchdowns": 2,
+          "fumblesLost": 2
+        }
+      },
       "rank": 230,
       "fixture": false
     },
@@ -2162,6 +3991,17 @@
       "position": "RB",
       "inactive": true,
       "pprPerGame": 16.5,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 727,
+          "rushingTouchdowns": 11,
+          "receptions": 33,
+          "receivingYards": 267,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 3
+        }
+      },
       "rank": 231,
       "fixture": false
     },
@@ -2172,6 +4012,15 @@
       "position": "RB",
       "inactive": true,
       "pprPerGame": 11.6,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 522,
+          "rushingTouchdowns": 4,
+          "receptions": 29,
+          "receivingYards": 220
+        }
+      },
       "rank": 232,
       "fixture": false
     },
@@ -2182,6 +4031,14 @@
       "position": "TE",
       "inactive": true,
       "pprPerGame": 8.6,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "receptions": 32,
+          "receivingYards": 410,
+          "receivingTouchdowns": 5
+        }
+      },
       "rank": 233,
       "fixture": false
     },
@@ -2192,6 +4049,15 @@
       "position": "TE",
       "inactive": true,
       "pprPerGame": 8.6,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "receptions": 41,
+          "receivingYards": 397,
+          "receivingTouchdowns": 3,
+          "fumblesLost": 2
+        }
+      },
       "rank": 234,
       "fixture": false
     },
@@ -2202,6 +4068,13 @@
       "position": "K",
       "inactive": true,
       "pprPerGame": 7,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "extraPoints": 32,
+          "fieldGoals": 15
+        }
+      },
       "rank": 235,
       "fixture": false
     },
@@ -2212,6 +4085,16 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 3.6,
+      "regularSeason": {
+        "games": 11,
+        "stats": {
+          "rushingYards": 14,
+          "receptions": 12,
+          "receivingYards": 107,
+          "receivingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 236,
       "fixture": false
     },
@@ -2222,6 +4105,17 @@
       "position": "QB",
       "inactive": true,
       "pprPerGame": 12.6,
+      "regularSeason": {
+        "games": 2,
+        "stats": {
+          "passingYards": 355,
+          "passingTouchdowns": 2,
+          "interceptions": 1,
+          "rushingYards": 10,
+          "rushingTouchdowns": 1,
+          "fumblesLost": 1
+        }
+      },
       "rank": 237,
       "fixture": false
     },
@@ -2232,6 +4126,16 @@
       "position": "QB",
       "inactive": true,
       "pprPerGame": 6,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "passingYards": 386,
+          "passingTouchdowns": 3,
+          "interceptions": 2,
+          "rushingYards": 5,
+          "fumblesLost": 1
+        }
+      },
       "rank": 238,
       "fixture": false
     },
@@ -2242,6 +4146,14 @@
       "position": "TE",
       "inactive": true,
       "pprPerGame": 3.3,
+      "regularSeason": {
+        "games": 6,
+        "stats": {
+          "receptions": 6,
+          "receivingYards": 78,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 239,
       "fixture": false
     },
@@ -2252,6 +4164,14 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 3.4,
+      "regularSeason": {
+        "games": 5,
+        "stats": {
+          "receptions": 5,
+          "receivingYards": 58,
+          "receivingTouchdowns": 1
+        }
+      },
       "rank": 240,
       "fixture": false
     },
@@ -2262,6 +4182,13 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 1.7,
+      "regularSeason": {
+        "games": 8,
+        "stats": {
+          "receptions": 5,
+          "receivingYards": 86
+        }
+      },
       "rank": 241,
       "fixture": false
     },
@@ -2272,6 +4199,14 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 1,
+      "regularSeason": {
+        "games": 12,
+        "stats": {
+          "rushingYards": 12,
+          "receptions": 5,
+          "receivingYards": 52
+        }
+      },
       "rank": 242,
       "fixture": false
     },
@@ -2282,6 +4217,13 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 2.8,
+      "regularSeason": {
+        "games": 4,
+        "stats": {
+          "receptions": 5,
+          "receivingYards": 60
+        }
+      },
       "rank": 243,
       "fixture": false
     },
@@ -2292,6 +4234,12 @@
       "position": "QB",
       "inactive": true,
       "pprPerGame": 2.3,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "passingYards": 58
+        }
+      },
       "rank": 244,
       "fixture": false
     },
@@ -2302,6 +4250,13 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 0.2,
+      "regularSeason": {
+        "games": 7,
+        "stats": {
+          "receptions": 1,
+          "receivingYards": 5
+        }
+      },
       "rank": 245,
       "fixture": false
     },
@@ -2366,6 +4321,10 @@
       "position": "WR",
       "inactive": true,
       "pprPerGame": 0,
+      "regularSeason": {
+        "games": 3,
+        "stats": {}
+      },
       "rank": 252,
       "fixture": false
     },
@@ -2385,6 +4344,12 @@
       "position": "QB",
       "inactive": true,
       "pprPerGame": -0.3,
+      "regularSeason": {
+        "games": 1,
+        "stats": {
+          "rushingYards": -3
+        }
+      },
       "rank": 254,
       "fixture": false
     }

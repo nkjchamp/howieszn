@@ -1,3 +1,4 @@
+import { validSeason } from './draftRates.ts';
 import { applyCommand, benchSpots, draftLayout, draftQueueKey, draftRounds, getCurrentDraftTeam, maxBenchSpots } from './index.ts';
 import { createNflLeague } from './nfl.ts';
 import { copy } from './scoring.ts';
@@ -261,7 +262,8 @@ function practiceField(value: unknown): value is NflField {
     && value.teams.every(t => hasFields(t, ['code', 'name', 'conference', 'seed']))
     && Array.isArray(value.players) && value.players.length <= 1000
     && value.players.every((p: Player) => p && typeof p === 'object'
-      && Object.keys(p).every(k => ['id', 'name', 'position', 'nflTeam', 'rank', 'fixture', 'pprPerGame', 'inactive'].includes(k))
+      && Object.keys(p).every(k => ['id', 'name', 'position', 'nflTeam', 'rank', 'fixture', 'pprPerGame', 'regularSeason', 'inactive'].includes(k))
+      && validSeason(p.regularSeason)
       && (p.inactive === undefined || typeof p.inactive === 'boolean')
       && (p.pprPerGame === undefined || Number.isFinite(p.pprPerGame)));
 }

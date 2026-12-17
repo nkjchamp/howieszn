@@ -1,4 +1,4 @@
-import type { Game, LeagueState, Player, Score, ScorePart, ScoringRule, StatKey, Team } from './types.ts';
+import type { Game, LeagueRules, LeagueState, Player, Score, ScorePart, ScoringRule, StatKey, Team } from './types.ts';
 export const STAT_DEFINITIONS: Record<StatKey, {label: string; rule: ScoringRule}> = {
   passingYards: {label:'Passing yards',rule:{enabled:true,value:25,mode:'yardsPerPoint'}},
   passingTouchdowns:{label:'Passing touchdowns',rule:{enabled:true,value:4,mode:'points'}},
@@ -34,7 +34,25 @@ function contribution(raw:number,rule:ScoringRule,fractional:boolean):Fraction {
   if(denominator<0n){n=-n;denominator=-denominator;}
   return fractional?[n,denominator]:[n/denominator,1n];
 }
-function round([n,d]:Fraction):number {const sign=n<0n?-1:1,abs=n<0n?-n:n;return sign*Number((abs*200n+d)/(2n*d))/100;}
+function round([n, d]: Fraction, scale = 100n): number {
+  const sign = n < 0n ? -1 : 1, abs = n < 0n ? -n : n;
+  return sign * Number((abs * 2n * scale + d) / (2n * d)) / Number(scale);
+}
+// Reuse the playoff scoring math on season totals. Divide before rounding
+// so ties at a tenth of a point are consistent, including negative totals.
+export function seasonAverage(player: Player, rules: LeagueRules): number | undefined {
+  const season = player.regularSeason;
+  if (!season) return;
+  let sum: Fraction = [0n, 1n];
+  for (const key of Object.keys(season.stats) as StatKey[]) {
+    const rule = rules.scoring.positions[player.position]?.[key] ?? rules.scoring.base[key];
+    const raw = season.stats[key];
+    if (raw && rule.enabled) sum = add(sum, contribution(raw, rule, rules.fractionalYardage));
+  }
+  const [n, d] = sum;
+  return round([n, d * BigInt(season.games)], 10n) || 0;
+}
+
 export function nflAlive(state:LeagueState,afterRound:number):Set<string>{
   // After the field is confirmed, projected teams that missed the
   // playoffs are already out before Wild Card weekend.

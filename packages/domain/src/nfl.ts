@@ -1,3 +1,4 @@
+import { validSeason } from './draftRates.ts';
 import { DEFAULT_BENCH_SPOTS, isBenchRound, maxBenchSpots } from './bench.ts';
 import { draftPool } from './pool.ts';
 import { fixtureSeats, isManagerCount } from './fixtures.ts';
@@ -26,7 +27,8 @@ function validField(field: NflField) {
     'INVALID_FIELD', 'Each conference needs seven distinct playoff seeds.');
   check(Array.isArray(field.players) && field.players.every(p =>
     p && p.fixture === false && typeof p.name === 'string' && p.name.trim() && typeof p.id === 'string' && p.id.trim()
-    && POSITIONS.includes(p.position) && codes.has(p.nflTeam) && Number.isFinite(p.rank))
+    && POSITIONS.includes(p.position) && codes.has(p.nflTeam) && Number.isFinite(p.rank)
+    && validSeason(p.regularSeason) && (p.pprPerGame === undefined || Number.isFinite(p.pprPerGame)))
     && new Set(field.players.map(p => p.id)).size === field.players.length,
     'INVALID_FIELD', 'Every draftable player needs a unique ID, position and playoff team.');
   const counts = depth(field.players);

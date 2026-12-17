@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Modal, Platform,
+  ActivityIndicator, AppState, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { sharedBenchClosed, startOptions, useLeague } from '@howieszn/client';
+import { sharedBenchClosed, startOptions, useLeague, type DraftSort } from '@howieszn/client';
 import {
-  draftNote, gameLabel, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
+  draftNote, draftRates, gameLabel, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
   benchSpots, draftLayout, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, SLOTS,
   canArrangePool, draftPool, draftQueueKey, poolAssignmentDeadline, remainingPoolSlots,
   canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, draftOrderIssue, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
@@ -20,6 +20,7 @@ import { draftDestination, draftPickIssue, poolSwaps } from './components/draftP
 import { PlayoffBracket } from './components/PlayoffBracket';
 import { readDraftSeats } from './components/draftSeats';
 import { DraftOrder } from './components/DraftOrder';
+import { DraftPlayers, DraftRateDetails } from './components/DraftPlayers';
 import { DraftSchedule } from './components/DraftSchedule';
 import { playerStatus, startCommand, type MoveReview } from './components/rosterMoves';
 import { gameStatus, lineupNotice, personalGames } from './components/personalGames';
@@ -140,6 +141,7 @@ function LeagueApp() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [query, setQuery] = useState('');
   const [position, setPosition] = useState('ALL');
+  const [sort, setSort] = useState<DraftSort>({ key: 'rank', direction: 'ascending' });
   const [showReplay, setShowReplay] = useState(false);
   const [reason, setReason] = useState('');
   const [manualWinner, setManualWinner] = useState('');
@@ -185,11 +187,8 @@ function LeagueApp() {
   const commissioner = state?.managers.find(manager => manager.id === viewerId)?.commissioner || false;
   const blocked = pending || uncertainCommand || status !== 'connected';
   const playerById = useMemo(() => new Map(state?.players.map(player => [player.id, player]) || []), [state?.players]);
-  const drafted = useMemo(() => new Set(state?.draft.picks.map(pick => pick.playerId).filter(Boolean) || []), [state?.draft.picks]);
-  const available = useMemo(() => state?.players.filter(player => !drafted.has(player.id)
-    && (position === 'ALL' || player.position === position)
-    && `${player.name} ${player.nflTeam}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => a.rank - b.rank) || [], [state?.players, drafted, position, query]);
+  const needRates = tab === 'Draft' || sheet?.kind === 'player';
+  const ratings = useMemo(() => state && needRates ? draftRates(state) : null, [state, needRates]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
@@ -530,7 +529,7 @@ function LeagueApp() {
           accessibilityState={{ selected: position === value }} style={[styles.filterChip, position === value && styles.teamChipActive]}>
           <Text style={styles.teamChipText}>{value}</Text></Pressable>)}
       </ScrollView>
-      <Text style={styles.note}>Sample players and ranks · NFL eligibility is unverified</Text>
+      {state.fixture && <Text style={styles.note}>Sample players and ranks · NFL eligibility is unverified</Text>}
     </View>;
   }
   function draft() {
@@ -544,15 +543,11 @@ function LeagueApp() {
         {replayTools()}
       </ScrollView>;
     }
-    return <>{pickTimer()}<FlatList data={available} keyExtractor={player => player.id} contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled" ListHeaderComponent={draftHeader() || undefined}
-      ListFooterComponent={<View style={{ marginTop: 16 }}>{replayTools()}</View>}
-      ListEmptyComponent={<Text style={styles.empty}>No available players match.</Text>}
-      renderItem={({ item }) => <Pressable style={styles.playerRow} accessibilityRole="button" accessibilityLabel={`View ${item.name}, ${item.position}`}
-        onPress={() => openSheet({ kind: 'player', playerId: item.id })}>
-        <Text style={styles.rank}>{item.rank}</Text><View style={styles.flex}><Text style={styles.playerName}>{item.name}</Text><Text style={styles.note}>{item.position} · {item.nflTeam}</Text></View>
-        <Text style={styles.link}>View</Text>
-      </Pressable>} /></>;
+    if (!state || !ratings) return null;
+    return <>{pickTimer()}<DraftPlayers state={state} query={query} position={position}
+      sort={sort} onSort={setSort} ratings={ratings} queue={queueIds}
+      header={draftHeader()} footer={replayTools()}
+      onPlayer={playerId => openSheet({ kind: 'player', playerId })} /></>;
   }
 
   function rosterStatus(player: Player) {
@@ -843,7 +838,8 @@ function LeagueApp() {
         : team?.playerIds.includes(player.id) && !Object.values(team.lineup).includes(player.id);
       return <View style={styles.stack}><Pill>{player.position} · {player.nflTeam}</Pill><Text style={styles.modalTitle}>{player.name}</Text>
         {reserve && <Text style={styles.note}>Bench · This player’s points do not count toward the team score.</Text>}
-        <Text style={styles.bodyMuted}>Sample rank {player.rank} · {formatScore(score.total)} round points</Text>
+        <Text style={styles.bodyMuted}>{state.fixture ? 'Sample rank' : 'Draft rank'} {player.rank}{state.draft.status === 'complete' && ' · ' + formatScore(score.total) + ' round points'}</Text>
+        {ratings && <DraftRateDetails player={player} ratings={ratings} />}
         {score.parts.map((part, index) => <View key={index} style={styles.between}><Text style={styles.body}>{part.label}</Text><Text style={styles.body}>{formatScore(part.points)}</Text></View>)}
         {score.issues.map((issue, index) => <Text key={index} style={styles.note}>{issue}</Text>)}
         {!picked && currentTeam && <Card title="Pick destination"><Text style={styles.playerName}>{destinationName}</Text>
@@ -1077,7 +1073,7 @@ function LeagueApp() {
     <View style={styles.header}><View style={styles.brand}><View style={styles.brandMark}><Text style={styles.brandLetter}>h</Text></View><Text style={styles.brandName}>howieszn</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Connection settings" onPress={() => { setAddressDraft(address); openSheet({ kind: 'connection' }); }}><Text style={[styles.connection, { color: status === 'connected' ? C.green : C.warning }]}>{status}</Text></Pressable>
     </View>
-    <View style={styles.preview}><Text style={styles.previewText}>LOCAL PREVIEW · Fixture sports data · No live NFL feed</Text></View>
+    <View style={styles.preview}><Text style={styles.previewText}>{state?.nfl ? state.nfl.season + ' NFL · ' + (state.nfl.projected ? 'Projected field' : 'Playoff field') : 'LOCAL PREVIEW · Fixture sports data · No live NFL feed'}</Text></View>
     {!sheet && uncertainPrompt()}
     {(error || localError) && !sheet && !uncertainCommand && <View style={styles.errorBanner}><Text style={styles.errorText}>{localError || error?.message}</Text><Pressable accessibilityRole="button" onPress={() => { setLocalError(''); void refresh().catch(() => {}); }}><Text style={styles.link}>Refresh</Text></Pressable></View>}
     {loading && !state ? <View style={styles.center}><ActivityIndicator color={C.green} /><Text style={styles.bodyMuted}>Connecting to your league…</Text></View>
@@ -1121,7 +1117,7 @@ const styles = StyleSheet.create({
   boardRank: { color: C.muted, minWidth: 36, fontSize: 11, fontVariant: ['tabular-nums'] },
   rowButtons: { gap: 8, flexDirection: 'row', flexWrap: 'wrap' }, teamSelector: { gap: 5 }, teamChip: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9 },
   teamChipActive: { backgroundColor: '#eaf2df', borderColor: C.green }, teamChipText: { color: C.ink, fontSize: 12, fontWeight: '600' }, filterChip: { backgroundColor: C.white, borderColor: C.line, borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
-  playerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }, rank: { color: C.muted, fontSize: 11, minWidth: 23 }, playerName: { fontSize: 14, lineHeight: 20, color: C.ink, fontWeight: '600' },
+  rank: { color: C.muted, fontSize: 11, minWidth: 23 }, playerName: { fontSize: 14, lineHeight: 20, color: C.ink, fontWeight: '600' },
   lineupRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderBottomWidth: 1, borderColor: C.line }, slot: { color: C.muted, width: 45, fontSize: 10, fontWeight: '600' },
   mine: { color: C.green }, bracketPlayer: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   matchSide: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }, warning: { fontSize: 12, lineHeight: 18, color: C.warning, backgroundColor: '#fbf2df', padding: 12, borderRadius: 8 },

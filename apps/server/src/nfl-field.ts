@@ -1,4 +1,4 @@
-import type { NflField, Player, Position } from '@howieszn/domain';
+import type { NflField, Player, Position, StatKey } from '@howieszn/domain';
 import snapshot from './nfl-data/field.json' with { type: 'json' };
 
 const releases = 'https://github.com/nflverse/nflverse-data/releases/download';
@@ -60,9 +60,10 @@ type Row = Record<string, string>;
 
 // nflverse publishes these tables one record per line. Preserve quoted commas
 // (including player/college names) and reject truncated or malformed records.
-function records(csv: string, season: number, columns: string[]): Row[] {
+function records(csv: string, season: number, required: string[], optional: string[] = []): Row[] {
   const [head, ...lines] = csv.trim().split(/\r?\n/);
   const header = head.split(',');
+  const columns = [...required, ...optional.filter(column => header.includes(column))];
   const indexes = ['season', ...columns].map(column => header.indexOf(column));
   if (!lines.length || indexes.includes(-1)) throw new Error('Missing nflverse columns');
   return lines.map(line => {
@@ -75,14 +76,42 @@ function records(csv: string, season: number, columns: string[]): Row[] {
   });
 }
 
+// The reference rank remains based on provider totals. Keep the separate
+// scoring inputs so changing a league rule never requires another NFL fetch.
+const offense = {
+  passing_yards: 'passingYards', passing_tds: 'passingTouchdowns', passing_interceptions: 'interceptions',
+  rushing_yards: 'rushingYards', rushing_tds: 'rushingTouchdowns', receptions: 'receptions',
+  receiving_yards: 'receivingYards', receiving_tds: 'receivingTouchdowns',
+  sack_fumbles_lost: 'fumblesLost', rushing_fumbles_lost: 'fumblesLost', receiving_fumbles_lost: 'fumblesLost',
+} as const;
+const kicking = { pat_made: 'extraPoints', fg_made: 'fieldGoals' } as const;
+const defense = { def_sacks: 'sacks', def_interceptions: 'defensiveInterceptions', def_tds: 'defensiveTouchdowns' } as const;
+const athlete = { ...offense, ...kicking };
+// Number('') is zero. Do not publish blank production cells as earned points.
+const numeric = (raw: string) => raw?.trim() ? Number(raw) : NaN;
+
+function seasonStats(row: Row, position: Position) {
+  const stats: Partial<Record<StatKey, number>> = {};
+  // A missing column or blank cell is different from a recorded zero.
+  // Keep the reference average alone if this provider version lacks detail.
+  for (const [column, key] of Object.entries(position === 'DEF' ? defense : athlete)) {
+    const value = numeric(row[column]);
+    if (!Number.isSafeInteger(value) || (value < 0 && !key.endsWith('Yards'))) return;
+    const total = (stats[key] ?? 0) + value;
+    if (!Number.isSafeInteger(total)) return;
+    if (total) stats[key] = total;
+  }
+  return stats;
+}
+
 function roster(teams: Team[], season: number, rosters: string, playerStats: string, teamStats: string) {
   const players: Player[] = [];
   const pool = new Set(teams.map(t => t.code));
   const depth = new Map(teams.map(t => [t.code, new Set<Position>()]));
   const totals = new Map<string, number>();
   const production = records(playerStats, season,
-    ['player_id', 'season_type', 'fantasy_points_ppr', 'pat_made', 'fg_made', 'games']);
-  const defenses = records(teamStats, season, ['team', 'season_type', 'def_sacks', 'def_interceptions', 'def_tds', 'games']);
+    ['player_id', 'season_type', 'fantasy_points_ppr', ...Object.keys(kicking), 'games'], Object.keys(offense));
+  const defenses = records(teamStats, season, ['team', 'season_type', ...Object.keys(defense), 'games']);
   const byPlayer = new Map(production.map(r => [r.player_id, r]));
   const byTeam = new Map(defenses.map(r => [teamCode(r.team), r]));
   const add = (player: Omit<Player, 'rank' | 'fixture'>, row: Row | undefined, points: number) => {
@@ -94,6 +123,8 @@ function roster(teams: Team[], season: number, rosters: string, playerStats: str
         throw new Error('Invalid regular-season production');
       }
       player.pprPerGame = Math.round(10 * points / games) / 10;
+      const stats = seasonStats(row, player.position);
+      if (stats) player.regularSeason = { games, stats };
     }
     totals.set(player.id, points);
     depth.get(player.nflTeam)!.add(player.position);
@@ -111,8 +142,8 @@ function roster(teams: Team[], season: number, rosters: string, playerStats: str
     // The feed also contains league totals under a blank player ID.
     const stats = row.gsis_id ? byPlayer.get(row.gsis_id) : undefined;
     const points = !stats ? 0 : position === 'K'
-      ? Number(stats.pat_made) + 3 * Number(stats.fg_made)
-      : Number(stats.fantasy_points_ppr);
+      ? numeric(stats.pat_made) + 3 * numeric(stats.fg_made)
+      : numeric(stats.fantasy_points_ppr);
     add({
       id: 'espn-' + row.espn_id, name: row.full_name.trim(), nflTeam, position,
       ...(row.status === 'INA' ? { inactive: true } : {}),
@@ -123,7 +154,7 @@ function roster(teams: Team[], season: number, rosters: string, playerStats: str
     if (!stats || !['QB', 'RB', 'TE', 'WR'].every(pos => depth.get(team.code)!.has(pos as Position))) {
       throw new Error('Incomplete NFL roster');
     }
-    const points = Number(stats.def_sacks) + 2 * Number(stats.def_interceptions) + 6 * Number(stats.def_tds);
+    const points = numeric(stats.def_sacks) + 2 * numeric(stats.def_interceptions) + 6 * numeric(stats.def_tds);
     add({ id: 'def-' + team.code, name: team.code + ' Defense', position: 'DEF', nflTeam: team.code }, stats, points);
   }
   if (!['RB', 'WR', 'TE'].every(p => players.filter(x => x.position === p).length >= 16) ||

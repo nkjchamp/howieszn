@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createNflLeague } from '@howieszn/domain';
+import { createNflLeague, draftRates } from '@howieszn/domain';
 import { fallbackField, fetchField } from '../src/nfl-field.ts';
 
 function feeds() {
@@ -69,6 +69,63 @@ test('the 14-team field uses seeded standings, stable box score IDs and full-sea
   assert.equal((await fetchField(2026, request)).projected, true, 'even one unfinished season record keeps the field projected');
 });
 
+function withTotals() {
+  const source = feeds();
+  const { players } = source;
+  players[0] += ',passing_yards,passing_tds,passing_interceptions,rushing_yards,rushing_tds,receptions,receiving_yards,receiving_tds,sack_fumbles_lost,rushing_fumbles_lost,receiving_fumbles_lost';
+  for (let i = 1; i < players.length; i++) {
+    players[i] = players[i].replace(',32,20,', i % 8 === 0 ? ',32,20,' : ',0,0,') + ',0,0,0,0,0,0,0,0,0,0,0';
+  }
+  return source;
+}
+
+test('league scoring inputs use regular-season totals and games without changing rank or full-PPR reference', async () => {
+  const { players, rosters, request } = withTotals();
+  players[1] = '2026,player-1,REG,180,0,0,18,3000,24,8,-9,4,1,16,1,1,2,3';
+  players[2] = '2026,player-2,REG,180,0,0,12,0,0,0,0,0,60,900,5,0,0,0';
+  players[3] = '2026,player-3,REG,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0';
+  rosters.push('2026,DEN,ACT,RB,800,missing,No production');
+  const field = await fetchField(2026, request);
+  const player = (id: string) => field.players.find(p => p.id === id)!;
+  assert.deepEqual(player('espn-1').regularSeason, {
+    games: 18, stats: {
+      passingYards: 3000, passingTouchdowns: 24, interceptions: 8, rushingYards: -9, rushingTouchdowns: 4,
+      receptions: 1, receivingYards: 16, receivingTouchdowns: 1, fumblesLost: 6,
+    },
+  });
+  assert.deepEqual(player('espn-8').regularSeason, { games: 17, stats: { extraPoints: 32, fieldGoals: 20 } });
+  assert.deepEqual(player('def-WSH').regularSeason, { games: 17, stats: { sacks: 21, defensiveInterceptions: 12, defensiveTouchdowns: 1 } });
+  assert.deepEqual(player('espn-3').regularSeason, { games: 2, stats: {} });
+  assert.equal(player('espn-800').pprPerGame, undefined);
+  assert.equal(player('espn-800').regularSeason, undefined);
+  const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
+  const { basis, rates } = draftRates(league);
+  assert.equal(basis, 'league');
+  assert.equal(rates.get('espn-2'), 12.5); // 60 half-point catches, 900 yards, 5 TDs over 12 games.
+  assert.equal(rates.get('espn-3'), 0);
+  assert.equal(rates.has('espn-800'), false);
+  assert.equal(rates.get('espn-8'), 5.4);
+  assert.equal(rates.get('def-WSH'), 3);
+  assert.equal(player('espn-1').rank, 1);
+  assert.equal(player('espn-2').pprPerGame, 15);
+});
+
+test('incomplete scoring inputs keep the reference average and never supply partial league totals', async () => {
+  for (const invalid of ['', ' ', 'NaN', '-3', '0.5']) {
+    const { players, request } = withTotals();
+    players[1] = players[1].slice(0, -1) + invalid;
+    const field = await fetchField(2026, request);
+    const first = field.players.find(p => p.id === 'espn-1')!;
+    assert.equal(first.regularSeason, undefined);
+    assert.equal(first.pprPerGame, 10);
+    const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
+    assert.equal(draftRates(league).basis, 'reference');
+  }
+  const missingReference = feeds();
+  missingReference.players[1] = missingReference.players[1].replace(',180,', ',,');
+  await assert.rejects(fetchField(2026, missingReference.request), /production/);
+});
+
 test('reject invalid responses without publishing an incomplete or mismatched player pool', async () => {
   const invalidSeeds = feeds();
   invalidSeeds.standings.children[1].standings.entries[0].stats[0].value = 1;
@@ -94,11 +151,13 @@ test('the dated offline field is a full draft pool, including fourteen defenses 
     field, id: 'snap', name: 'Offline pool', managerNames: ['One', 'Two'], now: Date.now(),
   });
   assert.equal(league.players.filter(p => p.position === 'DEF').length, 14);
+  assert.equal(draftRates(league).basis, 'league');
   league.players.forEach((p, i) => {
     assert.equal(p.rank, i + 1);
     assert.match(p.id, p.position === 'DEF' ? /^def-[A-Z]{2,3}$/ : /^espn-\d+$/);
     assert.doesNotMatch(p.name, /^Sample/);
     assert.ok(p.pprPerGame === undefined || Number.isFinite(p.pprPerGame));
+    assert.equal(Boolean(p.regularSeason), p.pprPerGame !== undefined);
   });
   field.players.length = 0;
   assert.deepEqual(fallbackField().players, league.players);

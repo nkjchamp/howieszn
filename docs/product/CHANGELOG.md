@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.8 · Sort the draft by fantasy points per game
+
+Every player column now sorts. FPPG shows fantasy points per game during the regular season. Tap a player to see how many games went into the average.
+
+**Try it** In your NFL league, open Draft → View players & queue. Filter to WR and tap FPPG for the highest averages. Tap again for the lowest. Queue two receivers and tap Queue to see your priorities. Tap Rank to restore the original player rankings. Sorting leaves your queue and autopick order alone.
+
+**Good to know** League FPPG uses your scoring rules. The previous PPR/g gave a full point per catch. Howieszn defaults to half a point. If season totals can’t reproduce your rules, you’ll see Reference FPPG. Tap the label to see why. Missing averages show a dash and sort last.
+
+[Open draft](https://howieszn-preview.onrender.com/draft) · [Practice draft](https://howieszn-preview.onrender.com/practice)
+
+[Phone](../validation/draft-sorting/sorted.png) · [Player details](../validation/draft-sorting/details.png) · [Scoring](../validation/draft-sorting/info.png) · [Queue](../validation/draft-sorting/queue.png) · [Desktop](../validation/draft-sorting/desktop-draft.png) · [Completed draft](../validation/draft-sorting/picks.png)
+
 ## 2026-12-17.7 · One pick per manager and a choice of draft order
 
 Shared manager bench and Draft pool now give each manager one seat. With four managers, pick 1.04 ends round one. Pick 2.01 goes to the same manager in Snake or back to seat one in Linear.

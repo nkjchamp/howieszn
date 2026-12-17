@@ -2,7 +2,13 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 346 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 356 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Sortable draft columns and FPPG](16-nfl-leagues.md#sorting-draft-players)
+
+[Draft players](../validation/draft-sorting/sorted.png) sort by rank, displayed name, position, NFL team, FPPG and queue priority. The completed Draft pool shows [pick order](../validation/draft-sorting/picks.png). Averages use league scoring when the regular-season totals support it. [Scoring details](../validation/draft-sorting/info.png) distinguish league rules from reference averages. Missing stats stay last either way.
+
+The full run included 122 domain, 20 client, 123 server, 18 native, 69 web and four launcher checks with no skips. In an isolated HTTPS and PostgreSQL league, two browser sessions followed scoring changes, a WR override, queue priority and live picks. Sorting stayed in place after a remote update. Autopick honored the first queued player. The rehearsal completed 128 picks and verified the private practice averages after a reload. The [desktop room](../validation/draft-sorting/desktop-draft.png) and phone screenshots use the dated sample NFL field. Chromium checks covered widths from 320 to 1910 CSS pixels, the six screenshots and the downloadable checklist. A separate headless native rehearsal exercised both directions on five headers. No physical device or hosted league was used.
 
 ### [One seat per manager and selectable draft order](16-nfl-leagues.md#draft-order)
 

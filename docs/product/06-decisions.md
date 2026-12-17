@@ -44,6 +44,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C36 | Show [game-day lineup gaps, scores and manager standings](16-nfl-leagues.md#game-day). | The bracket decides advancement. The table summarizes all of a manager’s teams. A bench move shows who sits and any position changes before saving. |
 | C37 | Let managers [share a matchup or an entire round](16-nfl-leagues.md#sharing-matchups). | Preview names, scores and the link before sending. Links identify the league and bracket position and carry no sign-in or invitation credentials. |
 | C38 | Give Shared manager bench and Draft pool [one seat per manager](16-nfl-leagues.md#draft-order). Offer Snake by default and Linear for every mode. | Keep the number of players, team ownership and bracket unchanged. Preserve existing drafts and custom team order. This updates C20 and C30. |
+| C39 | Let managers [sort every player column](16-nfl-leagues.md#sorting-draft-players) independently of rank and queue priority. Use league scoring for FPPG wherever season totals support it. | Keep one scoring system across the table, label fallback averages and keep missing values separate from zero. |
 
 ## Private NFL pilot · December 15, 2026
 

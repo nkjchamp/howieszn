@@ -21,7 +21,14 @@ export interface LeagueRules {
   scoring: { base: Record<StatKey, ScoringRule>; positions: Partial<Record<Position, Partial<Record<StatKey, ScoringRule>>>> };
 }
 export interface Manager { id: string; name: string; commissioner: boolean; benchPlayerIds: string[] }
-export interface Player { id: string; name: string; position: Position; nflTeam: string; rank: number; fixture: boolean; inactive?: boolean; pprPerGame?: number }
+export interface Player {
+  id: string; name: string; position: Position; nflTeam: string; rank: number;
+  fixture: boolean; inactive?: boolean;
+  /** Reference points per game. Offense uses full PPR, independent of league settings. */
+  pprPerGame?: number;
+  /** Regular-season production for draft research only. Omit zero counts. */
+  regularSeason?: { games: number; stats: Partial<Record<StatKey, number>> };
+}
 export interface NflField {
   season: number;
   asOf: number;
