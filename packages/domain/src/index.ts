@@ -2,6 +2,8 @@ export { playoffBracket, type BracketGame } from './bracket.ts';
 export * from './types.ts';
 export * from './scoring.ts';
 export * from './bench.ts';
+export * from './draftLayout.ts';
+import { draftLayout, draftTeamIdAt } from './draftLayout.ts';
 import { draftPickCount, isBenchRound, maxBenchSpots } from './bench.ts';
 export { eligibleSlots, fitRoster, fitDraftRoster } from './roster.ts';
 export { draftPool, draftQueueKey, remainingPoolSlots, canFitDraftPlayer, canArrangePool, poolAssignmentDeadline } from './pool.ts';
@@ -20,12 +22,6 @@ import { fixtureGames, fixtureSeats, isManagerCount, newMatchup, SLOTS } from '.
 
 function team(state:LeagueState,id:string):Team {const found=state.teams.find(t=>t.id===id);if(!found)fail('NOT_FOUND','Team not found',{teamId:id});return found;}
 export function getDraftPickIndex(state:LeagueState):number{return state.draft.picks.length;}
-export function draftTeamIdAt(state: LeagueState, index: number): string | null {
-  if (index < 0 || index >= draftPickCount(state)) return null;
-  const order = state.draft.order;
-  const round = Math.floor(index / order.length), seat = index % order.length;
-  return order[round % 2 ? order.length - 1 - seat : seat];
-}
 export function getCurrentDraftTeam(state:LeagueState):Team|null {const id=draftTeamIdAt(state,getDraftPickIndex(state));return id?team(state,id):null;}
 export function currentRoster(state:LeagueState,teamId:string):Player[]{return team(state,teamId).playerIds.map(id=>player(state,id));}
 // Preserve pick order for deterministic slot assignment, even after roster transfers.
@@ -45,6 +41,11 @@ function assertActiveTeam(state:LeagueState,t:Team){check(t.eliminatedRound===nu
 function assertDraftRunning(state:LeagueState){check(state.phase==='draft'&&state.draft.status==='running','DRAFT_NOT_RUNNING','The draft is not accepting picks');}
 function validatedRules(state: LeagueState, rules: LeagueRules, now: number): LeagueRules {
   check(rules&&typeof rules==='object','INVALID_RULE','Rules are required');
+  if (rules.draftStyle === undefined && state.rules.draftStyle !== undefined) {
+    rules = { ...rules, draftStyle: state.rules.draftStyle };
+  }
+  check(rules.draftStyle === undefined || rules.draftStyle === 'snake' || rules.draftStyle === 'linear',
+    'INVALID_RULE', 'Choose a snake or linear draft.');
   // An older client may omit the schedule. Only an explicit null clears it.
   if (rules.draftAt === undefined && state.rules.draftAt !== undefined) {
     rules = { ...rules, draftAt: state.rules.draftAt };
@@ -186,8 +187,8 @@ function configureClock(draft: Draft, seconds: DraftClockSeconds): boolean {
   return true;
 }
 
-// The array index is the first-round seat. Every team occupies exactly one seat,
-// and the draft reverses this same order on even rounds.
+// Team order is also the source of each manager's seat and team rotation.
+// Validate the entire permutation even for a one-seat-per-manager draft.
 export function draftOrderIssue(order: readonly string[], teams: readonly Team[], managers: readonly Manager[]): string | null {
   if (!Array.isArray(order) || order.length !== 16) return 'Fill all 16 draft seats.';
   if (!Array.isArray(teams) || teams.length !== 16) return 'The draft needs 16 teams.';
@@ -328,7 +329,9 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
     }
     removeFromQueues(state.draft, playerId);
   }
-  const index=state.draft.picks.length;state.draft.picks.push({index,round:Math.floor(index/16)+1,teamId,playerId,source});
+  const index = state.draft.picks.length;
+  const round = Math.floor(index / draftLayout(state).width) + 1;
+  state.draft.picks.push({ index, round, teamId, playerId, source });
   if (state.draft.picks.length === draftPickCount(state)) {
     delete state.draft.clock;
     delete state.draft.queueRemovals;
@@ -427,10 +430,11 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       }
       validatedRules(next, next.rules, context.now);
       assertDraftOrder(next, next.draft.order);
+      next.draft.roundSize = draftLayout(next).width;
       next.draft.status = 'running';
       next.phase = 'draft';
       startPickClock(next.draft, context.now);
-      summary = next.rules.draftDestination === 'pool' ? 'Shared draft pools opened' : 'Team-owned snake draft started';
+      summary = (next.rules.draftStyle === 'linear' ? 'Linear' : 'Snake') + ' draft started';
       break;
     case 'draft.pick': {
       assertDraftRunning(next);

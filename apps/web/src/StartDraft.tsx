@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { benchSpots, draftPickCount, draftRounds, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
+import { benchSpots, draftLayout, draftPickCount, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { useDraftNow } from './DraftTime';
 import { localDraftTime } from './draftTimeModel';
@@ -47,6 +47,7 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
   const waiting = draftReady && state.managers.filter(manager => !draftReady.includes(manager.id));
   const field = state.nfl!;
   const pooled = state.rules.draftDestination === 'pool';
+  const { rounds, style, managerRounds } = draftLayout(state);
   const firstTeam = state.teams.find(team => team.id === state.draft.order[0]);
   const first = pooled ? state.managers.find(manager => manager.id === firstTeam?.managerId) : firstTeam;
   return <>
@@ -58,8 +59,9 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
           <strong>{state.managers.length - waiting.length} of {state.managers.length} ready</strong>
           {waiting.length > 0 && <small>Waiting for {waiting.map(manager => manager.name).join(', ')}</small>}
         </div>}
-        <p><strong>{draftRounds(state.rules)} rounds · {draftPickCount(state)} picks</strong><br />
-          Each team drafts six starters{benchSpots(state.rules) > 0 && ` and ${benchSpots(state.rules)} for the bench`}. Only starters score.</p>
+        <p><strong>{style === 'linear' ? 'Linear' : 'Snake'} · {rounds} rounds · {draftPickCount(state)} picks</strong><br />
+          {managerRounds ? 'Each manager' : 'Each team'} picks once per round. {style === 'linear' ? 'The order stays the same.' : 'The order reverses each round.'}</p>
+        <p>Each team gets six starters{benchSpots(state.rules) > 0 && ` and ${benchSpots(state.rules)} bench spots`}. Only starters score.</p>
         <p><strong>{first?.name}</strong> picks first. {state.draft.clock
           ? 'After ' + state.draft.clock.seconds + ' seconds, an automatic pick uses that ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
           : 'There’s no timer. Each manager needs to make their own picks.'}</p>

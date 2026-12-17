@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   DomainError, SLOTS, applyCommand, canArrangePool, canAssignLineup, canFitDraftPlayer, computeMatchup,
   createFixtureLeague, createNflLeague, draftPool, draftPositionLimits, draftQueueKey, draftedRoster,
-  eligibleSlots, getPublicView, poolAssignmentDeadline, remainingPoolSlots, scoreTeam,
+  eligibleSlots, getCurrentDraftTeam, getPublicView, poolAssignmentDeadline, remainingPoolSlots, scoreTeam,
   type Command, type Game, type LeagueState, type ManagerCount, type NflField, type Position,
 } from '../src/index.ts';
 
@@ -56,13 +56,15 @@ function assertDivided(state: LeagueState) {
   }
 }
 
-test('pool mode preserves all snake seats and gives each manager complete starter groups at every league size', () => {
+test('pool mode has one snake seat per manager and gives each manager complete starter groups at every league size', () => {
   for (const count of [2, 4, 8, 16] as const) {
     const state = complete(count);
     assertDivided(state);
-    for (let round = 0; round < 6; round++) {
-      const seats = state.draft.picks.slice(round * 16, round * 16 + 16).map(p => p.teamId);
-      assert.deepEqual(seats, round % 2 ? [...state.draft.order].reverse() : state.draft.order);
+    const order = state.managers.map(m => m.id);
+    for (let round = 1; round <= 96 / count; round++) {
+      const seats = state.draft.picks.filter(p => p.round === round).map(p =>
+        state.teams.find(t => t.id === p.teamId)!.managerId);
+      assert.deepEqual(seats, round % 2 ? order : [...order].reverse());
     }
   }
 });
@@ -163,7 +165,7 @@ test('one private queue follows the manager across seats, expires on time and sk
   const state = send(lobby(4), { type: 'draft.clock', seconds: 30 });
   const key = draftQueueKey(state, 'alex-2');
   assert.equal(key, draftQueueKey(state, 'alex-4'));
-  const [first, second, third, fourth, extra] = state.players.filter(p => p.position === 'QB');
+  const [first, second, third, fourth, extra] = state.players.filter(p => p.position === 'QB').reverse();
   const receiver = state.players.filter(p => p.position === 'WR').at(-1)!;
   const playerIds = [first.id, second.id, third.id, fourth.id, extra.id, receiver.id];
   const queued = send(state, { type: 'draft.queue', teamId: 'alex-3', playerIds });
@@ -173,7 +175,13 @@ test('one private queue follows the manager across seats, expires on time and sk
   let draft = send(queued, { type: 'draft.start' });
   assert.throws(() => send(draft, { type: 'draft.assign', rosters: {} }), DomainError);
   assert.throws(() => send(draft, { type: 'draft.queue', teamId: 'alex-1', playerIds: [] }, 'alex', 30_100), DomainError);
+  function expireOthers() {
+    while (getCurrentDraftTeam(draft)?.managerId !== 'alex' && draft.phase === 'draft') {
+      draft = send(draft, { type: 'draft.expire' }, 'alex', draft.draft.clock!.deadlineAt!);
+    }
+  }
   for (const player of [first, second, third, fourth]) {
+    expireOthers();
     draft = send(draft, { type: 'draft.expire' }, 'alex', draft.draft.clock!.deadlineAt!);
     assert.equal(draft.draft.picks.at(-1)?.playerId, player.id);
     assert.equal(draft.draft.queues[key].includes(player.id), false);
@@ -182,25 +190,22 @@ test('one private queue follows the manager across seats, expires on time and sk
   assert.deepEqual(draft.draft.queues[key], [extra.id, receiver.id]);
   assert.ok(draft.teams.every(t => !t.playerIds.length && !Object.keys(t.lineup).length));
   assert.deepEqual(draftPool(draft, 'alex'), [first, second, third, fourth]);
-  const taken = { type: 'draft.pick', teamId: draft.draft.order[4], playerId: first.id, expectedPickIndex: 4 } as const;
-  assert.throws(() => send(draft, taken, 'jordan', 120_101), DomainError);
-  // Alex has four consecutive turns again at the end of the second round.
-  while (draft.draft.picks.length < 29) {
-    draft = send(draft, { type: 'draft.expire' }, 'alex', draft.draft.clock!.deadlineAt!);
-  }
+  expireOthers();
+  const taken = { type: 'draft.pick', teamId: getCurrentDraftTeam(draft)!.id, playerId: first.id,
+    expectedPickIndex: draft.draft.picks.length } as const;
+  assert.throws(() => send(draft, taken, 'alex', draft.draft.clock!.deadlineAt! - 1), { code: 'PLAYER_UNAVAILABLE' });
+  draft = send(draft, { type: 'draft.expire' }, 'alex', draft.draft.clock!.deadlineAt!);
   assert.equal(draft.draft.picks.at(-1)?.playerId, receiver.id);
 });
 
 test('two picks at the same snake turn may both be quarterbacks if they fit different teams', () => {
   let draft = send(lobby(8), { type: 'draft.start' });
-  for (let i = 0; i < 14; i++) draft = send(draft, { type: 'draft.autopick' });
-  const teamId = draft.draft.order[15];
-  const manager = draft.teams.find(t => t.id === teamId)!.managerId;
-  const available = (position: Position) => draft.players.filter(p =>
-    p.position === position && !draft.draft.picks.some(pick => pick.playerId === p.id));
-  draft = send(draft, { type: 'draft.pick', teamId: draft.draft.order[14], playerId: available('RB')[0].id, expectedPickIndex: 14 }, manager);
-  const [a, b, c] = available('QB');
-  const pick = (playerId: string) => send(draft, { type: 'draft.pick', teamId, playerId, expectedPickIndex: draft.draft.picks.length }, manager);
+  for (let i = 0; i < 7; i++) draft = send(draft, { type: 'draft.autopick' });
+  const { id: teamId, managerId: manager } = getCurrentDraftTeam(draft)!;
+  const [a, b, c] = draft.players.filter(p =>
+    p.position === 'QB' && !draft.draft.picks.some(pick => pick.playerId === p.id));
+  const pick = (playerId: string) => send(draft, { type: 'draft.pick', teamId: getCurrentDraftTeam(draft)!.id,
+    playerId, expectedPickIndex: draft.draft.picks.length }, manager);
   assert.ok(canFitDraftPlayer(draft, teamId, a));
   draft = pick(a.id);
   assert.ok(canFitDraftPlayer(draft, teamId, b));
@@ -233,12 +238,12 @@ test('NFL scarcity protects everyone’s required slots and paused drafts split 
   const scheduled = send(configured, { type: 'nfl.sync', games: [game], stats: [] });
   let draft = send(scheduled, { type: 'draft.start' });
   assert.equal(draftPositionLimits(draft, 'alex-1').has('TE'), false);
-  for (let i = 0; i < 8; i++) draft = send(draft, { type: 'draft.autopick' });
-  assert.equal(draftPositionLimits(draft, 'alex-1').has('TE'), true);
-  assert.equal(draftPositionLimits(draft, 'jordan-1').has('TE'), false);
-  // Alex has 16 consecutive turns across rounds two and three. Eight WR
-  // starters and eight FLEX are legal, but no WR can take SFLEX here.
-  while (draft.draft.picks.length < 40) draft = send(draft, { type: 'draft.autopick' });
+  // Jordan gets the eighth TE on the turn while Alex still needs one.
+  while (draft.draft.picks.length < 15) draft = send(draft, { type: 'draft.autopick' });
+  assert.equal(draftPositionLimits(draft, 'alex-1').has('TE'), false);
+  assert.equal(draftPositionLimits(draft, 'jordan-1').has('TE'), true);
+  // Eight WR starters and eight FLEX are legal, but no WR can take SFLEX here.
+  while (draft.draft.picks.length < 48) draft = send(draft, { type: 'draft.autopick' });
   assert.equal(draftPositionLimits(draft, 'alex-1').has('WR'), true);
   assert.equal(draftPool(draft, 'alex').filter(p => p.position === 'WR').length, 16);
   draft = send(draft, { type: 'draft.pause' });

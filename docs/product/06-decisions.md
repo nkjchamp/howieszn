@@ -43,6 +43,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C35 | Allow commissioners to reopen the last pick while paused with a public reason. | Preserve snake order, each manager’s latest private queue edits and a full turn to pick again. Draft completion and kickoff are final. |
 | C36 | Show [game-day lineup gaps, scores and manager standings](16-nfl-leagues.md#game-day). | The bracket decides advancement. The table summarizes all of a manager’s teams. A bench move shows who sits and any position changes before saving. |
 | C37 | Let managers [share a matchup or an entire round](16-nfl-leagues.md#sharing-matchups). | Preview names, scores and the link before sending. Links identify the league and bracket position and carry no sign-in or invitation credentials. |
+| C38 | Give Shared manager bench and Draft pool [one seat per manager](16-nfl-leagues.md#draft-order). Offer Snake by default and Linear for every mode. | Keep the number of players, team ownership and bracket unchanged. Preserve existing drafts and custom team order. This updates C20 and C30. |
 
 ## Private NFL pilot · December 15, 2026
 

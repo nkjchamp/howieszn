@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Armchair, ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, UsersRound } from 'lucide-react';
-import { benchSpots, draftPickCount, draftRounds, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
+import { benchSpots, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
 import { DraftTime } from './DraftTime';
 import { PoolOverview } from './PoolOverview';
@@ -37,19 +37,19 @@ function DraftMoment({ state, viewerId, navigate, onTeam, practiceAction, mine, 
   const yourTurn = picking?.managerId === viewerId;
   const next = picks.next;
   const pooled = state.rules.draftDestination === 'pool';
-  const pickingName = pooled ? state.managers.find(m => m.id === picking?.managerId)?.name : picking?.name;
+  const { width, rounds, style } = draftLayout(state);
+  const pickingName = pooled || (state.rules.benchAllocation === 'manager' && isBenchRound(state)) ? state.managers.find(m => m.id === picking?.managerId)?.name : picking?.name;
   const title = lobby ? <>Your first pick <em>{next}</em></>
     : draft.status === 'paused' ? 'Draft paused' : yourTurn ? 'You’re on the clock'
     : next ? <>You’re up at <em>{next}</em></> : 'Your picks are in';
   const roundsPerTeam = draftRounds(state.rules);
-  const caption = lobby && pooled ? mine.length * roundsPerTeam + ' picks · One pool · ' + count(mine.length, 'team')
-    : lobby ? count(mine.length, 'team') + ' · ' + mine.length * roundsPerTeam + ' picks · ' + roundsPerTeam + ' rounds'
-    : [pickingName, 'Pick ' + pickLabel(draft.picks.length), draft.picks.length + ' of ' + draftPickCount(state) + ' complete'].filter(Boolean).join(' · ');
+  const caption = lobby ? count(mine.length, 'team') + ' · ' + mine.length * roundsPerTeam + ' picks · ' + rounds + ' rounds'
+    : [pickingName, 'Pick ' + pickLabel(draft.picks.length, width), draft.picks.length + ' of ' + draftPickCount(state) + ' complete'].filter(Boolean).join(' · ');
   const Icon = lobby ? ListOrdered : Radio;
   return <section className="league-moment">
     <div className="moment-heading">
       <div className="moment-kicker"><Icon size={17} aria-hidden="true" />
-        {pooled && lobby ? 'Draft pool' : lobby ? 'Snake draft' : isBenchRound(state) ? 'Bench picks' : 'Draft room'}
+        {lobby ? (style === 'linear' ? 'Linear' : 'Snake') + (pooled ? ' · Draft pool' : ' draft') : isBenchRound(state) ? 'Bench picks' : 'Draft room'}
       </div>
       <h2>{title}</h2>
       <p>{caption}</p>
@@ -77,10 +77,10 @@ function YourTeams({ state, mine, navigate, onTeam, picks }: PersonalHome) {
   return <Panel title="Your teams" className="home-teams" accessory={
     <Button variant="quiet" onClick={() => navigate('teams')}>View teams <ArrowRight size={15} aria-hidden="true" /></Button>}>
     {mine.map((team, index) => {
-      const seat = state.draft.order.indexOf(team.id);
+      const seat = draftSeat(state, team.id);
       const next = picks.byTeam.get(team.id);
       const queued = state.draft.queues[team.id]?.length ?? 0;
-      const status = state.phase === 'setup' ? 'Seat ' + (seat + 1) + ' · ' + queued + ' queued'
+      const status = state.phase === 'setup' ? 'Seat ' + seat + ' · ' + queued + ' queued'
         : state.draft.picks.filter(pick => pick.teamId === team.id && pick.playerId).length + ' drafted';
       return <button type="button" key={team.id} className="home-team" onClick={() => onTeam(team.id)}>
         <Jersey number={index + 1} />

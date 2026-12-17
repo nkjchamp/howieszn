@@ -183,7 +183,7 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
               <strong>{n}</strong>
             </label>)}</div>
             <p className="league-split" aria-live="polite"><UsersRound size={16} aria-hidden="true" /> {allocation(count, rounds)} · {rounds} rounds</p>
-            <p className="league-hint">Each team drafts {SLOTS.length} starters and {benchSpots} {benchSpots === 1 ? 'reserve' : 'reserves'}. You can change the bench size in setup.</p>
+            <p className="league-hint">Each team drafts {SLOTS.length} starters and {benchSpots} {benchSpots === 1 ? 'reserve' : 'reserves'}. In setup, choose your bench size and a snake or linear draft.</p>
           </fieldset>
           <PlayoffField {...data} />
         </>}

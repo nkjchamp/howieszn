@@ -2,7 +2,15 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 323 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 346 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [One seat per manager and selectable draft order](16-nfl-leagues.md#draft-order)
+
+The commissioner can choose Snake or Linear in **Set Up → Draft order**. Shared manager bench and Draft pool use [one slot per manager](../validation/manager-rounds/pool-seats.png). Team bench retains per-team seats. The lobby, personal schedule, practice, live board, turn alerts, undo, bracket, history and CSV follow the same order. Draft start freezes the round size. Earlier drafts without a saved width continue in 16-pick rounds. Previously saved practice runs replay their original turns.
+
+The full run included 118 domain, 16 client, 121 server, 18 native, 69 web and four launcher checks with no skips. Tests completed all 24 combinations of manager count, roster format and draft style. In separate HTTPS and PostgreSQL rehearsals a commissioner moved a friend to fourth, saved the order, reloaded and invited them. The guest joined from a second browser. At pick 2.01 [Snake](../validation/manager-rounds/shared-board.png) returned to that guest for their second team and [Linear](../validation/manager-rounds/pool-board.png) returned to the commissioner’s pool. Each rehearsal verified undo, resume, the history download, the first reserve at 25.01, all 128 picks and all 16 six-player lineups. Screenshots use disposable leagues and a sample projected field.
+
+Additional Chromium checks covered 320 through 1366 CSS pixels. A headless native component test exercised six 128-pick drafts. iOS and Android exports built offline. No physical device or hosted league was used for these rehearsals.
 
 ### [Compare starters and share scores](16-nfl-leagues.md#sharing-matchups)
 

@@ -91,6 +91,39 @@ test('setup validates the entire command, requires commissioner access and permi
   assert.equal((await post('/api/managers/invite', admin, { managerId: 'casey' })).status, 400);
 });
 
+test('both setup commands reject unknown draft styles and client-supplied round sizes atomically', async t => {
+  const { admin, get, command } = await fixture(t);
+  const initial = (await (await get('/api/league', admin)).json() as LeagueEnvelope).state;
+  const setup = { type: 'league.configure', name: 'New name', managerCount: 4, seconds: 60 };
+  for (const payload of [setup, { type: 'rules.update' }]) {
+    for (const change of [
+      ...[null, '', 'Linear', 'snake ', 'auction', false, 1, ['linear'], {}].map(draftStyle => ({ draftStyle })),
+      { roundSize: 4 },
+    ]) {
+      const response = await command(admin, 0, { ...payload, rules: { ...initial.rules, ...change } });
+      assert.equal(response.status, 400);
+      const body = await response.json() as LeagueEnvelope & { error: { code: string } };
+      assert.equal(body.error.code, 'INVALID_REQUEST');
+      assert.deepEqual(body.state, initial);
+    }
+  }
+});
+
+test('a rules update saves linear order across an older settings form and locks it at draft start', async t => {
+  const { admin, get, command } = await fixture(t);
+  const { state } = await (await get('/api/league', admin)).json() as LeagueEnvelope;
+  const rules = { ...state.rules, draftStyle: 'linear' };
+  assert.equal((await command(admin, 0, { type: 'rules.update', rules })).status, 200);
+  const legacy = { type: 'league.configure', name: 'Postseason', managerCount: 4, seconds: 30, rules: state.rules };
+  assert.equal((await command(admin, 1, legacy)).status, 200);
+  assert.equal((await command(admin, 2, { type: 'draft.start' })).status, 200);
+  const late = await command(admin, 3, { type: 'rules.update', rules: { ...rules, draftStyle: 'snake' } });
+  assert.equal(late.status, 400);
+  const body = await late.json() as LeagueEnvelope & { error: { code: string } };
+  assert.equal(body.error.code, 'RULES_LOCKED');
+  assert.equal(body.state.rules.draftStyle, 'linear');
+});
+
 test('the roster assignment endpoint rejects malformed team maps, duplicate picks and spoofed identity', async t => {
   const { admin, command, get } = await fixture(t);
   const { state } = await (await get('/api/league', admin)).json() as LeagueEnvelope;

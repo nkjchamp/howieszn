@@ -14,6 +14,7 @@ export function maxBenchSpots(players: Pick<readonly Player[], 'length'>): numbe
   return Math.max(0, Math.floor(players.length / 16) - SLOTS.length);
 }
 
+/** Picks allocated to each team. For actual draft rounds use draftLayout. */
 export function draftRounds(rules: BenchRule): number {
   return SLOTS.length + benchSpots(rules);
 }

@@ -3,12 +3,12 @@ import { ChevronDown, ChevronRight, LockKeyhole, Minus, PencilLine, Plus, Timer 
 import { benchSpots, draftRounds, DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
 import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
 import type { ProposedPractice } from './practiceOrder';
-import type { Seating } from './draftOrderModel';
+import type { OrderLayout, Seating } from './draftOrderModel';
 import { ScoringReview } from './SetupScoring';
 import { localDraftTime } from './draftTimeModel';
 
 export type Configuration = Extract<Command, { type: 'league.configure' }> & { draftOrder: string[] };
-export const STEPS = ['League details', 'Rosters & Draft', 'Managers', 'Timing', 'Scoring & Ties', 'See a round', 'Review'];
+export const STEPS = ['League details', 'Rosters & Draft', 'Draft order', 'Timing', 'Scoring & Ties', 'See a round', 'Review'];
 export const clockText = (seconds: number) => seconds ? seconds + ' seconds per pick' : 'No pick clock';
 export const allocation = (count: number, rounds: number) => (16 / count) + (count === 16 ? ' team' : ' teams') + ' and ' + (rounds * 16 / count) + ' picks each';
 const seats = [2, 4, 8, 16] as const;
@@ -83,8 +83,8 @@ export function rosterMode(rules: LeagueRules) {
   return modes.find(mode => mode.id === selected)!;
 }
 
-export function RosterStep({ rules, count, limit, onChange }: {
-  rules: LeagueRules; count: ManagerCount; limit: number; onChange: (value: LeagueRules) => void;
+export function RosterStep({ rules, count, layout, limit, onChange }: {
+  rules: LeagueRules; count: ManagerCount; layout: OrderLayout; limit: number; onChange: (value: LeagueRules) => void;
 }) {
   const selected = rosterMode(rules).id;
   const spots = benchSpots(rules);
@@ -92,18 +92,18 @@ export function RosterStep({ rules, count, limit, onChange }: {
   const shared = spots * (16 / count);
   const descriptions = {
     team: 'Draft by team. The winner inherits the losing roster, bench included.',
-    manager: spots && count < 16
-      ? `Draft by team. Share ${shared} reserves across your ${16 / count} teams. Wins add the losing starters.`
-      : 'Draft by team. Share the losing starters across all your teams after a win.',
+    manager: count < 16
+      ? `Rotate through your ${16 / count} teams, one pick per round. ${spots ? 'Share ' + shared + ' reserves. ' : ''}Wins add the losing starters to your bench.`
+      : 'Wins add the losing starters to your manager bench.',
     pool: count === 16
       ? 'With one team per manager, all picks go straight to that team. Each team keeps its own bench.'
-      : `Draft ${rounds * 16 / count} players first. Then build ${16 / count} teams with separate benches.`,
+      : `Pick once per round until you have ${rounds * 16 / count} players. Then build ${16 / count} teams with separate benches.`,
   };
   return <>
     <div className="su-bench">
       <div>
         <h2 id="bench-label">Bench spots per team</h2>
-        <span>{rounds} <span className="su-bench-draft">draft </span>rounds · {rounds * 16} picks</span>
+        <span aria-live="polite">{layout.rounds} <span className="su-bench-draft">draft </span>rounds · {rounds * 16} picks</span>
       </div>
       <div className="su-stepper" role="group" aria-labelledby="bench-label" aria-describedby="bench-note">
         <button type="button" aria-label="Remove a bench spot" disabled={spots === 0}
@@ -113,7 +113,7 @@ export function RosterStep({ rules, count, limit, onChange }: {
           onClick={() => onChange({ ...rules, benchSpots: spots + 1 })}><Plus size={18} aria-hidden="true" /></button>
       </div>
       <p id="bench-note">{spots
-        ? 'After six starter rounds, draft any position for the bench. Only starters score.'
+        ? `From round ${layout.starterRounds + 1}, draft any position for the bench. Only starters score.`
         : 'Draft six starters per team. Benches start empty.'}
         {spots === limit && ` The player pool allows up to ${limit} bench ${limit === 1 ? 'spot' : 'spots'} per team.`}</p>
     </div>
@@ -159,15 +159,15 @@ function useSeatCheck(enabled: boolean) {
   return enabled ? status : 'open';
 }
 
-export function ManagersStep({ fixed, count, savedCount, rules, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
+export function ManagersStep({ fixed, count, savedCount, rules, layout, active, privateRun, onChange, seating, onStyle, onOrder, editorRevision, onPractice }: {
   onPractice: (plan: ProposedPractice) => void;
-  rules: LeagueRules;
+  rules: LeagueRules; layout: OrderLayout; onStyle: (style: OrderLayout['style']) => void;
   editorRevision: number; seating: Seating; onOrder: (order: string[]) => void;
   fixed?: boolean; count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
 }) {
   const check = useSeatCheck(active && !privateRun && !fixed);
   return <>
-    {fixed ? <p className="su-info">The manager count is fixed. Friends can fill open spots with your group link.</p> : <fieldset className="su-choices su-count">
+    {!fixed && <fieldset className="su-choices su-count">
       <legend>How many managers will play?</legend>
       <div>{seats.map(n => <label key={n}>
         <input type="radio" name="count" value={n} aria-label={n + ' managers'} checked={count === n}
@@ -176,11 +176,28 @@ export function ManagersStep({ fixed, count, savedCount, rules, active, privateR
       </label>)}</div>
     </fieldset>}
     <div className="su-share" aria-live="polite">
-      <b>{count} managers · 16 teams</b>
+      <b>{count} managers · 16 teams · {layout.rounds} rounds</b>
       <strong>{allocation(count, draftRounds(rules))}</strong>
     </div>
-    <DraftOrderEditor pooled={rules.draftDestination === 'pool'} benchSpots={benchSpots(rules)}
+    <fieldset className="su-choices su-draft-style">
+      <legend>Draft format</legend>
+      <div>{(['snake', 'linear'] as const).map(style => {
+        const label = style === 'snake' ? 'Snake' : 'Linear';
+        return <label key={style}>
+          <input className="hz-radio" type="radio" name="draft-style" value={style} aria-label={label}
+            aria-describedby={'style-' + style} checked={layout.style === style} onChange={() => onStyle(style)} />
+          <strong>{label}</strong>
+          <span id={'style-' + style}>{style === 'snake' ? 'Reverse each round' : 'Repeat each round'}</span>
+        </label>;
+      })}</div>
+      <p aria-live="polite">
+        <span>Round 1 · <b>1 → {layout.width}</b></span>
+        <span>Round 2 · <b>{layout.style === 'snake' ? layout.width + ' → 1' : '1 → ' + layout.width}</b></span>
+      </p>
+    </fieldset>
+    <DraftOrderEditor rules={rules} layout={layout}
       onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
+    {fixed && <p className="su-info">The manager count is fixed. Friends can fill open spots with your group link.</p>}
     {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
       !fixed && !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;
@@ -218,7 +235,7 @@ export function TimingStep({ value, change }: { value: Configuration; change: (p
   </>;
 }
 
-export function Review({ value, edit, complete, seating }: { seating: Seating; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
+export function Review({ value, edit, complete, seating, layout }: { seating: Seating; layout: OrderLayout; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
   const { name, rules, managerCount, seconds } = value;
   const pooled = rules.draftDestination === 'pool';
   const shared = rules.benchAllocation === 'manager';
@@ -233,16 +250,16 @@ export function Review({ value, edit, complete, seating }: { seating: Seating; v
   return <div className="su-review">
     {row(0, name.trim(), <p>Playoff absorption · 16 teams · 4 playoff rounds</p>)}
     {row(1, 'Rosters & Draft', <>
-      <p><strong>{rosterMode(rules).label}</strong> · {rounds} snake rounds · {rounds * 16} picks</p>
+      <p><strong>{rosterMode(rules).label}</strong> · {layout.rounds} rounds · {rounds * 16} picks</p>
       <p>6 starters · SFLEX, WR, RB, TE, DEF/K, FLEX</p>
       <p>{spots} bench {spots === 1 ? 'spot' : 'spots'} per team{spots > 0 && ' · Any position'}. Only starters score.</p>
       {shared && spots > 0 && managerCount < 16 && <p>Each manager starts with {spots * 16 / managerCount} shared reserves.</p>}
       {pooled && managerCount < 16 && <p>One private queue per manager. Split {rounds * 16 / managerCount} picks across {16 / managerCount} teams after the draft.</p>}
       <p>{shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster, including its bench.'}</p>
     </>)}
-    {row(2, 'Managers', <>
+    {row(2, 'Draft order', <>
       <p>{managerCount} managers · {allocation(managerCount, rounds)}</p>
-      <DraftOrderSummary seating={seating} pooled={pooled} />
+      <DraftOrderSummary seating={seating} pooled={pooled} layout={layout} />
     </>)}
     {row(3, 'Timing', <>
       {rules.draftAt && <p><strong>Scheduled draft</strong> · <time dateTime={new Date(rules.draftAt).toISOString()}>{localDraftTime(rules.draftAt)}</time></p>}

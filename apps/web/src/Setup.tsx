@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Eye, RotateCcw, UserRoundPlus } from 'lucide-react';
-import { benchSpots, draftOrderIssue, draftScheduleCutoff, fixtureSeats, maxBenchSpots, type LeagueState, type ManagerCount } from '@howieszn/domain';
+import { benchSpots, draftLayout, draftOrderIssue, draftScheduleCutoff, fixtureSeats, maxBenchSpots, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import { ScheduleEditor, useDraftNow } from './DraftTime';
 import { draftFields, readDraftTime } from './draftTimeModel';
@@ -30,7 +30,7 @@ function readConfiguration(state: LeagueState): Configuration {
   return {
     type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
     draftOrder: state.draft.order, seconds: state.draft.clock?.seconds ?? 0,
-    rules: { ...state.rules, draftAt: state.rules.draftAt ?? null, draftDestination: state.rules.draftDestination ?? 'team', benchSpots: benchSpots(state.rules),
+    rules: { ...state.rules, draftStyle: state.rules.draftStyle ?? 'snake', draftAt: state.rules.draftAt ?? null, draftDestination: state.rules.draftDestination ?? 'team', benchSpots: benchSpots(state.rules),
       scoring: withoutDuplicateOffRules(state.rules.scoring) },
   };
 }
@@ -83,6 +83,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     return { teams, managers, order: value.draftOrder };
   }, [value.managerCount, value.draftOrder, state.teams, state.managers]);
   const orderError = draftOrderIssue(seating.order, seating.teams, seating.managers);
+  const layout = draftLayout({ ...seating, rules: value.rules, draft: { order: seating.order } });
   const spots = benchSpots(value.rules);
   const limit = maxBenchSpots(state.players);
   const invalidBench = spots > limit;
@@ -102,6 +103,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     value.name.trim() !== base.name && 'name',
     value.managerCount !== base.managerCount && 'managers',
     value.draftOrder.some((id, i) => id !== base.draftOrder[i]) && 'draft order',
+    value.rules.draftStyle !== base.rules.draftStyle && 'draft format',
     value.rules.draftAt !== base.rules.draftAt && 'draft time',
     value.seconds !== base.seconds && 'pick clock',
     mode.id !== rosterMode(base.rules).id && 'game mode',
@@ -112,8 +114,8 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
   ].filter(Boolean);
   const stepNotes = [
     value.name.trim() || 'League name',
-    mode.label + ' · ' + spots + (spots === 1 ? ' spot' : ' spots'),
-    value.managerCount + ' managers · ' + (16 / value.managerCount) + (value.managerCount === 16 ? ' team each' : ' teams each'),
+    (mode.id === 'manager' ? 'Shared bench' : mode.label) + ' · ' + spots + (spots === 1 ? ' spot' : ' spots'),
+    (layout.style === 'linear' ? 'Linear' : 'Snake') + ' · ' + value.managerCount + ' managers',
     timing.issue ? 'Check draft time' : timing.at ? shortTime.format(timing.at) : clockText(value.seconds),
     (value.rules.scoring.base.receptions.enabled ? value.rules.scoring.base.receptions.value + ' PPR' : 'Non-PPR')
       + ' · ' + value.rules.correctionWindowHours + 'h corrections',
@@ -226,7 +228,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
       <p>The draft has started, so these settings are locked. You can try a different setup without changing the league.</p>
       <Button onClick={() => { reset(saved); setTrial(true); setStep(0); top(); }}>Try setup privately</Button>
     </div>}
-    <Review value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} complete={state.draft.status === 'complete'} />
+    <Review value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} layout={draftLayout(state)} complete={state.draft.status === 'complete'} />
   </section>;
 
   return <div className="su-layout">
@@ -291,8 +293,9 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
               </div>}
             </LeagueIdentity>
           </form>}
-          {step === 1 && <RosterStep count={value.managerCount} rules={draft.rules} limit={limit} onChange={rules => change({ rules })} />}
-          {step === 2 && <ManagersStep rules={value.rules} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
+          {step === 1 && <RosterStep count={value.managerCount} rules={draft.rules} layout={layout} limit={limit} onChange={rules => change({ rules })} />}
+          {step === 2 && <ManagersStep rules={value.rules} layout={layout} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
+            onStyle={draftStyle => change({ rules: { ...draft.rules, draftStyle } })}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <>
@@ -308,7 +311,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
             {queueChange && !isPrivate && <p className="su-note">{pooled
               ? 'Saving combines each manager’s queues in team number order and removes duplicates.'
               : 'Saving copies each manager’s draft queue to each of their teams.'}</p>}
-            <Review value={value} seating={seating} edit={go} />
+            <Review value={value} seating={seating} layout={layout} edit={go} />
             {!isPrivate && dirty && <p className="su-note">Saving updates the league for everyone. Invitations and the draft start are separate actions.</p>}
           </>}
         </fieldset>

@@ -1,4 +1,4 @@
-import type { DraftPick, Player } from '@howieszn/domain';
+import type { Draft, DraftPick, LeagueRules, Player } from '@howieszn/domain';
 import { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Seating } from './draftOrderModel';
@@ -13,8 +13,8 @@ interface Props {
   label?: string;
   paused?: boolean;
   resolving?: boolean;
-  pooled?: boolean;
-  benchSpots?: number;
+  rules: Partial<LeagueRules>;
+  draft?: Draft;
 }
 
 // When a manager opens the schedule mid-draft, show their upcoming pick
@@ -30,8 +30,9 @@ function showNextPick(node: HTMLDetailsElement) {
   }
 }
 
-export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving, pooled = false, benchSpots }: Props) {
-  const schedule = buildPickSchedule({ ...seating, benchSpots }, managerId, picks, players);
+export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving, rules, draft }: Props) {
+  const schedule = buildPickSchedule({ ...seating, rules, draft }, managerId, picks, players);
+  const pooled = rules.draftDestination === 'pool';
   const details = useRef<HTMLDetailsElement>(null);
   const floating = picks !== undefined;
   useEffect(() => {
@@ -48,7 +49,7 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
     };
   }, [floating]);
   if (!schedule) return null;
-  const { total, backToBacks, next, rounds } = schedule;
+  const { total, backToBacks, next, rounds, width } = schedule;
   const status = paused ? 'Paused' : resolving ? 'Resolving pick…' : 'Your turn';
   let summary = total + ' picks';
   if (next) {
@@ -73,16 +74,16 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
     <div className="ps-rounds" tabIndex={0} role="region" aria-label={label + ' by round'}>
       {rounds.map(({ round, reverse, bench, turns }) => <div key={round}>
         <div className="ps-heading">
-          <strong>Round {round}{bench && ' · Bench'}</strong><span>Seats {reverse ? '16 → 1' : '1 → 16'}</span>
+          <strong>Round {round}{bench && ' · Bench'}</strong><span>Seats {reverse ? width + ' → 1' : '1 → ' + width}</span>
         </div>
         <ol aria-label={'Round ' + round + ' picks'} role="list">
           {turns.map(({ overall, label: pickLabel, seat, teamLabel, current, result, consecutive }) => <li key={overall}
             aria-current={current ? 'step' : undefined} className={next?.overall === overall ? 'ps-next' : undefined}>
             <b><span className="sr-only">Pick </span>{pickLabel}</b>
             <span className="ps-overall"><span className="sr-only">Overall </span>#{overall}</span>
-            <span>{pooled ? 'Seat ' + seat : teamLabel}</span>
+            <span>{pooled || (bench && rules.benchAllocation === 'manager') ? 'Seat ' + seat : teamLabel}</span>
             <span className="ps-detail">
-              {result ?? (current ? status : pooled ? 'Draft pool' : 'Seat ' + seat)}
+              {result ?? (current ? status : pooled ? 'Draft pool' : bench && rules.benchAllocation === 'manager' ? 'Shared bench' : 'Seat ' + seat)}
               {consecutive && <strong>Back-to-back</strong>}
             </span>
           </li>)}

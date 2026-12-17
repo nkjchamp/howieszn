@@ -1,10 +1,9 @@
 import { leagueQuery } from './leagueUrl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown, Clock3, Copy, Link2, RefreshCw, Share, UserPlus, UserRound } from 'lucide-react';
-import { draftScheduleCutoff, type LeagueState, type Manager } from '@howieszn/domain';
+import { draftLayout, draftScheduleCutoff, type LeagueState, type Manager } from '@howieszn/domain';
 import { localDraftTime } from './draftTimeModel';
 import { Button, Modal } from './controls';
-import { describeOrder } from './draftOrderModel';
 import './managers.css';
 
 interface Access {
@@ -168,7 +167,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
   const draftAt = state.phase === 'setup' && state.rules.draftAt && state.rules.draftAt < (draftScheduleCutoff(state) ?? Infinity)
     ? state.rules.draftAt : null;
   const group = signupManagers && !status?.group?.closed ? status?.group : undefined;
-  const assignments = signupManagers && describeOrder({ teams: state.teams, managers: signupManagers, order: state.draft.order }).groups;
+  const assignments = signupManagers && draftLayout(state).order;
 
   useEffect(() => {
     if (!open || changing) return;
@@ -280,7 +279,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
       <ul>
         {state.managers.map(manager => {
           const teams = state.teams.filter(team => team.managerId === manager.id);
-          const seats = assignments?.find(row => row.manager.id === manager.id)?.seats;
+          const seats = assignments?.flatMap((id, i) => teams.some(team => team.id === id) ? [i + 1] : []);
           const item = access?.find(value => value.managerId === manager.id);
           const expectedClaimed = state.nfl ? !!item?.claimed : undefined;
           const invite = item?.inviteExpiresAt && item.inviteExpiresAt > Date.now() ? item.inviteExpiresAt : null;
@@ -294,7 +293,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
               <div>
                 <h4>{manager.name} <span>· {teams.length} {teams.length === 1 ? 'team' : 'teams'}</span></h4>
                 {seats ? <p className="managers-seats">Draft {seats.length === 1 ? 'seat' : 'seats'} {seats.map((seat, i) =>
-                  <b key={seat.number}>{i > 0 && <span className="sr-only">, </span>}{seat.number}</b>)}</p>
+                  <b key={seat}>{i > 0 && <span className="sr-only">, </span>}{seat}</b>)}</p>
                   : <p>{teams.map(team => team.name.replace(`${manager.name} · `, '')).join(' · ')}</p>}
               </div>
             </div>

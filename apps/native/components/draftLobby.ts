@@ -54,8 +54,8 @@ export function readSchedule({ day, hour, minute, period }: Schedule, now: numbe
   return { at } as const;
 }
 
-export function pickLabel(pick: DraftPick, seats: number) {
-  return pick.round + '.' + String(pick.index % seats + 1).padStart(2, '0');
+export function pickLabel(pick: { index: number; round?: number }, seats: number) {
+  return (pick.round ?? Math.floor(pick.index / seats) + 1) + '.' + String(pick.index % seats + 1).padStart(2, '0');
 }
 
 export interface UndoReview {

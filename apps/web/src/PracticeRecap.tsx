@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, PositionBadge } from './controls';
 import { PoolSplit } from './PoolSplit';
-import { currentRoster, SLOTS, type Command, type LeagueState, type Player } from '@howieszn/domain';
+import { currentRoster, draftLayout, SLOTS, type Command, type LeagueState, type Player } from '@howieszn/domain';
 import { pickLabel } from './pickScheduleModel';
 import './practice-recap.css';
 
@@ -18,6 +18,8 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
   const [selectedId, setSelectedId] = useState('');
   const { order, picks, status } = state.draft;
   const pooled = state.rules.draftDestination === 'pool';
+  const shared = state.rules.benchAllocation === 'manager';
+  const { width, managerRounds } = draftLayout(state);
   const teams = state.teams.filter(team => team.managerId === viewerId);
   if (!pooled) teams.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const team = teams.find(team => team.id === selectedId) ?? teams[0];
@@ -27,9 +29,12 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
   const roster = currentRoster(state, team.id);
   const lineup = team.lineup;
   const starters = new Set(Object.values(lineup));
-  const bench = roster.filter(player => !starters.has(player.id));
+  const bench = shared
+    ? state.managers.find(manager => manager.id === viewerId)!.benchPlayerIds.map(id => state.players.find(player => player.id === id)!)
+    : roster.filter(player => !starters.has(player.id));
   const turns = picks.filter(pick => pooled
-    ? pick.playerId !== null && team.playerIds.includes(pick.playerId) : pick.teamId === team.id);
+    ? pick.playerId !== null && team.playerIds.includes(pick.playerId)
+    : shared ? teams.some(t => t.id === pick.teamId) : pick.teamId === team.id);
   const manual = turns.filter(pick => pick.playerId !== null && pick.source === 'manager').length;
   const passes = turns.filter(pick => pick.playerId === null);
 
@@ -38,7 +43,7 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
     return <li key={player?.id ?? slot}>
       <div className="recap-slot">
         <b>{slot}</b>
-        {pick && <span>Pick {pickLabel(pick.index)}</span>}
+        {pick && <span>Pick {pickLabel(pick.index, width)}</span>}
       </div>
       {player ? <>
         <strong>{player.name}</strong>
@@ -63,11 +68,11 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
         <div>
           {teams.length > 1 ? (
             <select className="hz-select" aria-label="Recap team" value={team.id} onChange={event => setSelectedId(event.target.value)}>
-              {teams.map(t => <option key={t.id} value={t.id}>{t.name}{!pooled && ' · Seat ' + (order.indexOf(t.id) + 1)}</option>)}
+              {teams.map(t => <option key={t.id} value={t.id}>{t.name}{!pooled && !managerRounds && ' · Seat ' + (order.indexOf(t.id) + 1)}</option>)}
             </select>
           ) : <strong>{team.name} · Seat {order.indexOf(team.id) + 1}</strong>}
-          <p className="recap-counts">You picked {manual} · Auto {roster.length - manual}</p>
-          {passes.length > 0 && <p className="recap-passes">Passed on {passes.map(pick => pickLabel(pick.index)).join(', ')}</p>}
+          <p className="recap-counts">{shared && teams.length > 1 && 'All teams · '}You picked {manual} · Auto {turns.length - passes.length - manual}</p>
+          {passes.length > 0 && <p className="recap-passes">Passed on {passes.map(pick => pickLabel(pick.index, width)).join(', ')}</p>}
         </div>
         <div className="recap-actions">
           <Button variant="accent" onClick={onReplay}><RotateCcw size={15} aria-hidden="true" />Draft again</Button>
@@ -78,8 +83,8 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
         <ul aria-label={`Starting lineup for ${team.name}`}>
           {SLOTS.map(slot => row(slot, roster.find(p => p.id === lineup[slot])))}
         </ul>
-        {bench.length > 0 && <ul className="recap-bench" aria-label={`Bench for ${team.name}`}>
-          {bench.map(player => row('Bench', player))}
+        {bench.length > 0 && <ul className="recap-bench" aria-label={shared ? 'Shared bench' : `Bench for ${team.name}`}>
+          {bench.map(player => row(shared ? 'Shared bench' : 'Bench', player))}
         </ul>}
       </div>
     </section>

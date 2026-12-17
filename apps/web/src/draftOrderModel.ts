@@ -1,4 +1,6 @@
-import { draftOrderIssue, type Manager, type Team } from '@howieszn/domain';
+import { draftOrderIssue, type draftLayout, type Manager, type Team } from '@howieszn/domain';
+
+export type OrderLayout = ReturnType<typeof draftLayout>;
 
 export interface Seat {
   number: number;
@@ -46,9 +48,7 @@ export function swapSeats(order: string[], first: number, second: number) {
 
 // Groups are ordered by first appearance. Move a manager into another group's
 // positions, shifting the intervening groups and keeping each team's relative order.
-export function moveManager(groups: ManagerSeats[], from: number, to: number) {
-  const next = groups.slice();
-  next.splice(to, 0, ...next.splice(from, 1));
+function rankManagers(groups: ManagerSeats[], next: ManagerSeats[]) {
   const order: string[] = [];
   groups.forEach((group, rank) => {
     group.seats.forEach(({ number }, index) => {
@@ -56,4 +56,17 @@ export function moveManager(groups: ManagerSeats[], from: number, to: number) {
     });
   });
   return order;
+}
+
+export function moveManager(groups: ManagerSeats[], from: number, to: number) {
+  const next = groups.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  return rankManagers(groups, next);
+}
+
+// Reset just the visible manager ranking, retaining custom team sequences
+// when the commissioner switches between draft modes.
+export function defaultManagerOrder(groups: ManagerSeats[], managers: Manager[]) {
+  const byId = new Map(groups.map(group => [group.manager.id, group]));
+  return rankManagers(groups, managers.map(manager => byId.get(manager.id)!));
 }

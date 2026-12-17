@@ -54,7 +54,7 @@ export function claimSpot(state: LeagueState, access: ManagerAccess[], invite: G
   now: number, hash: string, name: string) {
   groupStatus(state, access, invite, now, hash ?? '');
   // Respect prefilled names when possible. Otherwise follow manager order,
-  // independent of any custom ordering of the 16 draft seats.
+  // independent of the commissioner’s draft order.
   const key = nameKey(name);
   const match = state.managers.find(entry => nameKey(entry.name) === key);
   const next = access.find(entry => open(entry) && (!match || entry.managerId === match.id));

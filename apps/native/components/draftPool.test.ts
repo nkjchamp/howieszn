@@ -57,7 +57,8 @@ test('native pool exchanges show the same bench and starter assignments the leag
   const { state } = draft(2);
   const complete = applyCommand(state, { type: 'fixture.draftRemaining' }, context);
   const from = complete.teams[0];
-  assert.equal(draftDestination(complete, from, 7), 'Alex’s pool · Bench');
+  assert.equal(draftDestination(complete, from, 24), 'Alex’s pool');
+  assert.equal(draftDestination(complete, from, 25), 'Alex’s pool · Bench');
   const outgoing = from.playerIds.find(id => !Object.values(from.lineup).includes(id))!;
   const choices = poolSwaps(complete, 'alex', context.now, outgoing);
   assert.ok(choices.some(swap => swap.incomingSlot === 'Bench' && swap.outgoingSlot === 'Bench'));

@@ -49,11 +49,11 @@ Open Home and choose **Create league**. Pick a manager count that includes you. 
 
 ## Set up the league on web
 
-Choose **Set Up** inside the selected league to adjust its name, bench, order, timing and scoring. In [Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters), set the number of [bench spots per team](docs/product/16-nfl-leagues.md#bench-spots). New leagues default to two. Six starter rounds come first, followed by one round per spot. Every position is eligible for the bench and only starters score. **See a round** uses sample players and your proposed scoring to show a playoff result. **Review** lets you edit each group. **Save setup** applies changes together. You can leave the screen and return in the same open app. Reloading before saving can lose edits.
+Choose **Set Up** inside the selected league to adjust its name, bench, order, timing and scoring. In [Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters), set the number of [bench spots per team](docs/product/16-nfl-leagues.md#bench-spots). New leagues default to two. Each team gets six starters before the reserve picks begin. Every position is eligible for the bench and only starters score. **See a round** uses sample players and your proposed scoring to show a playoff result. **Review** lets you edit each group. **Save setup** applies changes together. You can leave the screen and return in the same open app. Reloading before saving can lose edits.
 
 Choose the manager count and names at creation. The demo can resize until invitations, manager sessions or saved queues lock its seats. Once drafting starts, use **Try setup privately** to explore another configuration. Managers can always read the saved rules.
 
-Open **Draft order** under **Set Up → Managers**. Keep the evenly spaced default or tap any two seats to exchange their teams. **Manager order** moves all of a manager’s seats together. **Review → Save setup** shares the order with the league before the draft. Each team keeps its manager, private queue and playoff matchup. Everyone can check their seats in the draft lobby.
+Open **Set Up → [Draft order](https://howieszn-preview.onrender.com/setup/order)**. Snake reverses each round by default. Linear repeats the first-round order. [Shared manager bench and Draft pool](docs/product/16-nfl-leagues.md#draft-order) have one seat per manager. Set a manager’s rank to move them. Team bench has 16 seats. Tap two to exchange teams or move a manager’s seats together. **Review → Save setup** shares the order with the league before the draft. Players in Draft pool use one private queue per manager. Reordering seats preserves every team’s owner and playoff matchup. Everyone can check their seats in the draft lobby.
 
 In **Scoring & Ties**, a position follows Base again when you edit its rule back to the same setting. Turning off **NFL team wins** for QB clears the badge if Base is off. If Base is on, the badge shows that QB is excluded. Choose **Use base rule** to include QB again.
 
@@ -72,7 +72,7 @@ The native app still targets the development API. Use mobile web for invitations
 
 [Open practice](https://howieszn-preview.onrender.com/practice) or choose **Practice draft** on **League home**. Commissioners and invited managers can both play. Managers should use the browser where they joined.
 
-1. **My seats** uses the saved draft order. Expand the round schedule to see your team numbers and picks. For a quick draft, choose **One team** and seat 16 for back-to-back picks at 1.16 and 2.01. With two bench spots, **Four teams** gives you 32 picks across eight rounds. Try **Draft pool** to queue for all four teams together, then **Finish draft → Finish practice → Arrange teams** to swap and save a private split.
+1. **My league** uses the saved draft order and format. Expand the round schedule to see your team numbers and picks. For a quick draft, choose **One team**, Snake and seat 16 for back-to-back picks at 1.16 and 2.01. With two bench spots, **Four teams** gives you 32 picks across eight Team bench rounds or 32 Shared manager bench or Draft pool rounds. Try **Draft pool** to queue for all four teams together, then **Finish draft → Finish practice → Arrange teams** to swap and save a private split.
 2. Tap a player to review and confirm a pick. Simulated opponents draft between your turns. **Autopick** uses the first eligible player in the active queue, then the best eligible draft rank.
 3. Use **Undo pick** to try another strategy or **Finish draft** to see your lineup and the full board. **Draft again** varies the opponents' choices.
 
@@ -105,7 +105,7 @@ npm run build
 npm run export:native
 ```
 
-The automated suite has **200 checks** across domain rules, the web draft order editor, pick schedules, practice, release checklists, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
+The automated suite covers domain rules, the web draft order editor, pick schedules, practice, release checklists, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.
 

@@ -3,7 +3,10 @@ export type Slot = 'SFLEX' | 'WR' | 'RB' | 'TE' | 'DEF/K' | 'FLEX';
 export type ManagerCount = 2 | 4 | 8 | 16;
 export type StatKey = 'passingYards' | 'passingTouchdowns' | 'interceptions' | 'rushingYards' | 'rushingTouchdowns' | 'receptions' | 'receivingYards' | 'receivingTouchdowns' | 'fumblesLost' | 'extraPoints' | 'fieldGoals' | 'sacks' | 'defensiveInterceptions' | 'defensiveTouchdowns' | 'nflTeamWins';
 export interface ScoringRule { enabled: boolean; value: number; mode: 'points' | 'yardsPerPoint' }
+export type DraftStyle = 'snake' | 'linear';
 export interface LeagueRules {
+  /** Snake reverses on even rounds. Linear repeats the initial order. */
+  draftStyle?: DraftStyle;
   /** Optional meeting time in epoch milliseconds. The commissioner still starts the draft. */
   draftAt?: number | null;
   /** Legacy leagues draft straight to each team. The pool is divided once, before play. */
@@ -37,6 +40,8 @@ export interface DraftClock {
   remainingMs: number | null;
 }
 export interface Draft {
+  /** Frozen at start. Older drafts have one pick per team. */
+  roundSize?: number;
   status: 'lobby' | 'running' | 'paused' | 'complete';
   order: string[];
   picks: DraftPick[];

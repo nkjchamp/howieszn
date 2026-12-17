@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Trophy } from 'lucide-react';
 import {
-  benchSpots, SLOTS, bracketCodes, bracketSections, draftNote, gameLabel, gameTitle, matchLabel,
+  benchSpots, draftLayout, draftSeat, bracketCodes, bracketSections, draftNote, gameLabel, gameTitle, matchLabel,
   sectionGames, sourceLabel, teamMarker, type BracketSection, type BracketGame, type LeagueState,
 } from '@howieszn/domain';
 import { Button, Panel } from './controls';
@@ -222,6 +222,7 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
   const pooled = state.rules.draftDestination === 'pool';
   const beforeDraft = game.round === 1;
   const reserves = benchSpots(state.rules);
+  const { starterRounds } = draftLayout(state);
   const sources = rounds[game.round - 2];
   const first = (game.number - 1) * 2;
   return <div className="bt-preview">
@@ -233,7 +234,7 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
         <div className="matchup-score">
           {game.teams.map((team, i) => <div key={i}>
             <h2>{team?.name ?? sourceLabel(game, i)}</h2>
-            {team && <span>{team.managerId === viewerId && 'Your team · '}{beforeDraft ? lobby ? 'Seat ' + (state.draft.order.indexOf(team.id) + 1) : draftNote(state, team) : 'Advanced'}</span>}
+            {team && <span>{team.managerId === viewerId && 'Your team · '}{beforeDraft ? lobby ? 'Seat ' + draftSeat(state, team.id) : draftNote(state, team) : 'Advanced'}</span>}
           </div>)}
         </div>
       </div>
@@ -244,7 +245,7 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
           <div className="bt-picks">{game.teams.map(team => team && <div key={team.id}><h3>{team.name}</h3>
             {state.draft.picks.filter(pick => pick.teamId === team.id && pick.playerId).map(({ playerId: id, round }) => {
               const player = state.players.find(p => p.id === id);
-              return player && <p key={id}>{player.name} <small>{player.position} · {player.nflTeam}{round > SLOTS.length && ' · Bench'}</small></p>;
+              return player && <p key={id}>{player.name} <small>{player.position} · {player.nflTeam}{round > starterRounds && (state.rules.benchAllocation === 'manager' ? ' · Shared bench' : ' · Bench')}</small></p>;
             })}
             {!team.playerIds.length && <p>Waiting for first pick</p>}
           </div>)}</div>}

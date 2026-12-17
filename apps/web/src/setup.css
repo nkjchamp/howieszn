@@ -199,8 +199,14 @@
 .su-rule svg, .su-timer svg { margin-right: 8px; vertical-align: -3px; color: var(--green); }
 .su-rule + .su-info { margin-top: 0; }
 .su-share { padding: var(--space-lg) 0; display: grid; gap: 2px; }
+.su-share:first-child { padding-top: 0; }
 .su-share b { font-size: 12px; color: var(--green); }
 .su-share strong { font: 700 25px/1.2 var(--display); letter-spacing: -.01em; }
+.su-draft-style > div { gap: var(--space-sm); }
+.su-draft-style label { padding: 11px var(--space-md); gap: 2px; }
+.su-draft-style label:has(:checked) strong { color: var(--green); }
+.su-draft-style p { display: flex; flex-wrap: wrap; gap: 5px 20px; color: var(--muted); font-size: 13px; margin: 10px 0 var(--space-lg); }
+.su-draft-style b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .su-review section { padding: 16px 0; overflow-wrap: anywhere; }
 .su-review section:last-child { padding-bottom: 0; }
 .su-review section + section { border-top: 1px solid var(--line); }
@@ -247,7 +253,9 @@
   .su-format strong { font-size: 22px; }
   .su-format li { font: 700 clamp(11px, 2.7vw, 13px)/1.25 var(--display); }
   .su-format li svg { top: 6px; }
-  .su-choices:not(.su-count) > div { grid-template-columns: 1fr; gap: var(--space-sm); }
+  .su-choices:not(.su-count, .su-draft-style) > div { grid-template-columns: 1fr; gap: var(--space-sm); }
+  .su-draft-style label { padding: 10px; }
+  .su-draft-style label span { font-size: 12px; }
   .su-modes label { padding: 10px var(--space-md); }
   .su-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .su-slots > div { padding: var(--space-md); gap: 3px; }

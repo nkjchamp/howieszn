@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { benchSpots, draftPool, draftQueueKey, draftRounds, type LeagueState } from '@howieszn/domain';
+import { benchSpots, draftLayout, draftPool, draftQueueKey, draftRounds, type LeagueState } from '@howieszn/domain';
 import { Button, Panel } from './controls';
 import { PickSchedule } from './PickSchedule';
 import './pool-overview.css';
@@ -18,7 +18,7 @@ export function PoolOverview({ state, viewerId, openPool }: OverviewProps) {
   const total = mine.length * draftRounds(state.rules);
   const drafted = draftPool(state, viewerId).length;
   const queued = draft.queues[draftQueueKey(state, mine[0].id)]?.length ?? 0;
-  const seats = draft.order.flatMap((id, i) => mine.some(team => team.id === id) ? [i + 1] : []);
+  const seats = draftLayout(state).order.flatMap((id, i) => mine.some(team => team.id === id) ? [i + 1] : []);
   return <Panel title="Your draft pool" className="pool-overview" accessory={openPool &&
     <Button variant="quiet" onClick={openPool}>View pool <ArrowRight size={15} aria-hidden="true" /></Button>}>
     <div className="pool-overview-body">
@@ -33,7 +33,7 @@ export function PoolOverview({ state, viewerId, openPool }: OverviewProps) {
       <p className="pool-seats">{seats.length > 1 ? 'Your seats' : 'Your seat'} · {seats.join(', ')}</p>
       <PickSchedule seating={{ teams: state.teams, managers: state.managers, order: draft.order }}
         managerId={viewerId} picks={state.phase === 'draft' ? draft.picks : undefined}
-        players={state.players} paused={draft.status === 'paused'} pooled benchSpots={reserves} />
+        players={state.players} paused={draft.status === 'paused'} rules={state.rules} draft={draft} />
     </div>
   </Panel>;
 }

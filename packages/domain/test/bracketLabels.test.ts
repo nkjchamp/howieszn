@@ -38,7 +38,7 @@ test('pregame notes follow custom draft order and show pool progress on every te
   const drafting = applyCommand(state, { type: 'draft.start' }, ctx);
   const pick = applyCommand(drafting, { type: 'draft.autopick' }, ctx);
   assert.equal(draftNote(pick, second), 'Seat 1 · 1 of 24 drafted to pool');
-  assert.equal(draftNote(pick, first), 'Seat 5 · 1 of 24 drafted to pool');
+  assert.equal(draftNote(pick, first), 'Seat 1 · 1 of 24 drafted to pool');
   assert.equal(draftNote(pick, state.teams[1]), 'Seat 2 · 0 of 24 drafted to pool');
 });
 

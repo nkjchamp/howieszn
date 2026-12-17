@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.7 · One pick per manager and a choice of draft order
+
+Shared manager bench and Draft pool now give each manager one seat. With four managers, pick 1.04 ends round one. Pick 2.01 goes to the same manager in Snake or back to seat one in Linear.
+
+**Try it** In Set Up → Rosters & Draft, choose Shared manager bench or Draft pool. Open Draft order, switch between Snake and Linear and watch the round two preview. Move a manager to seat four. Choose Practice as to try the order privately, or Review → Save setup to use it in your league.
+
+**Good to know** Snake is the default. Team bench keeps one seat per team. With four managers and two reserves per team, all formats give you 32 picks. Drafts already underway keep their original rounds.
+
+[Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters) · [Draft order](https://howieszn-preview.onrender.com/setup/order) · [Practice draft](https://howieszn-preview.onrender.com/practice)
+
+[Roster options](../validation/manager-rounds/shared-rosters.png) · [Snake](../validation/manager-rounds/shared-order.png) · [Linear](../validation/manager-rounds/pool-order.png) · [Manager order](../validation/manager-rounds/pool-seats.png) · [Snake board](../validation/manager-rounds/shared-board.png) · [Linear board](../validation/manager-rounds/pool-board.png)
+
 ## 2026-12-17.6 · Compare starters and share a matchup
 
 See both teams side by side, tap a position to check the scoring math and send a matchup or a full round to your group chat. You can preview all four rounds before the draft.

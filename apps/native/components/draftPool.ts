@@ -1,11 +1,11 @@
 import {
-  benchSpots, canArrangePool, canFitDraftPlayer, draftPositionLimits, fitDraftRoster, isBenchRound, SLOTS,
+  benchSpots, canArrangePool, canFitDraftPlayer, draftLayout, draftPositionLimits, fitDraftRoster, isBenchRound, SLOTS,
   type Command, type LeagueState, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 
 export function draftDestination(state: LeagueState, seat: Team, round?: number) {
   // The board uses the recorded round, even after a reserve moves into a lineup.
-  const bench = round === undefined ? isBenchRound(state) : round > SLOTS.length;
+  const bench = round === undefined ? isBenchRound(state) : round > draftLayout(state).starterRounds;
   const name = state.managers.find(owner => owner.id === seat.managerId)?.name;
   if (state.rules.draftDestination === 'pool') {
     const pool = name ? name + '’s pool' : 'Draft pool';

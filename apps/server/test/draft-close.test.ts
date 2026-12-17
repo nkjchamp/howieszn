@@ -117,7 +117,14 @@ for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late 
       assert.deepEqual(final.draft.picks.slice(0, 3).map(p => p.playerId), ['player-1', 'player-3', 'player-2']);
       assert.equal(final.draft.picks[0].source, 'manager');
       assert.ok(final.draft.picks.slice(1).every(p => p.source === 'autopick' && p.playerId));
-      assert.deepEqual(final.draft.picks.slice(16, 32).map(p => p.teamId), final.draft.order.toReversed());
+      if (shared || scenario === 'shared pools') {
+        assert.deepEqual(final.draft.picks.slice(0, 6).map(p => [p.round, p.teamId]), [
+          [1, 'alex-1'], [1, 'jordan-1'], [2, 'jordan-2'], [2, 'alex-2'], [3, 'alex-3'], [3, 'jordan-3'],
+        ]);
+        assert.equal(final.draft.picks.at(-1)?.round, 64);
+      } else {
+        assert.deepEqual(final.draft.picks.slice(16, 32).map(p => p.teamId), final.draft.order.toReversed());
+      }
       assert.equal(final.audit.at(-1)?.actorId, 'system');
       if (scenario === 'shared pools') {
         for (const team of final.teams) {

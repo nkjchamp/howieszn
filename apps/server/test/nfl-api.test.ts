@@ -327,6 +327,45 @@ test('draft permissions, custom order and private changes survive restart withou
   assert.deepEqual(await unaffected, { type: 'changed', revision: 2 });
 });
 
+for (const draftStyle of ['snake', 'linear'] as const) {
+  test('four-manager ' + draftStyle + ' draft enforces the round-two opener after server restart', async t => {
+    const f = await fixture(t);
+    const admin = await f.signIn();
+    const created = await f.post('/api/leagues', admin, { ...registration, managerNames: ['Alba', 'Noor', 'Jai', 'Paz'] });
+    assert.equal(created.status, 201);
+    const { id } = await created.json() as { id: string };
+    const manager = cookie(await f.redeem(id, await f.invite(admin, id)));
+    const { state } = await f.read(admin, id);
+    // Deliberately group each manager's teams together in the saved order.
+    // First appearance sets manager rank. Each manager gets one pick per round.
+    const rank = draftStyle === 'snake' ? ['sam', 'alex', 'casey', 'jordan'] : ['jordan', 'sam', 'alex', 'casey'];
+    const draftOrder = rank.flatMap(owner => state.teams.filter(t => t.managerId === owner).map(t => t.id));
+    const mode = draftStyle === 'snake' ? { benchAllocation: 'manager' } : { draftDestination: 'pool' };
+    const rules = { ...state.rules, ...mode, draftStyle };
+    const setup = { type: 'league.configure', name: state.name, managerCount: 4, seconds: 0, rules, draftOrder };
+    assert.equal((await f.command(id, admin, 0, setup)).status, 200);
+    assert.equal((await f.command(id, manager, 1, { type: 'rules.update', rules })).status, 403);
+    assert.equal((await f.command(id, admin, 1, { type: 'draft.start' })).status, 200);
+    for (let i = 0; i < 4; i++) {
+      assert.equal((await f.command(id, admin, 2 + i, { type: 'draft.autopick' })).status, 200);
+    }
+    await f.close();
+    const restarted = await f.start();
+    const { state: resumed } = await restarted.read(manager);
+    assert.equal(resumed.rules.draftStyle, draftStyle);
+    assert.deepEqual(resumed.draft.order, draftOrder);
+    assert.deepEqual(resumed.draft.picks.map(p => [p.round, p.teamId]), rank.map(owner => [1, owner + '-1']));
+    const pick = { type: 'draft.pick', teamId: 'jordan-2', playerId: qb.id, expectedPickIndex: 4 };
+    assert.equal((await restarted.command(id, admin, 6, pick)).status, 403);
+    assert.equal((await restarted.command(id, manager, 6, { ...pick, teamId: 'jordan-1' })).status, 400);
+    assert.equal((await restarted.command(id, manager, 6, pick)).status, 200);
+    const { state: updated } = await restarted.read(admin, id);
+    assert.equal(updated.draft.picks[4].round, 2);
+    assert.equal(updated.draft.picks[4].teamId, 'jordan-2');
+    assert.equal(updated.draft.picks[4].playerId, qb.id);
+  });
+}
+
 test('draft check-ins are explicit, room-local, transient and independent of league revisions', async t => {
   const f = await fixture(t);
   const admin = await f.signIn();

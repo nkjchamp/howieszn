@@ -53,3 +53,19 @@ test('a proposed bench count follows the custom seats into a private draft', () 
   assert.deepEqual(done.state.draft.picks.slice(-16).map(pick => pick.teamId), order);
   assert.ok(done.state.teams.every(team => team.playerIds.length === 9));
 });
+
+test('the proposed style and shared format determine the preview, team rotation and private practice', () => {
+  const { managers, teams, draft } = fixtureSeats(4);
+  const order = draft.order.slice().reverse();
+  const plan = practiceOrder({ teams, managers, order }, 'alex', 2, { draftStyle: 'linear', benchAllocation: 'manager' })!;
+  const preview = practicePreview(plan);
+  assert.deepEqual(preview.seats, [4]);
+  assert.equal(preview.draftPlan.rounds, 32);
+  const run = startPractice({ ...plan, seed: 18 });
+  const done = playPractice(run, { type: 'fixture.draftRemaining' }, run.state.revision);
+  const mine = done.state.draft.picks.filter(pick => pick.teamId.startsWith('alex-'));
+  assert.equal(mine.length, 32);
+  assert.ok(mine.every(pick => pick.index % 4 === 3));
+  assert.deepEqual(mine.slice(0, 4).map(pick => pick.teamId), ['alex-4', 'alex-3', 'alex-2', 'alex-1']);
+  assert.deepEqual(practicePreview({ teams: 4, seat: 2, draftDestination: 'pool' }).seats, [2]);
+});

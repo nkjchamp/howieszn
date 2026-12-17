@@ -102,7 +102,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
   const backLabel = proposal ? 'Back to setup' : 'Back to league';
   if (!draft) return <main>
     {warning}{alert}
-    <PracticeSetup nfl={field} benchSpots={spots} leaguePooled={league?.rules.draftDestination === 'pool'}
+    <PracticeSetup nfl={field} benchSpots={spots} leagueRules={league?.rules}
       onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
     {replacement && <Modal title="Replace your practice draft?" onClose={() => setReplacement(null)}>
       <div className="modal-body">This tab already has a practice draft. Starting a new one clears its picks and queues. Your league stays unchanged.</div>

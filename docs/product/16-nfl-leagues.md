@@ -7,7 +7,7 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 ## First game with friends
 
 1. Name the league, choose 2, 4, 8 or 16 managers including yourself and enter your name. You are the commissioner. The manager count is fixed at creation. Each manager gets the same number of teams and picks. You can leave your friends’ names blank.
-2. Use **Set Up** to change the default 90-second clock, custom order, scoring or way to play. Under **Rosters & Draft**, set your [bench spots](#bench-spots) and choose Team bench (default), Shared manager bench or [Draft pool](#draft-pool). Each of the 16 teams occupies a unique seat. The snake draft reverses every round. Settings save separately from invitations.
+2. Use **Set Up** to change the default 90-second clock, custom order, scoring or way to play. Under **Rosters & Draft**, set your [bench spots](#bench-spots) and choose Team bench (default), Shared manager bench or [Draft pool](#draft-pool). In [Draft order](#draft-order), choose Snake or Linear and set the seats. Settings save separately from invitations.
 3. In **Invite managers**, choose **Create group link**. Copy it or use the share sheet to send the same link to your group chat. Friends enter a display name and tap **Join league** in the browser they plan to draft in. They need no commissioner password. Watch the remaining spots and draft seats update as friends join.
 4. Open **Draft → View players & queue**. Draft pool gives you one private queue for all your seats. The other formats give you one queue per team. **Practice draft** lets a manager try the current pool and their own seats against simulated opponents without making league picks. A private practice draft keeps the original player snapshot until a new practice starts.
 5. Check who has joined and who is [ready to draft](#draft-night), then start the draft. Pick six starters per team, then draft reserves. With two bench spots that takes 128 turns across the league. A timeout takes the first legal player in the active queue and falls back to the remaining eligible player with the highest draft rank. The clock continues when browsers close. A paused draft can change the timer. With the clock off the commissioner can confirm one automatic pick for an absent manager.
@@ -15,6 +15,23 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 7. On [game day](#game-day), use **Teams** to set starters before kickoff. Tap a matchup to inspect its score. Once every game in a round has a complete final box score, the commissioner confirms each result and opens the next round. If points tie, more surviving NFL starters wins. A remaining tie needs a commissioner decision and recorded reason.
 8. After a win, check inherited players. **Review swaps** suggests reserves for empty slots, eliminated players and byes. It preserves players still in play and can move flex starters to free a slot. **Use swaps** previews the changes in the editor. **Save lineup** publishes them. Review current injury news independently.
 9. After the last result, choose **Crown champion**. The season remains available for review. Start a separate league without clearing the old draft, scores or history.
+
+## Draft order
+
+Open **Set Up → [Draft order](https://howieszn-preview.onrender.com/setup/order)**. The commissioner can choose either format for any roster mode. [Snake](../validation/manager-rounds/shared-order.png) reverses the order each round and is the default. [Linear](../validation/manager-rounds/pool-order.png) repeats it. Here’s how four manager seats work.
+
+| Format | Round 1 | Round 2 | Round 3 |
+| --- | --- | --- | --- |
+| [Snake](../validation/manager-rounds/shared-board.png) | 1 → 2 → 3 → 4 | 4 → 3 → 2 → 1 | 1 → 2 → 3 → 4 |
+| [Linear](../validation/manager-rounds/pool-board.png) | 1 → 2 → 3 → 4 | 1 → 2 → 3 → 4 | 1 → 2 → 3 → 4 |
+
+- **Shared manager bench** gives each manager one pick per round. Starter picks rotate through your teams in their saved order. With four teams, your first four picks go to your first, second, third and fourth teams. Pick five goes back to your first team. Each team keeps its queue. Reserve picks go to your shared bench.
+- **Draft pool** gives each manager one pick per round and a single queue. You can arrange the players into teams after the draft.
+- **Team bench** keeps 16 seats per round. Swap two seats to adjust individual teams, or move a manager’s seats together.
+
+Use the [rank selector or arrows](../validation/manager-rounds/pool-seats.png) to move a manager. Everyone else shifts to keep every seat filled exactly once. Switching from individual team seats uses each manager’s first appearance for their rank and preserves their teams’ relative order. Your playoff bracket stays the same.
+
+Preview the first two rounds and expand the personal pick schedule. **Practice as** rehearses the order privately. Return to setup before reloading to keep unsaved changes. **Review → Save setup** publishes it. The format locks when the draft starts. Running, paused and completed drafts and previously saved practice runs retain their original sequence.
 
 ## Draft night
 
@@ -70,14 +87,14 @@ A published winner appears in the next round immediately. The commissioner still
 
 Before drafting, open your league and choose **Set Up → [Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters)**. Use the [minus and plus controls](../validation/bench/spots.png) to change **Bench spots per team**. Check the new totals, then choose **Review → Save setup**. Only the commissioner can save changes. Drafting locks this setting, including during a pause.
 
-| Spots per team | Snake rounds | League picks | Your picks with four teams |
-| --- | --- | --- | --- |
-| 0 | 6 | 96 | 24 |
-| 1 | 7 | 112 | 28 |
-| 2 (default) | 8 | 128 | 32 |
-| 3 | 9 | 144 | 36 |
+| Spots per team | Team bench rounds | Shared or pool rounds with four managers | League picks | Picks per manager with four teams |
+| --- | --- | --- | --- | --- |
+| 0 | 6 | 24 | 96 | 24 |
+| 1 | 7 | 28 | 112 | 28 |
+| 2 (default) | 8 | 32 | 128 | 32 |
+| 3 | 9 | 36 | 144 | 36 |
 
-The first six rounds fill starting slots. Starting with pick 7.01, [any remaining player or defense](../validation/bench/confirm.png) can go on the bench, even if that position is already filled. Custom seat order, queues, timers and automatic picks continue through the extra rounds. [Practice](../validation/bench/practice.png) uses the selected bench size.
+The first 96 picks fill starting slots. With reserves, the bench starts at pick 7.01 in Team bench or 25.01 in a four-manager Shared manager bench or Draft pool league. From then on, [any remaining player or defense](../validation/bench/confirm.png) can go on the bench, even if that position is already filled. Custom seat order, queues, timers and automatic picks continue through the extra rounds. [Practice](../validation/bench/practice.png) uses the selected bench size.
 
 - **Team bench** keeps each reserve with the team that drafted them.
 - **Shared manager bench** combines each manager’s reserves. With four teams and two spots each, you have [eight shared reserves](../validation/bench/shared.png).
@@ -85,13 +102,13 @@ The first six rounds fill starting slots. Starting with pick 7.01, [any remainin
 
 Only starters contribute points or count toward the surviving-starters tiebreaker. To start a reserve, open **Teams**, choose the starter to replace, select an eligible reserve and save the lineup before the applicable lock. Winning a matchup can grow your bench beyond its starting size.
 
-The maximum leaves enough players for all 16 teams to complete every round. If a field update makes the saved setting too large, reduce it before starting. A new league with fewer than 128 available players starts with as many complete bench rounds as it can support, up to two. Leagues and practice drafts created before this setting keep their original six rounds until the commissioner changes an undrafted league or you start a new practice with different settings.
+The maximum leaves enough players for all 16 teams to complete every round. If a field update makes the saved setting too large, reduce it before starting. A new league with fewer than 128 available players starts with as many complete bench rounds as it can support, up to two. Leagues and practice drafts created before this setting keep six picks per team until the commissioner changes an undrafted league or you start a new practice with different settings.
 
 ## Draft pool
 
 Pick for all your teams first. Decide who plays together when you know everyone you drafted.
 
-1. Before the draft, the commissioner selects **Set Up → Rosters & Draft → Draft pool → Review → Save setup**. The snake order and custom seats stay the same. With four managers and two bench spots per team, you have 32 picks across four seats. You can take two quarterbacks in a row if both fit across your teams.
+1. Before the draft, the commissioner selects **Set Up → Rosters & Draft → Draft pool → Review → Save setup**. Choose Snake or Linear in **Draft order**. With four managers and two bench spots per team, you have one seat and 32 picks across 32 rounds. You can take two quarterbacks in a row if both fit across your teams.
 2. Use **Teams** to see your picks and remaining slots. Each manager has one private queue. The draft checks that everyone can still fill their starting positions.
 3. After the last pick, every team gets six eligible starters and the selected number of reserves. The suggested split spreads projected Wild Card byes across teams and balances early and late picks. A player on a bye still earns zero that round. You can keep the suggestion without opening the app.
 4. In **Teams → Arrange teams**, tap a player and choose a swap. Only swaps that keep both teams legal appear. Flex slots can adjust automatically. Use **Undo** or **Save teams**. Each player belongs to exactly one team. Changes refill the starters on the teams you change and preserve the others.

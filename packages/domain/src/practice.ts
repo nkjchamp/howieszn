@@ -1,14 +1,15 @@
-import { applyCommand, benchSpots, draftQueueKey, draftRounds, getCurrentDraftTeam, maxBenchSpots } from './index.ts';
+import { applyCommand, benchSpots, draftLayout, draftQueueKey, draftRounds, getCurrentDraftTeam, maxBenchSpots } from './index.ts';
 import { createNflLeague } from './nfl.ts';
 import { copy } from './scoring.ts';
 import { createFixtureLeague, FEATURED_PLAYER_COUNT, fixtureSeats, isManagerCount } from './fixtures.ts';
 import { DomainError } from './types.ts';
-import type { Command, LeagueState, ManagerCount, NflField, Player, Position } from './types.ts';
+import type { Command, LeagueRules, LeagueState, ManagerCount, NflField, Player, Position } from './types.ts';
 
 // The manager and team indexes refer to the original fixture arrays, starting
 // at zero. Swapping seats preserves team numbers without copying league data.
-export type PracticeOrder = { managerCount: ManagerCount; managerIndex: number; order: number[]; benchSpots?: number };
-export type PracticeLayout = ({ teams: 1 | 4; seat: number; benchSpots?: number } | PracticeOrder) & { draftDestination?: 'pool' };
+type PracticeRules = Pick<LeagueRules, 'benchSpots' | 'draftStyle'> & { benchAllocation?: 'manager' };
+export type PracticeOrder = { managerCount: ManagerCount; managerIndex: number; order: number[] } & PracticeRules;
+export type PracticeLayout = (({ teams: 1 | 4; seat: number } & PracticeRules) | PracticeOrder) & { draftDestination?: 'pool' };
 export type PracticeConfig = PracticeLayout & { seed: number };
 type PracticeInput = Extract<Command, { type: 'draft.pick' | 'draft.queue' | 'draft.autopick' | 'fixture.draftRemaining' | 'draft.assign' }>;
 export type PracticeDraft = {
@@ -40,6 +41,14 @@ function integerIn(value: unknown, min: number, max: number) {
 }
 
 function validConfig(value: unknown): value is PracticeConfig {
+  if (value && typeof value === 'object' && 'draftStyle' in value) {
+    const { draftStyle, ...layout } = value;
+    return (draftStyle === 'snake' || draftStyle === 'linear') && validConfig(layout);
+  }
+  if (value && typeof value === 'object' && 'benchAllocation' in value) {
+    const { benchAllocation, ...layout } = value;
+    return benchAllocation === 'manager' && !('draftDestination' in layout) && validConfig(layout);
+  }
   if (value && typeof value === 'object' && 'benchSpots' in value) {
     const { benchSpots, ...layout } = value;
     return integerIn(benchSpots, 0, Number.MAX_SAFE_INTEGER) && validConfig(layout);
@@ -130,6 +139,10 @@ function simulate(state: LeagueState, viewerId: string, seed: number, finish = f
 }
 
 export function startPractice(options: PracticeConfig, field?: NflField): PracticeDraft {
+  return createPractice(options, field, false);
+}
+
+function createPractice(options: PracticeConfig, field: NflField | undefined, legacyPool: boolean): PracticeDraft {
   if (!validConfig(options)) throw new DomainError('INVALID_PRACTICE', 'Choose a valid manager and draft order.');
   const config = { ...options };
   if ('order' in config) config.order = [...config.order];
@@ -147,7 +160,12 @@ export function startPractice(options: PracticeConfig, field?: NflField): Practi
   }
   fixture.rules.benchSpots = benchSpots(config);
   delete fixture.draft.clock;
+  if (config.draftStyle) fixture.rules.draftStyle = config.draftStyle;
+  if (config.benchAllocation) fixture.rules.benchAllocation = config.benchAllocation;
   if (config.draftDestination === 'pool') fixture.rules.draftDestination = 'pool';
+  // Earlier pooled practices used all 16 seats each round. Replay those exact
+  // turns so saved manual picks and queued selections still belong to the user.
+  if (legacyPool) fixture.draft.roundSize = 16;
   if ('order' in config) fixture.draft.order = config.order.map(index => fixture.teams[index].id);
   if (!field) fixture.players = practiceRanks(fixture.players);
   const viewerId = fixture.managers[managerIndex].id;
@@ -225,9 +243,10 @@ export function undoPractice(draft: PracticeDraft): PracticeDraft {
 export function savePractice({ config, inputs, state }: PracticeDraft): string {
   // Preserve ranks and the exact pool even when the standings change between
   // visits. Never save a league, manager identity or shared draft history.
-  const saved = JSON.stringify(state.nfl
-    ? { version: 2, config, inputs, field: { ...state.nfl, players: state.players } }
-    : { version: 1, config, inputs });
+  const version = draftLayout(state).managerRounds ? 3 : state.nfl ? 2 : 1;
+  const saved = JSON.stringify({ version, config, inputs,
+    ...(state.nfl && { field: { ...state.nfl, players: state.players } }),
+  });
   if (saved.length > MAX_SAVE_LENGTH || inputs.length > maxInputs(config)) {
     throw new DomainError('PRACTICE_TOO_LARGE', 'This practice draft is too large to save in this tab.');
   }
@@ -254,13 +273,15 @@ export function restorePractice(serialized: string): PracticeDraft | null {
   try {
     const saved: unknown = JSON.parse(serialized);
     let field: NflField | undefined;
-    if (hasFields(saved, ['version', 'config', 'inputs', 'field']) && saved.version === 2 && practiceField(saved.field)) {
+    if (hasFields(saved, ['version', 'config', 'inputs', 'field']) && (saved.version === 2 || saved.version === 3) && practiceField(saved.field)) {
       field = saved.field;
-    } else if (!hasFields(saved, ['version', 'config', 'inputs']) || saved.version !== 1) return null;
+    } else if (!hasFields(saved, ['version', 'config', 'inputs']) || (saved.version !== 1 && saved.version !== 3)) return null;
     const config = saved.config;
     if (!validConfig(config) || !Array.isArray(saved.inputs)
       || saved.inputs.length > maxInputs(config) || !saved.inputs.every(input => validInput(input, config))) return null;
-    let draft = startPractice(config, field);
+    const legacyPool = saved.version !== 3 && config.draftDestination === 'pool';
+    let draft = createPractice(config, field, legacyPool);
+    if ((saved.version === 3) !== draftLayout(draft.state).managerRounds) return null;
     for (const input of saved.inputs) draft = playPractice(draft, input, draft.state.revision);
     return draft;
   } catch {

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ArrowDownUp, Check, ChevronDown, LockKeyhole } from 'lucide-react';
-import { SLOTS, canArrangePool, draftPickCount, draftRounds, draftedRoster, draftTeamIdAt, nflAlive } from '@howieszn/domain';
+import { SLOTS, canArrangePool, draftLayout, draftPickCount, draftRounds, draftSeat, draftedRoster, draftTeamIdAt, nflAlive } from '@howieszn/domain';
 import type { LeagueState, Player, Slot, Team } from '@howieszn/domain';
 import { Button, Modal } from './controls';
+import { pickLabel } from './pickScheduleModel';
 import { planLineup } from './lineupPlan';
 import './lineup-guide.css';
 
@@ -48,17 +49,19 @@ export function LineupChoice({ player, locked, editable, note }: {
 }
 
 export function DraftPath({ state, team }: { state: LeagueState; team: Team }) {
-  const seat = state.draft.order.indexOf(team.id);
+  const seat = draftSeat(state, team.id);
+  const { width, starterRounds } = draftLayout(state);
   const picks = Array.from({ length: draftPickCount(state) }, (_, i) => i)
     .filter(index => draftTeamIdAt(state, index) === team.id);
   return <div className="lg-path">
-    <div><h2>Draft picks</h2><span>Seat {seat + 1}</span></div>
-    <ol>{picks.map((index, round) => {
+    <div><h2>Draft picks</h2><span>Seat {seat}</span></div>
+    <ol>{picks.map(index => {
+      const round = Math.floor(index / width) + 1;
       const pick = state.draft.picks[index];
       const player = pick?.playerId && state.players.find(p => p.id === pick.playerId);
       return <li key={index} data-current={index === state.draft.picks.length && state.phase === 'draft'}>
-        <span>{round < SLOTS.length ? 'Round ' + (round + 1) : 'Bench ' + (round + 1 - SLOTS.length)}</span>
-        <strong>{player ? player.name : pick ? 'Passed' : 'Pick ' + (index + 1)}</strong>
+        <span>{round > starterRounds ? 'Bench' : 'Pick'} {pickLabel(index, width)}</span>
+        <strong>{player ? player.name : pick ? 'Passed' : '#' + (index + 1) + ' overall'}</strong>
         {pick && <Check aria-hidden="true" size={15} />}
       </li>;
     })}</ol>

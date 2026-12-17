@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
-import { fixtureSeats } from '@howieszn/domain';
-import { describeOrder, moveManager, swapSeats } from '../src/draftOrderModel.ts';
+import { draftLayout, draftTeamIdAt, fixtureSeats } from '@howieszn/domain';
+import { defaultManagerOrder, describeOrder, moveManager, swapSeats } from '../src/draftOrderModel.ts';
 
 test('every pair of first-round seats can trade places and swap back at every supported count', () => {
   for (const count of [2, 4, 8, 16] as const) {
@@ -41,5 +41,37 @@ test('incomplete, overlapping or foreign assignments show an issue instead of a 
     assert.ok(layout.issue);
     assert.deepEqual(layout.seats, []);
     assert.deepEqual(layout.groups, []);
+  }
+});
+
+test('manager seats match the draft, including a custom team rotation after the ranking is reset', () => {
+  for (const count of [2, 4, 8, 16] as const) {
+    const { teams, managers, draft } = fixtureSeats(count);
+    const order = swapSeats(swapSeats(draft.order, 1, 16), 2, 9);
+    const { groups } = describeOrder({ teams, managers, order });
+    const moved = moveManager(groups, 0, count - 1);
+    const after = describeOrder({ teams, managers, order: moved });
+    const restored = defaultManagerOrder(after.groups, managers);
+    assert.deepEqual(describeOrder({ teams, managers, order: restored }).groups.map(group => group.manager), managers);
+    for (const sequence of [order, moved, restored]) {
+      const { groups: visible } = describeOrder({ teams, managers, order: sequence });
+      for (const mode of [{ draftDestination: 'pool' }, { benchAllocation: 'manager' }] as const) {
+        for (const draftStyle of ['linear', 'snake'] as const) {
+          const state = { teams, managers, draft: { order: sequence }, rules: { ...mode, draftStyle, benchSpots: 2 } };
+          const layout = draftLayout(state);
+          assert.equal(layout.width, count);
+          assert.equal(layout.rounds, 128 / count);
+          assert.equal(layout.starterRounds, 96 / count);
+          assert.deepEqual(layout.order, visible.map(group => group.seats[0].team.id));
+          visible.forEach((group, seat) => {
+            const original = groups.find(row => row.manager.id === group.manager.id)!;
+            original.seats.forEach(({ team }, round) => {
+              const position = draftStyle === 'snake' && round % 2 ? count - seat - 1 : seat;
+              assert.equal(draftTeamIdAt(state, round * count + position), team.id);
+            });
+          });
+        }
+      }
+    }
   }
 });

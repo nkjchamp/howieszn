@@ -1,6 +1,6 @@
 import { Bell, BellRing, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { getCurrentDraftTeam, type LeagueState } from '@howieszn/domain';
+import { draftLayout, getCurrentDraftTeam, type LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { pickLabel } from './pickScheduleModel';
 import { usePickExpired } from './PickClock';
@@ -35,6 +35,7 @@ export function DraftAlerts({ state, viewerId, connected, serverOffsetMs, onDraf
   const popup = useRef<Notification | null>(null);
   const { status, clock, picks } = state.draft;
   const expired = usePickExpired(status === 'running' && clock?.deadlineAt != null ? clock.deadlineAt - serverOffsetMs : null);
+  const { width } = draftLayout(state);
   const turn = status === 'running' && !expired && getCurrentDraftTeam(state)?.managerId === viewerId ? picks.length : null;
   const available = typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function';
   const canPlay = typeof AudioContext !== 'undefined';
@@ -83,14 +84,14 @@ export function DraftAlerts({ state, viewerId, connected, serverOffsetMs, onDraf
     if (desktop && document.hidden) {
       try {
         popup.current?.close();
-        popup.current = new Notification('Your turn to draft', { body: 'Howieszn · Pick ' + pickLabel(turn), silent: sound });
+        popup.current = new Notification('Your turn to draft', { body: 'Howieszn · Pick ' + pickLabel(turn, width), silent: sound });
         popup.current.onclick = () => { window.focus(); onDraft(); popup.current?.close(); };
       } catch {
         setDesktop(false);
         setMessage('The browser couldn’t show a notification. Check your permissions.');
       }
     }
-  }, [connected, turn, sound, desktop, onDraft]);
+  }, [connected, turn, sound, desktop, onDraft, width]);
 
   const active = sound || desktop;
   const Icon = active ? BellRing : Bell;
@@ -120,7 +121,7 @@ export function TurnBanner({ state, viewerId, connected, serverOffsetMs, onDraft
   const { status, clock, picks } = state.draft;
   const expired = usePickExpired(status === 'running' && clock?.deadlineAt != null ? clock.deadlineAt - serverOffsetMs : null);
   const mine = connected && status === 'running' && !expired && getCurrentDraftTeam(state)?.managerId === viewerId;
-  const label = pickLabel(picks.length);
+  const label = pickLabel(picks.length, draftLayout(state).width);
   useEffect(() => {
     if (!mine) return;
     const title = document.title;

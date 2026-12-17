@@ -17,7 +17,8 @@ async function arrange(open: () => Promise<LeagueStore | PostgresLeagueStore>) {
     await store.issueInvite('jordan', 'invite', now() + 60_000);
     await store.redeemInvite('invite', 'browser', now() + 60_000);
     await store.command({
-      commandId: 'rules', expectedRevision: 0, command: { type: 'rules.update', rules: { ...rules, draftDestination: 'pool', benchSpots: 3 } },
+      commandId: 'rules', expectedRevision: 0,
+      command: { type: 'rules.update', rules: { ...rules, draftDestination: 'pool', draftStyle: 'linear', benchSpots: 3 } },
     });
     await store.command({ commandId: 'start', expectedRevision: 1, command: { type: 'draft.start' } });
     await store.command({ commandId: 'finish', expectedRevision: 2, command: { type: 'fixture.draftRemaining' } });
@@ -47,7 +48,10 @@ async function arrange(open: () => Promise<LeagueStore | PostgresLeagueStore>) {
     const state = await restored.load();
     assert.equal(state.revision, accepted.expectedRevision + 1);
     assert.equal(state.rules.benchSpots, 3);
+    assert.equal(state.rules.draftStyle, 'linear');
     assert.equal(state.draft.picks.length, 144);
+    assert.equal(state.draft.picks.at(-1)?.round, 36);
+    assert.deepEqual(state.draft.picks.slice(4, 8).map(p => p.teamId), ['alex-2', 'jordan-2', 'sam-2', 'casey-2']);
     assert.deepEqual(state.draft.arrangedBy, ['jordan']);
     for (const [id, roster] of Object.entries(accepted.command.rosters)) {
       const team = state.teams.find(t => t.id === id)!;

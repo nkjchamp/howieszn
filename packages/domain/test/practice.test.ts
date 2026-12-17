@@ -401,3 +401,47 @@ test('pool practice restores only legal team assignments and never changes older
   assert.throws(() => play(individual, { type: 'draft.assign', rosters }), DomainError);
   assert.deepEqual(restorePractice(savePractice(individual)), individual);
 });
+
+test('one pick per manager, shared reserves and style survive practice reload and undo', () => {
+  for (const draftStyle of ['snake', 'linear'] as const) {
+    const initial = startPractice({ teams: 4, seat: 4, seed: 24, benchAllocation: 'manager', draftStyle, benchSpots: 2 });
+    const second = play(initial, auto);
+    assert.equal(second.state.draft.picks.length, draftStyle === 'snake' ? 4 : 7);
+    assert.equal(getCurrentDraftTeam(second.state)?.name, 'Your team 02');
+    const done = play(second, finish);
+    assert.equal(done.state.draft.picks.at(-1)!.round, 32);
+    assert.ok(done.state.managers.every(manager => manager.benchPlayerIds.length === 8));
+    assert.ok(done.state.teams.every(team => team.playerIds.length === 6));
+    const restored = restorePractice(savePractice(done))!;
+    assert.deepEqual(restored.state, done.state);
+    assert.deepEqual(undoPractice(restored).state, second.state);
+  }
+});
+
+test('older pool practices keep 16-seat rounds through reload while new drafts use manager rounds', () => {
+  const config = { teams: 4, seat: 1, seed: 18, draftDestination: 'pool' } as const;
+  const old = JSON.stringify({ version: 1, config, inputs: [auto] });
+  const legacy = restorePractice(old)!;
+  assert.equal(legacy.state.draft.picks.length, 4);
+  assert.equal(savePractice(legacy), old);
+  const resumed = play(legacy, auto);
+  assert.equal(resumed.state.draft.picks.at(-1)!.round, 1);
+  assert.equal(resumed.state.draft.picks.length, 8);
+  assert.deepEqual(restorePractice(savePractice(resumed))!.state, resumed.state);
+  const next = play(startPractice(config), auto);
+  assert.equal(next.state.draft.picks.length, 7);
+  assert.equal(next.state.draft.picks.at(-1)!.round, 2);
+  assert.deepEqual(restorePractice(savePractice(next))!.state, next.state);
+});
+
+test('invalid draft styles and incompatible practice formats cannot be started or restored', () => {
+  const base = { teams: 4, seat: 1, seed: 18 };
+  for (const config of [
+    ...['invalid', true, 0, null, {}].map(draftStyle => ({ ...base, draftStyle })),
+    { ...base, benchAllocation: 'manager', draftDestination: 'pool' },
+    { ...base, benchAllocation: 'other' },
+  ]) {
+    assert.throws(() => startPractice(config as PracticeConfig), { code: 'INVALID_PRACTICE' });
+    assert.equal(restorePractice(JSON.stringify({ version: 3, config, inputs: [] })), null);
+  }
+});

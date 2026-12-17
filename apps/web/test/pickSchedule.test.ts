@@ -137,3 +137,53 @@ test('home tracks each manager and team through a custom snake order and clears 
     }
   }
 });
+
+test('shared and pooled schedules follow one seat per manager through the bench rounds', () => {
+  for (const managerCount of [2, 4, 8, 16] as const) {
+    for (const draftStyle of ['snake', 'linear'] as const) {
+      for (const format of [{ benchAllocation: 'manager' }, { draftDestination: 'pool' }] as const) {
+        const state = createFixtureLeague({ managerCount, now: 0 });
+        const { teams, managers, draft } = state;
+        draft.order = swapSeats(swapSeats(draft.order, 1, 16), 2, 5);
+        state.rules = { ...state.rules, ...format, benchSpots: 2, draftStyle };
+        const all = new Set<number>();
+        for (const manager of managers) {
+          const schedule = buildPickSchedule({ teams, managers, order: draft.order, rules: state.rules }, manager.id)!;
+          assert.equal(schedule.width, managerCount);
+          assert.equal(schedule.total, 128 / managerCount);
+          assert.equal(schedule.rounds.length, schedule.total);
+          const seat = schedule.rounds[0].turns[0].position;
+          for (const { round, turns, bench } of schedule.rounds) {
+            assert.equal(turns.length, 1);
+            const [turn] = turns;
+            assert.equal(turn.seat, seat);
+            assert.equal(turn.team.id, draftTeamIdAt(state, turn.overall - 1));
+            assert.equal(turn.team.managerId, manager.id);
+            assert.equal(bench, turn.overall > 96);
+            const position = draftStyle === 'snake' && round % 2 === 0 ? managerCount + 1 - seat : seat;
+            assert.equal(turn.label, round + '.' + String(position).padStart(2, '0'));
+            assert.equal(turn.overall, (round - 1) * managerCount + position);
+            all.add(turn.overall);
+          }
+        }
+        assert.equal(all.size, 128);
+      }
+    }
+  }
+});
+
+test('home follows the round transition and old drafts retain their original schedule', () => {
+  const state = createFixtureLeague({ managerCount: 4, now: 0 });
+  state.rules.draftDestination = 'pool';
+  const { teams, managers, draft } = state;
+  draft.picks = draft.order.slice(0, 4).map((teamId, index) => ({ index, round: 1, playerId: null, source: 'fixture', teamId }));
+  draft.status = 'running';
+  assert.equal(homePicks(state, 'alex').next, '1.05');
+  draft.roundSize = 4;
+  assert.equal(homePicks(state, 'alex').next, '2.04');
+  const schedule = buildPickSchedule({ teams, managers, order: draft.order, draft, rules: state.rules }, 'alex', draft.picks)!;
+  assert.equal(schedule.rounds[0].turns[0].result, 'Passed');
+  assert.deepEqual(schedule.next, { overall: 8, away: 3 });
+  state.rules.draftStyle = 'linear';
+  assert.equal(homePicks(state, 'alex').next, '2.01');
+});

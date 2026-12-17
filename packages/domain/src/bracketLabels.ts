@@ -1,4 +1,5 @@
 import type { BracketGame } from './bracket.ts';
+import { draftSeat } from './draftLayout.ts';
 import { draftRounds } from './bench.ts';
 import { draftPool } from './pool.ts';
 import type { LeagueState, Team } from './types.ts';
@@ -35,7 +36,7 @@ export function gameLabel(game: BracketGame, viewerId: string) {
 }
 
 export function draftNote(state: LeagueState, team: Team) {
-  const seat = state.draft.order.indexOf(team.id) + 1;
+  const seat = draftSeat(state, team.id);
   if (state.rules.draftDestination === 'pool') {
     const count = state.teams.filter(t => t.managerId === team.managerId).length;
     return `Seat ${seat} · ${draftPool(state, team.managerId).length} of ${count * draftRounds(state.rules)} drafted to pool`;

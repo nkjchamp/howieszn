@@ -70,8 +70,11 @@ function scoringMap(value: unknown, all: boolean): void {
 }
 function validateRules(value: unknown): asserts value is LeagueRules {
   const rules = object(value, 'Rules');
-  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination', 'benchSpots', 'draftAt']);
+  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination', 'draftStyle', 'benchSpots', 'draftAt']);
   if (Object.hasOwn(rules, 'draftAt') && rules.draftAt !== null) integer(rules.draftAt, 'Scheduled draft time');
+  if (Object.hasOwn(rules, 'draftStyle') && rules.draftStyle !== 'snake' && rules.draftStyle !== 'linear') {
+    invalid('Choose a snake or linear draft.');
+  }
   if (Object.hasOwn(rules, 'benchSpots')) integer(rules.benchSpots, 'Bench spots per team');
   if (Object.hasOwn(rules, 'draftDestination') && rules.draftDestination !== 'team' && rules.draftDestination !== 'pool') {
     invalid('Choose whether to draft by team or into one pool per manager.');
@@ -104,7 +107,7 @@ export function validateCommandRequest(value: unknown): CommandRequest {
       if (![2, 4, 8, 16].some(count => count === command.managerCount)) invalid('Choose 2, 4, 8 or 16 managers.');
       if (Object.hasOwn(command, 'draftOrder')) {
         strings(command.draftOrder, 'Draft order', 16);
-        if (command.draftOrder.length !== 16) invalid('Assign all 16 draft seats.');
+        if (command.draftOrder.length !== 16) invalid('Include all 16 teams in the draft order.');
         if (new Set(command.draftOrder).size !== 16) invalid('Each team must appear exactly once in the draft order.');
       }
       validateRules(command.rules);
