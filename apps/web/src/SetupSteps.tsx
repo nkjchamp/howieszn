@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, LockKeyhole, PencilLine, Timer } from 'lucide-react';
-import { DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
+import { ChevronDown, ChevronRight, LockKeyhole, Minus, PencilLine, Plus, Timer } from 'lucide-react';
+import { benchSpots, draftRounds, DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
 import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
 import type { ProposedPractice } from './practiceOrder';
 import type { Seating } from './draftOrderModel';
@@ -9,7 +9,7 @@ import { ScoringReview } from './SetupScoring';
 export type Configuration = Extract<Command, { type: 'league.configure' }> & { draftOrder: string[] };
 export const STEPS = ['League details', 'Rosters & Draft', 'Managers', 'Timing', 'Scoring & Ties', 'See a round', 'Review'];
 export const clockText = (seconds: number) => seconds ? seconds + ' seconds per pick' : 'No pick clock';
-export const allocation = (count: number) => (16 / count) + (count === 16 ? ' team' : ' teams') + ' and ' + (96 / count) + ' picks each';
+export const allocation = (count: number, rounds: number) => (16 / count) + (count === 16 ? ' team' : ' teams') + ' and ' + (rounds * 16 / count) + ' picks each';
 const seats = [2, 4, 8, 16] as const;
 const slots = [
   ['SFLEX', 'QB, RB, WR or TE'], ['WR', 'Wide receiver'], ['RB', 'Running back'],
@@ -82,18 +82,40 @@ export function rosterMode(rules: LeagueRules) {
   return modes.find(mode => mode.id === selected)!;
 }
 
-export function RosterStep({ rules, count, onChange }: {
-  rules: LeagueRules; count: ManagerCount; onChange: (value: LeagueRules) => void;
+export function RosterStep({ rules, count, limit, onChange }: {
+  rules: LeagueRules; count: ManagerCount; limit: number; onChange: (value: LeagueRules) => void;
 }) {
   const selected = rosterMode(rules).id;
+  const spots = benchSpots(rules);
+  const rounds = draftRounds(rules);
+  const shared = spots * (16 / count);
   const descriptions = {
     team: 'Draft by team. The winner inherits the losing roster, bench included.',
-    manager: 'Draft by team. Share the losing starters across all your teams after a win.',
+    manager: spots && count < 16
+      ? `Draft by team. Share ${shared} reserves across your ${16 / count} teams. Wins add the losing starters.`
+      : 'Draft by team. Share the losing starters across all your teams after a win.',
     pool: count === 16
-      ? 'With one team per manager, all six picks go straight to that team. Each team keeps its own bench.'
-      : `Draft ${96 / count} players first. Then build ${16 / count} teams with separate benches.`,
+      ? 'With one team per manager, all picks go straight to that team. Each team keeps its own bench.'
+      : `Draft ${rounds * 16 / count} players first. Then build ${16 / count} teams with separate benches.`,
   };
   return <>
+    <div className="su-bench">
+      <div>
+        <h2 id="bench-label">Bench spots per team</h2>
+        <span>{rounds} <span className="su-bench-draft">draft </span>rounds · {rounds * 16} picks</span>
+      </div>
+      <div className="su-stepper" role="group" aria-labelledby="bench-label" aria-describedby="bench-note">
+        <button type="button" aria-label="Remove a bench spot" disabled={spots === 0}
+          onClick={() => onChange({ ...rules, benchSpots: Math.min(limit, spots - 1) })}><Minus size={18} aria-hidden="true" /></button>
+        <output aria-labelledby="bench-label">{spots}</output>
+        <button type="button" aria-label="Add a bench spot" disabled={spots >= limit}
+          onClick={() => onChange({ ...rules, benchSpots: spots + 1 })}><Plus size={18} aria-hidden="true" /></button>
+      </div>
+      <p id="bench-note">{spots
+        ? 'After six starter rounds, draft any position for the bench. Only starters score.'
+        : 'Draft six starters per team. Benches start empty.'}
+        {spots === limit && ` The player pool allows up to ${limit} bench ${limit === 1 ? 'spot' : 'spots'} per team.`}</p>
+    </div>
     <fieldset className="su-choices su-modes">
       <legend>How will managers build their teams?</legend>
       <div>{modes.map(({ id, label }) => <label key={id}>
@@ -112,7 +134,7 @@ export function RosterStep({ rules, count, onChange }: {
     <details className="su-roster">
       <summary>Six starters per team <ChevronDown size={18} aria-hidden="true" /></summary>
       <div className="su-slots">{slots.map(([label, description]) => <div key={label}><b>{label}</b><span>{description}</span></div>)}</div>
-      <p className="su-note">Six snake rounds fill the starting slots. Benches start empty. Only starters score.</p>
+      <p className="su-note">Move a reserve into an eligible starting slot before kickoff for their points to count.</p>
     </details>
   </>;
 }
@@ -136,9 +158,9 @@ function useSeatCheck(enabled: boolean) {
   return enabled ? status : 'open';
 }
 
-export function ManagersStep({ fixed, count, savedCount, pooled, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
+export function ManagersStep({ fixed, count, savedCount, rules, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
   onPractice: (plan: ProposedPractice) => void;
-  pooled: boolean;
+  rules: LeagueRules;
   editorRevision: number; seating: Seating; onOrder: (order: string[]) => void;
   fixed?: boolean; count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
 }) {
@@ -154,9 +176,10 @@ export function ManagersStep({ fixed, count, savedCount, pooled, active, private
     </fieldset>}
     <div className="su-share" aria-live="polite">
       <b>{count} managers · 16 teams</b>
-      <strong>{allocation(count)}</strong>
+      <strong>{allocation(count, draftRounds(rules))}</strong>
     </div>
-    <DraftOrderEditor pooled={pooled} onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
+    <DraftOrderEditor pooled={rules.draftDestination === 'pool'} benchSpots={benchSpots(rules)}
+      onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
     {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
       !fixed && !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;
@@ -198,6 +221,8 @@ export function Review({ value, edit, complete, seating }: { seating: Seating; v
   const { name, rules, managerCount, seconds } = value;
   const pooled = rules.draftDestination === 'pool';
   const shared = rules.benchAllocation === 'manager';
+  const spots = benchSpots(rules);
+  const rounds = draftRounds(rules);
   function row(index: number, title: string, content: ReactNode) {
     return <section>
       <div><h2>{title}</h2>{edit && <button type="button" className="link-button" aria-label={'Edit ' + title} onClick={() => edit(index)}><PencilLine aria-hidden="true" size={14} />Edit</button>}</div>
@@ -205,16 +230,17 @@ export function Review({ value, edit, complete, seating }: { seating: Seating; v
     </section>;
   }
   return <div className="su-review">
-    {row(0, name.trim(), <p>Playoff absorption · 16 teams · 4 rounds</p>)}
+    {row(0, name.trim(), <p>Playoff absorption · 16 teams · 4 playoff rounds</p>)}
     {row(1, 'Rosters & Draft', <>
-      <p><strong>{rosterMode(rules).label}</strong> · {pooled && managerCount < 16
-        ? `One private queue per manager. Split ${96 / managerCount} picks across ${16 / managerCount} teams after the draft.`
-        : 'Draft six players per team.'}</p>
-      <p>Six snake rounds · SFLEX, WR, RB, TE, DEF/K, FLEX</p>
+      <p><strong>{rosterMode(rules).label}</strong> · {rounds} snake rounds · {rounds * 16} picks</p>
+      <p>6 starters · SFLEX, WR, RB, TE, DEF/K, FLEX</p>
+      <p>{spots} bench {spots === 1 ? 'spot' : 'spots'} per team{spots > 0 && ' · Any position'}. Only starters score.</p>
+      {shared && spots > 0 && managerCount < 16 && <p>Each manager starts with {spots * 16 / managerCount} shared reserves.</p>}
+      {pooled && managerCount < 16 && <p>One private queue per manager. Split {rounds * 16 / managerCount} picks across {16 / managerCount} teams after the draft.</p>}
       <p>{shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster, including its bench.'}</p>
     </>)}
     {row(2, 'Managers', <>
-      <p>{managerCount} managers · {allocation(managerCount)}</p>
+      <p>{managerCount} managers · {allocation(managerCount, rounds)}</p>
       <DraftOrderSummary seating={seating} pooled={pooled} />
     </>)}
     {row(3, 'Timing', <>

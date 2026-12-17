@@ -476,3 +476,14 @@ button.dr-shared-player:hover { background: var(--paper); }
   .dr-shared-player b { font-size: 14px; }
   .dr-shared-player small, .dr-shared-player span:first-child { font-size: 12px; }
 }
+
+.dr-lobby-slots p { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.dr-bench-title, .dr-board .board-round[data-bench=true] {
+  background: var(--soft);
+  color: var(--green);
+}
+.dr-bench-title { padding: 8px 13px; font-size: 12px; font-weight: 650; }
+.dr-progress-count strong { white-space: nowrap; }
+@media (min-width: 901px) and (min-height: 820px) {
+  .dr-roster:has(.dr-bench-title) { flex-basis: clamp(310px, calc(100dvh - 488px), 380px); }
+}

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Eye, RotateCcw, UserRoundPlus } from 'lucide-react';
-import { draftOrderIssue, fixtureSeats, type LeagueState, type ManagerCount } from '@howieszn/domain';
+import { benchSpots, draftOrderIssue, fixtureSeats, maxBenchSpots, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
@@ -15,7 +15,7 @@ interface Props {
   writable: boolean;
   pending: boolean;
   active: boolean;
-  setupPage?: 'setup/order' | 'setup/scoring';
+  setupPage?: 'setup/rosters' | 'setup/order' | 'setup/scoring';
   onInvite: () => void;
   onPractice: (plan: ProposedPractice) => void;
   send: (command: Configuration, revision: number) => Promise<void>;
@@ -27,7 +27,8 @@ function readConfiguration(state: LeagueState): Configuration {
   return {
     type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
     draftOrder: state.draft.order, seconds: state.draft.clock?.seconds ?? 0,
-    rules: { ...state.rules, draftDestination: state.rules.draftDestination ?? 'team', scoring: withoutDuplicateOffRules(state.rules.scoring) },
+    rules: { ...state.rules, draftDestination: state.rules.draftDestination ?? 'team', benchSpots: benchSpots(state.rules),
+      scoring: withoutDuplicateOffRules(state.rules.scoring) },
   };
 }
 
@@ -57,7 +58,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
   const [numeric, setNumeric] = useState<Record<string, string>>({});
   const orders = useRef(new Map<ManagerCount, string[]>());
   const [editorRevision, setEditorRevision] = useState(0);
-  const linkedStep = setupPage === 'setup/order' ? 2 : setupPage === 'setup/scoring' ? 4 : undefined;
+  const linkedStep = setupPage === 'setup/rosters' ? 1 : setupPage === 'setup/order' ? 2 : setupPage === 'setup/scoring' ? 4 : undefined;
   const [step, setStep] = useState(linkedStep ?? 0);
   const [trial, setTrial] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -74,6 +75,9 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     return { teams, managers, order: value.draftOrder };
   }, [value.managerCount, value.draftOrder, state.teams, state.managers]);
   const orderError = draftOrderIssue(seating.order, seating.teams, seating.managers);
+  const spots = benchSpots(value.rules);
+  const limit = maxBenchSpots(state.players);
+  const invalidBench = spots > limit;
   const invalidName = !value.name.trim();
   const scoreError = scoringIssue(value.rules, numeric);
   const currentKey = useMemo(() => fingerprint(value), [value]);
@@ -92,13 +96,14 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     value.draftOrder.some((id, i) => id !== base.draftOrder[i]) && 'draft order',
     value.seconds !== base.seconds && 'pick clock',
     mode.id !== rosterMode(base.rules).id && 'game mode',
+    spots !== benchSpots(base.rules) && 'bench spots',
     value.rules.benchAllocation === 'manager' && value.rules.assignmentLock !== base.rules.assignmentLock && 'assignment deadline',
     value.rules.correctionWindowHours !== base.rules.correctionWindowHours && 'correction window',
     (value.rules.fractionalYardage !== base.rules.fractionalYardage || JSON.stringify(value.rules.scoring) !== JSON.stringify(base.rules.scoring)) && 'scoring',
   ].filter(Boolean);
   const stepNotes = [
     value.name.trim() || 'League name',
-    mode.label,
+    mode.label + ' · ' + spots + (spots === 1 ? ' spot' : ' spots'),
     value.managerCount + ' managers · ' + (16 / value.managerCount) + (value.managerCount === 16 ? ' team each' : ' teams each'),
     clockText(value.seconds),
     (value.rules.scoring.base.receptions.enabled ? value.rules.scoring.base.receptions.value + ' PPR' : 'Non-PPR')
@@ -165,6 +170,8 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     if (next > 0 && invalidName) {
       setStep(0);
       setError('Enter a league name to continue.');
+    } else if (next > 1 && invalidBench) {
+      setStep(1);
     } else if (next > 2 && orderError) {
       setStep(2);
       setError(orderError);
@@ -181,7 +188,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     top();
   }
   async function save() {
-    if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || orderError || scoreError) return;
+    if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || invalidBench || orderError || scoreError) return;
     const command = { ...value, name: value.name.trim() };
     saving.current = true;
     awaitingReceipt.current = false;
@@ -252,6 +259,10 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           <button type="button" className="link-button" onClick={() => reset(saved)}>Load latest setup</button>
         </div>}
         {error && !recovery.uncertain && <p className="su-warning" role="alert">{error}</p>}
+        {invalidBench && <p className="su-warning" role="alert">
+          The player pool changed. Reduce bench spots to {limit} or fewer per team.{' '}
+          {step !== 1 && <button type="button" className="link-button" onClick={() => go(1)}>Edit bench size</button>}
+        </p>}
         {confirmed && step === last && <div className="su-info" role="status">
           <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open the draft lobby.
         </div>}
@@ -264,8 +275,8 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
               </div>}
             </LeagueIdentity>
           </form>}
-          {step === 1 && <RosterStep count={value.managerCount} rules={draft.rules} onChange={rules => change({ rules })} />}
-          {step === 2 && <ManagersStep pooled={pooled} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
+          {step === 1 && <RosterStep count={value.managerCount} rules={draft.rules} limit={limit} onChange={rules => change({ rules })} />}
+          {step === 2 && <ManagersStep rules={value.rules} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <TimingStep value={draft} change={change} />}
@@ -287,7 +298,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
         {(step === 1 || step === 2) && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
         {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <ArrowRight size={16} aria-hidden="true" /></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
-          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
+          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || invalidBench || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
           : !state.fixture ? <Button variant="primary" onClick={onInvite}>Invite managers</Button>
           : <Button variant="primary" onClick={() => navigate('draft')}>Open draft room</Button>}
       </div>

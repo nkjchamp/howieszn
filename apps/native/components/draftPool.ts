@@ -1,17 +1,27 @@
 import {
-  canArrangePool, canFitDraftPlayer, draftPositionLimits, fitRoster,
-  type Command, type LeagueState, type Player, type Team,
+  benchSpots, canArrangePool, canFitDraftPlayer, draftPositionLimits, fitDraftRoster, isBenchRound, SLOTS,
+  type Command, type LeagueState, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 
-export function draftDestination(state: LeagueState, seat: Team) {
-  if (state.rules.draftDestination !== 'pool') return seat.name;
-  const manager = state.managers.find(owner => owner.id === seat.managerId);
-  return manager ? manager.name + '’s pool' : 'Draft pool';
+export function draftDestination(state: LeagueState, seat: Team, round?: number) {
+  // The board uses the recorded round, even after a reserve moves into a lineup.
+  const bench = round === undefined ? isBenchRound(state) : round > SLOTS.length;
+  const name = state.managers.find(owner => owner.id === seat.managerId)?.name;
+  if (state.rules.draftDestination === 'pool') {
+    const pool = name ? name + '’s pool' : 'Draft pool';
+    return bench ? pool + ' · Bench' : pool;
+  }
+  if (!bench) return seat.name;
+  if (state.rules.benchAllocation === 'manager') return name ? name + '’s shared bench' : 'Shared bench';
+  return seat.name + ' · Bench';
 }
 
-export function poolPickIssue(state: LeagueState, team: Team, candidate: Player) {
-  if (state.rules.draftDestination !== 'pool') return null;
-  if (!canFitDraftPlayer(state, team.id, candidate)) return 'Your pool has no open slot for this position.';
+export function draftPickIssue(state: LeagueState, team: Team, candidate: Player) {
+  if (!canFitDraftPlayer(state, team.id, candidate)) {
+    return benchSpots(state.rules) && !isBenchRound(state)
+      ? 'No starting slot fits. You can queue this player for a bench round.'
+      : 'No open slot fits this position.';
+  }
   if (draftPositionLimits(state, team.id).has(candidate.position)) {
     return 'The rest of the league needs this position to fill its starting lineups.';
   }
@@ -21,8 +31,14 @@ export function poolPickIssue(state: LeagueState, team: Team, candidate: Player)
 type Swap = {
   team: Team;
   player: Player;
+  incomingSlot: Slot | 'Bench';
+  outgoingSlot: Slot | 'Bench';
   command: Extract<Command, { type: 'draft.assign' }>;
 };
+
+function slotFor(lineup: Team['lineup'], id: string) {
+  return SLOTS.find(slot => lineup[slot] === id) ?? 'Bench';
+}
 
 // Each preview includes the manager's complete allocation. Both sides of the
 // proposed exchange must fit once the FLEX and SFLEX slots are reassigned.
@@ -39,9 +55,12 @@ export function poolSwaps(state: LeagueState, viewerId: string, now: number, out
     for (const id of team.playerIds) {
       const left = from.playerIds.map(pid => pid === outgoingId ? id : pid);
       const right = team.playerIds.map(pid => pid === id ? outgoingId : pid);
-      if (!fitRoster(left.map(pid => players.get(pid)!)) || !fitRoster(right.map(pid => players.get(pid)!))) continue;
+      const leftLineup = fitDraftRoster(left.map(pid => players.get(pid)!), from.lineup);
+      const rightLineup = fitDraftRoster(right.map(pid => players.get(pid)!), team.lineup);
+      if (!leftLineup || !rightLineup) continue;
       choices.push({
         team, player: players.get(id)!,
+        incomingSlot: slotFor(leftLineup, id), outgoingSlot: slotFor(rightLineup, outgoingId),
         command: { type: 'draft.assign', rosters: { ...rosters, [from.id]: left, [team.id]: right } },
       });
     }

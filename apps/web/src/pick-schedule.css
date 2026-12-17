@@ -55,7 +55,7 @@
 .ps-rounds ol { padding: 0; margin: 0; list-style: none; }
 .ps-rounds ol li {
   display: grid;
-  grid-template-columns: 31px 30px minmax(50px, .7fr) minmax(0, 1.3fr);
+  grid-template-columns: 36px 34px minmax(50px, .7fr) minmax(0, 1.3fr);
   gap: 5px;
   align-items: center;
   padding: 7px 4px;

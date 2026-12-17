@@ -1,3 +1,4 @@
+import { DEFAULT_BENCH_SPOTS, isBenchRound, maxBenchSpots } from './bench.ts';
 import { draftPool } from './pool.ts';
 import { fixtureSeats, isManagerCount } from './fixtures.ts';
 import { baseScoring, copy } from './scoring.ts';
@@ -68,6 +69,7 @@ export function createNflLeague(options: {
     id, name, fixture: false, revision: 0, phase: 'setup', round: 1, ...seats, players, nfl,
     games: [], stats: [], audit: [], byeTeams: byes(nfl), roundFirstKickoffAt: {},
     rules: {
+      benchSpots: Math.min(DEFAULT_BENCH_SPOTS, maxBenchSpots(players)),
       ownership: 'team', benchAllocation: 'team', assignmentLock: 'round-start',
       fractionalYardage: true, correctionWindowHours: 48, scoring: { base: baseScoring(), positions: {} },
     },
@@ -105,7 +107,7 @@ export function refreshNflField(state: LeagueState, field: NflField): boolean {
 // have been filled by a QB. Preserve 16 FLEX spots league-wide as well.
 export function draftPositionLimits(state: LeagueState, teamId: string): Set<Position> {
   const blocked = new Set<Position>();
-  if (state.fixture) return blocked;
+  if (state.fixture || isBenchRound(state)) return blocked;
   const players = new Map(state.players.map(p => [p.id, p]));
   const pool = depth(state.players);
   const spare = { WR: pool.WR - 16, RB: pool.RB - 16, TE: pool.TE - 16 };

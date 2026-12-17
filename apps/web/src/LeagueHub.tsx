@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Link2, Plus, Trophy, UsersRound } from 'lucide-react';
-import type { LeagueState, ManagerCount, NflField } from '@howieszn/domain';
+import { DEFAULT_BENCH_SPOTS, draftRounds, maxBenchSpots, SLOTS, type LeagueState, type ManagerCount, type NflField } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import { allocation } from './SetupSteps';
 import './league-hub.css';
@@ -52,6 +52,8 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [count, setCount] = useState<ManagerCount>(4);
+  const benchSpots = Math.min(DEFAULT_BENCH_SPOTS, maxBenchSpots({ length: data.playerCount }));
+  const rounds = draftRounds({ benchSpots });
   const [names, setNames] = useState(() => Array.from({ length: 16 }, (_, i) => i ? '' : commissioner));
   const [sending, setSending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -180,7 +182,8 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
                 onChange={() => setCount(n)} />
               <strong>{n}</strong>
             </label>)}</div>
-            <p className="league-split" aria-live="polite"><UsersRound size={16} aria-hidden="true" /> {allocation(count)} · 6 rounds</p>
+            <p className="league-split" aria-live="polite"><UsersRound size={16} aria-hidden="true" /> {allocation(count, rounds)} · {rounds} rounds</p>
+            <p className="league-hint">Each team drafts {SLOTS.length} starters and {benchSpots} {benchSpots === 1 ? 'reserve' : 'reserves'}. You can change the bench size in setup.</p>
           </fieldset>
           <PlayoffField {...data} />
         </>}

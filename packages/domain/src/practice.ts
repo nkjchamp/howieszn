@@ -1,4 +1,4 @@
-import { applyCommand, draftQueueKey, getCurrentDraftTeam } from './index.ts';
+import { applyCommand, benchSpots, draftQueueKey, draftRounds, getCurrentDraftTeam, maxBenchSpots } from './index.ts';
 import { createNflLeague } from './nfl.ts';
 import { copy } from './scoring.ts';
 import { createFixtureLeague, FEATURED_PLAYER_COUNT, fixtureSeats, isManagerCount } from './fixtures.ts';
@@ -7,8 +7,8 @@ import type { Command, LeagueState, ManagerCount, NflField, Player, Position } f
 
 // The manager and team indexes refer to the original fixture arrays, starting
 // at zero. Swapping seats preserves team numbers without copying league data.
-export type PracticeOrder = { managerCount: ManagerCount; managerIndex: number; order: number[] };
-export type PracticeLayout = ({ teams: 1 | 4; seat: number } | PracticeOrder) & { draftDestination?: 'pool' };
+export type PracticeOrder = { managerCount: ManagerCount; managerIndex: number; order: number[]; benchSpots?: number };
+export type PracticeLayout = ({ teams: 1 | 4; seat: number; benchSpots?: number } | PracticeOrder) & { draftDestination?: 'pool' };
 export type PracticeConfig = PracticeLayout & { seed: number };
 type PracticeInput = Extract<Command, { type: 'draft.pick' | 'draft.queue' | 'draft.autopick' | 'fixture.draftRemaining' | 'draft.assign' }>;
 export type PracticeDraft = {
@@ -26,7 +26,8 @@ const MAX_SAVE_LENGTH = 1_000_000;
 function maxInputs(config: PracticeConfig) {
   // Keep the final value of each queue per turn and one optional post-draft split.
   const teams = 'teams' in config ? config.teams : 16 / config.managerCount;
-  return config.draftDestination === 'pool' ? 6 * teams * 2 + 1 : 6 * teams * (teams + 1);
+  const turns = draftRounds(config) * teams;
+  return config.draftDestination === 'pool' ? turns * 2 + 1 : turns * (teams + 1);
 }
 
 function hasFields<Key extends string>(value: unknown, fields: Key[]): value is Record<Key, unknown> {
@@ -39,6 +40,10 @@ function integerIn(value: unknown, min: number, max: number) {
 }
 
 function validConfig(value: unknown): value is PracticeConfig {
+  if (value && typeof value === 'object' && 'benchSpots' in value) {
+    const { benchSpots, ...layout } = value;
+    return integerIn(benchSpots, 0, Number.MAX_SAFE_INTEGER) && validConfig(layout);
+  }
   if (value && typeof value === 'object' && 'draftDestination' in value) {
     const { draftDestination, ...layout } = value;
     // Older saved practices omit this field and retain per-team drafts.
@@ -60,7 +65,7 @@ function validConfig(value: unknown): value is PracticeConfig {
   return new Set(order).size === 16;
 }
 
-function validInput(value: unknown): value is PracticeInput {
+function validInput(value: unknown, config: PracticeConfig): value is PracticeInput {
   if (!value || typeof value !== 'object' || !('type' in value)) return false;
   switch (value.type) {
     case 'draft.pick':
@@ -73,7 +78,7 @@ function validInput(value: unknown): value is PracticeInput {
     case 'draft.assign':
       return hasFields(value, ['type', 'rosters']) && !!value.rosters && typeof value.rosters === 'object'
         && !Array.isArray(value.rosters) && Object.keys(value.rosters).length <= 8
-        && Object.values(value.rosters).every(ids => Array.isArray(ids) && ids.length === 6
+        && Object.values(value.rosters).every(ids => Array.isArray(ids) && ids.length === draftRounds(config)
           && ids.every(id => typeof id === 'string'));
     case 'draft.autopick':
     case 'fixture.draftRemaining':
@@ -136,6 +141,11 @@ export function startPractice(options: PracticeConfig, field?: NflField): Practi
   const fixture = field
     ? createNflLeague({ ...optionsForRoom, managerNames: fixtureSeats(managerCount).managers.map(m => m.name), field })
     : createFixtureLeague({ ...optionsForRoom, managerCount });
+  // A saved draft keeps the length it started with, including old six-round saves.
+  if (benchSpots(config) > maxBenchSpots(fixture.players)) {
+    throw new DomainError('INVALID_PRACTICE', 'This player pool cannot fill that many bench spots.');
+  }
+  fixture.rules.benchSpots = benchSpots(config);
   delete fixture.draft.clock;
   if (config.draftDestination === 'pool') fixture.rules.draftDestination = 'pool';
   if ('order' in config) fixture.draft.order = config.order.map(index => fixture.teams[index].id);
@@ -158,7 +168,7 @@ export function startPractice(options: PracticeConfig, field?: NflField): Practi
 
 export function playPractice(draft: PracticeDraft, command: Command, expectedRevision: number): PracticeDraft {
   const { state, config, viewerId } = draft;
-  if (state.id !== PRACTICE_ID || !validInput(command)) {
+  if (state.id !== PRACTICE_ID || !validInput(command, config)) {
     throw new DomainError('INVALID_PRACTICE', 'Only draft picks, queue edits and team assignments are available in practice.');
   }
   if (expectedRevision !== state.revision) {
@@ -247,9 +257,10 @@ export function restorePractice(serialized: string): PracticeDraft | null {
     if (hasFields(saved, ['version', 'config', 'inputs', 'field']) && saved.version === 2 && practiceField(saved.field)) {
       field = saved.field;
     } else if (!hasFields(saved, ['version', 'config', 'inputs']) || saved.version !== 1) return null;
-    if (!validConfig(saved.config) || !Array.isArray(saved.inputs)
-      || saved.inputs.length > maxInputs(saved.config) || !saved.inputs.every(validInput)) return null;
-    let draft = startPractice(saved.config, field);
+    const config = saved.config;
+    if (!validConfig(config) || !Array.isArray(saved.inputs)
+      || saved.inputs.length > maxInputs(config) || !saved.inputs.every(input => validInput(input, config))) return null;
+    let draft = startPractice(config, field);
     for (const input of saved.inputs) draft = playPractice(draft, input, draft.state.revision);
     return draft;
   } catch {

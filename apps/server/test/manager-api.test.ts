@@ -64,6 +64,7 @@ test('setup validates the entire command, requires commissioner access and permi
     { name: '  ' }, { name: 'a'.repeat(81) }, { managerCount: 3 }, { managerCount: '8' },
     { seconds: 45 }, { seconds: undefined }, { teams: [] }, { rules: { ...initial.rules, correctionWindowHours: 12 } },
     { rules: { ...initial.rules, draftDestination: 'league' } }, { rules: { ...initial.rules, draftDestination: null } },
+    ...[-1, 1.5, '2', true, null, Number.MAX_SAFE_INTEGER + 1].map(benchSpots => ({ rules: { ...initial.rules, benchSpots } })),
     { rules: { ...initial.rules, scoring: { ...initial.rules.scoring, positions: { FLEX: {} } } } },
   ]) {
     const response = await command(admin, 0, { ...setup, ...change });
@@ -98,7 +99,8 @@ test('the roster assignment endpoint rejects malformed team maps, duplicate pick
   const malformed = [
     {}, { rosters, managerId: 'jordan' }, { rosters, actorId: 'jordan' },
     ...[null, [], {}, { '': six }, { 'alex-1': six[0] }, { 'alex-1': six.slice(1) },
-      { 'alex-1': [...six, 'extra'] }, { 'alex-1': [null, ...six.slice(1)] },
+      { ...rosters, 'alex-2': state.players.slice(6, 13).map(p => p.id) },
+      { 'alex-1': Array.from({ length: 513 }, (_, i) => 'player-' + i) }, { 'alex-1': [null, ...six.slice(1)] },
       { 'alex-1': [six[1], ...six.slice(1)] }, { ...rosters, 'alex-2': six },
       { ['__proto__']: six },
       Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['team-' + i, six.map(id => id + '-' + i)])),
@@ -176,7 +178,8 @@ test('only the commissioner can reorder seats and the snake follows the saved or
   assert.equal(finished.status, 200);
   const picks = (await read(newSession)).state.draft.picks;
   const pair = [...draftOrder, ...draftOrder.toReversed()];
-  assert.deepEqual(picks.map(pick => pick.teamId), [...pair, ...pair, ...pair]);
+  assert.equal(joined.state.rules.benchSpots, 2);
+  assert.deepEqual(picks.map(pick => pick.teamId), [...pair, ...pair, ...pair, ...pair]);
 });
 
 test('manager links are single-use, origin-bound and restricted to commissioner-issued seats', async t => {

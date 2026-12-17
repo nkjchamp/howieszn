@@ -125,6 +125,30 @@
 .su-warning { background: #fff2df; color: #714318; margin-bottom: var(--space-lg); }
 .su-content .su-warning { margin: var(--space-lg) 0 0; }
 .su-diff { background: var(--soft); color: var(--green); margin-bottom: var(--space-md); }
+.su-bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding-bottom: var(--space-lg);
+  margin-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.su-bench h2 { font: 680 15px/1.4 var(--font); margin-bottom: 2px; text-wrap: balance; }
+.su-bench span { color: var(--green); font-size: 13px; font-weight: 600; }
+.su-bench p { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.su-stepper {
+  display: inline-flex; align-items: center; border: 1px solid var(--outline);
+  border-radius: var(--radius-sm); color: var(--green);
+}
+.su-stepper output { text-align: center; min-width: 36px; font: 700 22px/1 var(--display); color: var(--forest); }
+.su-stepper button {
+  display: grid; place-items: center; width: 44px; height: 44px; border: 0;
+  border-radius: inherit; background: transparent;
+}
+.su-stepper button:enabled:is(:hover, :active) { background: var(--soft); }
+.su-stepper button:disabled { color: var(--muted); }
 .su-roster { margin-top: var(--space-lg); border-top: 1px solid var(--line); }
 .su-roster summary {
   min-height: 48px; list-style: none; color: var(--green); font-weight: 660;
@@ -254,6 +278,13 @@
   .su-top .link-button svg, .su-invite svg, .su-actions .button svg { display: none; }
   .su-actions { gap: 6px; }
   .su-layout .su-actions .button { padding-inline: 10px; }
+  .su-bench { gap: var(--space-sm); }
+  .su-bench h2 { font-size: 14px; }
+  .su-bench span { font-size: 12px; }
+  .su-stepper output { min-width: 30px; }
+}
+@media (max-width: 345px) {
+  .su-bench-draft { display: none; }
 }
 /* Keep navigation in reach without hiding the review required for saving. */
 @media (min-height: 590px) {

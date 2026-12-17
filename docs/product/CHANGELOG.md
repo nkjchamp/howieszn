@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.4 · Choose your starting bench size
+
+New leagues start with two bench spots per team. Draft six starters first, then pick any position in the remaining rounds. Only starters count toward your team score.
+
+**Try it** In Set Up → Rosters & Draft, change the bench from two to three. Check that the draft grows from 128 to 144 picks. Choose Review, then Save setup. Open Practice draft to try the extra rounds before starting your league.
+
+**Good to know** Zero gives you six rounds. In Shared manager bench, four teams with two spots each share eight reserves. In Draft pool, each team gets its own bench when you split the pool. Existing leagues keep their original settings. The size locks when drafting starts and wins can add more players.
+
+[Open Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters)
+
+[Default size](../validation/bench/spots.png) · [Three spots](../validation/bench/custom.png) · [First bench pick](../validation/bench/confirm.png) · [Desktop draft](../validation/bench/after-pick.png) · [Team bench](../validation/bench/bench.png) · [Draft pool split](../validation/bench/pool.png) · [Shared bench](../validation/bench/shared.png) · [Practice recap](../validation/bench/practice.png)
+
 ## 2026-12-17.3 · Zoom into the playoff bracket
 
 All 16 teams fit on one phone screen. Your teams are dark green. Four sections surround the Final four in the center. The trophy shows the champion once the Super Bowl result is confirmed.

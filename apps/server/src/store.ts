@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { applyCommand, createFixtureLeague, getPublicView, upgradeLobbyBracket } from '@howieszn/domain';
+import { applyCommand, createFixtureLeague, DEFAULT_BENCH_SPOTS, getPublicView, upgradeLobbyBracket } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
@@ -10,6 +10,14 @@ import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './s
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 
 export const VIEWER_ID = 'alex';
+// Only a newly seeded demo gets the current defaults. Stored leagues and
+// explicitly supplied fixtures retain their original draft length.
+export function newDemoLeague(id: string, now: number) {
+  const demo = createFixtureLeague({ id, now });
+  demo.rules.benchSpots = DEFAULT_BENCH_SPOTS;
+  return demo;
+}
+
 // The original preview league remains the home of the shared commissioner sign-in.
 export const DEFAULT_LEAGUE_ID = 'demo-league';
 export interface PublicEvent { revision: number; type: string; summary: string; at: number }
@@ -169,7 +177,7 @@ export class LeagueStore {
         if (addCorrectionDefault(state)) this.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(state), row.id);
       }
       if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(this.leagueId)) {
-        const seed = structuredClone(options.seed ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
+        const seed = structuredClone(options.seed ?? newDemoLeague(this.leagueId, this.now()));
         addCorrectionDefault(seed);
         this.db.prepare('INSERT INTO leagues (id, revision, state_json) VALUES (?, ?, ?)').run(this.leagueId, seed.revision, JSON.stringify(seed));
       }

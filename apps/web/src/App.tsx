@@ -13,7 +13,7 @@ import { StartDraft } from './StartDraft';
 import type { FeedStatus } from '@howieszn/client';
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { canArrangePool, canFitDraftPlayer, draftPool, draftQueueKey, remainingPoolSlots } from '@howieszn/domain';
+import { SLOTS, benchSpots, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, canArrangePool, canFitDraftPlayer, draftPool, draftQueueKey, remainingPoolSlots } from '@howieszn/domain';
 import { pickLabel } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
 import { practiceOrder, type ProposedPractice } from './practiceOrder';
@@ -44,7 +44,6 @@ const NflScores = lazy(() => import('./NflScores').then(({ NflScores }) => ({ de
 
 type Send = (command: Command, expectedRevision?: number, commandId?: string) => Promise<void>;
 interface SharedProps { commissioner: boolean; state: LeagueState; viewerId: string; send: Send; pending: boolean; writable: boolean; notify: (message: string) => void }
-const SLOTS: Slot[] = ['SFLEX', 'WR', 'RB', 'TE', 'DEF/K', 'FLEX'];
 const POSITIONS: Position[] = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 const ROUNDS = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
 const money = (value: number) => value.toFixed(2);
@@ -121,7 +120,7 @@ export function App() {
     renderRoom={props => <DraftRoom {...props} practice commissioner={false} serverOffsetMs={0} pending={false} writable />} />}
   {updates && <Suspense fallback={<main className="loading-screen" role="status">Opening the release log…</main>}>
     <ReleaseLog storageKey={JSON.stringify([state.id, league.viewerId])} onGo={path => navigate(({
-    '/': 'home', '/practice': 'practice', '/matchups': 'matchups', '/setup': 'setup', '/setup/order': 'setup/order', '/setup/scoring': 'setup/scoring', '/updates': 'updates',
+    '/': 'home', '/practice': 'practice', '/matchups': 'matchups', '/setup': 'setup', '/setup/rosters': 'setup/rosters', '/setup/order': 'setup/order', '/setup/scoring': 'setup/scoring', '/updates': 'updates',
   } as const)[path])} /></Suspense>}
   <div hidden={practicing || updates}>
   <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
@@ -168,6 +167,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const pooled = state.rules.draftDestination === 'pool';
   const complete = state.draft.status === 'complete';
   const poolHistory = pooled && complete;
+  const rounds = draftRounds(state.rules);
+  const totalPicks = draftPickCount(state);
+  const reserves = benchSpots(state.rules);
+  const benchRound = isBenchRound(state);
+  const shared = state.rules.benchAllocation === 'manager';
+  const overLimit = reserves > maxBenchSpots(state.players);
   const mySeatId = state.teams.find(team => team.managerId === viewerId)?.id;
   const managerName = (team: Team) => state.managers.find(manager => manager.id === team.managerId)!.name;
   const pickingName = (team: Team) => pooled ? managerName(team) : team.name;
@@ -304,8 +309,10 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const canDraft = writable && state.draft.status === 'running' && !expired && yourTurn && selectedFits;
   const queueWritable = writable && !complete && ownQueue && !expired;
   const picks = pooled ? draftPool(state, viewed.managerId) : draftedRoster(state, viewed.id);
-  const assignment = pooled ? {} : fitRoster(picks) ?? {};
-  const upcoming = lobby ? [] : Array.from({ length: Math.min(3, Math.max(0, 95 - pickIndex)) }, (_, offset) => {
+  const confirmingBench = confirmation && confirmation.pickIndex >= state.draft.order.length * SLOTS.length;
+  const roundNumber = Math.floor(pickIndex / state.draft.order.length) + 1;
+  const progress = benchRound ? `Bench ${roundNumber - SLOTS.length} of ${reserves}` : `Round ${roundNumber} of ${rounds}`;
+  const upcoming = lobby ? [] : Array.from({ length: Math.min(3, Math.max(0, totalPicks - 1 - pickIndex)) }, (_, offset) => {
     const index = pickIndex + offset + 1;
     return { index, team: teamById(state, draftTeamIdAt(state, index) ?? undefined)! };
   });
@@ -383,7 +390,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
       }, state.nfl ? state.revision : confirmation.revision);
       setConfirmation(null);
       const name = playerById(state, confirmation.playerId)?.name;
-      notify(pooled ? `${name} joined your pool.` : `${name} drafted for ${teamById(state, confirmation.teamId)?.name}.`);
+      notify(benchRound && shared ? `${name} joined your shared bench.` : pooled ? `${name} joined your pool.` : `${name} drafted for ${teamById(state, confirmation.teamId)?.name}.`);
     } catch (error) { setDialogError(errorMessage(error)); }
   }
   async function toggleQueue(id: string) {
@@ -399,7 +406,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   }
 
   const fits = selected && eligibleIds ? eligibleIds.has(selected.id) : selectedFits;
-  const openSlots = pooled && target && selected && !takenPick && fits ? remainingPoolSlots(state, viewerId) : null;
+  const openSlots = !benchRound && pooled && target && selected && !takenPick && fits ? remainingPoolSlots(state, viewerId) : null;
   const fitsLabel = pooled ? 'Fits my pool' : 'Fits roster';
   const nflClub = state.nfl?.teams.find(team => team.code === selected?.nflTeam);
   const researchContent = (mobile: boolean) => selected ? <>
@@ -429,29 +436,30 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         {selected.inactive && <strong>Inactive last game</strong>}
       </div>}
       <div className="dr-eligibility">
-        <strong>Eligible slots</strong>
+        <strong>Starting slots</strong>
         <span>{eligibleSlots(selected).join(' · ')}</span>
       </div>
       <div className={`dr-player-status ${takenPick ? 'taken' : fits ? 'eligible' : ''}`}>
         {!takenPick && fits && <DraftCheck size={15} aria-hidden="true" />}
         {takenPick ? `Drafted by ${pickingName(teamById(state, takenPick.teamId)!)} at ${pickLabel(takenPick.index)}` :
           complete ? 'Draft complete' : lobby ? 'Available to queue' :
+          benchRound ? 'Bench pick · Any position' :
           limits.has(selected.position) ? 'Reserved for teams that still need this position' :
           pooled ? fits ? 'Fits your pool' : 'All eligible slots in your pool are filled' :
           fits ? 'Eligible for the picking team' : 'No eligible starting slot on the picking team'}
       </div>
       {!poolHistory && <div className="dr-pick-target">
-        <span>{openSlots ? 'Open in your pool' : pooled ? 'Your draft pool' : lobby ? 'Queue for' : complete ? 'Draft result' : 'Picking team'}</span>
-        <strong>{openSlots ? eligibleSlots(selected).filter(slot => openSlots[slot]).map(slot => openSlots[slot] + ' ' + slot).join(' · ')
-          : pooled ? poolProgress(mineCount, ownTeams.length) : lobby ? viewed.name : target?.name ?? 'All 96 picks are in'}</strong>
-        {pooled ? <small>{ownTeams.length > 1 ? 'Arrange teams after the draft.' : 'All six picks go to your team.'}</small> :
+        <span>{benchRound && shared ? 'Shared bench for' : openSlots ? 'Open in your pool' : pooled ? 'Your draft pool' : lobby ? 'Queue for' : complete ? 'Draft result' : 'Picking team'}</span>
+        <strong>{benchRound && shared && target ? managerName(target) : openSlots ? eligibleSlots(selected).filter(slot => openSlots[slot]).map(slot => openSlots[slot] + ' ' + slot).join(' · ')
+          : pooled ? poolProgress(mineCount, ownTeams.length, rounds) : lobby ? viewed.name : target?.name ?? `All ${totalPicks} picks are in`}</strong>
+        {pooled ? <small>{ownTeams.length > 1 ? 'Arrange teams after the draft.' : 'All picks go to your team.'}</small> :
           target && <small>Pick {pickLabel(pickIndex)}{paused ? ' · Paused' : expired ? ' · Resolving' : yourTurn ? ' · Your turn' : ''}</small>}
       </div>}
     </div>
     {!poolHistory && <div className="dr-research-actions">
       {!lobby && <Button variant="primary" className="dr-pick-button" disabled={!canDraft || pending} onClick={openConfirmation}>
         {pending ? 'Submitting…' : takenPick ? 'Already drafted' : complete ? 'Draft complete' : paused ? 'Draft paused' :
-          expired ? 'Resolving pick…' : yourTurn && target ? pooled ? 'Draft to my pool' : `Draft for ${target.name}` : 'Waiting for your turn'}
+          expired ? 'Resolving pick…' : yourTurn && target ? benchRound && shared ? 'Draft to shared bench' : pooled ? 'Draft to my pool' : `Draft for ${target.name}` : 'Waiting for your turn'}
       </Button>}
       <Button disabled={!queueWritable || Boolean(takenPick)} onClick={() => { void toggleQueue(selected.id); }}>
         {viewQueue.includes(selected.id) ? 'Remove from queue' : pooled ? 'Add to my queue' : 'Queue'}{!pooled && ' · ' + viewed.name}
@@ -470,7 +478,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           <span className="dr-turn-label">{complete ? 'Draft complete' : paused ? 'Draft paused' : expired ? 'Resolving pick…' : yourTurn ? 'Your turn' : 'Now picking'}</span>
           <strong>{target ? pickingName(target) : canSplit ? splitSaved ? 'Teams confirmed' : 'Arrange teams before kickoff' :
             pooled ? 'View draft results' : 'Ready to compete'}</strong>
-          <span className="dr-turn-meta">{complete ? 'All 96 picks are in' : `Pick ${pickLabel(pickIndex)} · Round ${Math.floor(pickIndex / 16) + 1} of 6`}</span>
+          <span className="dr-turn-meta">{complete ? `All ${totalPicks} picks are in` : `Pick ${pickLabel(pickIndex)} · ${progress}`}</span>
         </div>
         {timer}
       </div>}
@@ -494,12 +502,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         <div className="panel-body">
           <dl className="dr-format-numbers">
             <div><dt>Teams</dt><dd>16</dd></div>
-            <div><dt>Rounds</dt><dd>6</dd></div>
-            <div><dt>Total picks</dt><dd>96</dd></div>
+            <div><dt>Rounds</dt><dd>{rounds}</dd></div>
+            <div><dt>Total picks</dt><dd>{totalPicks}</dd></div>
           </dl>
           {pooled && <div className="dr-shared-guide">
             <h3>One pool for your {ownTeams.length === 1 ? 'team' : ownTeams.length + ' teams'}</h3>
-            <p>All {ownTeams.length * SLOTS.length} picks use one private queue. {ownTeams.length > 1
+            <p>All {ownTeams.length * rounds} picks use one private queue. {ownTeams.length > 1
               ? 'After the draft, review your suggested teams and swap players before the first playoff kickoff.'
               : 'After the draft, your picks form your roster.'}</p>
           </div>}
@@ -515,18 +523,21 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           </div>}
           <div className="dr-lobby-slots">
             <h3>Six starters per team</h3>
-            <span>No initial bench</span>
+            <span>{reserves ? reserves + (shared ? ' shared bench' : ' bench') + (reserves === 1 ? ' pick' : ' picks') : 'No initial bench'}</span>
             <div className="slot-pills">{SLOTS.map(slot => <span key={slot}>{slot}</span>)}</div>
+            {reserves > 0 && <p>Draft starters first, then any position for the bench. Only starters score.</p>}
           </div>
           {clockSettings}
-        {commissioner && setupDirty ? <div className="callout">Save or discard your setup changes before starting the draft. <Button variant="quiet" onClick={onSetup}>Return to setup</Button></div>
+        {overLimit ? <div className="callout">The player pool changed. Reduce the bench to {maxBenchSpots(state.players)} spots per team before drafting.
+          {commissioner && <Button variant="quiet" onClick={onSetup}>Edit setup</Button>}</div>
+          : commissioner && setupDirty ? <div className="callout">Save or discard your setup changes before starting the draft. <Button variant="quiet" onClick={onSetup}>Return to setup</Button></div>
           : commissioner && state.nfl ? <StartDraft state={state} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}
             invite={() => { onInvite?.(); }} start={() => act({ type: 'draft.start' }, 'Draft started.')} />
           : commissioner ? <Button variant="primary" onClick={() => { void act({ type: 'draft.start' }, 'Draft started.'); }} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}>Start draft</Button> : <p className="hint">Waiting for the commissioner to start the draft.</p>}
       </div></Panel>
       <Panel title="Draft order" accessory={commissioner && <Button variant="quiet" onClick={onEditOrder}>Edit order</Button>}>
         <div className="panel-body">
-          <PickSchedule seating={seating} managerId={viewerId} pooled={pooled} />
+          <PickSchedule benchSpots={reserves} seating={seating} managerId={viewerId} pooled={pooled} />
           <DraftOrderSummary seating={seating} viewerId={viewerId} pooled={pooled} />
         </div>
       </Panel>
@@ -539,16 +550,16 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
       </p> :
         <div className="dr-progress">
           <div className="dr-progress-count">
-            <strong>{pickIndex}<span>/96</span></strong>
-            <progress value={pickIndex} max={96} aria-label="Draft picks completed" />
+            <strong>{pickIndex}<span>/{totalPicks}</span></strong>
+            <progress value={pickIndex} max={totalPicks} aria-label="Draft picks completed" />
           </div>
           <div className="dr-upcoming" aria-label="Upcoming picks">
             {upcoming.map(({ index, team }, i) => <div key={index} className={isOwn(team, viewerId) ? 'mine' : ''}>
               <span>{i === 0 && 'Next · '}{pickLabel(index)}</span><b>{pickingName(team)}</b>
             </div>)}
-            {!upcoming.length && <b>{poolHistory ? '6 rounds' : complete ? 'Draft complete' : 'Last pick'}</b>}
+            {!upcoming.length && <b>{poolHistory ? rounds + ' rounds' : complete ? 'Draft complete' : 'Last pick'}</b>}
           </div>
-          <PickSchedule seating={seating} managerId={viewerId} pooled={pooled} picks={state.draft.picks} players={state.players} paused={paused} resolving={expired} />
+          <PickSchedule benchSpots={reserves} seating={seating} managerId={viewerId} pooled={pooled} picks={state.draft.picks} players={state.players} paused={paused} resolving={expired} />
           <Button className="dr-board-toggle" ref={boardTriggerRef} aria-expanded={boardVisible} aria-controls={boardId} onClick={toggleBoard}>
             <DraftGrid size={15} aria-hidden="true" />{boardVisible ? 'Hide draft board' : 'View draft board'}
           </Button>
@@ -567,7 +578,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeBoard(); } }}>
           <div className="dr-board-header">
             <h2>Draft board</h2>
-            <span>{pooled ? '16 seats' : '16 teams'} · 6 snake rounds</span>
+            <span>{pooled ? '16 seats' : '16 teams'} · {rounds} snake rounds</span>
             <Button variant="quiet" onClick={closeBoard}>Close board</Button>
           </div>
           <div className="dr-board-scroll" ref={boardScrollRef} tabIndex={0} aria-label="Six-round draft board, scroll for all seats">
@@ -581,7 +592,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
                   <span>{pooled || practice || state.managers.length === 16 ? `Seat ${index + 1}` : `#${index + 1} · Team ${team.name.match(/\d+$/)?.[0]}`}</span>
                 </button>;
               })}
-              {Array.from({ length: 6 }, (_, round) =>
+              {Array.from({ length: rounds }, (_, round) =>
                 <BoardRound key={round} state={state} round={round} pickIndex={pickIndex} onPlayer={selectBoardPlayer} />)}
             </div>
           </div>
@@ -602,12 +613,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             </select>
             {!poolHistory && <div className="dr-filters">
               <label className="checkbox-label"><input type="checkbox" checked={availableOnly} onChange={event => setAvailableOnly(event.target.checked)} />Available only</label>
-              {eligibleIds && <label className="checkbox-label"><input type="checkbox" checked={fitsOnly} onChange={event => setFitsOnly(event.target.checked)} />{fitsLabel}</label>}
+              {eligibleIds && !benchRound && <label className="checkbox-label"><input type="checkbox" checked={fitsOnly} onChange={event => setFitsOnly(event.target.checked)} />{fitsLabel}</label>}
               <span className="dr-shown">{available.length} shown</span>
             </div>}
           </div>
           {!poolHistory && <div className="dr-pool-queue-context">
-            {pooled ? <><b>My pool</b> · {poolProgress(mineCount, ownTeams.length)}</> : <>
+            {pooled ? <><b>My pool</b> · {poolProgress(mineCount, ownTeams.length, rounds)}</> : <>
               <span>{ownQueue ? 'Queue for' : 'Private queue for'} <b>{viewed.name}</b></span>
               {target && viewed.id !== target.id && <button type="button" className="link-button" onClick={() => setViewTeamId(target.id)}>View picking team</button>}
             </>}
@@ -692,12 +703,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           </Panel>}
           {pooled ? <ManagerPool state={state} managerId={viewed.managerId} viewerId={viewerId} selectId={selectId}
             onManager={id => setViewTeamId(state.teams.find(team => team.managerId === id)?.id)} onPlayer={selectPlayer} picks={picks} /> :
-            <Panel title={complete ? "Draft roster" : "Roster"} accessory={<span className="small">{picks.length}/{SLOTS.length} drafted</span>} className="dr-roster">
-              <div className="dr-roster-list">{SLOTS.map(slot => {
-                const player = playerById(state, assignment[slot]);
-                return <div className="compact-roster-row" key={slot}><span>{slot}</span>{player ? <><b>{player.name}</b><small>{player.position}</small></> : <em>Open</em>}</div>;
-              })}</div>
-            </Panel>}
+            <DraftRoster state={state} picks={picks} />}
         </aside>
       </div>
     </>}
@@ -705,16 +711,17 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     {researchOpen && <Modal title="Player research" className="mobile-player-sheet dr-player-sheet" onClose={() => setResearchOpen(false)}>{researchContent(true)}</Modal>}
     {confirmation && <Modal title="Confirm your pick" onClose={() => setConfirmation(null)}>
       <div className="modal-body">
-        <div className="eyebrow">Pick {pickLabel(confirmation.pickIndex)}</div>
+        <div className="eyebrow">{confirmingBench ? 'Bench pick' : 'Pick'} {pickLabel(confirmation.pickIndex)}</div>
         <h2 className="dialog-player-name">{playerById(state, confirmation.playerId)?.name}</h2>
         <p className="muted">{playerById(state, confirmation.playerId)?.position} · {playerById(state, confirmation.playerId)?.nflTeam}</p>
         <div className="destination-card dr-destination">
           <span>{pooled ? 'Drafting to' : 'Drafting for'}</span>
-          <b>{pooled ? 'My pool' : teamById(state, confirmation.teamId)?.name}</b>
+          <b>{pooled ? 'My pool' : shared && confirmingBench ? 'My shared bench' : teamById(state, confirmation.teamId)?.name}</b>
           {!turnAdvanced && timer}
         </div>
+        {confirmingBench && <p className="hint">Bench players score only when you start them.</p>}
         {pooled && ownTeams.length > 1 && <p className="hint">Choose the team for this player after the draft.</p>}
-        {!pooled && viewed.id !== confirmation.teamId && <p className="hint">You’re viewing {viewed.name}. This pick still goes to {teamById(state, confirmation.teamId)?.name}.</p>}
+        {!pooled && !(shared && confirmingBench) && viewed.id !== confirmation.teamId && <p className="hint">You’re viewing {viewed.name}. This pick still goes to {teamById(state, confirmation.teamId)?.name}.</p>}
         {turnAdvanced ? <p className="field-warning" role="status">The turn has advanced. Close this dialog to review the current pick.</p>
           : paused ? <p className="field-warning" role="status">The draft is paused. Your original pick is preserved.</p>
           : expired && <p className="field-warning" role="status">Time’s up. Waiting for the server to resolve this turn.</p>}
@@ -730,15 +737,44 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   </div>;
 }
 
-function poolProgress(count: number, teamCount: number) {
-  return `${count} of ${teamCount * SLOTS.length} picks · ${teamCount} ${teamCount === 1 ? 'team' : 'teams'}`;
+function DraftRoster({ state, picks }: { state: LeagueState; picks: Player[] }) {
+  const reserveCount = benchSpots(state.rules);
+  const starters = fitRoster(picks.slice(0, SLOTS.length)) ?? {};
+  const bench = picks.slice(SLOTS.length);
+  const benchFirst = isBenchRound(state);
+  function row(label: string, player: Player | undefined, empty: string) {
+    return <div className="compact-roster-row" key={label}>
+      <span>{label}</span>
+      {player ? <><b>{player.name}</b><small>{player.position}</small></> : <em>{empty}</em>}
+    </div>;
+  }
+  const reserves = reserveCount > 0 && <>
+    <div className="dr-bench-title">
+      {state.rules.benchAllocation === 'manager' ? 'Shared bench picks' : 'Bench'} · {bench.length}/{reserveCount}
+    </div>
+    {Array.from({ length: reserveCount }, (_, i) => row('BN ' + (i + 1), bench[i], 'Any position'))}
+  </>;
+  return <Panel title={state.draft.status === 'complete' ? 'Draft roster' : 'Roster'}
+    accessory={<span className="small">{picks.length}/{draftRounds(state.rules)} drafted</span>} className="dr-roster">
+    <div className="dr-roster-list" key={benchFirst ? 'bench' : 'starters'}>
+      {benchFirst && reserves}
+      {SLOTS.map(slot => row(slot, playerById(state, starters[slot]), 'Open'))}
+      {!benchFirst && reserves}
+    </div>
+  </Panel>;
+}
+
+function poolProgress(count: number, teamCount: number, rounds: number) {
+  return `${count} of ${teamCount * rounds} picks · ${teamCount} ${teamCount === 1 ? 'team' : 'teams'}`;
 }
 
 function ManagerPool({ state, viewerId, managerId, picks, selectId, onManager, onPlayer }: {
   state: LeagueState; viewerId: string; managerId: string; picks: Player[]; selectId: string;
   onManager: (id: string) => void; onPlayer?: (id: string) => void;
 }) {
-  const total = (state.teams.length / state.managers.length) * SLOTS.length;
+  const teams = state.teams.length / state.managers.length;
+  const total = teams * draftRounds(state.rules);
+  const starters = teams * SLOTS.length;
   const open = remainingPoolSlots(state, managerId);
   return <section className="panel dr-roster dr-shared-pool" aria-label="Draft pool">
     <div className="dr-shared-header">
@@ -749,7 +785,10 @@ function ManagerPool({ state, viewerId, managerId, picks, selectId, onManager, o
       </select>
       <strong>{picks.length}/{total} drafted</strong>
     </div>
-    {picks.length < total && <div className="dr-needs">
+    {picks.length >= starters && picks.length < total && <div className="dr-needs">
+      <h3>{total - picks.length} bench {total - picks.length === 1 ? 'pick' : 'picks'} left · Any position</h3>
+    </div>}
+    {picks.length < starters && <div className="dr-needs">
       <h3>Open slots across all teams</h3>
       <dl>{SLOTS.map(slot => <div key={slot}>
         <dt>{slot}</dt>
@@ -779,7 +818,7 @@ function boardLabel(player: Player) {
 }
 
 function BoardRound({ state, round, pickIndex, onPlayer }: { state: LeagueState; round: number; pickIndex: number; onPlayer: (id: string) => void }) {
-  return <><div className="board-round">{round + 1} {round % 2 ? '←' : '→'}</div>
+  return <><div className="board-round" data-bench={round >= SLOTS.length}>{round + 1} {round % 2 ? '←' : '→'}</div>
     {state.draft.order.map((teamId, column) => {
       const index = round * 16 + (round % 2 ? 15 - column : column);
       const pick = state.draft.picks[index];
@@ -790,7 +829,7 @@ function BoardRound({ state, round, pickIndex, onPlayer }: { state: LeagueState;
       const owner = state.rules.draftDestination === 'pool'
         ? state.managers.find(manager => manager.id === team.managerId)?.name + ' · Seat ' + (column + 1)
         : team.name;
-      const detail = [pickLabel(index), owner, label].join(' · ');
+      const detail = [pickLabel(index) + (round >= SLOTS.length ? ' · Bench' : ''), owner, label].join(' · ');
       return <button key={index} title={detail} aria-label={detail}
         className={`board-pick ${current ? 'current' : ''} ${player ? `picked pos-border-${player.position.toLowerCase()}` : ''}`}
         onClick={() => { if (player) onPlayer(player.id); }} disabled={!player}>
@@ -874,10 +913,10 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
         <div className="gd-scorehead">
           <div>
             <h2>{team.name}</h2>
-            <span>{drafting ? 'Starting slots' : saved}</span>
+            <span>{drafting ? 'Six starting slots' : saved}</span>
           </div>
           <div>
-            <strong>{drafting ? team.playerIds.length + '/6' : money(points)}</strong>
+            <strong>{drafting ? draftedRoster(state, team.id).length + '/' + draftRounds(state.rules) : money(points)}</strong>
             <span>{drafting ? 'Drafted' : published ? 'Final pts' : 'Fantasy pts'}</span>
           </div>
         </div>
@@ -917,7 +956,8 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
         {!published && !validation.ok && draft.dirty && <p className="inline-error">{validation.error}</p>}
       </Panel>
       <aside>
-        {drafting ? <Panel><DraftPath state={state} team={team} /></Panel> : <>
+        {drafting && <Panel><DraftPath state={state} team={team} /></Panel>}
+        {(!drafting || bench.length > 0) && (state.rules.benchAllocation === 'team' || bench.length > 0) &&
           <Panel title={state.rules.benchAllocation === 'team' ? 'Team bench' : 'Team-assigned reserves'}
             accessory={<span className="small">{bench.length} {bench.length === 1 ? 'player' : 'players'}</span>}>
             <div className="bench-list">
@@ -925,9 +965,10 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
                 <PositionBadge position={player.position} />
                 <div><b>{player.name}</b><span>{player.nflTeam}{captured.has(player.id) ? ' · Inherited' : ''}{!alive.has(player.nflTeam) ? ' · NFL eliminated' : ''}</span></div>
               </div>) : <p className="gd-empty">No reserves yet. A win can add inherited players.</p>}
+              {bench.length > 0 && <p className="gd-empty">Only starters count toward your score.</p>}
             </div>
-          </Panel>
-          {sharedBench.length > 0 && <Panel title="Manager shared bench">
+          </Panel>}
+        {sharedBench.length > 0 && <Panel title="Manager shared bench">
             <div className="bench-list">
               {sharedBench.map(id => {
                 const player = playerById(state, id);
@@ -936,10 +977,9 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
                   <div><b>{player.name}</b><span>{player.nflTeam}</span></div>
                 </div> : null;
               })}
-              <p className="gd-empty">Assign shared reserves before your league’s assignment deadline.</p>
+              <p className="gd-empty">Only starters score. Assign shared reserves before your league’s deadline.</p>
             </div>
           </Panel>}
-        </>}
         {players.length > 0 && <Panel title="Full roster">
           <div className="panel-body">
             <p className="muted">{players.length} {players.length === 1 ? 'player' : 'players'} on this team</p>

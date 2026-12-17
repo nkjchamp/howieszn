@@ -1,4 +1,4 @@
-import type { DraftPick, LeagueState, Player } from '@howieszn/domain';
+import { draftRounds, SLOTS, type DraftPick, type LeagueState, type Player } from '@howieszn/domain';
 import { describeOrder, type Seating } from './draftOrderModel.ts';
 
 export function pickLabel(index: number, width = 16) {
@@ -6,8 +6,8 @@ export function pickLabel(index: number, width = 16) {
 }
 
 // One schedule drives the home headline, each team row and the draft room.
-export function homePicks({ draft, managers, teams }: LeagueState, managerId: string) {
-  const schedule = buildPickSchedule({ order: draft.order, managers, teams }, managerId);
+export function homePicks({ draft, managers, teams, rules }: LeagueState, managerId: string) {
+  const schedule = buildPickSchedule({ order: draft.order, managers, teams, benchSpots: rules.benchSpots }, managerId);
   const byTeam = new Map<string, string>();
   let next: string | undefined;
   for (const round of schedule?.rounds ?? []) {
@@ -21,14 +21,14 @@ export function homePicks({ draft, managers, teams }: LeagueState, managerId: st
 }
 
 // An omitted pick list is a preview. An empty list means the draft has begun.
-export function buildPickSchedule(seating: Seating, managerId: string, picks?: readonly DraftPick[], players?: readonly Player[]) {
+export function buildPickSchedule(seating: Seating & { benchSpots?: number }, managerId: string, picks?: readonly DraftPick[], players?: readonly Player[]) {
   const group = describeOrder(seating).groups.find(entry => entry.manager.id === managerId);
   if (!group) return null;
   const width = seating.order.length;
   const names = new Map(players?.map(player => [player.id, player.name]));
   let previous = 0;
   let backToBacks = 0;
-  const rounds = Array.from({ length: 6 }, (_, index) => {
+  const rounds = Array.from({ length: draftRounds(seating) }, (_, index) => {
     const reverse = index % 2 === 1;
     const seats = reverse ? group.seats.slice().reverse() : group.seats;
     const turns = seats.map(({ number, team }) => {
@@ -47,7 +47,7 @@ export function buildPickSchedule(seating: Seating, managerId: string, picks?: r
         result: !pick ? null : pick.playerId === null ? 'Passed' : names.get(pick.playerId) ?? 'Picked',
       };
     });
-    return { round: index + 1, reverse, turns };
+    return { round: index + 1, reverse, bench: index >= SLOTS.length, turns };
   });
   const turns = rounds.flatMap(round => round.turns);
   const next = picks && turns.find(turn => turn.overall > picks.length);

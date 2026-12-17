@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { LeagueState } from '@howieszn/domain';
+import { benchSpots, draftPickCount, draftRounds, type LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 
 type Access = { managerId: string; sessionExpiresAt: number | null; claimed?: boolean };
@@ -44,6 +44,8 @@ export function StartDraft({ state, disabled, start, invite }: {
     <Button variant="primary" onClick={() => setOpen(true)} disabled={disabled}>Start draft</Button>
     {open && <Modal title="Ready to draft?" onClose={() => setOpen(false)}>
       <div className="modal-body">
+        <p><strong>{draftRounds(state.rules)} rounds · {draftPickCount(state)} picks</strong><br />
+          Each team drafts six starters{benchSpots(state.rules) > 0 && ` and ${benchSpots(state.rules)} for the bench`}. Only starters score.</p>
         <p><strong>{first?.name}</strong> picks first. {state.draft.clock
           ? 'After ' + state.draft.clock.seconds + ' seconds, an automatic pick uses that ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
           : 'There’s no timer. Each manager needs to make their own picks.'}</p>

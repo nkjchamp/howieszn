@@ -54,12 +54,16 @@ test('kickoff closure is internal, skips fixture drafts and lobbies and rejects 
   }
 });
 
-for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late live feed', 'shared pools']) {
+for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late live feed', 'shared pools', 'shared bench', 'zero reserves']) {
   test('first kickoff fills the remaining snake draft once with private queues and rankings — ' + scenario, async () => {
     let time = kickoff - 40;
     let state = league();
     if (scenario === 'shared pools') {
       state = act(state, { type: 'rules.update', rules: { ...state.rules, draftDestination: 'pool' } });
+    } else if (scenario === 'shared bench') {
+      state = act(state, { type: 'rules.update', rules: { ...state.rules, benchAllocation: 'manager' } });
+    } else if (scenario === 'zero reserves') {
+      state = act(state, { type: 'rules.update', rules: { ...state.rules, benchSpots: 0 } });
     }
     if (scenario !== 'late live feed') state = act(state, { type: 'nfl.sync', games: [game], stats: [] });
     if (scenario === 'untimed') state = act(state, { type: 'draft.clock', seconds: 0 });
@@ -94,18 +98,29 @@ for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late 
       assert.equal(final.phase, 'active');
       assert.equal(final.draft.status, 'complete');
       assert.equal(final.draft.clock, undefined);
-      assert.equal(new Set(final.draft.picks.map(p => p.playerId)).size, 96);
+      const reserves = scenario === 'zero reserves' ? 0 : 2;
+      const allPicks = new Set(final.draft.picks.map(p => p.playerId));
+      assert.equal(allPicks.size, 16 * (6 + reserves));
+      assert.equal(final.draft.picks.length, allPicks.size);
+      const shared = scenario === 'shared bench';
+      for (const manager of final.managers) assert.equal(manager.benchPlayerIds.length, shared ? 8 * reserves : 0);
+      for (const team of final.teams) {
+        assert.equal(team.playerIds.length, shared ? 6 : 6 + reserves);
+        assert.equal(Object.keys(team.lineup).length, 6);
+        assert.ok(Object.values(team.lineup).every(player => team.playerIds.includes(player)));
+      }
+      assert.deepEqual(new Set([
+        ...final.teams.flatMap(team => team.playerIds),
+        ...final.managers.flatMap(manager => manager.benchPlayerIds),
+      ]), allPicks);
       assert.deepEqual(final.draft.picks.slice(0, 3).map(p => p.playerId), ['player-1', 'player-3', 'player-2']);
       assert.equal(final.draft.picks[0].source, 'manager');
       assert.ok(final.draft.picks.slice(1).every(p => p.source === 'autopick' && p.playerId));
       assert.deepEqual(final.draft.picks.slice(16, 32).map(p => p.teamId), final.draft.order.toReversed());
       assert.equal(final.audit.at(-1)?.actorId, 'system');
       if (scenario === 'shared pools') {
-        assert.equal(new Set(final.teams.flatMap(team => team.playerIds)).size, 96);
         for (const team of final.teams) {
-          assert.equal(team.playerIds.length, 6);
           assert.deepEqual(new Set(team.playerIds), new Set(final.draft.assignments?.[team.id]));
-          assert.deepEqual(new Set(team.playerIds), new Set(Object.values(team.lineup)));
         }
       }
       assert.deepEqual(store.events(state.revision).events.map(e => e.type), ['draft.close']);

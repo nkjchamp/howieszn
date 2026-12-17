@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
-import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
+import { applyCommand, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, VIEWER_ID } from './store.ts';
+import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
@@ -128,7 +128,7 @@ export class PostgresLeagueStore {
         await client.query(`UPDATE ${this.namespace}.manager_access SET claimed = TRUE WHERE session_hash IS NOT NULL OR invite_hash IS NULL`);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [5, this.now()]);
       }
-      const seed = structuredClone(initial ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
+      const seed = structuredClone(initial ?? newDemoLeague(this.leagueId, this.now()));
       addCorrectionDefault(seed);
       await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [this.leagueId, seed.revision, JSON.stringify(seed)]);
       // A concurrent draft start and a bracket update must take the same lock.

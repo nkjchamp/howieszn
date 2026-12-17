@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Trophy } from 'lucide-react';
 import {
-  bracketCodes, bracketSections, draftNote, gameLabel, gameTitle, matchLabel,
+  benchSpots, SLOTS, bracketCodes, bracketSections, draftNote, gameLabel, gameTitle, matchLabel,
   sectionGames, sourceLabel, teamMarker, type BracketSection, type BracketGame, type LeagueState,
 } from '@howieszn/domain';
 import { Button, Panel } from './controls';
@@ -221,6 +221,7 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
   const lobby = state.draft.status === 'lobby';
   const pooled = state.rules.draftDestination === 'pool';
   const beforeDraft = game.round === 1;
+  const reserves = benchSpots(state.rules);
   const sources = rounds[game.round - 2];
   const first = (game.number - 1) * 2;
   return <div className="bt-preview">
@@ -238,11 +239,12 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
       </div>
       {beforeDraft ? <div className="panel-body bt-pregame">
         {pooled ? 'Each manager drafts into one pool. Team lineups appear once the pool is split at the end of the draft.' :
-          lobby ? 'Each team drafts six starters. Follow their picks here during the draft.' :
+          lobby ? reserves ? `Each team drafts six starters and ${reserves} for the bench. Only starters score.`
+            : 'Each team drafts six starters. Follow their picks here during the draft.' :
           <div className="bt-picks">{game.teams.map(team => team && <div key={team.id}><h3>{team.name}</h3>
-            {team.playerIds.map(id => {
+            {state.draft.picks.filter(pick => pick.teamId === team.id && pick.playerId).map(({ playerId: id, round }) => {
               const player = state.players.find(p => p.id === id);
-              return player && <p key={id}>{player.name} <small>{player.position} · {player.nflTeam}</small></p>;
+              return player && <p key={id}>{player.name} <small>{player.position} · {player.nflTeam}{round > SLOTS.length && ' · Bench'}</small></p>;
             })}
             {!team.playerIds.length && <p>Waiting for first pick</p>}
           </div>)}</div>}

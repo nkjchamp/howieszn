@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownUp, Check, ChevronDown, LockKeyhole } from 'lucide-react';
-import { SLOTS, canArrangePool, draftTeamIdAt, nflAlive } from '@howieszn/domain';
+import { SLOTS, canArrangePool, draftPickCount, draftRounds, draftedRoster, draftTeamIdAt, nflAlive } from '@howieszn/domain';
 import type { LeagueState, Player, Slot, Team } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { planLineup } from './lineupPlan';
@@ -28,7 +28,7 @@ export function TeamTabs({ state, selected, viewerId, change }: {
         aria-label={state.fixture ? team.name + (out ? ' · Out' : '') : undefined}>
         <b>Team {String(i + 1).padStart(2, '0')}</b>
         <span>{out ? 'Out · R' + team.eliminatedRound : state.phase === 'archived' ? 'Champion' :
-          state.phase === 'active' ? count + '/6 in play' : team.playerIds.length + '/6 drafted'}</span>
+          state.phase === 'active' ? count + '/6 in play' : draftedRoster(state, team.id).length + '/' + draftRounds(state.rules) + ' drafted'}</span>
       </button>;
     })}
   </div>;
@@ -48,7 +48,7 @@ export function LineupChoice({ player, locked, editable, note }: {
 
 export function DraftPath({ state, team }: { state: LeagueState; team: Team }) {
   const seat = state.draft.order.indexOf(team.id);
-  const picks = Array.from({ length: state.draft.order.length * SLOTS.length }, (_, i) => i)
+  const picks = Array.from({ length: draftPickCount(state) }, (_, i) => i)
     .filter(index => draftTeamIdAt(state, index) === team.id);
   return <div className="lg-path">
     <div><h2>Draft picks</h2><span>Seat {seat + 1}</span></div>
@@ -56,7 +56,7 @@ export function DraftPath({ state, team }: { state: LeagueState; team: Team }) {
       const pick = state.draft.picks[index];
       const player = pick?.playerId && state.players.find(p => p.id === pick.playerId);
       return <li key={index} data-current={index === state.draft.picks.length && state.phase === 'draft'}>
-        <span>Round {round + 1}</span>
+        <span>{round < SLOTS.length ? 'Round ' + (round + 1) : 'Bench ' + (round + 1 - SLOTS.length)}</span>
         <strong>{player ? player.name : pick ? 'Passed' : 'Pick ' + (index + 1)}</strong>
         {pick && <Check aria-hidden="true" size={15} />}
       </li>;

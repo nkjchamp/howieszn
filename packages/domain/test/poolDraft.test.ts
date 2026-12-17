@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   DomainError, SLOTS, applyCommand, canArrangePool, canAssignLineup, canFitDraftPlayer, computeMatchup,
   createFixtureLeague, createNflLeague, draftPool, draftPositionLimits, draftQueueKey, draftedRoster,
-  eligibleSlots, getPublicView, poolAssignmentDeadline, scoreTeam,
+  eligibleSlots, getPublicView, poolAssignmentDeadline, remainingPoolSlots, scoreTeam,
   type Command, type Game, type LeagueState, type ManagerCount, type NflField, type Position,
 } from '../src/index.ts';
 
@@ -77,6 +77,56 @@ test('suggested teams spread first-round byes evenly within each manager’s poo
       assert.ok(Math.max(...counts) - Math.min(...counts) <= 1);
     }
   }
+});
+
+test('pool reserve rounds accept surplus positions and split evenly without displacing starters or scoring', () => {
+  const base = lobby();
+  const configured = send(base, { type: 'rules.update', rules: { ...base.rules, benchSpots: 2 } });
+  let draft = send(configured, { type: 'draft.start' });
+  while (draft.draft.picks.length < 96) draft = send(draft, { type: 'draft.autopick' });
+  assert.equal(draft.phase, 'draft');
+  const unavailable = new Set(draft.draft.picks.map(pick => pick.playerId));
+  const defense = draft.players.find(p => p.position === 'DEF' && !unavailable.has(p.id))!;
+  const teamId = draft.draft.order[0];
+  assert.ok(canFitDraftPlayer(draft, teamId, defense));
+  draft = send(draft, { type: 'draft.pick', teamId, playerId: defense.id, expectedPickIndex: 96 });
+  assert.deepEqual(Object.values(remainingPoolSlots(draft, 'alex')), [0, 0, 0, 0, 0, 0]);
+  const state = send(draft, { type: 'fixture.draftRemaining' });
+  const startersOnly = complete();
+  assert.equal(state.draft.picks.length, 128);
+  assert.equal(new Set(state.teams.flatMap(t => t.playerIds)).size, 128);
+  assert.deepEqual(state.teams.map(t => t.lineup), startersOnly.teams.map(t => t.lineup));
+  const reserves = new Set(state.draft.picks.slice(96).map(pick => pick.playerId));
+  for (const team of state.teams) {
+    assert.equal(team.playerIds.length, 8);
+    assert.equal(team.playerIds.filter(id => reserves.has(id)).length, 2);
+    assert.deepEqual(team.playerIds, state.draft.assignments?.[team.id]);
+  }
+  for (const manager of state.managers) {
+    assert.deepEqual(new Set(Object.values(rosters(state, manager.id)).flat()), new Set(draftPool(state, manager.id).map(p => p.id)));
+  }
+  const played = send(state, { type: 'fixture.playRound' });
+  const starters = { ...played, stats: played.stats.filter(fact => !reserves.has(fact.playerId)) };
+  assert.ok(starters.stats.length < played.stats.length);
+  for (const team of state.teams) assert.deepEqual(scoreTeam(played, team.id), scoreTeam(starters, team.id));
+});
+
+test('a custom bench size applies to every team and swapping reserves keeps the current starters', () => {
+  const base = lobby(8);
+  base.rules.benchSpots = 3;
+  const state = send(send(base, { type: 'draft.start' }), { type: 'fixture.draftRemaining' });
+  const own = rosters(state);
+  const [a, b] = Object.keys(own);
+  const short = own[a].slice(0, -1);
+  const extra = own[a].at(-1)!;
+  const assign = (rosters: Record<string, string[]>) => send(state, { type: 'draft.assign', rosters });
+  assert.throws(() => assign({ [a]: short, [b]: [...own[b], extra] }), DomainError);
+  assert.throws(() => assign({ [a]: short.slice(0, 6), [b]: own[b].slice(0, 6) }), DomainError);
+  const swapped = { [a]: [...short, own[b].at(-1)!], [b]: [...own[b].slice(0, -1), extra] };
+  const saved = assign(swapped);
+  assert.deepEqual(rosters(saved), swapped);
+  assert.deepEqual(saved.teams.map(t => t.lineup), state.teams.map(t => t.lineup));
+  assert.deepEqual(saved.teams.map(t => t.lineups[1]), state.teams.map(t => t.lineups[1]));
 });
 
 test('the two existing bench choices keep separate drafts and reject pool assignment', () => {

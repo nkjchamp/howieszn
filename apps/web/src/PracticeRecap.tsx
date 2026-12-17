@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, PositionBadge } from './controls';
 import { PoolSplit } from './PoolSplit';
-import { currentRoster, SLOTS, type Command, type LeagueState } from '@howieszn/domain';
+import { currentRoster, SLOTS, type Command, type LeagueState, type Player } from '@howieszn/domain';
 import { pickLabel } from './pickScheduleModel';
 import './practice-recap.css';
 
@@ -26,10 +26,30 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
   // A pooled pick's seat records draft order. Its team can change on the recap.
   const roster = currentRoster(state, team.id);
   const lineup = team.lineup;
+  const starters = new Set(Object.values(lineup));
+  const bench = roster.filter(player => !starters.has(player.id));
   const turns = picks.filter(pick => pooled
     ? pick.playerId !== null && team.playerIds.includes(pick.playerId) : pick.teamId === team.id);
   const manual = turns.filter(pick => pick.playerId !== null && pick.source === 'manager').length;
   const passes = turns.filter(pick => pick.playerId === null);
+
+  function row(slot: string, player?: Player) {
+    const pick = player && turns.find(turn => turn.playerId === player.id);
+    return <li key={player?.id ?? slot}>
+      <div className="recap-slot">
+        <b>{slot}</b>
+        {pick && <span>Pick {pickLabel(pick.index)}</span>}
+      </div>
+      {player ? <>
+        <strong>{player.name}</strong>
+        <div className="recap-player-meta">
+          <PositionBadge position={player.position} />
+          {player.nflTeam}
+          {pick && pick.source !== 'manager' && <span>· Auto</span>}
+        </div>
+      </> : <span className="muted">Open slot</span>}
+    </li>;
+  }
 
   return <>
     {pooled && <PoolSplit state={state} viewerId={viewerId} selectedTeamId={team.id}
@@ -54,30 +74,14 @@ export function PracticeRecap({ state, viewerId, send, onReplay, onNew }: Practi
           <Button onClick={onNew}>Change setup</Button>
         </div>
       </div>
-      <ul className="recap-lineup" aria-label={`Starting lineup for ${team.name}`}>
-        {SLOTS.map(slot => {
-          const player = roster.find(p => p.id === lineup[slot]);
-          const pick = turns.find(turn => turn.playerId === lineup[slot]);
-          return (
-            <li key={slot}>
-              <div className="recap-slot">
-                <b>{slot}</b>
-                {pick && <span>Pick {pickLabel(pick.index)}</span>}
-              </div>
-              {player ? (
-                <>
-                  <strong>{player.name}</strong>
-                  <div className="recap-player-meta">
-                    <PositionBadge position={player.position} />
-                    {player.nflTeam}
-                    {pick && pick.source !== 'manager' && <span>· Auto</span>}
-                  </div>
-                </>
-              ) : <span className="muted">Open slot</span>}
-            </li>
-          );
-        })}
-      </ul>
+      <div className="recap-lineup">
+        <ul aria-label={`Starting lineup for ${team.name}`}>
+          {SLOTS.map(slot => row(slot, roster.find(p => p.id === lineup[slot])))}
+        </ul>
+        {bench.length > 0 && <ul className="recap-bench" aria-label={`Bench for ${team.name}`}>
+          {bench.map(player => row('Bench', player))}
+        </ul>}
+      </div>
     </section>
   </>;
 }

@@ -7,9 +7,9 @@ export interface ProposedPractice {
   pooled?: boolean;
 }
 
-// Pass only numeric positions to the simulator. A team's number follows its
+// Pass only numeric settings to the simulator. A team's number follows its
 // original owner and position on that manager's team list, even after a swap.
-export function practiceOrder({ teams, managers, order }: Seating, managerId: string): PracticeOrder | null {
+export function practiceOrder({ teams, managers, order }: Seating, managerId: string, benchSpots?: number): PracticeOrder | null {
   const managerIndex = managers.findIndex(manager => manager.id === managerId);
   if (managerIndex < 0 || draftOrderIssue(order, teams, managers)) return null;
   const managerCount = managers.length as ManagerCount;
@@ -19,7 +19,10 @@ export function practiceOrder({ teams, managers, order }: Seating, managerId: st
       positions.set(team.id, index + number * managerCount);
     });
   });
-  return { managerCount, managerIndex, order: order.map(id => positions.get(id)!) };
+  return {
+    managerCount, managerIndex, order: order.map(id => positions.get(id)!),
+    ...(benchSpots !== undefined && { benchSpots }),
+  };
 }
 
 export function practicePreview(layout: PracticeLayout) {

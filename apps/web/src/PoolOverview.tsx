@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { draftPool, draftQueueKey, SLOTS, type LeagueState } from '@howieszn/domain';
+import { benchSpots, draftPool, draftQueueKey, draftRounds, type LeagueState } from '@howieszn/domain';
 import { Button, Panel } from './controls';
 import { PickSchedule } from './PickSchedule';
 import './pool-overview.css';
@@ -14,7 +14,8 @@ export function PoolOverview({ state, viewerId, openPool }: OverviewProps) {
   const mine = state.teams.filter(t => t.managerId === viewerId);
   if (!mine.length) return null;
   const { draft } = state;
-  const total = mine.length * SLOTS.length;
+  const reserves = benchSpots(state.rules);
+  const total = mine.length * draftRounds(state.rules);
   const drafted = draftPool(state, viewerId).length;
   const queued = draft.queues[draftQueueKey(state, mine[0].id)]?.length ?? 0;
   const seats = draft.order.flatMap((id, i) => mine.some(team => team.id === id) ? [i + 1] : []);
@@ -26,12 +27,13 @@ export function PoolOverview({ state, viewerId, openPool }: OverviewProps) {
         <span><b>{queued}</b> Queued</span>
         <span><b>{mine.length}</b> {mine.length === 1 ? 'Team' : 'Teams'}</span>
       </div>
-      <p>{mine.length === 1 ? 'Your six picks become your starting lineup.' :
-        <>Draft all {total} players together. After the last pick, we’ll suggest {mine.length} teams of six. Swap players until the first playoff kickoff.</>}</p>
+      <p>{mine.length === 1 ? 'Your first six picks become your starting lineup.' :
+        <>Draft all {total} players together. We’ll suggest {mine.length} teams after the last pick. Swap players until the first playoff kickoff.</>}
+        {reserves > 0 && <> Each team gets {reserves} {reserves === 1 ? 'bench spot' : 'bench spots'} for any position. Only starters score.</>}</p>
       <p className="pool-seats">{seats.length > 1 ? 'Your seats' : 'Your seat'} · {seats.join(', ')}</p>
       <PickSchedule seating={{ teams: state.teams, managers: state.managers, order: draft.order }}
         managerId={viewerId} picks={state.phase === 'draft' ? draft.picks : undefined}
-        players={state.players} paused={draft.status === 'paused'} pooled />
+        players={state.players} paused={draft.status === 'paused'} pooled benchSpots={reserves} />
     </div>
   </Panel>;
 }

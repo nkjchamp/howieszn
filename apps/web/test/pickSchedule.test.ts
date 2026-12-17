@@ -90,6 +90,30 @@ test('a missing manager or invalid order produces no guessed pick schedule', () 
   assert.equal(buildPickSchedule({ managers, teams, order: order.with(1, order[0]) }, 'alex'), null);
 });
 
+test('Home and My picks carry the custom snake order through all bench rounds', () => {
+  const state = createFixtureLeague({ managerCount: 16, now: 0 });
+  state.rules.benchSpots = 2;
+  const { draft, teams, managers, players } = state;
+  draft.order = swapSeats(draft.order, 1, 3);
+  const context = { actorId: managers[0].id, now: 1 };
+  const running = applyCommand(state, { type: 'draft.start' }, context);
+  const { picks } = applyCommand(running, { type: 'fixture.draftRemaining' }, context).draft;
+  const seating = { order: draft.order, managers, teams, benchSpots: state.rules.benchSpots };
+  const before = buildPickSchedule(seating, 'alex', picks.slice(0, 96), players)!;
+  assert.equal(before.total, 8);
+  assert.equal(before.rounds[5].bench, false);
+  assert.equal(before.rounds[6].bench, true);
+  assert.deepEqual(before.next, { overall: 99, away: 2 });
+  draft.picks = picks.slice(0, 96);
+  assert.equal(homePicks(state, 'alex').next, '7.03');
+  draft.picks = picks.slice(0, 99);
+  assert.equal(homePicks(state, 'alex').next, '8.14');
+  draft.picks = picks;
+  assert.equal(homePicks(state, 'alex').next, undefined);
+  const done = buildPickSchedule(seating, 'alex', picks, players)!;
+  assert.equal(done.rounds[7].turns[0].result, players.find(p => p.id === picks[125].playerId)!.name);
+});
+
 test('home tracks each manager and team through a custom snake order and clears finished teams', () => {
   for (const managerCount of [2, 4, 8, 16] as const) {
     const state = createFixtureLeague({ managerCount, now: 0 });

@@ -29,13 +29,14 @@ export function DraftOrderSummary({ seating, viewerId, pooled = false }: { seati
 interface OrderProps {
   seating: Seating;
   pooled: boolean;
+  benchSpots: number;
   onChange: (order: string[]) => void;
   onPractice: (plan: ProposedPractice) => void;
 }
 
 // All edits operate on a complete permutation, so there is never an empty
 // seat to fill later or a second claim on an occupied seat.
-export function DraftOrderEditor({ seating, onChange, onPractice, pooled }: OrderProps) {
+export function DraftOrderEditor({ seating, onChange, onPractice, pooled, benchSpots }: OrderProps) {
   const { teams, managers, order } = seating;
   const { issue, seats, groups } = describeOrder(seating);
   const [byManager, setByManager] = useState(false);
@@ -92,7 +93,7 @@ export function DraftOrderEditor({ seating, onChange, onPractice, pooled }: Orde
     {issue} <button type="button" className="link-button" onClick={reset}>Restore default order</button>
   </div>;
 
-  const plan = practiceOrder(seating, selected.manager.id);
+  const plan = practiceOrder(seating, selected.manager.id, benchSpots);
   return <div className="order-editor" onKeyDown={event => { if (event.key === 'Escape' && first) { setFirst(null); setMessage(''); } }}>
     <div className="order-heading">
       <h2>Draft order</h2>
@@ -150,7 +151,7 @@ export function DraftOrderEditor({ seating, onChange, onPractice, pooled }: Orde
         <button type="button" disabled={!custom} onClick={reset}>Reset to default</button>
       </div>
     </div>
-    <PickSchedule pooled={pooled} seating={seating} managerId={selected.manager.id} label={selected.manager.name + '’s picks'} />
+    <PickSchedule pooled={pooled} benchSpots={benchSpots} seating={seating} managerId={selected.manager.id} label={selected.manager.name + '’s picks'} />
     {plan && <div className="order-rehearsal">
       <Button disabled={!!first}
         onClick={() => onPractice({ order: plan, managerName: selected.manager.name, pooled })}>

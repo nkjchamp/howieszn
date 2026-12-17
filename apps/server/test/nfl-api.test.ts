@@ -16,7 +16,7 @@ const now = Date.UTC(2027, 0, 15, 17);
 const registration = { name: 'January friends', managerNames: ['Alba', 'Noor'] };
 const query = (id: string) => '?league=' + id;
 
-// A deterministic, entirely synthetic provider with enough depth for all 96 picks.
+// A deterministic, entirely synthetic provider with room for two reserves per team.
 const teams = ['KC', 'BUF', 'HOU', 'BAL', 'LAC', 'PIT', 'DEN', 'DET', 'PHI', 'LAR', 'TB', 'GB', 'MIN', 'WSH'];
 const positions: Position[] = ['QB', 'WR', 'RB', 'TE', 'WR', 'RB', 'TE', 'WR', 'K', 'DEF'];
 const players: Player[] = teams.flatMap((nflTeam, index) => positions.map((position, i) => {
@@ -167,6 +167,7 @@ test('NFL creation is commissioner-only and public requests cannot supply player
   assert.equal(state.fixture, false);
   assert.equal(capabilities.liveProvider, true);
   assert.equal(state.draft.clock?.seconds, 90);
+  assert.equal(state.rules.benchSpots, 2);
   assert.deepEqual(state.managers.map(m => m.name), registration.managerNames);
   assert.deepEqual(state.players, players);
   const regular = await (await f.get('/api/nfl/week' + query(id), admin)).json() as Board;
@@ -298,7 +299,7 @@ test('draft permissions, custom order and private changes survive restart withou
   assert.deepEqual(await unaffected, { type: 'changed', revision: 2 });
 });
 
-test('a pooled draft shares one queue across a manager’s seats and saves the whole split before kickoff', async t => {
+test('a pooled draft shares one queue and saves six starters plus the configured reserve on each team before kickoff', async t => {
   let time = now;
   const f = await fixture(t, () => time);
   const admin = await f.signIn();
@@ -307,10 +308,15 @@ test('a pooled draft shares one queue across a manager’s seats and saves the w
   const { state } = await f.read(admin, id);
   const setup = {
     type: 'league.configure', name: state.name, managerCount: 2, seconds: 0,
-    rules: { ...state.rules, draftDestination: 'pool' },
+    rules: { ...state.rules, draftDestination: 'pool', benchSpots: 1 },
   };
   assert.equal((await f.command(id, friend, 0, setup)).status, 403);
+  // The 140-player test field supports up to two reserves per team.
+  const tooMany = { ...setup, rules: { ...setup.rules, benchSpots: 3 } };
+  assert.equal((await f.command(id, admin, 0, tooMany)).status, 400);
+  assert.deepEqual((await f.read(admin, id)).state, state);
   assert.equal((await f.command(id, admin, 0, setup)).status, 200);
+  assert.equal((await f.read(friend)).state.rules.benchSpots, 1);
 
   // Queue a player from the last seat and use that queue at the first owned turn.
   const queue = { type: 'draft.queue', teamId: 'jordan-8', playerIds: [qb.id] };
@@ -328,7 +334,9 @@ test('a pooled draft shares one queue across a manager’s seats and saves the w
   managerView.ws.close();
 
   assert.equal((await f.command(id, admin, 2, { type: 'draft.start' })).status, 200);
-  for (let index = 0; index < 96; index++) {
+  const resized = { ...setup, rules: { ...setup.rules, benchSpots: 0 } };
+  assert.equal((await f.command(id, admin, 3, resized)).status, 400);
+  for (let index = 0; index < 112; index++) {
     const response = await f.command(id, admin, 3 + index, { type: 'draft.autopick' });
     assert.equal(response.status, 200, 'Pick ' + (index + 1));
     if (index === 1) {
@@ -339,51 +347,59 @@ test('a pooled draft shares one queue across a manager’s seats and saves the w
     } else await response.arrayBuffer();
   }
   const { state: drafted } = await f.read(friend);
+  assert.equal(drafted.draft.status, 'complete');
+  assert.equal(drafted.draft.picks.length, 112);
+  assert.ok(drafted.teams.every(team => team.playerIds.length === 7));
   const mine = drafted.teams.filter(team => team.managerId === 'jordan');
   const rosters = Object.fromEntries(mine.map(team => [team.id, team.playerIds]));
   const [a, b] = mine.map(team => team.id);
   [rosters[a], rosters[b]] = [rosters[b], rosters[a]];
   const command = { type: 'draft.assign', rosters };
-  assert.equal((await f.command(id, admin, 99, command)).status, 403);
-  assert.equal((await f.command(id, friend, 98, command)).status, 409);
+  const revision = drafted.revision;
+  assert.equal((await f.command(id, admin, revision, command)).status, 403);
+  assert.equal((await f.command(id, friend, revision - 1, command)).status, 409);
   const wrongPlayer = { ...rosters, [a]: [drafted.teams[0].playerIds[0], ...rosters[a].slice(1)] };
-  assert.equal((await f.command(id, friend, 99, { ...command, rosters: wrongPlayer })).status, 400);
+  assert.equal((await f.command(id, friend, revision, { ...command, rosters: wrongPlayer })).status, 400);
   const incomplete = Object.fromEntries(Object.entries(rosters).slice(1));
-  assert.equal((await f.command(id, friend, 99, { ...command, rosters: incomplete })).status, 400);
+  assert.equal((await f.command(id, friend, revision, { ...command, rosters: incomplete })).status, 400);
+  // Uniform but too short for the saved rules. Only the league write can check it.
+  const missingReserves = Object.fromEntries(mine.map(team => [team.id, team.playerIds.slice(0, 6)]));
+  assert.equal((await f.command(id, friend, revision, { ...command, rosters: missingReserves })).status, 400);
   assert.deepEqual((await f.read(friend)).state, drafted);
 
-  const save = () => f.post('/api/commands' + query(id), friend, { commandId: 'my-split', expectedRevision: 99, command });
+  const save = () => f.post('/api/commands' + query(id), friend, { commandId: 'my-split', expectedRevision: revision, command });
   const response = await save();
   assert.equal(response.status, 200);
   const { state: saved } = await response.json() as LeagueEnvelope;
-  assert.equal(saved.revision, 100);
+  assert.equal(saved.revision, revision + 1);
   assert.equal(saved.audit.at(-1)?.actorId, 'jordan');
   for (const team of saved.teams) {
     if (team.managerId === 'jordan') {
       assert.deepEqual(new Set(team.playerIds), new Set(rosters[team.id]));
-      assert.deepEqual(new Set(Object.values(team.lineup)), new Set(rosters[team.id]));
+      assert.equal(Object.keys(team.lineup).length, 6);
+      assert.ok(Object.values(team.lineup).every(player => rosters[team.id].includes(player)));
     } else assert.deepEqual(team, drafted.teams.find(t => t.id === team.id));
   }
   assert.deepEqual(saved.draft.picks, drafted.draft.picks);
 
   // A missing board on Wild Card day must stop new writes but allow receipt recovery.
   time = Date.UTC(2027, 0, 16, 5);
-  const pending = await f.command(id, friend, 100, command);
+  const pending = await f.command(id, friend, saved.revision, command);
   assert.equal(pending.status, 503);
   assert.equal((await pending.json() as { error: { code: string } }).error.code, 'SCHEDULE_PENDING');
   assert.equal((await (await save()).json() as { duplicate: boolean }).duplicate, true);
-  const watching = await f.connect(id, friend, 100);
+  const watching = await f.connect(id, friend, saved.revision);
   const updated = nextFrame(watching.ws);
   f.release({ games: [{ ...game, startsAt: time }], stats: [fact] });
-  assert.deepEqual(await updated, { type: 'changed', revision: 101 });
-  const late = await f.command(id, friend, 101, command);
+  assert.deepEqual(await updated, { type: 'changed', revision: saved.revision + 1 });
+  const late = await f.command(id, friend, saved.revision + 1, command);
   assert.equal(late.status, 409);
   assert.equal((await late.json() as { error: { code: string } }).error.code, 'SEASON_STARTED');
   assert.equal((await (await save()).json() as { duplicate: boolean }).duplicate, true);
   assert.deepEqual((await f.read(friend)).state.draft.assignments, saved.draft.assignments);
 });
 
-test('two managers draft 96 players and both see playoff stats, scoring overrides and the corrected final after restart', async t => {
+test('two managers draft 128 players, see reserve stats excluded from scores and retain the corrected final after restart', async t => {
   const f = await fixture(t);
   const admin = await f.signIn();
   const id = await f.create(admin);
@@ -396,11 +412,16 @@ test('two managers draft 96 players and both see playoff stats, scoring override
   // Fill the 14 QB slots first and use two receivers in the remaining superflex slots.
   const pool = (position: Position) => players.filter(p => p.position === position);
   const wr = pool('WR');
-  const picks = [
+  const starters = [
     ...pool('QB'), ...wr.slice(0, 2), ...pool('RB').slice(0, 16), ...wr.slice(2, 18),
     ...pool('TE').slice(0, 16), ...pool('DEF'), ...pool('K').slice(0, 2), ...wr.slice(18, 34),
   ];
-  assert.equal(picks.length, 96);
+  assert.equal(starters.length, 96);
+  // DEN's kicker is the first reserve on the commissioner's team. His
+  // projected points must never displace a starter or enter its team total.
+  const reserve = pool('K').find(p => p.nflTeam === 'DEN')!;
+  const picks = [...starters, reserve, ...players.filter(p => p !== reserve && !starters.includes(p)).slice(0, 31)];
+  assert.equal(picks.length, 128);
   for (const [index, player] of picks.entries()) {
     const seat = Math.floor(index / 16) % 2 ? 15 - index % 16 : index % 16;
     const result = await f.command(id, seat % 2 ? friend : admin, 2 + index, {
@@ -411,19 +432,24 @@ test('two managers draft 96 players and both see playoff stats, scoring override
   }
   const drafted = (await f.read(friend)).state;
   assert.equal(drafted.phase, 'active');
-  assert.equal(drafted.draft.picks.length, 96);
+  assert.equal(drafted.draft.picks.length, 128);
+  assert.ok(drafted.teams.every(team => team.playerIds.length === 8));
+  assert.ok(drafted.teams[0].playerIds.includes(reserve.id));
+  assert.ok(!Object.values(drafted.teams[0].lineup).includes(reserve.id));
   assert.ok(drafted.teams.every(team => Object.keys(team.lineup).length === 6));
   assert.equal(drafted.teams[1].lineup.SFLEX, qb.id);
   assert.equal(drafted.stats.length, 0);
-  const sockets = await Promise.all([f.connect(id, admin, 98), f.connect(id, friend, 98)]);
+  const sockets = await Promise.all([f.connect(id, admin, drafted.revision), f.connect(id, friend, drafted.revision)]);
   const updates = sockets.map(item => nextFrame(item.ws));
-  f.release({ games: [game], stats: [fact] });
-  for (const update of await Promise.all(updates)) assert.deepEqual(update, { type: 'changed', revision: 99 });
+  const reserveFact = { ...fact, playerId: reserve.id, stats: { fieldGoals: 4 } };
+  f.release({ games: [game], stats: [fact, reserveFact] });
+  for (const update of await Promise.all(updates)) assert.deepEqual(update, { type: 'changed', revision: drafted.revision + 1 });
   for (const auth of [admin, friend]) {
     const { state: live, feed } = await f.read(auth, id);
     assert.equal(feed?.unavailable, false);
     assert.equal(feed?.lastSuccess, now);
-    assert.deepEqual(live.stats, [fact]);
+    assert.deepEqual(live.stats, [fact, reserveFact]);
+    assert.equal(scorePlayer(live, reserve.id).total, 12);
     assert.equal(scorePlayer(live, qb.id).total, 22);
     const matchup = computeMatchup(live, live.matchups[0].id);
     assert.deepEqual(matchup.scores, [0, 22]);
@@ -434,8 +460,9 @@ test('two managers draft 96 players and both see playoff stats, scoring override
 
   await f.close();
   const restored = await f.start();
-  const manager = await restored.connect(id, friend, 99);
-  assert.deepEqual(manager.snapshot.state.stats, [fact]);
+  const manager = await restored.connect(id, friend, drafted.revision + 1);
+  assert.deepEqual(manager.snapshot.state.stats, [fact, reserveFact]);
+  assert.equal(manager.snapshot.state.rules.benchSpots, 2);
   const final = nextFrame(manager.ws);
   const pairings: Game['nflTeams'][] = [['BUF', 'DEN'], ['HOU', 'PIT'], ['BAL', 'LAC'], ['PHI', 'WSH'], ['LAR', 'MIN'], ['TB', 'GB']];
   const games: Game[] = pairings.map((nflTeams, index) => ({
@@ -445,10 +472,10 @@ test('two managers draft 96 players and both see playoff stats, scoring override
   const defenses = games.flatMap(g => g.nflTeams.map(team => ({
     ...fact, gameId: g.id, sourceRevision: 2, playerId: 'def-' + team, stats: {},
   })));
-  restored.release({ games, stats: [...defenses, {
+  restored.release({ games, stats: [...defenses, { ...reserveFact, sourceRevision: 2 }, {
     ...fact, sourceRevision: 2, stats: { passingYards: 250, passingTouchdowns: 3 },
   }] });
-  assert.deepEqual(await final, { type: 'changed', revision: 100 });
+  assert.deepEqual(await final, { type: 'changed', revision: drafted.revision + 2 });
   const scored = (await restored.read(friend)).state;
   const result = computeMatchup(scored, scored.matchups[0].id);
   assert.deepEqual(result.scores, [0, 28]);

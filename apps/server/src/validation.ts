@@ -70,7 +70,8 @@ function scoringMap(value: unknown, all: boolean): void {
 }
 function validateRules(value: unknown): asserts value is LeagueRules {
   const rules = object(value, 'Rules');
-  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination']);
+  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination', 'benchSpots']);
+  if (Object.hasOwn(rules, 'benchSpots')) integer(rules.benchSpots, 'Bench spots per team');
   if (Object.hasOwn(rules, 'draftDestination') && rules.draftDestination !== 'team' && rules.draftDestination !== 'pool') {
     invalid('Choose whether to draft by team or into one pool per manager.');
   }
@@ -125,13 +126,16 @@ export function validateCommandRequest(value: unknown): CommandRequest {
     case 'draft.assign': {
       keys(command, ['type', 'rosters']);
       const teams = Object.entries(object(command.rosters, 'Team rosters'));
-      // The league decides the exact team IDs and number of rosters under its write lock.
+      // The league checks team IDs, ownership and the exact configured bench
+      // size under its write lock. All teams must carry the same roster size.
       if (!teams.length || teams.length > 8) invalid('Send the roster for each of your teams.');
       const assigned = new Set<string>();
+      let rosterSize: number | undefined;
       for (const [teamId, ids] of teams) {
         string(teamId, 'Team ID');
-        strings(ids, 'Roster players', SLOTS.length);
-        if (ids.length !== SLOTS.length) invalid('Assign six players to each team.');
+        strings(ids, 'Roster players');
+        rosterSize ??= ids.length;
+        if (ids.length < SLOTS.length || ids.length !== rosterSize) invalid('Give every team six starters and the same number of reserves.');
         for (const id of ids) {
           if (assigned.has(id)) invalid('Assign each player only once.');
           assigned.add(id);

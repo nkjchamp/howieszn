@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck } from 'lucide-react';
+import { BadgeCheck, ChevronDown } from 'lucide-react';
 import {
-  applyCommand, computeMatchup, createFixtureLeague, nflAlive, scorePlayer, SLOTS,
+  applyCommand, computeMatchup, createFixtureLeague, draftRounds, nflAlive, scorePlayer, SLOTS,
   type LeagueRules, type LeagueState, type ManagerCount, type Player, type Team,
 } from '@howieszn/domain';
 import { Button } from './controls';
@@ -17,6 +17,14 @@ const lineups = [
 function replay(rules: LeagueRules, managerCount: ManagerCount, draftOrder: string[]) {
   const fixture = createFixtureLeague({ id: 'setup-example', managerCount, now: 0 });
   fixture.draft.order = [...draftOrder];
+  // A live NFL field can support more bench rounds than the sample field.
+  // Extend only this example so the same starters and scoring plays stay in place.
+  const total = draftRounds(rules) * fixture.teams.length;
+  while (fixture.players.length < total) {
+    const rank = fixture.players.length + 1;
+    const source = fixture.players[rank % 16];
+    fixture.players.push({ ...source, id: 'example-' + rank, name: 'Sample ' + source.position + ' ' + rank, rank });
+  }
   const context = { actorId: fixture.managers[0].id, now: 1 };
   const byName = new Map(fixture.players.map(player => [player.name, player.id]));
   const queues = lineups.map(names => names.flatMap(name => byName.get(name) ?? []));
@@ -54,6 +62,10 @@ function PlayerName({ player }: { player: Player }) {
 }
 
 function Starters({ state, team }: { state: LeagueState; team: Team }) {
+  const shared = state.rules.benchAllocation === 'manager';
+  const starters = new Set(Object.values(team.lineup));
+  const reserves = shared ? state.managers.find(manager => manager.id === team.managerId)!.benchPlayerIds
+    : team.playerIds.filter(id => !starters.has(id));
   return <>
     <div className="round-example-heading">
       <h3>{team.name} starters</h3>
@@ -75,6 +87,13 @@ function Starters({ state, team }: { state: LeagueState; team: Team }) {
         </div>) : <div>No scoring plays under these rules.</div>}
       </details>;
     })}
+    {!!reserves.length && <details className="su-roster">
+      <summary>{shared ? 'Shared bench' : 'Team bench'} · {reserves.length} <ChevronDown size={18} aria-hidden="true" /></summary>
+      <p className="su-note">These players add no points to the matchup.</p>
+      <div className="round-example-roster">
+        <ul>{reserves.map(id => <li key={id}><PlayerName player={state.players.find(item => item.id === id)!} /></li>)}</ul>
+      </div>
+    </details>}
   </>;
 }
 
@@ -82,7 +101,7 @@ function NewRoster({ state, winner, captured }: { state: LeagueState; winner: Te
   const alive = nflAlive(state, 1);
   const shared = state.rules.benchAllocation === 'manager';
   const groups = [
-    { title: 'Original starters', ids: winner.playerIds },
+    { title: shared ? 'Original starters' : 'Original roster', ids: winner.playerIds },
     { title: shared ? 'Added to shared bench' : 'Inherited players', ids: captured },
   ];
   return <>

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, Undo2 } from 'lucide-react';
 import {
-  canArrangePool, poolAssignmentDeadline, type Command, type LeagueState, type Player, type Team,
+  canArrangePool, draftRounds, poolAssignmentDeadline, type Command, type LeagueState, type Player, type Team,
 } from '@howieszn/domain';
 import { Button, Modal, PositionBadge, RecoveryContext } from './controls';
 import { sameRoster, splitRows, swapInPool, type Rosters, type Transfer } from './poolSplitModel';
@@ -56,7 +56,7 @@ function PoolControl(props: PoolSplitProps & { teams: Team[] }) {
   return <>
     <section className="pool-banner">
       <div role="status">
-        <h2>{saved ? 'Saved split' : 'Suggested split'} · {teams.length} teams of 6</h2>
+        <h2>{saved ? 'Saved split' : 'Suggested split'} · {teams.length} teams of {draftRounds(state.rules)}</h2>
         <p>{dirtyLineup ? 'Save or discard your lineup edits before moving players.' : timing}</p>
       </div>
       <Button disabled={dirtyLineup || locked} variant={saved ? 'secondary' : 'primary'} onClick={() => setOpen(true)}>
@@ -197,7 +197,7 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
               if (selected && !option) return null;
               const moved = !original[team.id].includes(player.id);
               return <button key={player.id} type="button" className="pool-player" disabled={blocked}
-                data-player={player.id} data-moved={moved}
+                data-player={player.id} data-moved={moved} data-bench={slot === 'Bench'}
                 aria-label={'Swap ' + (selected ? 'with ' : '') + player.name + ' · ' + label(team) + ' · ' + slot + ' · ' + player.position + ' · ' + player.nflTeam}
                 onClick={() => {
                   if (option) swap(team, player, option);
@@ -210,7 +210,7 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
             });
             return <section key={team.id} className="pool-team" data-current={index === active}>
               <h3>{label(team)}{!selected &&
-                <span><Check size={14} aria-hidden="true" /> 6 players</span>}</h3>
+                <span><Check size={14} aria-hidden="true" /> {plan[team.id].length} players</span>}</h3>
               {rows.some(Boolean) ? rows : <p className="pool-none">No eligible swaps</p>}
             </section>;
           })}
@@ -225,7 +225,7 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
       {!selected && <div className="pool-actions">
         <div role="status">
           <b>{notice || (saved ? 'Saved teams' : 'Suggested teams')}</b>
-          <p>{dirty ? 'Saving fills all six starting slots on changed teams.' : 'Each team keeps its own roster and bench.'}</p>
+          <p>{dirty ? 'Saving fills all six starting slots on changed teams.' : 'Each team keeps its own bench. Only starters score.'}</p>
         </div>
         <Button variant="quiet" disabled={history.length === 1 || blocked} onClick={() => {
           setHistory(history.slice(0, -1));

@@ -1,5 +1,6 @@
+import { benchSpots, draftRounds, isBenchRound } from './bench.ts';
 import { SLOTS } from './fixtures.ts';
-import { fitRoster } from './roster.ts';
+import { fitDraftRoster, fitRoster } from './roster.ts';
 import { check, player, sameData } from './shared.ts';
 import type { LeagueRules, LeagueState, Player, Slot, Team } from './types.ts';
 
@@ -33,11 +34,11 @@ export function configureDraftQueues(state: LeagueState, rules: LeagueRules) {
 
 // All teams have the same six slots. Fill dedicated positions first, then
 // FLEX, and only then use the remaining SFLEX capacity for skill players.
-// This keeps fitting linear even for managers making 48 picks.
+// Bench rounds never displace the players drafted as starters.
 function buckets(pool: Player[], size: number) {
   const slots: Record<Slot, Player[]> = { SFLEX: [], WR: [], RB: [], TE: [], 'DEF/K': [], FLEX: [] };
   const extras: Player[] = [];
-  for (const p of pool) {
+  for (const p of pool.slice(0, size * SLOTS.length)) {
     const pos = p.position;
     if (pos === 'K' || pos === 'DEF') slots['DEF/K'].push(p);
     else if (pos === 'QB') slots.SFLEX.push(p);
@@ -57,7 +58,15 @@ export function remainingPoolSlots(state: LeagueState, managerId: string): Recor
 
 export function canFitDraftPlayer(state: LeagueState, teamId: string, candidate: Player): boolean {
   const team = state.teams.find(t => t.id === teamId);
-  if (!team) return false;
+  if (!team || state.draft.status === 'complete') return false;
+  if (isBenchRound(state)) {
+    const rounds = draftRounds(state.rules);
+    if (state.rules.draftDestination === 'pool') {
+      const count = state.teams.filter(t => t.managerId === team.managerId).length;
+      return draftPool(state, team.managerId).length < count * rounds;
+    }
+    return state.draft.picks.filter(p => p.teamId === teamId).length < rounds;
+  }
   if (state.rules.draftDestination !== 'pool') {
     return fitRoster([...team.playerIds.map(id => player(state, id)), candidate]) !== null;
   }
@@ -88,9 +97,15 @@ export function splitDraftPools(state: LeagueState) {
     const grouped = buckets(pool, teams.length);
     const weights = new Map(pool.map((p, i) => [p.id, pool.length - i]));
     const allocations = teams.map(team => ({ team, byes: 0, weight: 0, ids: [] as string[] }));
-    for (const slot of SLOTS) {
-      const group = grouped[slot];
-      check(group.length === teams.length, 'INCOMPLETE_POOL', 'The pool must fill six starting slots on every team.');
+    const groups = SLOTS.map(slot => grouped[slot]);
+    // Spread each round of reserves across the teams with the same bye
+    // and pick-order balancing as starters, irrespective of position.
+    for (let i = 0; i < benchSpots(state.rules); i++) {
+      const start = (SLOTS.length + i) * teams.length;
+      groups.push(pool.slice(start, start + teams.length));
+    }
+    for (const group of groups) {
+      check(group.length === teams.length, 'INCOMPLETE_POOL', 'The pool must fill each team’s starters and bench.');
       const resting = group.filter(onBye);
       const playing = group.filter(p => !onBye(p));
       const ordered = [...allocations].sort((a, b) => a.byes - b.byes || a.weight - b.weight);
@@ -105,7 +120,7 @@ export function splitDraftPools(state: LeagueState) {
       });
     }
     for (const { team, ids } of allocations) {
-      const lineup = fitRoster(ids.map(id => player(state, id)));
+      const lineup = fitRoster(ids.slice(0, SLOTS.length).map(id => player(state, id)));
       check(lineup, 'INVALID_ROSTER', 'Each team needs six eligible starters.');
       assignTeam(team, ids, lineup);
       assignments[team.id] = ids;
@@ -142,12 +157,12 @@ export function assignPool(state: LeagueState, managerId: string, now: number, r
   const remaining = new Set(draftPool(state, managerId).map(p => p.id));
   const proposals = teams.map(team => {
     const ids = rosters[team.id];
-    check(Object.hasOwn(rosters, team.id) && Array.isArray(ids) && ids.length === SLOTS.length,
-      'INVALID_ROSTER', 'Assign six players to every team you own.');
+    check(Object.hasOwn(rosters, team.id) && Array.isArray(ids) && ids.length === draftRounds(state.rules),
+      'INVALID_ROSTER', 'Assign ' + draftRounds(state.rules) + ' players to every team you own.');
     for (const id of ids) {
       check(remaining.delete(id), 'INVALID_ROSTER', 'Use each player from your pool exactly once.');
     }
-    const lineup = fitRoster(ids.map(id => player(state, id)));
+    const lineup = fitDraftRoster(ids.map(id => player(state, id)), team.lineup);
     check(lineup, 'INVALID_ROSTER', team.name + ' needs six eligible starters.');
     return { team, ids, lineup };
   });

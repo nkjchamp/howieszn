@@ -35,15 +35,22 @@
 .recap-actions .button.secondary:hover:enabled { color: var(--forest); background: white; }
 .recap-summary :focus-visible { outline-color: var(--lime); }
 
-.recap-lineup {
+.recap-lineup, .recap-lineup ul {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 0;
   padding: 0;
   background: var(--line);
   list-style: none;
 }
+.recap-lineup ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.recap-lineup .recap-bench {
+  display: flex;
+  flex-wrap: wrap;
+}
+.recap-lineup .recap-bench li { background: var(--paper); flex: 1 0 32%; }
+.recap-bench .recap-slot b { color: var(--muted); }
 .recap-lineup li {
   display: grid;
   align-content: center;
@@ -66,7 +73,8 @@
 .recap-player-meta .position { font-size: 10px; }
 
 @media (max-width: 980px) {
-  .recap-lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recap-lineup ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recap-lineup .recap-bench li { flex-basis: 48%; }
   .recap-lineup li { padding: 12px 14px; }
 }
 @media (max-width: 700px) {

@@ -2,7 +2,13 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 245 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 262 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Bench spots](16-nfl-leagues.md#bench-spots)
+
+Commissioners can set the number of reserves per team in [Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters). New leagues start with two spots. Existing drafts and saved practice sessions keep their original length. Every reserve round follows the saved snake order, and only the six starting slots score. The [test log](CHANGELOG.md) includes eight screenshots.
+
+Two browser profiles connected over HTTPS and WebSockets to a disposable PostgreSQL league. Changing two spots to three changed the draft from 128 to 144 picks. Both profiles saw the saved setting, manual reserve pick and nine-player rosters after reload. Isolated browser runs checked all six positions, shared reserves, pool swaps and scoring with a reserve producing stats. Zero and maximum settings, custom seats, timeouts, kickoff closure, practice replay and capture were also checked. The native controls passed simulated checks and both Expo bundles built. No physical device or live postseason results were used.
 
 ### [Playoff bracket](16-nfl-leagues.md#playoff-bracket)
 

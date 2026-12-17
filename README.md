@@ -47,7 +47,7 @@ Open Home and choose **Create league**. Pick a manager count that includes you. 
 
 ## Set up the league on web
 
-Choose **Set Up** inside the selected league to adjust its name, bench, order, timing and scoring. **See a round** uses sample players and your proposed scoring to show a playoff result. **Review** lets you edit each group. **Save setup** applies changes together. You can leave the screen and return in the same open app. Reloading before saving can lose edits.
+Choose **Set Up** inside the selected league to adjust its name, bench, order, timing and scoring. In [Rosters & Draft](https://howieszn-preview.onrender.com/setup/rosters), set the number of [bench spots per team](docs/product/16-nfl-leagues.md#bench-spots). New leagues default to two. Six starter rounds come first, followed by one round per spot. Every position is eligible for the bench and only starters score. **See a round** uses sample players and your proposed scoring to show a playoff result. **Review** lets you edit each group. **Save setup** applies changes together. You can leave the screen and return in the same open app. Reloading before saving can lose edits.
 
 Choose the manager count and names at creation. The demo can resize until invitations, manager sessions or saved queues lock its seats. Once drafting starts, use **Try setup privately** to explore another configuration. Managers can always read the saved rules.
 
@@ -70,7 +70,7 @@ The native app still targets the development API. Use mobile web for invitations
 
 [Open practice](https://howieszn-preview.onrender.com/practice) or choose **Practice draft** on **League home**. Commissioners and invited managers can both play. Managers should use the browser where they joined.
 
-1. **My seats** uses the saved draft order. Expand **All six rounds** to see your team numbers and picks. For a quick draft, choose **One team** and seat 16 for back-to-back picks at 1.16 and 2.01. Choose **Four teams** for 24 picks across six rounds. Try **Draft pool** to queue for all four teams together, then **Finish draft → Finish practice → Arrange teams** to swap and save a private split.
+1. **My seats** uses the saved draft order. Expand the round schedule to see your team numbers and picks. For a quick draft, choose **One team** and seat 16 for back-to-back picks at 1.16 and 2.01. With two bench spots, **Four teams** gives you 32 picks across eight rounds. Try **Draft pool** to queue for all four teams together, then **Finish draft → Finish practice → Arrange teams** to swap and save a private split.
 2. Tap a player to review and confirm a pick. Simulated opponents draft between your turns. **Autopick** uses the first eligible player in the active queue, then the best eligible draft rank.
 3. Use **Undo pick** to try another strategy or **Finish draft** to see your lineup and the full board. **Draft again** varies the opponents' choices.
 

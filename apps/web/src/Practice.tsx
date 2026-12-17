@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  canUndoPractice, draftQueueKey, playPractice, restorePractice, savePractice, startPractice, undoPractice,
+  benchSpots, canUndoPractice, draftQueueKey, playPractice, restorePractice, savePractice, startPractice, undoPractice,
   type Command, type LeagueState, type PracticeDraft, type PracticeLayout, type PracticeOrder,
 } from '@howieszn/domain';
 import { ArrowLeft, RotateCcw, Undo2 } from 'lucide-react';
@@ -56,10 +56,11 @@ interface PracticeProps {
   }) => ReactNode;
 }
 
-// Only seat positions and the public player pool reach the simulator. League queues, rosters, picks and
+// Only draft settings and the public player pool reach the simulator. League queues, rosters, picks and
 // the shared command transport stay outside this component.
 export function Practice({ league, storageKey, proposal, leagueOrder, onBack, timedLeague, onDraft, renderRoom }: PracticeProps) {
   const field = league?.draftField ?? league?.nfl;
+  const spots = proposal?.order.benchSpots ?? leagueOrder?.benchSpots ?? benchSpots(league?.rules ?? {});
   const [draft, setDraft] = useState(() => proposal ? null : restorePractice(stored(storageKey) ?? ''));
   const [replacement, setReplacement] = useState<PracticeLayout | null>(null);
   const current = useRef(draft);
@@ -128,7 +129,8 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
   const backLabel = proposal ? 'Back to setup' : 'Back to league';
   if (!draft) return <main>
     {warning}{alert}
-    <PracticeSetup nfl={field} leaguePooled={league?.rules.draftDestination === 'pool'} onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
+    <PracticeSetup nfl={field} benchSpots={spots} leaguePooled={league?.rules.draftDestination === 'pool'}
+      onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
     {replacement && <Modal title="Replace your practice draft?" onClose={() => setReplacement(null)}>
       <div className="modal-body">This tab already has a practice draft. Starting a new one clears its picks and queues. Your league stays unchanged.</div>
       <div className="modal-actions">
@@ -160,6 +162,9 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
     {warning}
     {field && state.nfl && field.asOf !== state.nfl.asOf && <aside className="practice-live">
       The league pool has changed. This practice keeps the players and rankings you started with.
+    </aside>}
+    {spots !== benchSpots(state.rules) && <aside className="practice-live">
+      The league’s bench size changed. Start a new practice to use the new size.
     </aside>}
     {storageFailed && <div className="practice-live" role="alert">Tab storage is unavailable. Leaving this page will clear practice.</div>}
     {alert}

@@ -14,6 +14,7 @@ interface Props {
   paused?: boolean;
   resolving?: boolean;
   pooled?: boolean;
+  benchSpots?: number;
 }
 
 // When a manager opens the schedule mid-draft, show their upcoming pick
@@ -29,8 +30,8 @@ function showNextPick(node: HTMLDetailsElement) {
   }
 }
 
-export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving, pooled = false }: Props) {
-  const schedule = buildPickSchedule(seating, managerId, picks, players);
+export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving, pooled = false, benchSpots }: Props) {
+  const schedule = buildPickSchedule({ ...seating, benchSpots }, managerId, picks, players);
   const details = useRef<HTMLDetailsElement>(null);
   const floating = picks !== undefined;
   useEffect(() => {
@@ -70,9 +71,9 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
       <ChevronDown aria-hidden="true" size={16} />
     </summary>
     <div className="ps-rounds" tabIndex={0} role="region" aria-label={label + ' by round'}>
-      {rounds.map(({ round, reverse, turns }) => <div key={round}>
+      {rounds.map(({ round, reverse, bench, turns }) => <div key={round}>
         <div className="ps-heading">
-          <strong>Round {round}</strong><span>Seats {reverse ? '16 → 1' : '1 → 16'}</span>
+          <strong>Round {round}{bench && ' · Bench'}</strong><span>Seats {reverse ? '16 → 1' : '1 → 16'}</span>
         </div>
         <ol aria-label={'Round ' + round + ' picks'} role="list">
           {turns.map(({ overall, label: pickLabel, seat, teamLabel, current, result, consecutive }) => <li key={overall}

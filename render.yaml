@@ -14,7 +14,7 @@ services:
     envVars:
       # Bump only for reviewed preview releases. Blueprint sync applies the change.
       - key: HOWIESZN_RELEASE
-        value: "2026-12-17.3"
+        value: "2026-12-17.4"
       - key: NODE_VERSION
         value: 24.22.1
       - key: NODE_ENV

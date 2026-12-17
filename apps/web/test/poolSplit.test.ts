@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommand, createFixtureLeague, fitRoster, SLOTS, type Player, type Position } from '@howieszn/domain';
+import { applyCommand, createFixtureLeague, fitDraftRoster, fitRoster, SLOTS, type Player, type Position } from '@howieszn/domain';
 import { sameRoster, splitRows, swapInPool } from '../src/poolSplitModel.ts';
 
 function roster(ids: string[]) {
@@ -53,4 +53,25 @@ test('preview mirrors saved starters and keeps existing bench edits on untouched
     if (team.id === c.id) assert.equal(rows.find(row => row.slot === 'Bench')?.player.id, bench);
     else assert.ok(fitRoster(rows.map(row => row.player)));
   }
+});
+
+test('pool swaps can promote a reserve as needed and keep the other starters in place', () => {
+  const a = ['QB-a', 'WR-a', 'RB-a', 'TE-a', 'K-a', 'WR-b', 'TE-c', 'QB-c'];
+  const b = ['QB-b', 'WR-c', 'RB-b', 'TE-b', 'DEF-b', 'RB-c', 'K-b', 'K-c'];
+  const players = new Map(roster([...a, ...b]).map(p => [p.id, p]));
+  const [teamA, teamB] = createFixtureLeague().teams.slice(0, 2).map((t, index) => {
+    const playerIds = index === 0 ? a : b;
+    return { ...t, playerIds, lineup: fitRoster(roster(playerIds.slice(0, 6)))! };
+  });
+  const swap = (first: string, second: string) => swapInPool({ [teamA.id]: a, [teamB.id]: b }, players,
+    { teamId: teamA.id, playerId: first }, { teamId: teamB.id, playerId: second });
+  assert.equal(swap('RB-a', 'K-b'), null);
+  const preview = swap('TE-a', 'K-b')!;
+  const rows = (team: typeof teamA) => splitRows(team, preview[team.id], players);
+  assert.equal(rows(teamA).find(r => r.slot === 'TE')?.player.id, 'TE-c');
+  assert.equal(rows(teamA).find(r => r.slot === 'DEF/K')?.player.id, 'K-a');
+  assert.deepEqual(rows(teamA).filter(r => r.slot === 'Bench').map(r => r.player.id), ['K-b', 'QB-c']);
+  assert.deepEqual(rows(teamB).filter(r => r.slot === 'Bench').map(r => r.player.id), ['TE-a', 'K-c']);
+  assert.equal(fitDraftRoster(roster([...a, 'TE-c'])), null);
+  assert.equal(fitDraftRoster(roster(a.slice(0, 5))), null);
 });

@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 
 const leagueViews = ['home', 'setup', 'draft', 'teams', 'matchups'] as const;
 export type View = typeof leagueViews[number];
-type Page = View | 'setup/order' | 'setup/scoring' | 'practice' | 'updates';
-const linkedPages: Page[] = ['matchups', 'setup', 'setup/order', 'setup/scoring', 'practice', 'updates'];
+type Page = View | 'setup/rosters' | 'setup/order' | 'setup/scoring' | 'practice' | 'updates';
+const linkedPages: Page[] = ['matchups', 'setup', 'setup/rosters', 'setup/order', 'setup/scoring', 'practice', 'updates'];
 
 function readPage(): Page {
   const linked = linkedPages.find(page => window.location.pathname === '/' + page);
@@ -68,6 +68,6 @@ export function usePages() {
     if (window.history.state?.fromLeague) window.history.back();
     else navigate('home');
   }
-  const linkedSetup = view === 'setup/order' || view === 'setup/scoring';
+  const linkedSetup = view === 'setup/rosters' || view === 'setup/order' || view === 'setup/scoring';
   return { view: linkedSetup ? 'setup' as const : view, setupPage: linkedSetup ? view : undefined, navigate, backToLeague, game, openGame, section, openSection };
 }

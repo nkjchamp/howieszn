@@ -17,7 +17,7 @@ async function arrange(open: () => Promise<LeagueStore | PostgresLeagueStore>) {
     await store.issueInvite('jordan', 'invite', now() + 60_000);
     await store.redeemInvite('invite', 'browser', now() + 60_000);
     await store.command({
-      commandId: 'rules', expectedRevision: 0, command: { type: 'rules.update', rules: { ...rules, draftDestination: 'pool' } },
+      commandId: 'rules', expectedRevision: 0, command: { type: 'rules.update', rules: { ...rules, draftDestination: 'pool', benchSpots: 3 } },
     });
     await store.command({ commandId: 'start', expectedRevision: 1, command: { type: 'draft.start' } });
     await store.command({ commandId: 'finish', expectedRevision: 2, command: { type: 'fixture.draftRemaining' } });
@@ -46,10 +46,16 @@ async function arrange(open: () => Promise<LeagueStore | PostgresLeagueStore>) {
   try {
     const state = await restored.load();
     assert.equal(state.revision, accepted.expectedRevision + 1);
+    assert.equal(state.rules.benchSpots, 3);
+    assert.equal(state.draft.picks.length, 144);
     assert.deepEqual(state.draft.arrangedBy, ['jordan']);
     for (const [id, roster] of Object.entries(accepted.command.rosters)) {
+      const team = state.teams.find(t => t.id === id)!;
+      assert.equal(roster.length, 9);
+      assert.equal(Object.keys(team.lineup).length, 6);
+      assert.ok(Object.values(team.lineup).every(player => roster.includes(player)));
       assert.deepEqual(new Set(state.draft.assignments?.[id]), new Set(roster));
-      assert.deepEqual(new Set(state.teams.find(t => t.id === id)?.playerIds), new Set(roster));
+      assert.deepEqual(new Set(team.playerIds), new Set(roster));
     }
     const receipt = await restored.command(accepted, 'jordan', 'browser', () => assert.fail('Receipt must precede kickoff check'));
     assert.equal(receipt.envelope.duplicate, true);

@@ -41,3 +41,15 @@ test('quick practice still previews the selected single seat or four evenly spac
   assert.deepEqual(practicePreview({ teams: 1, seat: 16 }).seats, [16]);
   assert.deepEqual(practicePreview({ teams: 4, seat: 3 }).seats, [3, 7, 11, 15]);
 });
+
+test('a proposed bench count follows the custom seats into a private draft', () => {
+  const { managers, teams, draft } = fixtureSeats(4);
+  const order = draft.order.slice().reverse();
+  const plan = practiceOrder({ teams, managers, order }, managers[0].id, 3)!;
+  assert.equal(plan.benchSpots, 3);
+  const run = startPractice({ ...plan, seed: 6 });
+  const done = playPractice(run, { type: 'fixture.draftRemaining' }, run.state.revision);
+  assert.equal(done.state.draft.picks.length, 144);
+  assert.deepEqual(done.state.draft.picks.slice(-16).map(pick => pick.teamId), order);
+  assert.ok(done.state.teams.every(team => team.playerIds.length === 9));
+});

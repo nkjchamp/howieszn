@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, LockKeyhole } from 'lucide-react';
 import { Button } from './controls';
 import { BackHeader } from './BackHeader';
-import type { LeagueState, PracticeLayout, PracticeOrder } from '@howieszn/domain';
+import { draftRounds, type LeagueState, type PracticeLayout, type PracticeOrder } from '@howieszn/domain';
 import { practicePreview, type ProposedPractice } from './practiceOrder';
 import { buildPickSchedule } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
@@ -12,6 +12,7 @@ interface PracticeSetupProps {
   nfl?: LeagueState['nfl'];
   leagueOrder: PracticeOrder | null;
   leaguePooled: boolean;
+  benchSpots: number;
   proposal: ProposedPractice | null;
   backLabel: string;
   onStart: (layout: PracticeLayout) => void;
@@ -61,13 +62,14 @@ function FieldIllustration() {
 
 const seatsAt = (seat: number, teams: 1 | 4) => Array.from({ length: teams }, (_, i) => seat + i * 4);
 
-function PickPreview({ preview, pooled }: { preview: ReturnType<typeof practicePreview>; pooled: boolean }) {
-  const { seating, managerId, seats } = preview;
-  const picks = buildPickSchedule(seating, managerId)?.rounds.flatMap(round => round.turns).slice(0, 6);
-  if (!picks) return null;
+function PickPreview({ preview, pooled, benchSpots }: { preview: ReturnType<typeof practicePreview>; pooled: boolean; benchSpots: number }) {
+  const { seating, managerId } = preview;
+  const schedule = buildPickSchedule({ ...seating, benchSpots }, managerId);
+  if (!schedule) return null;
+  const picks = schedule.rounds.flatMap(round => round.turns).slice(0, 6);
   return <div className="practice-picks">
     <div aria-live="polite" aria-atomic="true">
-      <h2>{seats.length === 1 ? 'Your picks' : 'Your first six picks'} <span>Round.pick / overall</span></h2>
+      <h2>{schedule.total === picks.length ? 'Your picks' : 'Your first six picks'} <span>Round.pick / overall</span></h2>
       <ol>
         {picks.map(pick => <li key={pick.overall}>
           <strong>{pick.label}</strong>
@@ -75,27 +77,30 @@ function PickPreview({ preview, pooled }: { preview: ReturnType<typeof practiceP
         </li>)}
       </ol>
     </div>
-    <PickSchedule pooled={pooled} seating={seating} managerId={managerId} label="All six rounds" />
+    <PickSchedule pooled={pooled} seating={seating} benchSpots={benchSpots} managerId={managerId} label={'All ' + schedule.rounds.length + ' rounds'} />
+    {benchSpots > 0 && <p className="practice-bench">Each team drafts six starters, then {benchSpots} bench {benchSpots === 1 ? 'player' : 'players'} at any position. Only starters score.</p>}
   </div>;
 }
 
-export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagueOrder, leaguePooled }: PracticeSetupProps) {
+export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagueOrder, leaguePooled, benchSpots }: PracticeSetupProps) {
   const [mode, setMode] = useState<'league' | 1 | 4>(leagueOrder ? 'league' : 1);
   const [seat, setSeat] = useState(1);
   const [draftPool, setDraftPool] = useState(leaguePooled);
   const teams = mode === 4 ? 4 : 1;
   const choices = 16 / teams;
-  const layout: PracticeLayout = proposal?.order ?? (mode === 'league' && leagueOrder ? leagueOrder : { teams, seat });
+  const order = proposal?.order ?? (mode === 'league' ? leagueOrder : null);
+  const layout: PracticeLayout = { ...(order ?? { teams, seat }), benchSpots };
+  const rounds = draftRounds(layout);
   const preview = practicePreview(layout);
   const count = preview.seats.length;
   const pooled = count > 1 && (proposal?.pooled ?? draftPool);
   const options = [
-    ...(leagueOrder ? [{ mode: 'league' as const, title: 'My seats', picks: 96 / leagueOrder.managerCount }] : []),
-    { mode: 1 as const, title: 'One team', picks: 6 },
-    { mode: 4 as const, title: 'Four teams', picks: 24 },
+    ...(leagueOrder ? [{ mode: 'league' as const, title: 'My seats', picks: rounds * 16 / leagueOrder.managerCount }] : []),
+    { mode: 1 as const, title: 'One team', picks: rounds },
+    { mode: 4 as const, title: 'Four teams', picks: 4 * rounds },
   ];
   const explanation = pooled
-    ? `Draft ${count * 6} players, then build ${count} teams.`
+    ? `Draft ${count * rounds} players, then build ${count} teams.`
     : 'Each seat drafts for its own team.';
   return <section className="practice-setup" aria-labelledby="practice-title">
     <BackHeader onBack={onBack} label={backLabel} />
@@ -104,7 +109,7 @@ export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagu
         <header className="practice-hero" data-proposal={!!proposal}>
           <FieldIllustration />
           <div>
-            <span>16 teams · 6 rounds · Snake draft</span>
+            <span>16 teams · {rounds} rounds · Snake draft</span>
             <h1 id="practice-title">{proposal ? 'Practice as ' + proposal.managerName : 'Practice draft'}</h1>
             <p>{nfl
               ? `Try the ${nfl.projected ? 'projected ' : ''}NFL playoff field against simulated opponents. No timer.`
@@ -129,7 +134,7 @@ export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagu
           {'order' in layout ? <div className="practice-order">
             <div>
               <h2>{proposal ? 'Proposed order' : 'Your league seats'}</h2>
-              <span>{count === 1 ? '1 team' : count + ' teams'} · {count * 6} picks</span>
+              <span>{count === 1 ? '1 team' : count + ' teams'} · {count * rounds} picks</span>
             </div>
             <ol aria-label="Your first-round seats">{preview.seats.map(n => <li key={n}>{n}</li>)}</ol>
           </div> : <div className="practice-seats">
@@ -154,7 +159,7 @@ export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagu
             </div>}
             <p aria-live="polite">{explanation}</p>
           </fieldset>}
-          <PickPreview preview={preview} pooled={pooled} />
+          <PickPreview preview={preview} pooled={pooled} benchSpots={benchSpots} />
           <div className="practice-submit">
             <Button type="submit" variant="primary">Start practice <ArrowRight size={18} aria-hidden="true" /></Button>
             <p><LockKeyhole size={13} aria-hidden="true" /> Private to this tab. Your league stays unchanged.</p>

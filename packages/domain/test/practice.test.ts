@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  canUndoPractice, createFixtureLeague, DomainError, fitRoster, getCurrentDraftTeam, playPractice,
+  canUndoPractice, createFixtureLeague, DomainError, fitRoster, getCurrentDraftTeam, maxBenchSpots, playPractice,
   restorePractice, savePractice, startPractice, undoPractice,
 } from '../src/public.ts';
 import type { Command, PracticeConfig, PracticeDraft } from '../src/public.ts';
@@ -154,6 +154,50 @@ test('auto-finish is a single undo step, including after restoring the tab', () 
   const restored = restorePractice(saved)!;
   assert.deepEqual(restored.state, done.state);
   assert.deepEqual(undoPractice(restored), before);
+});
+
+test('practice keeps starters through the bench rounds, undo and reload', () => {
+  let run = startPractice({ ...config, benchSpots: 2 });
+  for (let round = 0; round < 6; round++) run = play(run, auto);
+  assert.equal(run.state.draft.picks.length, 96);
+  const team = getCurrentDraftTeam(run.state)!;
+  const starters = team.lineup;
+  assert.equal(Object.keys(starters).length, 6);
+  const taken = new Set(run.state.draft.picks.map(pick => pick.playerId));
+  const extra = run.state.players.find(p => p.position === 'K' && !taken.has(p.id))!;
+  const picked = play(run, { type: 'draft.pick', expectedPickIndex: 96, teamId: team.id, playerId: extra.id });
+  const done = play(picked, auto);
+  const restored = restorePractice(savePractice(done))!;
+  assert.deepEqual(restored.state, done.state);
+  assert.equal(restored.state.draft.picks.length, 128);
+  const own = restored.state.teams.find(t => t.id === team.id)!;
+  assert.deepEqual(own.lineup, starters);
+  assert.equal(own.playerIds.length, 8);
+  assert.equal(own.playerIds[6], extra.id);
+  assert.deepEqual(undoPractice(undoPractice(restored)).state, run.state);
+});
+
+test('practice saves full pool assignments including reserves and rejects invalid bench sizes', () => {
+  const options = { teams: 4, seat: 4, seed: 7, draftDestination: 'pool', benchSpots: 1 } as const;
+  const done = play(startPractice(options), finish);
+  const teams = done.state.teams.filter(t => t.managerId === done.viewerId);
+  const rosters = Object.fromEntries(teams.map(t => [t.id, [...t.playerIds]]));
+  const [first, second] = Object.values(rosters);
+  [first[6], second[6]] = [second[6], first[6]];
+  const changed = play(done, { type: 'draft.assign', rosters });
+  const saved = savePractice(changed);
+  const restored = restorePractice(saved)!;
+  assert.equal(restored.state.draft.picks.length, 112);
+  assert.deepEqual(restored.state.teams, changed.state.teams);
+  assert.equal(restored.state.teams.find(t => t.id === teams[0].id)!.playerIds[6], teams[1].playerIds[6]);
+  const truncated = JSON.parse(saved);
+  truncated.inputs.at(-1).rosters[teams[0].id].pop();
+  assert.equal(restorePractice(JSON.stringify(truncated)), null);
+  for (const benchSpots of [-1, 0.5, maxBenchSpots(done.state.players) + 1, '1', null]) {
+    const config = { ...options, benchSpots };
+    assert.throws(() => startPractice(config as PracticeConfig), { code: 'INVALID_PRACTICE' });
+    assert.equal(restorePractice(JSON.stringify({ version: 1, config, inputs: [] })), null);
+  }
 });
 
 test('all 24 turns finish in snake order with legal rosters and can be undone repeatedly after reload', () => {

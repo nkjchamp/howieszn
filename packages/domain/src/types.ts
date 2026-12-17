@@ -7,6 +7,8 @@ export interface LeagueRules {
   /** Legacy leagues draft straight to each team. The pool is divided once, before play. */
   draftDestination?: 'team' | 'pool';
   ownership: 'team' | 'manager';
+  /** Initial non-scoring draft spots per team. Captures may grow a bench later. */
+  benchSpots?: number;
   benchAllocation: 'team' | 'manager';
   assignmentLock: 'round-start' | 'player-kickoff';
   fractionalYardage: boolean;

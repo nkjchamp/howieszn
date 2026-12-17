@@ -1,5 +1,5 @@
 import type { BracketGame } from './bracket.ts';
-import { SLOTS } from './fixtures.ts';
+import { draftRounds } from './bench.ts';
 import { draftPool } from './pool.ts';
 import type { LeagueState, Team } from './types.ts';
 
@@ -38,9 +38,10 @@ export function draftNote(state: LeagueState, team: Team) {
   const seat = state.draft.order.indexOf(team.id) + 1;
   if (state.rules.draftDestination === 'pool') {
     const count = state.teams.filter(t => t.managerId === team.managerId).length;
-    return `Seat ${seat} · ${draftPool(state, team.managerId).length} of ${count * SLOTS.length} drafted to pool`;
+    return `Seat ${seat} · ${draftPool(state, team.managerId).length} of ${count * draftRounds(state.rules)} drafted to pool`;
   }
-  return `Seat ${seat} · ${team.playerIds.length} of ${SLOTS.length} drafted`;
+  const picks = state.draft.picks.filter(pick => pick.teamId === team.id && pick.playerId);
+  return `Seat ${seat} · ${picks.length} of ${draftRounds(state.rules)} drafted`;
 }
 
 // Each quarter has two Wild Card games and one Divisional game. The middle

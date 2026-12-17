@@ -56,6 +56,8 @@
   background: white; color: var(--ink); text-align: left; border: 0;
 }
 .pool-player + .pool-player { border-top: 1px solid var(--line); }
+.pool-player[data-bench=true] { background: var(--paper); }
+.pool-player[data-bench=false] + .pool-player[data-bench=true] { border-top: 3px solid var(--line); }
 .pool-player:focus-visible { outline-offset: -3px; }
 .pool-player > svg { color: var(--muted); flex-shrink: 0; }
 .pool-player > b { color: var(--green); font-size: 12px; }
