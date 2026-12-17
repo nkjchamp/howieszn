@@ -29,6 +29,11 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-16.1 | `eac1c719ec47` | [Mobile and desktop web design system](../product/17-web-design-system.md), personalized home, draft room, scoring and [test gallery](../product/CHANGELOG.md) |
 | 2026-12-17.1 | `b403a34e7fe6` | [Draft pool](../product/16-nfl-leagues.md#draft-pool), private practice, suggested teams and [phone and desktop walkthrough](../product/CHANGELOG.md) |
 | 2026-12-17.2 | `02d90d7fdb7d` | [Playoff bracket](../product/16-nfl-leagues.md#playoff-bracket), balanced Wild Card opponents, [Matchups](https://howieszn-preview.onrender.com/matchups) and [device checks](../product/CHANGELOG.md) |
+| 2026-12-17.3 | `db09972633f6` | [One-screen bracket](../validation/bracket-zoom/preview.png), [section zoom](../validation/bracket-zoom/zoom.png), team codes and [device walkthrough](../product/CHANGELOG.md) |
+
+For 2026-12-17.3 both health routes returned HTTP 200 with commit `db09972633f6`. The feeds refreshed with 14 projected teams, 252 draft options, 16 games for Week 15 and no confirmed postseason games. Matchups, the release log and the other six application entry points showed the protected sign-in form. A request without a complete invitation returned the missing-link instructions.
+
+All 245 automated checks passed. A clean install reproduced the web build byte for byte. Signed-in testing used disposable leagues, recorded NFL scores and a simulated postseason. Browser checks covered all five sections, all 15 games, shared initials, nine screen sizes and the downloaded checklist. Both Expo bundles built. Physical device testing is still open.
 
 For 2026-12-17.2 both health routes returned HTTP 200 and commit `02d90d7fdb7d`. All feeds refreshed successfully, with 14 projected playoff teams, 252 draft options, 16 Week 15 games and no postseason games on the schedule yet. Matchups and the seven existing entry points returned the protected sign-in form. An incomplete invitation showed missing-link guidance.
 
