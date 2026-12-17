@@ -1,3 +1,4 @@
+export { playoffBracket, type BracketGame } from './bracket.ts';
 export * from './types.ts';
 export * from './scoring.ts';
 export { eligibleSlots, fitRoster } from './roster.ts';
@@ -8,7 +9,7 @@ export { createNflLeague, draftPositionLimits } from './nfl.ts';
 import { draftPositionLimits } from './nfl.ts';
 import { validGame, validFact, setGame, setFact, syncNfl } from './feed.ts';
 import { check, fail, leagueName, player, POSITIONS, sameData } from './shared.ts';
-export { createFixtureLeague, fixtureSeats, SLOTS } from './fixtures.ts';
+export { createFixtureLeague, fixtureSeats, upgradeLobbyBracket, SLOTS } from './fixtures.ts';
 import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
 import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, LeagueRules, LeagueState, Manager, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';

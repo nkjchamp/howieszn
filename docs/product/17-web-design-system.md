@@ -14,6 +14,7 @@ A manager should be able to answer “Which of my teams needs me, how much time 
 | Setup | Current step, saved state and Continue | Keep custom seats, overrides and review errors next to the relevant control |
 | League home | First or next pick across all owned teams, then each team’s turn | Use the same schedule as My picks, including custom seats and reversed rounds |
 | Live draft | Current team, pick and remaining time | Keep player research and queue beside the pool on desktop. On phones use a player sheet and switch between the pool, queue, roster and board |
+| Bracket | All four rounds and the viewer’s teams | Keep one set of 15 buttons. [Fold the halves together on desktop](../validation/playoff-bracket/desktop.png) and use [four columns on a phone](../validation/playoff-bracket/preview.png). A matchup opens details. Back restores focus to the original game. |
 | Game day | Score, matchup status and starters | Expand a player for raw stats, multipliers and points. Keep recorded, projected, live and corrected results distinguishable |
 
 ## Build a screen

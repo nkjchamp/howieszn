@@ -70,11 +70,12 @@ async function fixture(t: TestContext, clock = () => now) {
     t.after(() => app.close());
     const { port } = await app.listen();
     const base = 'http://127.0.0.1:' + port;
-    const signIn = async () => {
-      const result = await fetch(base + '/sign-in', {
+    const signIn = async (action = '/sign-in', destination = '/') => {
+      const result = await fetch(base + action, {
         method: 'POST', headers: { Origin }, redirect: 'manual', body: new URLSearchParams({ username, password }),
       });
       assert.equal(result.status, 303);
+      assert.equal(result.headers.get('location'), destination);
       return cookie(result);
     };
     const get = (path: string, Cookie = '') => fetch(base + path, { headers: { Origin, Cookie } });
@@ -121,6 +122,24 @@ async function nextFrame(ws: WebSocket) {
   const [data] = await once(ws, 'message', timeout());
   return JSON.parse(String(data));
 }
+
+test('a bracket link keeps the NFL league through sign-in and opens for a joined manager', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const path = '/matchups' + query(id);
+  const page = await (await f.get(path)).text();
+  assert.ok(page.includes('action="/sign-in?next=matchups&amp;league=' + id + '"'));
+  assert.ok(!page.includes(registration.name) && !page.includes('Protected app'));
+  const signedIn = await f.signIn('/sign-in?next=matchups&league=' + id, path);
+  const manager = cookie(await f.redeem(id, await f.invite(admin, id)));
+  for (const auth of [signedIn, manager]) {
+    assert.match(await (await f.get(path, auth)).text(), /Protected app/);
+    assert.equal((await f.read(auth, id)).state.id, id);
+  }
+  const other = await f.create(admin, 'Another league');
+  assert.equal((await f.get('/matchups' + query(other), manager)).status, 403);
+});
 
 test('NFL creation is commissioner-only and public requests cannot supply players, override scores or replay games', async t => {
   const f = await fixture(t);

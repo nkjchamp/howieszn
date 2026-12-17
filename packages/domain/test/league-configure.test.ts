@@ -54,7 +54,8 @@ test('every supported resize gives equal team ownership, empty queues and a play
     assert.equal(new Set(order).size, 16);
     assert.deepEqual(state.draft.order, order);
     assert.deepEqual(state.draft.queues, Object.fromEntries(order.map(id => [id, []])));
-    assert.deepEqual(state.matchups.flatMap(m => m.teamIds), order);
+    assert.deepEqual(state.matchups, fixtureSeats(managerCount).matchups);
+    assert.deepEqual(state.matchups.flatMap(m => m.teamIds).sort(), order.slice().sort());
     assert.equal(state.managers.length, managerCount);
     for (const manager of state.managers) {
       assert.equal(state.teams.filter(team => team.managerId === manager.id).length, 16 / managerCount);

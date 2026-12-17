@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
+import { applyCommand, createFixtureLeague, getPublicView, upgradeLobbyBracket } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
@@ -36,6 +36,17 @@ export function leagueSummary(row: LeagueSummaryRow): LeagueSummary {
 
 export function leagueExists(): RequestError {
   return new RequestError(409, 'LEAGUE_EXISTS', 'This league already exists.');
+}
+
+// Pairings are visible to everyone. Record a revision so reconnecting clients
+// see the change and old commands keep their original receipt revisions.
+export function updateLobbyBracket(state: LeagueState, now: number): PublicEvent | null {
+  if (!upgradeLobbyBracket(state)) return null;
+  const revision = ++state.revision;
+  const type = 'bracket.updated';
+  const event = { revision, type, at: now, summary: publicSummary(type) };
+  state.audit.push({ ...event, id: state.id + '-event-' + revision, actorId: 'system' });
+  return event;
 }
 
 // Legacy Alex receipts keep their original keys. The HTTP contract limits command
@@ -157,13 +168,24 @@ export class LeagueStore {
         const state = JSON.parse(row.state_json) as LeagueState;
         if (addCorrectionDefault(state)) this.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(state), row.id);
       }
+      if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(this.leagueId)) {
+        const seed = structuredClone(options.seed ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
+        addCorrectionDefault(seed);
+        this.db.prepare('INSERT INTO leagues (id, revision, state_json) VALUES (?, ?, ?)').run(this.leagueId, seed.revision, JSON.stringify(seed));
+      }
+      const lobbies = this.db.prepare(`SELECT id, state_json FROM leagues
+        WHERE json_extract(state_json, '$.phase') = 'setup' AND json_extract(state_json, '$.draft.status') = 'lobby'`)
+        .all() as unknown as { id: string; state_json: string }[];
+      for (const row of lobbies) {
+        const state = JSON.parse(row.state_json) as LeagueState;
+        const event = updateLobbyBracket(state, this.now());
+        if (event) {
+          const league = new LeagueStore({ store: this, id: row.id });
+          league.publish(state, event.type, event.at);
+        }
+      }
       this.db.exec('PRAGMA user_version = 5; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
-    if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(this.leagueId)) {
-      const seed = structuredClone(options.seed ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
-      addCorrectionDefault(seed);
-      this.db.prepare('INSERT INTO leagues (id, revision, state_json) VALUES (?, ?, ?)').run(this.leagueId, seed.revision, JSON.stringify(seed));
-    }
   }
   listLeagues(): LeagueSummary[] {
     const rows = this.db.prepare(`SELECT id, json_extract(state_json, '$.name') AS name,
@@ -370,6 +392,7 @@ export function addCorrectionDefault(state: LeagueState): boolean {
 export function publicSummary(type: string, destination?: LeagueState['rules']['draftDestination']): string {
   const summaries: Record<string, string> = {
     'manager.join': 'A manager joined the league.',
+    'bracket.updated': 'Wild Card matchups updated so each manager faces more opponents.',
     'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
     'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.',
     'draft.queue': destination === 'pool' ? 'A private draft pool queue was updated.' : 'A private team queue was updated.',

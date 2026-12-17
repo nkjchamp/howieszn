@@ -43,7 +43,7 @@ The [hosted preview guide](docs/deployment/hosted-preview.md) describes a Render
 
 ## Play the 2026 NFL postseason
 
-Open Home and choose **Create league**. Pick a manager count that includes you. Enter your name, review the draft seats, then choose **Invite managers → Create group link**. Friends can join from one group chat message. The original demo is still available under **My leagues**. In a new league, use **Matchups** for current NFL scores and player stats. Only playoff games count in the bracket. Read the [play guide](docs/product/16-nfl-leagues.md) for deadlines, scoring decisions, verification and limits.
+Open Home and choose **Create league**. Pick a manager count that includes you. Enter your name, review the draft seats, then choose **Invite managers → Create group link**. Friends can join from one group chat message. The original demo is still available under **My leagues**. Open [Matchups](https://howieszn-preview.onrender.com/matchups) in your league to see the full draw before drafting. Select any matchup to see both teams or trace their path through the playoffs. Switch to **NFL scores** for current games and player stats. Only playoff games count in the bracket. Read the [play guide](docs/product/16-nfl-leagues.md) for deadlines, scoring decisions, verification and limits.
 
 ## Set up the league on web
 

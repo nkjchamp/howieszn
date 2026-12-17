@@ -66,6 +66,7 @@ test('creation preserves stable identities, evenly assigns seats and accepts set
     assert.equal(state.managers[0].id, 'alex');
     assert.equal(state.managers[0].commissioner, true);
     assert.deepEqual(state.managers.map(m => m.name), names);
+    assert.deepEqual(state.matchups, createFixtureLeague({ managerCount: count }).matchups);
     assert.ok(state.teams.every(t => t.name.startsWith(state.managers.find(m => m.id === t.managerId)!.name)));
     assert.equal(state.draft.clock?.seconds, 90);
     const configure = {
@@ -73,6 +74,7 @@ test('creation preserves stable identities, evenly assigns seats and accepts set
       seconds: 30, managerCount: count, draftOrder: state.draft.order.slice().reverse(),
     } as const;
     const updated = send(state, configure);
+    assert.deepEqual(updated.matchups, state.matchups);
     assert.equal(updated.draft.clock?.seconds, 30);
     assert.equal(updated.rules.fractionalYardage, false);
     assert.equal(getCurrentDraftTeam(updated)?.id, state.teams[15].id);

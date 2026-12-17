@@ -6,6 +6,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useLeague } from '@howieszn/client';
 import {
+  draftNote, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
   canArrangePool, draftPool, draftQueueKey, poolAssignmentDeadline, remainingPoolSlots,
   canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, draftOrderIssue, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
   type Command, type Draft, type LeagueState, type Matchup, type Player, type Slot, type Team,
@@ -14,6 +15,7 @@ import { tokens } from '@howieszn/tokens';
 import { getCaptureReceipt } from './components/rosterReceipt';
 import { readPickTimer } from './components/pickTimer';
 import { draftDestination, poolPickIssue, poolSwaps } from './components/draftPool';
+import { PlayoffBracket } from './components/PlayoffBracket';
 import { readDraftSeats } from './components/draftSeats';
 
 const C = tokens.colors;
@@ -29,6 +31,7 @@ type Sheet =
   | { kind: 'queue' }
   | { kind: 'board' }
   | { kind: 'lineup'; teamId: string; slot: Slot; revision: number }
+  | { kind: 'game'; round: number; number: number }
   | { kind: 'roster'; teamId: string; matchupId: string }
   | { kind: 'settle'; matchupId: string; revision: number }
   | { kind: 'keepPublished'; matchupId: string; revision: number }
@@ -83,7 +86,6 @@ function PickTimer({ draft, teamName, serverOffsetMs, connected, action }: {
   </>;
 }
 function formatScore(value: number) { return Number.isFinite(value) ? value.toFixed(2) : '—'; }
-function matchLabel(round: number) { return ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'][round - 1] || `Round ${round}`; }
 function correctionTime(value: number) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(new Date(value));
 }
@@ -125,6 +127,7 @@ function LeagueApp() {
     const timer = setTimeout(refreshDeadline, Math.min(86_400_000, Math.max(0, deadline - now)));
     return () => clearTimeout(timer);
   }, [deadline, now]);
+  const bracket = useMemo(() => state && tab === 'Matchups' ? playoffBracket(state) : null, [state, tab]);
   const seats = state && tab === 'Draft' ? readDraftSeats(state, viewerId) : [];
   const commissioner = state?.managers.find(manager => manager.id === viewerId)?.commissioner || false;
   const blocked = pending || uncertainCommand || status !== 'connected';
@@ -445,34 +448,117 @@ function LeagueApp() {
     </View>;
   }
 
+  function showGame(game: BracketGame) {
+    openSheet({ kind: 'game', round: game.round, number: game.number });
+  }
+
   function matchups() {
-    if (!state) return null;
-    return <ScrollView contentContainerStyle={styles.content}>
-      <View><Text style={styles.eyebrow}>{matchLabel(state.round).toUpperCase()}</Text><Text style={styles.heroSmall}>Every win changes{"\n"}your next round.</Text></View>
-      {state.matchups.filter(value => value.round === state.round || Boolean(value.correction)).sort((a, b) => Number(b.correction?.status === 'pending') - Number(a.correction?.status === 'pending') || b.round - a.round).map(matchup => {
-        const result = computeMatchup(state, matchup.id), sides = matchup.teamIds.map(id => state.teams.find(value => value.id === id)!);
-        const publishedScores = matchup.scoreAtSettlement;
-        const displayScores = publishedScores || result.scores;
-        const hasCorrectedScores = publishedScores?.some((value, index) => Math.abs(value - result.scores[index]) > 0.001) || false;
-        return <Card key={matchup.id}>
-          <View style={styles.between}><Pill active={matchup.status === 'settled'}>{matchup.status}</Pill><Text style={styles.note}>Round {matchup.round}</Text></View>
-          <Text style={styles.eyebrow}>{publishedScores ? 'PUBLISHED RESULT' : 'CURRENT STATISTICS'}</Text>
-          {sides.map((side, index) => <View key={side.id} style={styles.matchSide}><View style={styles.flex}><Text style={styles.playerName}>{side.name}</Text>
-            <Text style={styles.note}>{result.survivingStarters[index]} starting players still in NFL playoffs</Text></View>
-            <Text style={styles.score}>{formatScore(displayScores[index])}</Text></View>)}
-          {matchup.status === 'review' && <Text style={styles.warning}>A correction needs commissioner review. Published results and corrected statistics are shown separately.</Text>}
-          {correctionDetails(matchup)}
-          {hasCorrectedScores && !matchup.correction && <View style={styles.correctionComparison}><Text style={styles.cardTitle}>Corrected statistics</Text>{sides.map((side, index) => <View style={styles.between} key={side.id}><Text style={[styles.note, styles.flex]}>{side.name}</Text><Text style={styles.playerName}>{formatScore(result.scores[index])}</Text></View>)}<Text style={styles.note}>These corrected totals do not by themselves change the published winner or captured roster.</Text></View>}
-          {result.issues.slice(0, 3).map((issue, i) => <Text style={styles.note} key={i}>{issue}</Text>)}
-          {matchup.winnerTeamId && <View style={styles.stack}><Text style={styles.bodyMuted}>Published winner: {state.teams.find(value => value.id === matchup.winnerTeamId)?.name} · {matchup.capturedPlayerIds.length} inherited players</Text>
-            <Button title="View full new roster" secondary onPress={() => openSheet({ kind: 'roster', teamId: matchup.winnerTeamId!, matchupId: matchup.id })} /></View>}
-          {commissioner && matchup.status !== 'settled' && matchup.status !== 'review' && result.status !== 'provisional' && <Button
-            title="Review replay settlement" secondary disabled={blocked} onPress={() => { setReason(''); setManualWinner(result.winnerTeamId || ''); openSheet({ kind: 'settle', matchupId: matchup.id, revision: state.revision }); }} />}
-        </Card>;
-      })}
-      {!state.matchups.some(value => value.round === state.round) && <Card><Text style={styles.note}>Matchups become available when the fixture draft is complete.</Text></Card>}
+    if (!state || !bracket) return null;
+    const updates = bracket.flat().filter(({ matchup }) => matchup?.status === 'review' ||
+      matchup?.correction?.requiresLineupReview || (commissioner && (matchup?.status === 'ready' || matchup?.status === 'tied')));
+    return <ScrollView contentContainerStyle={styles.matchups}>
+      <View>
+        <Text accessibilityRole="header" style={styles.heroSmall}>Playoff bracket</Text>
+        <Text style={styles.bodyMuted}>Tap a matchup for details.</Text>
+      </View>
+      <PlayoffBracket rounds={bracket} viewerId={viewerId} onSelect={showGame} />
+      {updates.length > 0 && <Card title="Results to review">
+        {updates.map(game => <Button key={game.matchup!.id} secondary onPress={() => showGame(game)}
+          title={gameTitle(game) + (game.matchup?.status === 'review' ? ' · Correction' :
+            game.matchup?.correction?.requiresLineupReview ? ' · Check lineup' : ' · Settle')} />)}
+      </Card>}
       {replayTools()}
     </ScrollView>;
+  }
+
+  function gameDetails(game: BracketGame) {
+    if (!state || !bracket) return null;
+    const { matchup, round, number, scores } = game;
+    const ready = state.draft.status === 'complete';
+    const result = matchup && scores ? computeMatchup(state, matchup.id) : null;
+    const published = matchup?.scoreAtSettlement;
+    const corrected = result && published?.some((value, i) => Math.abs(value - result.scores[i]) > 0.001);
+    const next = bracket[round]?.[Math.floor((number - 1) / 2)];
+    const sibling = bracket[round - 1][(number - 1) ^ 1];
+    const opponent = sibling?.teams.find(t => t?.id === sibling.winnerId);
+    return <View style={styles.stack}>
+      <Text accessibilityRole="header" style={styles.modalTitle}>{gameTitle(game)}</Text>
+      {!matchup ? <View style={styles.stack}>
+        <Text style={styles.bodyMuted}>This round opens once all {matchLabel(round - 1)} results are settled.</Text>
+        {game.teams.map((side, i) => {
+          const source = bracket[round - 2]?.[2 * (number - 1) + i];
+          return <Card key={i} title={side?.name ?? sourceLabel(game, i)}>
+            {source && <>
+              {!side && <Text style={styles.body}>{source.teams.map((team, j) => team?.name ?? sourceLabel(source, j)).join(' vs. ')}</Text>}
+              <Button title={'View ' + gameTitle(source)} secondary onPress={() => showGame(source)} />
+            </>}
+          </Card>;
+        })}
+      </View> : <>
+        <Card>
+          <View style={styles.between}>
+            <Text style={styles.eyebrow}>{published ? 'PUBLISHED RESULT' : scores ? 'CURRENT STATISTICS' : ready ? 'PREGAME' : 'DRAFT PREVIEW'}</Text>
+            {scores && <Pill active={matchup.status === 'settled'}>{matchup.status}</Pill>}
+          </View>
+          {game.teams.map((side, i) => side && <View key={side.id} style={styles.matchSide}>
+            <View style={styles.flex}>
+              <Text style={[styles.playerName, side.managerId === viewerId && styles.mine]}>{side.name}</Text>
+              <Text style={styles.note}>{side.managerId === viewerId && 'Your team · '}{result ? `${result.survivingStarters[i]} starters still in the playoffs`
+                : !ready ? draftNote(state, side) : `${Object.keys(side.lineups[String(round)] ?? {}).length} of ${SLOTS.length} starters set`}</Text>
+            </View>
+            {scores && <Text style={styles.score}>{formatScore(scores[i])}</Text>}
+          </View>)}
+          {!ready && (pooled || state.draft.status === 'lobby') &&
+            <Text style={styles.bodyMuted}>{pooled ? 'Each manager splits their pool into teams after the draft.' : 'Each team drafts six starters. Picks will appear here as the draft unfolds.'}</Text>}
+          {matchup.status === 'review' && <Text style={styles.warning}>A correction needs commissioner review. The published result stays in place.</Text>}
+          {correctionDetails(matchup)}
+          {corrected && result && !matchup.correction && <View style={styles.correctionComparison}>
+            <Text style={styles.cardTitle}>Corrected statistics</Text>
+            {game.teams.map((side, i) => side && <View style={styles.between} key={side.id}>
+              <Text style={[styles.note, styles.flex]}>{side.name}</Text><Text style={styles.playerName}>{formatScore(result.scores[i])}</Text>
+            </View>)}
+            <Text style={styles.note}>The published winner and captured roster remain unchanged.</Text>
+          </View>}
+          {result?.issues.slice(0, 3).map((issue, i) => <Text style={styles.note} key={i}>{issue}</Text>)}
+          {matchup.winnerTeamId && <View style={styles.stack}>
+            <Text style={styles.bodyMuted}>{round === 4 ? 'Champion' : 'Winner'} · {state.teams.find(t => t.id === matchup.winnerTeamId)?.name} · {matchup.capturedPlayerIds.length} inherited players</Text>
+            <Button title="View full new roster" secondary onPress={() => openSheet({ kind: 'roster', teamId: matchup.winnerTeamId!, matchupId: matchup.id })} />
+          </View>}
+          {commissioner && result && matchup.status !== 'settled' && matchup.status !== 'review' && result.status !== 'provisional' && <Button
+            title="Review replay settlement" secondary disabled={blocked} onPress={() => { setReason(''); setManualWinner(result.winnerTeamId || ''); openSheet({ kind: 'settle', matchupId: matchup.id, revision: state.revision }); }} />}
+        </Card>
+        {!ready && !pooled && state.draft.status !== 'lobby' && game.teams.map(side => side &&
+          <Card key={side.id} title={side.name}>
+            {side.playerIds.map(id => {
+              const pick = playerById.get(id);
+              return pick && <Text key={id} style={styles.body}>{pick.name} · {pick.position} · {pick.nflTeam}</Text>;
+            })}
+            {!side.playerIds.length && <Text style={styles.note}>Waiting for first pick</Text>}
+          </Card>)}
+        {ready && game.teams.map(side => {
+          if (!side) return null;
+          const lineup = settledLineup(state, side.id, round) ?? side.lineups[String(round)] ?? {};
+          return <Card key={side.id} title={side.name}>
+            {corrected && <Text style={styles.note}>Player points use corrected statistics.</Text>}
+            {SLOTS.map(slot => {
+              const starter = playerById.get(lineup[slot] ?? '');
+              return <View key={slot} style={styles.bracketPlayer}>
+                <Text style={styles.slot}>{slot}</Text>
+                <View style={styles.flex}>
+                  <Text style={styles.playerName}>{starter?.name ?? 'Empty slot'}</Text>
+                  {starter && <Text style={styles.note}>{starter.position} · {starter.nflTeam}</Text>}
+                </View>
+                {starter && scores && <Text style={styles.playerName}>{formatScore(scorePlayer(state, starter.id, round).total)}</Text>}
+              </View>;
+            })}
+          </Card>;
+        })}
+      </>}
+      {next && <Card title={game.winnerId ? 'Next matchup' : 'Winner advances to'}>
+        <Text style={styles.bodyMuted}>{opponent ? 'Against ' + opponent.name : 'Against the winner of ' + gameTitle(sibling)}</Text>
+        <Button title={gameTitle(next)} secondary onPress={() => showGame(next)} />
+      </Card>}
+    </View>;
   }
 
   function sheetContent() {
@@ -484,6 +570,10 @@ function LeagueApp() {
         catch { setLocalError('Enter a valid http or https server address.'); }
       }} /></View>;
     if (!sheet || !state) return null;
+    if (sheet.kind === 'game') {
+      const game = bracket?.[sheet.round - 1]?.[sheet.number - 1];
+      return game ? gameDetails(game) : <Text style={styles.note}>This matchup is unavailable.</Text>;
+    }
     if (sheet.kind === 'teams') return <View style={styles.stack}><Text style={styles.modalTitle}>My teams</Text>{ownTeams.map(value => <Button key={value.id} title={value.name} secondary onPress={() => { setSelectedTeamId(value.id); setSheet(null); }} />)}</View>;
     if (sheet.kind === 'player') {
       const player = playerById.get(sheet.playerId); if (!player) return null;
@@ -691,7 +781,8 @@ function LeagueApp() {
           {(sheet?.kind === 'queue' || sheet?.kind === 'board') && pickTimer()}
           {uncertainPrompt()}
           {localError && !uncertainCommand && <Text accessibilityRole="alert" style={styles.modalError}>{localError}</Text>}
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>{sheetContent()}</ScrollView>
+          <ScrollView key={sheet?.kind === 'game' ? sheet.round + '-' + sheet.number : sheet?.kind}
+            keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>{sheetContent()}</ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
@@ -719,6 +810,8 @@ const styles = StyleSheet.create({
   teamChipActive: { backgroundColor: '#eaf2df', borderColor: C.green }, teamChipText: { color: C.ink, fontSize: 12, fontWeight: '600' }, filterChip: { backgroundColor: C.white, borderColor: C.line, borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
   playerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }, rank: { color: C.muted, fontSize: 11, minWidth: 23 }, playerName: { fontSize: 14, lineHeight: 20, color: C.ink, fontWeight: '600' },
   lineupRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderBottomWidth: 1, borderColor: C.line }, slot: { color: C.muted, width: 45, fontSize: 10, fontWeight: '600' },
+  matchups: { paddingHorizontal: 12, paddingTop: 10, gap: 12, paddingBottom: 28 },
+  mine: { color: C.green }, bracketPlayer: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   matchSide: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }, warning: { fontSize: 12, lineHeight: 18, color: C.warning, backgroundColor: '#fbf2df', padding: 12, borderRadius: 8 },
   activityRow: { gap: 3, paddingVertical: 9, borderBottomWidth: 1, borderColor: C.line }, disclosure: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28 },
   empty: { color: C.muted, fontSize: 13, lineHeight: 20, paddingVertical: 20 }, center: { flex: 1, alignItems: 'stretch', justifyContent: 'center', gap: 16, padding: 24 },

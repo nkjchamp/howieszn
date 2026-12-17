@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.2 · See your path to the Super Bowl
+
+Open Matchups before the draft to see all 16 teams and all four rounds. Your teams have a dark green background. In a four-manager league, you face all three friends in the Wild Card round. One opponent repeats on the other side of the bracket.
+
+**Try it** Choose one of your Wild Card matchups. Check the draft seats, then follow the winner into the Divisional round. Choose the other matchup that feeds it. Tap Bracket to see the full draw again. In NFL leagues, switch to NFL scores to check player stats.
+
+**Good to know** Changing draft seats keeps your opponents the same. Leagues that already started drafting keep their draw. A confirmed result fills the next spot, even if its opponent is still playing.
+
+[Open Matchups](https://howieszn-preview.onrender.com/matchups)
+
+[Phone bracket](../validation/playoff-bracket/preview.png) · [Wild Card preview](../validation/playoff-bracket/first.png) · [Possible opponents](../validation/playoff-bracket/next.png) · [Desktop bracket](../validation/playoff-bracket/desktop.png) · [Completed demo](../validation/playoff-bracket/champion-desktop.png)
+
 ## 2026-12-17.1 · Draft one pool, then build your teams
 
 Commissioners can choose Draft pool under Set Up → Rosters & Draft. In a four-manager league, you make 24 picks with one private queue, then arrange four teams of six. Team bench and Shared manager bench are still available.

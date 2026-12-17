@@ -11,10 +11,27 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 3. In **Invite managers**, choose **Create group link**. Copy it or use the share sheet to send the same link to your group chat. Friends enter a display name and tap **Join league** in the browser they plan to draft in. They need no commissioner password. Watch the remaining spots and draft seats update as friends join.
 4. Open **Draft → View players & queue**. Draft pool gives you one private queue for all your seats. The other formats give you one queue per team. **Practice draft** lets a manager try the current pool and their own seats against simulated opponents without making league picks. A private practice draft keeps the original player snapshot until a new practice starts.
 5. Check who has joined, then start the draft. Pick six starters for each team over 96 turns. A timeout takes the first legal player in the active queue and falls back to the remaining eligible player with the highest draft rank. The clock continues when browsers close. A paused draft can change the timer. With the clock off the commissioner can confirm one automatic pick for an absent manager.
-6. Visit **Matchups** before January to follow current NFL games. Tap a game or choose **Player stats**. Search the draft pool, filter to starters and expand a player to check raw statistics and points under the league’s own rules. Regular-season scores never settle playoff matchups.
+6. Visit **Matchups** to [preview your bracket](#playoff-bracket) before the draft. Switch to **NFL scores** to follow current NFL games. Tap a game or choose **Player stats**. Search the draft pool, filter to starters and expand a player to check raw statistics and points under the league’s own rules. Regular-season scores never settle playoff matchups.
 7. During the playoffs, use **Teams** to set starters before kickoff. Tap a matchup to inspect its score. Once every game in a round has a complete final box score, the commissioner confirms each result and opens the next round. If points tie, more surviving NFL starters wins. A remaining tie needs a commissioner decision and recorded reason.
 8. After a win, check inherited players. **Review swaps** suggests reserves for empty slots, eliminated players and byes. It preserves players still in play and can move flex starters to free a slot. **Use swaps** previews the changes in the editor. **Save lineup** publishes them. Review current injury news independently.
 9. After the last result, choose **Crown champion**. The season remains available for review. Start a separate league without clearing the old draft, scores or history.
+
+## Playoff bracket
+
+[Matchups](https://howieszn-preview.onrender.com/matchups) opens on the full 16-team draw. Choose your league on Home first if you have more than one. Your teams have a dark green background. The small number after a manager’s name identifies their team. Draft seats are separate.
+
+Select a Wild Card game for both draft seats. Follow picks during a team draft or check each manager’s progress in a pool draft. After drafting, check the starting lineups. Once play begins, open a starter for their scoring breakdown. Select a future matchup to see the two games that decide it. **Bracket** or your browser’s Back button returns to the full draw.
+
+| Managers | Teams each | Wild Card opponents per manager | Earliest two of your teams could meet |
+| --- | --- | --- | --- |
+| 2 | 8 | 1 opponent in all 8 games | Divisional |
+| 4 | 4 | All 3 opponents, one of them twice | Conference |
+| 8 | 2 | 2 different opponents | Super Bowl |
+| 16 | 1 | 1 opponent | Never |
+
+For example, Taylor’s first four teams face Maya, Jordan, Chris and Maya. The repeat is on the opposite side of the draw. Each quarter has one team per manager. The same draw applies across all roster formats and survives changes to the draft order. Existing leagues that started drafting keep their original matchups.
+
+A published winner appears in the next round immediately. The commissioner still needs to confirm every result to open that round. An outcome under review keeps its published score and winner until an authorized correction changes it. See the [phone preview](../validation/playoff-bracket/preview.png) and [completed demo](../validation/playoff-bracket/champion-desktop.png).
 
 ## Draft pool
 

@@ -28,7 +28,7 @@ Each bracket team plays a head-to-head matchup decided by its total fantasy poin
 | Starting lineup changes | After round assignment closes, change starters using that team's bench, subject to player game locks | Commissioner can configure supported movement/lock policies |
 | Starting lineup | 1 SFLEX (superflex), 1 WR, 1 RB, 1 TE, 1 Team Defense-or-Kicker slot, 1 FLEX | Commissioner can change supported roster rules; exact eligibility and bounds need definition |
 | Empty slots | Allowed | Commissioner can configure lineup requirements |
-| Same-manager matchup | Allowed | Additional bracket placement controls are not yet selected |
+| Same-manager matchup | Possible after Wild Card | [Maximize distinct first-round opponents and separate teams under the same manager](16-nfl-leagues.md#playoff-bracket) |
 | Matchup tiebreakers | Default first criterion: **Starting Players still in NFL Playoffs** | Commissioner can configure criteria/order, including cumulative team or manager fantasy points; later fallback remains open |
 | Automatic result corrections | Strictly before the configured 24–48-hour deadline after NFL-round completion and before the next round's first NFL kickoff | Working local window: 48 hours; at/after either cutoff retain the published outcome/ownership and notify the commissioner |
 | Scoring and mechanics | Template provides understandable defaults | Commissioner can enable, disable, or change supported mechanics and fantasy-scoring rules, including changes that alter strategy |
@@ -79,7 +79,6 @@ At or after either boundary, retain the published winner and ownership, includin
 
 ## Decisions still needed
 
-- **Bracket placement:** sixteen teams and equal allocation among 2/4/8/16 managers are selected; seeding and initial placement of a manager's teams remain open.
 - **Roster depth:** “no bench” described initial draft rosters. Absorption produces extra players; determine whether team-owned rosters retain all inherited reserves and whether any initial/ongoing limits are configurable.
 - **Transfer timing details:** bench-based capture scope is selected. Define the exact roster snapshot and permitted moves before locking, plus initial settlement/publication timing. Proposed invariant: one asset cannot start for multiple teams in the same round; duplicate ownership/eligibility policy must be explicit.
 - **Lineup timing details:** round-start assignment is the selected default; define unassigned shared-reserve eligibility, override precedence, precise per-game locks, empty-slot scoring, NFL byes, suspended games, and injured players.

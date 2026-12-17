@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, VIEWER_ID } from './store.ts';
+import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
@@ -131,6 +131,17 @@ export class PostgresLeagueStore {
       const seed = structuredClone(initial ?? createFixtureLeague({ id: this.leagueId, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
       addCorrectionDefault(seed);
       await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [this.leagueId, seed.revision, JSON.stringify(seed)]);
+      // A concurrent draft start and a bracket update must take the same lock.
+      const lobbies = await client.query<LeagueRow & { id: string }>(`SELECT id, revision, state_json FROM ${this.namespace}.leagues
+        WHERE state_json->>'phase' = 'setup' AND state_json#>>'{draft,status}' = 'lobby' FOR UPDATE`);
+      for (const row of lobbies.rows) {
+        const state = stateFrom(row);
+        const event = updateLobbyBracket(state, this.now());
+        if (event) {
+          const league = new PostgresLeagueStore(this.pool, this.namespace, this.now, row.id);
+          await league.publish(client, state, event.type, event.at);
+        }
+      }
       await client.query('COMMIT');
     } catch (error) {
       await rollback(client);

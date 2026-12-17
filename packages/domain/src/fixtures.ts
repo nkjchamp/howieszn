@@ -1,5 +1,6 @@
-import type { Game, LeagueState, ManagerCount, Matchup, Player, Position } from './types.ts';
+import type { Game, LeagueState, ManagerCount, Matchup, Player, Position, Team } from './types.ts';
 import { baseScoring } from './scoring.ts';
+import { sameData } from './shared.ts';
 export const SLOTS=['SFLEX','WR','RB','TE','DEF/K','FLEX'] as const;
 const CODES=['BUF','BAL','CIN','KC','HOU','PHI','DET','SF','LAR','GB','DEN','LAC','MIN','ARI'];
 const named:[string,Position,string][]=[['Josh Allen','QB','BUF'],['Ja’Marr Chase','WR','CIN'],['Lamar Jackson','QB','BAL'],['Jahmyr Gibbs','RB','DET'],['Justin Jefferson','WR','MIN'],['Jalen Hurts','QB','PHI'],['Saquon Barkley','RB','PHI'],['Amon-Ra St. Brown','WR','DET'],['Joe Burrow','QB','CIN'],['Christian McCaffrey','RB','SF'],['Nico Collins','WR','HOU'],['Puka Nacua','WR','LAR'],['George Kittle','TE','SF'],['Trey McBride','TE','ARI'],['Justin Herbert','QB','LAC'],['Brock Purdy','QB','SF'],['Ladd McConkey','WR','LAC'],['Derrick Henry','RB','BAL']];
@@ -10,23 +11,59 @@ export function isManagerCount(count: number): count is ManagerCount {
   return [2, 4, 8, 16].includes(count);
 }
 
+// Each group has one team per manager, all with the same team number.
+// Keeping a group together separates a manager's teams as far as possible.
+// Rotate only bracket positions. Draft seats and team numbers stay intact.
+function wildCardOrder(group: Team[], teamNumber: number): Team[] {
+  const [a, b, c, d, e, f, g, h] = group;
+  if (group.length === 4) {
+    // All six pairs in the first three quarters. The last quarter repeats
+    // the first in the opposite half, one repeat per manager.
+    if (teamNumber === 2) return [a, c, b, d];
+    if (teamNumber === 3) return [a, d, b, c];
+  }
+  // Eight managers each face a neighbor and one from the other four.
+  if (group.length === 8 && teamNumber === 2) return [a, e, c, g, b, f, d, h];
+  return group;
+}
+
+function wildCardMatchups(ordered: Team[]) {
+  return Array.from({ length: 8 }, (_, i) => newMatchup(1, i, [ordered[i * 2].id, ordered[i * 2 + 1].id]));
+}
+
 export function fixtureSeats(count: ManagerCount): Pick<LeagueState, 'managers' | 'teams' | 'matchups' | 'draft'> {
   if (!isManagerCount(count)) throw new Error('Manager count must divide sixteen: 2, 4, 8, or 16');
   const names = ['Alex', 'Jordan', 'Sam', 'Casey', 'Morgan', 'Riley', 'Taylor', 'Cameron',
     'Drew', 'Jamie', 'Avery', 'Parker', 'Reese', 'Quinn', 'Skyler', 'Rowan'].slice(0, count);
   const managers = names.map((name, i) => ({ id: name.toLowerCase(), name, commissioner: i === 0, benchPlayerIds: [] }));
-  const teams = Array.from({ length: 16 / count }, (_, n) => managers.map(manager => ({
+  const groups = Array.from({ length: 16 / count }, (_, n) => managers.map(manager => ({
     id: `${manager.id}-${n + 1}`, name: `${manager.name} · Team ${String(n + 1).padStart(2, '0')}`, managerId: manager.id,
     playerIds: [], lineup: {}, lineups: { '1': {} }, eliminatedRound: null,
-  }))).flat();
+  })));
+  const teams = groups.flat();
   return {
     managers, teams,
     draft: {
       status: 'lobby', order: teams.map(team => team.id), picks: [],
       queues: Object.fromEntries(teams.map(team => [team.id, []])),
     },
-    matchups: Array.from({ length: 8 }, (_, i) => newMatchup(1, i, [teams[i * 2].id, teams[i * 2 + 1].id])),
+    matchups: wildCardMatchups(groups.flatMap((group, i) => wildCardOrder(group, i + 1))),
   };
+}
+
+/** Upgrade only a legacy lobby's untouched adjacent pairings, in place.
+ * Display names, draft order and private queues may already be customized. */
+export function upgradeLobbyBracket(state: LeagueState): boolean {
+  const count = state.managers.length;
+  if ((count !== 4 && count !== 8) || state.phase !== 'setup' || state.round !== 1 ||
+    state.draft.status !== 'lobby' || state.draft.picks.length || state.draft.assignments) return false;
+  const defaults = fixtureSeats(count);
+  if (!sameData(state.matchups, wildCardMatchups(defaults.teams))) return false;
+  const sameSeats = <T extends { name: string }>(actual: T[], expected: T[]) =>
+    actual.length === expected.length && expected.every((seat, i) => sameData(actual[i], { ...seat, name: actual[i]?.name }));
+  if (!sameSeats(state.managers, defaults.managers) || !sameSeats(state.teams, defaults.teams)) return false;
+  state.matchups = defaults.matchups;
+  return true;
 }
 
 export function createFixtureLeague(options:{id?:string;name?:string;managerCount?:ManagerCount;now?:number}={}):LeagueState {

@@ -2,7 +2,13 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 229 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 241 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Playoff bracket](16-nfl-leagues.md#playoff-bracket)
+
+Matchups opens the full draw from league creation through the championship. The preview and the actual round use the same stored pairings. On startup, SQLite and PostgreSQL upgrade only exact legacy pairings in eligible 4- or 8-manager setup lobbies. A single activity entry records the change. Draft seats, queues, invitations and existing results stay intact.
+
+On isolated PostgreSQL over HTTPS, an NFL commissioner and an invited manager saw their own highlights. A second signed-in browser saw the new manager's name. Phone and desktop tests covered links, reload, keyboard navigation, tap targets, pool drafting and the NFL scores switch. Two browsers followed the demo through all 15 settled results, including a single confirmed winner awaiting an opponent. Screens ranged from 320 × 568 to 1366 × 860. The native component harness checked navigation through the final and both Expo bundles built. No physical device or live playoff game was used.
 
 ### [Draft pool](16-nfl-leagues.md#draft-pool)
 
