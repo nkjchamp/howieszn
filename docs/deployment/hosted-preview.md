@@ -27,6 +27,12 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-15.2 | `4f38109c652d` | Draft cutoff at first kickoff, concurrent queue edits during pick review and lineup swap suggestions |
 | 2026-12-15.3 | `e20ac3647239` | [Group signup](../product/16-nfl-leagues.md#inviting-friends), live capacity, private reservations and permanent membership |
 | 2026-12-16.1 | `eac1c719ec47` | [Mobile and desktop web design system](../product/17-web-design-system.md), personalized home, draft room, scoring and [test gallery](../product/CHANGELOG.md) |
+| 2026-12-17.1 | `b403a34e7fe6` | [Draft pool](../product/16-nfl-leagues.md#draft-pool), private practice, suggested teams and [phone and desktop walkthrough](../product/CHANGELOG.md) |
+
+On December 17, 2026 UTC, [health](https://howieszn-preview.onrender.com/healthz) and [feed health](https://howieszn-preview.onrender.com/healthz?nfl=1) returned HTTP 200 with the expected release and running commit. All three feeds had successful refreshes. The field showed 14 projected playoff teams and 252 draft options. The Week 15 schedule covered 16 games. The playoff feed had no scheduled games yet.
+
+Home, sign-in, practice, setup, order, scoring and updates all returned HTTP 200 and the commissioner sign-in form. An incomplete invitation showed missing-link guidance. Signed-in checks used isolated local PostgreSQL data for [a four-manager draft and two private rehearsals](../product/13-build-status-and-decisions.md#draft-pool). No hosted league was modified. All 229 automated checks passed, and a clean install from the release commit produced byte-identical web assets.
+
 
 On December 16, 2026, fresh public requests to [health](https://howieszn-preview.onrender.com/healthz) and [feed health](https://howieszn-preview.onrender.com/healthz?nfl=1) returned HTTP 200, the expected release and the matching commit. All three feeds reported successful refreshes. The projected field included 14 teams and 252 draft options. The regular season showed 16 games for Week 15. No postseason game was underway.
 
