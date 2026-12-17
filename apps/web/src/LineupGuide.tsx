@@ -13,8 +13,8 @@ function slotLabel(player: Player | undefined, alive: Set<string>, bye: Set<stri
   return null;
 }
 
-export function TeamTabs({ state, selected, viewerId, change }: {
-  state: LeagueState; selected: Team; viewerId: string; change: (id: string) => void;
+export function TeamTabs({ state, selected, viewerId, change, unsaved }: {
+  state: LeagueState; selected: Team; viewerId: string; change: (id: string) => void; unsaved: Team[];
 }) {
   const teams = state.teams.filter(team => team.managerId === viewerId);
   const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
@@ -24,10 +24,11 @@ export function TeamTabs({ state, selected, viewerId, change }: {
     {teams.map((team, i) => {
       const count = Object.values(team.lineup).filter(id => !slotLabel(players.get(id), alive, bye)).length;
       const out = !!team.eliminatedRound;
+      const edited = unsaved.includes(team);
       return <button key={team.id} aria-pressed={selected.id === team.id} data-out={out} onClick={() => change(team.id)}
-        aria-label={state.fixture ? team.name + (out ? ' · Out' : '') : undefined}>
+        aria-label={state.fixture ? team.name + (out ? ' · Out' : edited ? ' · Unsaved' : '') : undefined}>
         <b>Team {String(i + 1).padStart(2, '0')}</b>
-        <span>{out ? 'Out · R' + team.eliminatedRound : state.phase === 'archived' ? 'Champion' :
+        <span>{edited ? 'Unsaved' : out ? 'Out · R' + team.eliminatedRound : state.phase === 'archived' ? 'Champion' :
           state.phase === 'active' ? count + '/6 in play' : draftedRoster(state, team.id).length + '/' + draftRounds(state.rules) + ' drafted'}</span>
       </button>;
     })}
@@ -65,15 +66,16 @@ export function DraftPath({ state, team }: { state: LeagueState; team: Team }) {
   </div>;
 }
 
-export function LineupGuide({ state, team, now, writable, apply }: {
+export function LineupGuide({ state, team, now, writable, apply, reserved }: {
   state: LeagueState; team: Team; now: number; writable: boolean; apply: (lineup: Team['lineup']) => void;
+  reserved: ReadonlyMap<string, string>;
 }) {
   const [review, setReview] = useState<ReturnType<typeof planLineup>>(null);
   const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
   const players = new Map(state.players.map(p => [p.id, p]));
   const missing = SLOTS.filter(slot => slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye));
   if (!missing.length) return null;
-  const plan = planLineup(state, team.id, now);
+  const plan = planLineup(state, team.id, now, reserved);
   const expired = review && JSON.stringify(review.lineup) !== JSON.stringify(plan?.lineup);
   function explanation(slot: Slot) {
     const status = slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye);

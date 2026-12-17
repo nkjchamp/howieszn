@@ -1,7 +1,8 @@
 import { leagueQuery } from './leagueUrl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown, Clock3, Copy, Link2, RefreshCw, Share, UserPlus, UserRound } from 'lucide-react';
-import type { LeagueState, Manager } from '@howieszn/domain';
+import { draftScheduleCutoff, type LeagueState, type Manager } from '@howieszn/domain';
+import { localDraftTime } from './draftTimeModel';
 import { Button, Modal } from './controls';
 import { describeOrder } from './draftOrderModel';
 import './managers.css';
@@ -43,13 +44,14 @@ async function request<T>(change?: Change): Promise<T> {
   return result;
 }
 
-function ShareLink({ name, invite, dismiss }: { name: string; invite: Invite; dismiss: () => void }) {
+function ShareLink({ name, invite, dismiss, draftAt }: { name: string; invite: Invite; dismiss: () => void; draftAt?: number | null }) {
   const field = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState('');
   const url = new URL('/api/join' + leagueQuery + '#' + invite.token, window.location.origin).href;
   const label = invite.managerId ? 'Private link for ' + name : 'Group link';
   async function share() {
-    const text = invite.managerId ? 'Your private league invitation, ' + name : 'Join ' + name + ' on Howieszn';
+    const invitation = invite.managerId ? 'Your private league invitation, ' + name : 'Join ' + name + ' on Howieszn';
+    const text = draftAt && draftAt > Date.now() ? invitation + '\nDraft · ' + localDraftTime(draftAt) : invitation;
     try { await navigator.share({ title: 'Howieszn', text, url }); }
     catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) setNotice('Use Copy link to share your invitation.');
@@ -105,8 +107,8 @@ function ConfirmChange({ change, cancel, confirm }: { change: Change; cancel: ()
   </Modal>;
 }
 
-function GroupLink({ group, busy, link, dismiss, change, confirm }: {
-  group: Group; busy: boolean; link: Invite | null; dismiss: () => void;
+function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt }: {
+  group: Group; busy: boolean; link: Invite | null; dismiss: () => void; draftAt?: number | null;
   change: (action: Change) => void; confirm: (action: Change) => void;
 }) {
   const { managerCount, claimedCount, openCount, expiresAt } = group;
@@ -133,7 +135,7 @@ function GroupLink({ group, busy, link, dismiss, change, confirm }: {
       disabled={busy} onClick={() => change({ action: expiresAt ? 'group/show' : 'group' })}>
       <Link2 aria-hidden="true" size={18} />{expiresAt ? 'Show group link' : 'Create group link'}
     </Button>}
-    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} dismiss={dismiss} />}
+    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} draftAt={draftAt} dismiss={dismiss} />}
     {!full && expiresAt && <div className="managers-group-actions">
       {openCount > 0 && <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group' })}>Replace group link</Button>}
       <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group/revoke' })}>Close group link</Button>
@@ -163,6 +165,8 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
   const access = status?.access;
   // Private invites also refresh the commissioner snapshot without changing the league revision.
   const signupManagers = state.nfl && state.phase === 'setup' ? state.managers : null;
+  const draftAt = state.phase === 'setup' && state.rules.draftAt && state.rules.draftAt < (draftScheduleCutoff(state) ?? Infinity)
+    ? state.rules.draftAt : null;
   const group = signupManagers && !status?.group?.closed ? status?.group : undefined;
   const assignments = signupManagers && describeOrder({ teams: state.teams, managers: signupManagers, order: state.draft.order }).groups;
 
@@ -256,7 +260,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
       </button>
     </h2>
     <div hidden={!open} id={panel} className="managers-body">
-      {group && <GroupLink group={group} busy={busy} link={link} dismiss={() => setLink(null)}
+      {group && <GroupLink group={group} busy={busy} link={link} draftAt={draftAt} dismiss={() => setLink(null)}
         change={change} confirm={setConfirming} />}
       {error && <div role="alert" className="inline-error">{error}</div>}
       <div role="status" className="managers-notice">{changing || (loading && !status) ? 'Updating access…' : notice}</div>
@@ -310,7 +314,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
                 aria-label={`Revoke access for ${manager.name}`} onClick={() => setConfirming({ action: 'revoke', manager, expectedClaimed })}>Revoke access</Button>}
             </div>}
             {open && invite && link?.managerId === manager.id && link.expiresAt === invite &&
-              <ShareLink key={link.expiresAt} name={manager.name} invite={link} dismiss={() => setLink(null)} />}
+              <ShareLink key={link.expiresAt} name={manager.name} invite={link} draftAt={draftAt} dismiss={() => setLink(null)} />}
           </li>;
         })}
       </ul>

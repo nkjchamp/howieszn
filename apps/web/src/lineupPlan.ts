@@ -1,3 +1,4 @@
+import { sharedBenchClosed } from '@howieszn/client';
 import {
   canAssignLineup, eligibleSlots, nflAlive, playerGame, SLOTS,
   type LeagueState, type Player, type Slot, type Team,
@@ -31,7 +32,7 @@ function better(a: Option, b: Option | undefined) {
 
 const bit = (slot: Slot) => 1 << SLOTS.indexOf(slot);
 
-export function planLineup(state: LeagueState, teamId: string, now: number): LineupPlan | null {
+export function planLineup(state: LeagueState, teamId: string, now: number, reserved?: ReadonlyMap<string, string>): LineupPlan | null {
   const team = state.teams.find(t => t.id === teamId);
   if (!team || state.phase !== 'active' || !Number.isFinite(now) ||
       !canAssignLineup(state, teamId, team.lineup, now).ok) return null;
@@ -60,13 +61,10 @@ export function planLineup(state: LeagueState, teamId: string, now: number): Lin
   if (!holes) return null;
 
   const pool = new Set(team.playerIds);
-  const sharedClosed = state.rules.assignmentLock === 'round-start' &&
-    (state.games.some(g => g.round === state.round && (g.startsAt <= now || g.status !== 'scheduled'))
-      || (state.roundFirstKickoffAt?.[state.round] ?? Infinity) <= now);
-  if (state.rules.benchAllocation === 'manager' && !sharedClosed) {
+  if (state.rules.benchAllocation === 'manager' && !sharedBenchClosed(state, now)) {
     const manager = state.managers.find(m => m.id === team.managerId);
     const assigned = new Set(state.teams.flatMap(t => t.playerIds));
-    for (const id of manager?.benchPlayerIds ?? []) if (!assigned.has(id)) pool.add(id);
+    for (const id of manager?.benchPlayerIds ?? []) if (!assigned.has(id) && !reserved?.has(id)) pool.add(id);
   }
   const starting = new Set(Object.values(team.lineup));
   for (const id of [...pool].sort()) {

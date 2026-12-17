@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { applyCommand, createNflLeague, type LeagueState } from '@howieszn/domain';
 import { browserAccess, managerLeague } from './access.ts';
 import { createDraftClock } from './draft-clock.ts';
+import { createDraftCheckIns } from './draft-check-ins.ts';
 import { nflService, type NflSource } from './nfl-service.ts';
 import type { preparePreview } from './preview.ts';
 import { DEFAULT_LEAGUE_ID, VIEWER_ID } from './store.ts';
@@ -13,6 +14,7 @@ export interface Room {
   id: string;
   store: LeagueStorage;
   clock: ReturnType<typeof createDraftClock>;
+  checkIns: ReturnType<typeof createDraftCheckIns>;
   access: ReturnType<typeof browserAccess>;
   feedIssue: boolean;
 }
@@ -26,6 +28,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     const room = {
       id, store, access: browserAccess(store, preview, secure, now, id), feedIssue: false,
       clock: createDraftClock(store, now, revision => broadcast(id, revision)),
+      checkIns: createDraftCheckIns(),
     };
     rooms.set(id, room);
     return room;
@@ -127,6 +130,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
       return { id };
     },
     async close() {
+      for (const room of rooms.values()) room.checkIns.end();
       await nfl?.close();
       await Promise.all(Array.from(rooms.values(), room => room.clock.close()));
     },

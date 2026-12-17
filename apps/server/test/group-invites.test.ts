@@ -125,6 +125,31 @@ test('only the commissioner can open, replace and close a group link, and previe
   await denied(await a.post(claim, { token: last.token, name: 'Lee' }), 410, 'INVALID_INVITE');
 });
 
+test('an active group link previews the current upcoming draft time without granting access', async t => {
+  const { league, request, advance } = await fixture(t);
+  const a = await league();
+  const { token } = await a.issue();
+  const details = { name, openCount: 3, managerCount: 4 };
+  const schedule = async (draftAt: number | null) => {
+    const { state } = await a.read();
+    await body(await a.command(state.revision, {
+      type: 'league.configure', name, managerCount: 4, seconds: 60, rules: { ...state.rules, draftAt },
+    }));
+    const response = await a.post(preview, { token });
+    assert.equal(response.headers.has('set-cookie'), false);
+    assert.deepEqual(await body(response), draftAt ? { ...details, draftAt } : details);
+  };
+  await schedule(start + day);
+  const page = await request(claim + '?league=' + a.id, '');
+  assert.ok(!(await page.text()).includes(String(start + day)));
+  await schedule(start + 2 * day);
+  await schedule(null);
+  await schedule(start + day);
+  advance(day);
+  assert.deepEqual(await body(await a.post(preview, { token })), details);
+  assert.equal((await a.status()).group.claimedCount, 1);
+});
+
 test('group signup assigns a manager, keeps custom seats, updates the lobby and protects private reservations', async t => {
   const { league, admin } = await fixture(t);
   const a = await league();

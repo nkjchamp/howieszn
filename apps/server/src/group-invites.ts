@@ -1,4 +1,4 @@
-import type { LeagueState } from '@howieszn/domain';
+import { draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
 import type { GroupInfo, ManagerAccess } from './storage.ts';
 import { RequestError } from './validation.ts';
 
@@ -25,13 +25,17 @@ export function groupStatus(state: LeagueState, access: ManagerAccess[], invite:
   }
   if (state.fixture || !state.nfl) throw new RequestError(409, 'GROUP_CLOSED', 'Group links are available for NFL leagues.');
   const closed = state.phase !== 'setup' || state.draft.status !== 'lobby';
-  const info = {
+  const info: GroupInfo = {
     name: state.name, managerCount: state.managers.length, closed,
     claimedCount: 1 + access.filter(row => row.claimed).length,
     openCount: closed ? 0 : access.filter(open).length,
     expiresAt: closed ? null : expiresAt,
   };
-  if (hash !== undefined) requireOpening(info);
+  if (hash !== undefined) {
+    requireOpening(info);
+    const at = state.rules.draftAt;
+    if (at && at > now && at < (draftScheduleCutoff(state) ?? Infinity)) info.draftAt = at;
+  }
   return info;
 }
 

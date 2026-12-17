@@ -5,6 +5,7 @@ import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
 import type { ProposedPractice } from './practiceOrder';
 import type { Seating } from './draftOrderModel';
 import { ScoringReview } from './SetupScoring';
+import { localDraftTime } from './draftTimeModel';
 
 export type Configuration = Extract<Command, { type: 'league.configure' }> & { draftOrder: string[] };
 export const STEPS = ['League details', 'Rosters & Draft', 'Managers', 'Timing', 'Scoring & Ties', 'See a round', 'Review'];
@@ -244,6 +245,8 @@ export function Review({ value, edit, complete, seating }: { seating: Seating; v
       <DraftOrderSummary seating={seating} pooled={pooled} />
     </>)}
     {row(3, 'Timing', <>
+      {rules.draftAt && <p><strong>Scheduled draft</strong> · <time dateTime={new Date(rules.draftAt).toISOString()}>{localDraftTime(rules.draftAt)}</time></p>}
+      {!complete && <p>The commissioner starts the draft manually.</p>}
       <p>{!complete && clockText(seconds) + ' · '}Players lock at their NFL kickoff.</p>
       {pooled && managerCount < 16 && <p>Managers can adjust their suggested teams until the first playoff kickoff.</p>}
       {shared && <p>Shared bench assignment closes at {rules.assignmentLock === 'round-start' ? 'the round’s first kickoff.' : 'each player’s kickoff.'}</p>}

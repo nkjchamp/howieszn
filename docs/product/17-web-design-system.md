@@ -43,6 +43,12 @@ Use `Panel` for a named section with an optional accessory. Use a single `Button
 
 The web app loads font files locally. The production build collects the fonts, icon and CSS licenses in `/ui-licenses.txt`. The daisyUI allowlist lives in one file. Global themes and Tailwind preflight are off. TypeUI, Open Design and Liquid Glass informed evaluation. Native clients keep their own component implementation.
 
+### Draft and matchup interactions
+
+The [lobby](../../apps/web/src/DraftCheckIn.tsx) separates a saved meeting from a manager’s live check-in. The bell is an opt-in control. The [undo confirmation](../../apps/web/src/UndoPick.tsx) identifies the affected pick, team, next turn and public reason. Changes to a reviewed pick invalidate the confirmation.
+
+[Home](../../apps/web/src/GameDayHome.tsx) and [Scores](../../apps/web/src/Scoreboard.tsx) share one matchup row. Home brings the viewer’s team first. Scores retains the bracket order. Keep each score and status attached to its team. Tap a row for details. Back returns to the original row, preserving round and manager filters. The bracket keeps the two-stage zoom path. On small screens use **NFL** for the separate NFL scores tab.
+
 ## Before shipping
 
 1. Check phone widths of 320 and 390px, tablet and a short desktop viewport. Check zoom and long names. Only intentional boards and score strips should scroll horizontally.

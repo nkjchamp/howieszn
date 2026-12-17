@@ -1,7 +1,9 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Eye, RotateCcw, UserRoundPlus } from 'lucide-react';
-import { benchSpots, draftOrderIssue, fixtureSeats, maxBenchSpots, type LeagueState, type ManagerCount } from '@howieszn/domain';
+import { benchSpots, draftOrderIssue, draftScheduleCutoff, fixtureSeats, maxBenchSpots, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
+import { ScheduleEditor, useDraftNow } from './DraftTime';
+import { draftFields, readDraftTime } from './draftTimeModel';
 import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
 import { withoutDuplicateOffRules } from './scoringOverrides';
@@ -15,7 +17,8 @@ interface Props {
   writable: boolean;
   pending: boolean;
   active: boolean;
-  setupPage?: 'setup/rosters' | 'setup/order' | 'setup/scoring';
+  setupPage?: 'setup/rosters' | 'setup/order' | 'setup/timing' | 'setup/scoring';
+  serverOffsetMs: number;
   onInvite: () => void;
   onPractice: (plan: ProposedPractice) => void;
   send: (command: Configuration, revision: number) => Promise<void>;
@@ -27,7 +30,7 @@ function readConfiguration(state: LeagueState): Configuration {
   return {
     type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
     draftOrder: state.draft.order, seconds: state.draft.clock?.seconds ?? 0,
-    rules: { ...state.rules, draftDestination: state.rules.draftDestination ?? 'team', benchSpots: benchSpots(state.rules),
+    rules: { ...state.rules, draftAt: state.rules.draftAt ?? null, draftDestination: state.rules.draftDestination ?? 'team', benchSpots: benchSpots(state.rules),
       scoring: withoutDuplicateOffRules(state.rules.scoring) },
   };
 }
@@ -40,25 +43,30 @@ function fingerprint(config: Configuration) {
 }
 
 const last = STEPS.length - 1;
+const shortTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export function Setup({ state, commissioner, writable, pending, active, setupPage, onInvite, onPractice, send, onDirty, navigate }: Props) {
+export function Setup({ state, commissioner, writable, pending, active, setupPage, serverOffsetMs = 0, onInvite, onPractice, send, onDirty, navigate }: Props) {
   const saved = useMemo(() => readConfiguration(state), [state]);
   const [base, setBase] = useState(saved);
   const [draft, setDraft] = useState(saved);
+  const [fields, setFields] = useState(() => draftFields(saved.rules.draftAt));
+  const cutoff = state.phase === 'setup' ? draftScheduleCutoff(state) : null;
+  const now = useDraftNow(active ? Date.parse(fields.date + 'T' + fields.time) || null : null, serverOffsetMs, active ? cutoff : null);
+  const timing = readDraftTime(fields, base.rules.draftAt, now, cutoff);
   // Keep intentional opt-outs in the draft if the commissioner briefly toggles
   // Base off and back on. Review and save only the effective settings.
   const value = useMemo(() => {
-    const rules = { ...draft.rules, scoring: withoutDuplicateOffRules(draft.rules.scoring) };
+    const rules = { ...draft.rules, draftAt: timing.at, scoring: withoutDuplicateOffRules(draft.rules.scoring) };
     // Keep the shared bench deadline in the editor in case the commissioner switches back.
     if (rules.benchAllocation === 'team') {
       rules.assignmentLock = rules.draftDestination === 'pool' ? 'round-start' : base.rules.assignmentLock;
     }
     return { ...draft, rules };
-  }, [draft, base.rules.assignmentLock]);
+  }, [draft, base.rules.assignmentLock, timing.at]);
   const [numeric, setNumeric] = useState<Record<string, string>>({});
   const orders = useRef(new Map<ManagerCount, string[]>());
   const [editorRevision, setEditorRevision] = useState(0);
-  const linkedStep = setupPage === 'setup/rosters' ? 1 : setupPage === 'setup/order' ? 2 : setupPage === 'setup/scoring' ? 4 : undefined;
+  const linkedStep = setupPage === 'setup/rosters' ? 1 : setupPage === 'setup/order' ? 2 : setupPage === 'setup/timing' ? 3 : setupPage === 'setup/scoring' ? 4 : undefined;
   const [step, setStep] = useState(linkedStep ?? 0);
   const [trial, setTrial] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -83,7 +91,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
   const currentKey = useMemo(() => fingerprint(value), [value]);
   const baseKey = useMemo(() => fingerprint(base), [base]);
   const savedKey = useMemo(() => fingerprint(saved), [saved]);
-  const dirty = !!scoreError || currentKey !== baseKey;
+  const dirty = !!scoreError || !!timing.issue || currentKey !== baseKey;
   const isPrivate = trial || (!live && dirty);
   const conflict = !isPrivate && dirty && savedKey !== baseKey && currentKey !== savedKey;
   const blocked = !isPrivate && (pending || recovery.uncertain);
@@ -94,6 +102,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     value.name.trim() !== base.name && 'name',
     value.managerCount !== base.managerCount && 'managers',
     value.draftOrder.some((id, i) => id !== base.draftOrder[i]) && 'draft order',
+    value.rules.draftAt !== base.rules.draftAt && 'draft time',
     value.seconds !== base.seconds && 'pick clock',
     mode.id !== rosterMode(base.rules).id && 'game mode',
     spots !== benchSpots(base.rules) && 'bench spots',
@@ -105,7 +114,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     value.name.trim() || 'League name',
     mode.label + ' · ' + spots + (spots === 1 ? ' spot' : ' spots'),
     value.managerCount + ' managers · ' + (16 / value.managerCount) + (value.managerCount === 16 ? ' team each' : ' teams each'),
-    clockText(value.seconds),
+    timing.issue ? 'Check draft time' : timing.at ? shortTime.format(timing.at) : clockText(value.seconds),
     (value.rules.scoring.base.receptions.enabled ? value.rules.scoring.base.receptions.value + ' PPR' : 'Non-PPR')
       + ' · ' + value.rules.correctionWindowHours + 'h corrections',
     'Sample matchup',
@@ -117,6 +126,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     setEditorRevision(i => i + 1);
     setBase(config);
     setDraft(config);
+    setFields(draftFields(config.rules.draftAt));
     setNumeric({});
     setError('');
     setDiscard(false);
@@ -175,6 +185,8 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     } else if (next > 2 && orderError) {
       setStep(2);
       setError(orderError);
+    } else if (next > 3 && timing.issue) {
+      setStep(3);
     } else if (next > 4 && scoreError) {
       setStep(4);
       setError(scoreError);
@@ -189,6 +201,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
   }
   async function save() {
     if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || invalidBench || orderError || scoreError) return;
+    if (readDraftTime(fields, base.rules.draftAt, Date.now() + serverOffsetMs, cutoff).issue) return go(3);
     const command = { ...value, name: value.name.trim() };
     saving.current = true;
     awaitingReceipt.current = false;
@@ -259,6 +272,9 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           <button type="button" className="link-button" onClick={() => reset(saved)}>Load latest setup</button>
         </div>}
         {error && !recovery.uncertain && <p className="su-warning" role="alert">{error}</p>}
+        {timing.issue && step > 3 && <p className="su-warning" role="alert">
+          {timing.issue}{' '}<button type="button" className="link-button" onClick={() => go(3)}>Edit draft time</button>
+        </p>}
         {invalidBench && <p className="su-warning" role="alert">
           The player pool changed. Reduce bench spots to {limit} or fewer per team.{' '}
           {step !== 1 && <button type="button" className="link-button" onClick={() => go(1)}>Edit bench size</button>}
@@ -279,7 +295,11 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           {step === 2 && <ManagersStep rules={value.rules} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
-          {step === 3 && <TimingStep value={draft} change={change} />}
+          {step === 3 && <>
+            <ScheduleEditor fields={fields} at={timing.at} issue={timing.issue} cutoff={cutoff} now={now}
+              onChange={next => { setFields(next); setError(''); setConfirmed(false); }} />
+            <TimingStep value={draft} change={change} />
+          </>}
           {step === 4 && <SetupScoring rules={value.rules} draftRules={draft.rules} onChange={rules => change({ rules })} numeric={numeric}
             setNumeric={update => { setNumeric(update); setError(''); }} disabled={blocked} />}
           {step === 5 && <SetupRound draftOrder={value.draftOrder} managerCount={value.managerCount} rules={value.rules} />}
@@ -295,10 +315,10 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
       </div>
       <div className="su-actions">
         {step ? <Button disabled={blocked} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</Button> : <span>16 teams · 4 rounds</span>}
-        {(step === 1 || step === 2) && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
+        {(step === 1 || step === 2 || step === 3) && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
         {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <ArrowRight size={16} aria-hidden="true" /></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
-          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || invalidBench || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
+          : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || invalidBench || !!orderError || !!timing.issue} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>
           : !state.fixture ? <Button variant="primary" onClick={onInvite}>Invite managers</Button>
           : <Button variant="primary" onClick={() => navigate('draft')}>Open draft room</Button>}
       </div>

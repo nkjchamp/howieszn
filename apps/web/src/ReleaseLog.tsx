@@ -6,12 +6,13 @@ import changelog from '../../../docs/product/CHANGELOG.md?raw';
 import { changeCheck, checkedMarkdown, checkKey, readChecks } from './releaseChecks';
 import './release-log.css';
 
-type Destination = '/' | '/setup/rosters' | '/setup/scoring' | '/setup/order' | '/setup' | '/practice' | '/matchups' | '/updates';
+type Destination = '/' | '/setup/timing' | '/draft' | '/teams' | '/matchups/scores' | '/setup/rosters' | '/setup/scoring' | '/setup/order' | '/setup' | '/practice' | '/matchups' | '/updates';
 type Props = { storageKey: string; onGo: (path: Destination) => void };
 
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/game-day/{timing,invite,checkin,alerts,undo,history,home,choose,scores,standings}.png',
   '../../../docs/validation/bench/{spots,custom,confirm,after-pick,bench,pool,shared,practice}.png',
   '../../../docs/validation/bracket-zoom/{preview,zoom,matchup,desktop,names-zoom,champion-final-four}.png',
   '../../../docs/validation/playoff-bracket/{preview,first,next,desktop,champion-desktop}.png',
@@ -41,18 +42,18 @@ const releases = changelog.split(/^## /m).slice(1).flatMap(entry => {
   const [day, sequence] = version.split('.');
   if (!title || !description || !example || !note || !sequence || !Number.isFinite(Date.parse(day))) return [];
   const screenshots: { url: string; caption: string }[] = [];
-  let action: { path: Destination; label: string } | undefined;
+  const actions: { path: Destination; label: string }[] = [];
   for (const [, label, href] of links.join('\n').matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
     if (href.startsWith('../validation/')) {
       const url = screenUrl(href);
       if (url) screenshots.push({ url, caption: label });
     } else {
       const path = href.replace('https://howieszn-preview.onrender.com', '');
-      if (path === '/setup/rosters' || path === '/setup/scoring' || path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/matchups' || path === '/') action = { path, label };
+      if (path === '/setup/timing' || path === '/draft' || path === '/teams' || path === '/matchups/scores' || path === '/setup/rosters' || path === '/setup/scoring' || path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/matchups' || path === '/') actions.push({ path, label });
     }
   }
   return {
-    version, title, day, sequence, description, action, screenshots,
+    version, title, day, sequence, description, actions, screenshots,
     example: example.replace(/^\*\*Try it\*\* /, ''),
     note: note.replace(/^\*\*Good to know\*\* /, ''),
   };
@@ -129,7 +130,7 @@ function ReleasePage({ storageKey, onGo }: Props) {
         </div>
         <progress className="hz-progress" value={checks.tested.size} max={versions.length} aria-label="Releases tested" />
       </div>
-      {releases.map(({ version, title, day, sequence, description, example, note, action, screenshots }, i) =>
+      {releases.map(({ version, title, day, sequence, description, example, note, actions, screenshots }, i) =>
         <details className="release-entry" key={version} open={i === 0}>
           <summary>
             <span className="release-meta">
@@ -155,9 +156,10 @@ function ReleasePage({ storageKey, onGo }: Props) {
               </label>
             </div>
             <p><b>Good to know</b> {note}</p>
-            {action && <Button variant="primary" onClick={() => onGo(action.path)}>
-              {action.label} <ArrowRight size={16} aria-hidden="true" />
-            </Button>}
+            {actions.length > 0 && <div className="release-links">{actions.map(({ path, label }, index) =>
+              <Button key={path} variant={index === 0 ? 'primary' : 'secondary'} onClick={() => onGo(path)}>
+                {label} <ArrowRight size={16} aria-hidden="true" />
+              </Button>)}</div>}
             {screenshots.length > 0 && <Screenshots images={screenshots} />}
           </div>
         </details>)}

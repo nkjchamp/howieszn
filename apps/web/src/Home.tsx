@@ -1,25 +1,35 @@
-import { useEffect, useReducer, type ReactNode } from 'react';
-import { Armchair, ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, Trophy, UsersRound } from 'lucide-react';
-import { benchSpots, canArrangePool, draftPickCount, draftRounds, isBenchRound, poolAssignmentDeadline, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Armchair, ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, UsersRound } from 'lucide-react';
+import { benchSpots, draftPickCount, draftRounds, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
+import { DraftTime } from './DraftTime';
 import { PoolOverview } from './PoolOverview';
 import { LeagueHub } from './LeagueHub';
 import { Managers } from './Managers';
 import { Button, Panel } from './controls';
+import type { FeedStatus } from '@howieszn/client';
 import type { View } from './usePages';
 import './home.css';
 
-type HomeProps = {
-  state: LeagueState; viewerId: string; commissioner: boolean; serverOffsetMs: number;
+const GameDayHome = lazy(() => import('./GameDayHome').catch(() => ({
+  default: ({ children }: { children: ReactNode }) => <>
+    <Panel title="Matchups unavailable"><p className="panel-body">Reconnect and reload to see your matchups.</p></Panel>
+    {children}
+  </>,
+})));
+
+export type HomeProps = {
+  state: LeagueState; viewerId: string; feed?: FeedStatus; commissioner: boolean; serverOffsetMs: number;
   inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
-  navigate: (view: View) => void; onTeam: (id: string) => void;
+  navigate: (view: View) => void; onTeam: (id: string) => void; onTiming: () => void;
+  onGame: (game: { round: number; number: number }) => void; onScores: () => void;
 };
 const rounds = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
 const count = (value: number, unit: string) => value + ' ' + unit + (value === 1 ? '' : 's');
 
 type PersonalHome = HomeProps & { mine: Team[]; picks: ReturnType<typeof homePicks> };
 
-function LeagueMoment({ state, viewerId, navigate, onTeam, serverOffsetMs, practiceAction, mine, picks }: PersonalHome) {
+function DraftMoment({ state, viewerId, navigate, onTeam, practiceAction, mine, picks }: PersonalHome) {
   const { phase, draft } = state;
   const lobby = phase === 'setup';
   const drafting = phase === 'draft';
@@ -27,44 +37,29 @@ function LeagueMoment({ state, viewerId, navigate, onTeam, serverOffsetMs, pract
   const yourTurn = picking?.managerId === viewerId;
   const next = picks.next;
   const pooled = state.rules.draftDestination === 'pool';
-  const now = Date.now() + serverOffsetMs;
-  const [, tick] = useReducer(n => n + 1, 0);
-  const review = pooled && mine.length > 1 && !draft.arrangedBy?.includes(viewerId) && canArrangePool(state, viewerId, now);
-  const deadline = review ? poolAssignmentDeadline(state) : null;
-  useEffect(() => {
-    if (deadline === null) return;
-    const timer = window.setTimeout(tick, Math.min(86400000, Math.max(0, deadline - now)));
-    return () => window.clearTimeout(timer);
-  }, [deadline, now]);
   const pickingName = pooled ? state.managers.find(m => m.id === picking?.managerId)?.name : picking?.name;
-  const alive = mine.filter(team => team.eliminatedRound === null);
-  const championId = state.matchups.find(matchup => matchup.round === 4)?.winnerTeamId;
-  const champion = state.teams.find(team => team.id === championId);
-  const title = review ? 'Review your teams' : lobby ? <>Your first pick <em>{next}</em></>
-    : drafting ? draft.status === 'paused' ? 'Draft paused' : yourTurn ? 'You’re on the clock' : next ? <>You’re up at <em>{next}</em></> : 'Your picks are in'
-    : phase === 'archived' ? champion?.name : rounds[state.round - 1];
+  const title = lobby ? <>Your first pick <em>{next}</em></>
+    : draft.status === 'paused' ? 'Draft paused' : yourTurn ? 'You’re on the clock'
+    : next ? <>You’re up at <em>{next}</em></> : 'Your picks are in';
   const roundsPerTeam = draftRounds(state.rules);
-  const caption = review ? mine.length + ' teams of ' + roundsPerTeam + '. Swap players before kickoff.'
-    : lobby && pooled ? mine.length * roundsPerTeam + ' picks · One pool · ' + count(mine.length, 'team')
+  const caption = lobby && pooled ? mine.length * roundsPerTeam + ' picks · One pool · ' + count(mine.length, 'team')
     : lobby ? count(mine.length, 'team') + ' · ' + mine.length * roundsPerTeam + ' picks · ' + roundsPerTeam + ' rounds'
-    : drafting ? [pickingName, 'Pick ' + pickLabel(draft.picks.length), draft.picks.length + ' of ' + draftPickCount(state) + ' complete'].filter(Boolean).join(' · ')
-    : phase === 'archived' ? 'Super Bowl winner · Season complete'
-    : alive.length ? alive.length + ' of your ' + count(mine.length, 'team') + ' still in contention' : 'Your teams are out. Follow the rest of the bracket.';
-  const Icon = lobby ? ListOrdered : drafting ? Radio : Trophy;
+    : [pickingName, 'Pick ' + pickLabel(draft.picks.length), draft.picks.length + ' of ' + draftPickCount(state) + ' complete'].filter(Boolean).join(' · ');
+  const Icon = lobby ? ListOrdered : Radio;
   return <section className="league-moment">
     <div className="moment-heading">
       <div className="moment-kicker"><Icon size={17} aria-hidden="true" />
-        {review ? 'Draft complete' : pooled && lobby ? 'Draft pool' : lobby ? 'Snake draft' : drafting ? isBenchRound(state) ? 'Bench picks' : 'Draft room' : phase === 'archived' ? 'League champion' : 'Playoffs'}
+        {pooled && lobby ? 'Draft pool' : lobby ? 'Snake draft' : isBenchRound(state) ? 'Bench picks' : 'Draft room'}
       </div>
       <h2>{title}</h2>
       <p>{caption}</p>
     </div>
     <div className="home-actions">
-      <Button variant="accent" onClick={() => review ? onTeam(mine[0].id) : navigate(lobby || drafting ? 'draft' : 'matchups')}>
-        {review ? 'Review teams' : lobby ? 'Open draft lobby' : drafting ? 'Enter draft room' : 'See matchups'} <ArrowRight size={17} aria-hidden="true" />
+      <Button variant="accent" onClick={() => navigate('draft')}>
+        {lobby ? 'Open draft lobby' : 'Enter draft room'} <ArrowRight size={17} aria-hidden="true" />
       </Button>
-      {lobby ? practiceAction : <Button className="moment-secondary" onClick={() => review ? navigate('matchups') : onTeam(mine[0]?.id ?? '')}>
-        {review ? 'See matchups' : drafting && pooled ? 'View pool' : 'View rosters'}</Button>}
+      {lobby ? practiceAction : <Button className="moment-secondary" onClick={() => onTeam(mine[0]?.id ?? '')}>
+        {pooled ? 'View pool' : 'View rosters'}</Button>}
     </div>
   </section>;
 }
@@ -85,15 +80,13 @@ function YourTeams({ state, mine, navigate, onTeam, picks }: PersonalHome) {
       const seat = state.draft.order.indexOf(team.id);
       const next = picks.byTeam.get(team.id);
       const queued = state.draft.queues[team.id]?.length ?? 0;
-      const eliminated = team.eliminatedRound;
       const status = state.phase === 'setup' ? 'Seat ' + (seat + 1) + ' · ' + queued + ' queued'
-        : state.phase === 'draft' ? state.draft.picks.filter(pick => pick.teamId === team.id && pick.playerId).length + ' drafted'
-        : eliminated ? 'Out in ' + rounds[eliminated - 1] : count(team.playerIds.length, 'player') + ' · ' + Object.keys(team.lineup).length + ' starters';
+        : state.draft.picks.filter(pick => pick.teamId === team.id && pick.playerId).length + ' drafted';
       return <button type="button" key={team.id} className="home-team" onClick={() => onTeam(team.id)}>
         <Jersey number={index + 1} />
         <span><strong>{team.name}</strong><small>{status}</small></span>
         {next ? <span className="team-pick"><small>{state.phase === 'setup' ? 'First pick' : 'Next pick'}</small>{next}</span>
-          : <span className="team-status">{eliminated ? 'Out' : state.phase === 'draft' ? 'Drafted' : state.phase === 'archived' ? 'Champion' : 'Active'}</span>}
+          : <span className="team-status">Drafted</span>}
         <ChevronRight size={16} aria-hidden="true" />
       </button>;
     })}
@@ -122,9 +115,21 @@ const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric'
 
 export function Home(props: HomeProps) {
   const { state, viewerId, commissioner, inviting, active, setupDirty } = props;
+  if (!active) return null;
   const mine = state.teams.filter(team => team.managerId === viewerId);
   const picks = homePicks(state, viewerId);
   const viewer = state.managers.find(manager => manager.id === viewerId);
+  const managers = commissioner && <Managers autoOpen={inviting} state={state} />;
+  const sidebar = <>
+    <Details {...props} />
+    {state.audit.length > 0 && <Panel title="League activity">
+      <ol className="activity-list">
+        {state.audit.slice(-5).reverse().map(event => <li key={event.id}>
+          <span>{event.summary}</span><time dateTime={new Date(event.at).toISOString()}>{date.format(event.at)}</time>
+        </li>)}
+      </ol>
+    </Panel>}
+  </>;
   return <div className="league-home">
     <div className="league-heading">
       <div>
@@ -134,24 +139,21 @@ export function Home(props: HomeProps) {
         <h1>{state.name}</h1>
         {!commissioner && <p>Signed in as {viewer?.name}</p>}
       </div>
-      {commissioner && active && <LeagueHub state={state} setupDirty={setupDirty} />}
+      {commissioner && <LeagueHub state={state} setupDirty={setupDirty} />}
     </div>
-    <LeagueMoment {...props} mine={mine} picks={picks} />
-    {commissioner && active && <Managers autoOpen={inviting} state={state} />}
-    <div className="home-columns">
-      {state.rules.draftDestination === 'pool' && state.draft.status !== 'complete'
-        ? <PoolOverview state={state} viewerId={viewerId} openPool={() => props.onTeam(mine[0]?.id ?? '')} />
-        : <YourTeams {...props} mine={mine} picks={picks} />}
-      <aside>
-        <Details {...props} />
-        {state.audit.length > 0 && <Panel title="League activity">
-          <ol className="activity-list">
-            {state.audit.slice(-5).reverse().map(event => <li key={event.id}>
-              <span>{event.summary}</span><time dateTime={new Date(event.at).toISOString()}>{date.format(event.at)}</time>
-            </li>)}
-          </ol>
-        </Panel>}
-      </aside>
-    </div>
+    {state.phase === 'setup' || state.phase === 'draft' ? <>
+      <DraftMoment {...props} mine={mine} picks={picks} />
+      {state.phase === 'setup' && <DraftTime state={state} serverOffsetMs={props.serverOffsetMs}
+        commissioner={commissioner} onEdit={props.onTiming} />}
+      {managers}
+      <div className="home-columns">
+        {state.rules.draftDestination === 'pool'
+          ? <PoolOverview state={state} viewerId={viewerId} openPool={() => props.onTeam(mine[0]?.id ?? '')} />
+          : <YourTeams {...props} mine={mine} picks={picks} />}
+        <aside>{sidebar}</aside>
+      </div>
+    </> : <Suspense fallback={<p role="status">Loading your matchups…</p>}>
+      <GameDayHome {...props}>{managers}{sidebar}</GameDayHome>
+    </Suspense>}
   </div>;
 }

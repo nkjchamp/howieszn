@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  applyCommand, createFixtureLeague, draftOrderIssue, fixtureSeats, getCurrentDraftTeam, getPublicView,
+  applyCommand, createFixtureLeague, draftOrderIssue, draftScheduleCutoff, fixtureSeats, getCurrentDraftTeam, getPublicView,
   type Command, type LeagueState, type ManagerCount,
 } from '../src/index.ts';
 
@@ -44,6 +44,30 @@ test('a single setup save applies the name, seating, scoring, reserves and timer
   assert.equal(saved.rules.correctionWindowHours, 24);
   const started = applyCommand(saved, { type: 'draft.start' }, commissioner);
   assert.equal(started.draft.clock?.deadlineAt, 61000);
+});
+
+test('the optional meeting survives legacy and late setup saves, allows clearing and leaves starts manual', () => {
+  const fixture = createFixtureLeague({ now: 0 });
+  assert.equal(draftScheduleCutoff(fixture), null);
+  const draftAt = Date.UTC(2027, 0, 14, 21);
+  const saved = applyCommand(fixture, setup(fixture, { rules: { ...fixture.rules, draftAt } }), commissioner);
+  assert.equal(getPublicView(saved, 'jordan').rules.draftAt, draftAt);
+  const early = applyCommand(saved, { type: 'draft.start' }, commissioner);
+  assert.equal(early.draft.status, 'running');
+  const late = { ...commissioner, now: draftAt + 1 };
+  const renamed = applyCommand(saved, setup(fixture, { name: 'Still waiting' }), late);
+  assert.equal(renamed.rules.draftAt, draftAt);
+  assert.equal(renamed.draft.status, 'lobby');
+  assert.equal(applyCommand(renamed, setup(renamed), late), renamed);
+  assert.equal(applyCommand(renamed, { type: 'draft.start' }, late).draft.status, 'running');
+  const cleared = applyCommand(renamed, { type: 'rules.update', rules: { ...saved.rules, draftAt: null } }, late);
+  assert.equal(cleared.rules.draftAt, null);
+  assert.throws(() => applyCommand(early, setup(cleared), late), { code: 'RULES_LOCKED' });
+  for (const value of [-1, 0, commissioner.now, 1250.5, NaN, Infinity, Date.UTC(10000, 0, 1)]) {
+    const rules = { ...fixture.rules, draftAt: value };
+    assert.throws(() => applyCommand(fixture, setup(fixture, { rules }), commissioner), { code: 'INVALID_DRAFT_TIME' });
+    assert.throws(() => applyCommand(fixture, { type: 'rules.update', rules }, commissioner), { code: 'INVALID_DRAFT_TIME' });
+  }
 });
 
 test('every supported resize gives equal team ownership, empty queues and a playable 96-pick bracket', () => {

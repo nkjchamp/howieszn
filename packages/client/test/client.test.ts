@@ -35,11 +35,16 @@ test('revision conflicts retain the authoritative snapshot and exact command ide
   await assert.rejects(createLeagueClient('http://local').send({ type: 'draft.start' }, 3, 'command-123'), (error: unknown) => error instanceof ClientError && error.code === 'REVISION_CONFLICT' && error.envelope?.state.revision === 0);
   assert.deepEqual(JSON.parse(sent), { commandId: 'command-123', expectedRevision: 3, command: { type: 'draft.start' } });
 });
-function subscribe() {
+function subscribe(onDraftReady?: (ids: string[] | undefined) => void) {
   class Socket {
     static last: Socket;
+    static OPEN = 1;
+    readonly readyState = 1;
+    url: string;
+    sent: unknown[] = [];
     onopen?: () => void; onclose?: (event?: { code: number }) => void; onerror?: () => void; onmessage?: (event: { data: string }) => void;
-    constructor(_url: string) { Socket.last = this; }
+    constructor(url: string) { Socket.last = this; this.url = url; }
+    send(data: string) { this.sent.push(JSON.parse(data)); }
     close() { this.onclose?.(); }
     frame(data: unknown) { this.onmessage?.({ data: JSON.stringify(data) }); }
     snapshot(revision: number) { this.frame({ type: 'snapshot', ...envelope(revision) }); }
@@ -49,10 +54,57 @@ function subscribe() {
   const revisions: number[] = [], statuses: string[] = [], errors: string[] = [];
   const stop = createLeagueClient('http://127.0.0.1:4000').subscribe(
     value => revisions.push(value.state.revision), status => statuses.push(status), () => revisions.at(-1) ?? -1, error => errors.push(error.code),
+    onDraftReady,
   );
   Socket.last.onopen?.();
   return { Socket, revisions, errors, status: () => statuses.at(-1), stop, refresh: stop.refresh };
 }
+test('check-ins require an opted-in lobby, skip invalid frames and never replay on reconnect', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const legacy = subscribe();
+  assert.equal(new URL(legacy.Socket.last.url).searchParams.has('draftReady'), false);
+  legacy.stop();
+  const updates: (string[] | undefined)[] = [];
+  const { Socket, stop, revisions, refresh } = subscribe(ids => updates.push(ids));
+  t.after(stop);
+  const first = Socket.last;
+  const ready = { type: 'draft.ready', draftReady: ['alex'] };
+  assert.equal(new URL(first.url).searchParams.get('draftReady'), '1');
+  first.frame(ready);
+  first.snapshot(0); // A server without the extension.
+  stop.setDraftReady(true);
+  assert.deepEqual(first.sent, []);
+  assert.deepEqual(updates, []);
+  first.frame({ type: 'snapshot', ...envelope(0), draftReady: [] });
+  stop.setDraftReady(true);
+  assert.deepEqual(first.sent, [{ type: 'draft.ready', ready: true }]);
+  assert.deepEqual(updates, [[]]);
+  for (const draftReady of [null, 'alex', [false], ['stranger'], ['alex', 'alex']]) {
+    first.frame({ ...ready, draftReady });
+  }
+  first.frame(ready);
+  assert.deepEqual(updates, [[], ['alex']]);
+  assert.deepEqual(revisions, [0, 0]);
+  first.close();
+  assert.equal(updates.at(-1), undefined);
+  stop.setDraftReady(true);
+  t.mock.timers.tick(1000);
+  first.frame(ready);
+  assert.equal(updates.length, 3);
+  const second = Socket.last;
+  second.frame({ type: 'snapshot', ...envelope(0), draftReady: ['jordan'] });
+  assert.deepEqual(second.sent, []);
+  assert.deepEqual(updates.at(-1), ['jordan']);
+  const started = envelope(1);
+  started.state.phase = 'draft';
+  globalThis.fetch = async () => json(started);
+  await refresh();
+  second.frame(ready);
+  stop.setDraftReady(true);
+  assert.equal(updates.at(-1), undefined);
+  assert.deepEqual(second.sent, []);
+});
+
 test('malformed realtime frames are ignored; a valid reconnect snapshot is delivered', () => {
   const { Socket, revisions, status, stop } = subscribe();
   for (const body of ['not json', 'null', '[]', '{}', JSON.stringify({ type: 'snapshot', state: {} })]) assert.doesNotThrow(() => Socket.last.onmessage?.({ data: body }));

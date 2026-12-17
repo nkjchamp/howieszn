@@ -116,6 +116,8 @@ test('honor manager assignment deadlines without hiding eligible team reserves o
   assert.deepEqual(planLineup(state, team.id, now)?.lineup, { RB: 'owned' });
   state.rules.benchAllocation = 'manager';
   assert.deepEqual(planLineup(state, team.id, now)?.lineup, { RB: 'owned', WR: 'shared' });
+  const reserved = new Map([['shared', 'Another team']]);
+  assert.deepEqual(planLineup(state, team.id, now, reserved)?.lineup, { RB: 'owned' });
   assert.deepEqual(planLineup(state, team.id, now + 1)?.lineup, { RB: 'owned' });
   state.rules.assignmentLock = 'player-kickoff';
   assert.deepEqual(planLineup(state, team.id, now + 1)?.lineup, { RB: 'owned', WR: 'shared' });

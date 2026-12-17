@@ -133,7 +133,7 @@
 }
 .release-check:hover { text-decoration: underline; text-underline-offset: 3px; }
 .release-check input { margin: 0; cursor: pointer; }
-.release-body .button { margin-top: 18px; }
+.release-body .release-links { margin-top: 18px; }
 .release-images { border-top: 1px solid var(--line); margin: 18px 0 -9px; }
 .release-images summary {
   display: flex;
@@ -184,4 +184,9 @@
 @media (max-width: 380px) {
   .release-number span { display: none; }
   .release-number::before { content: '#'; }
+}
+
+.release-links { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+@media (max-width: 540px) {
+  .release-links > .button { flex: 1 0 auto; }
 }

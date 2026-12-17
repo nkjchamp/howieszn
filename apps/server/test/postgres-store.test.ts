@@ -130,6 +130,40 @@ test('PostgreSQL: a custom order survives resizing, restart and retries and driv
   } finally { await f.cleanup(); }
 });
 
+test('PostgreSQL: concurrent undo requests restore the correct private ranking once across restarts', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const rules = { ...(await f.store.load()).rules, draftAt: NOW + 100_000 };
+    await f.store.command({ commandId: 'schedule', expectedRevision: 0, command: { type: 'rules.update', rules } });
+    await f.store.command({ commandId: 'queue', expectedRevision: 1,
+      command: { type: 'draft.queue', teamId: 'alex-1', playerIds: ['player-3', 'player-2'] } });
+    await f.store.command({ commandId: 'start', expectedRevision: 2, command: { type: 'draft.start' } });
+    await f.store.command({ commandId: 'auto', expectedRevision: 3, command: { type: 'draft.autopick' } });
+    await f.store.command({ commandId: 'pause', expectedRevision: 4, command: { type: 'draft.pause' } });
+    await f.close(f.store);
+    const connections = [await f.open(), await f.open()];
+    const before = (await connections[0].envelope()).state;
+    assert.equal(before.rules.draftAt, rules.draftAt);
+    assert.deepEqual(before.draft.queues['alex-1'], ['player-2']);
+    assert.ok(!Object.hasOwn(before.draft, 'queueRemovals'));
+    const attempts = connections.map((_, i) => ({
+      commandId: 'undo-' + i, expectedRevision: 5,
+      command: { type: 'draft.undo', expectedPickIndex: 0, expectedPlayerId: 'player-3', reason: 'Misclick' },
+    } as const));
+    const results = await Promise.allSettled(connections.map((store, i) => store.command(attempts[i])));
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    const rejected = results.find(result => result.status === 'rejected');
+    assert.ok(isCode('REVISION_CONFLICT')(rejected?.reason));
+    const accepted = attempts[results.findIndex(result => result.status === 'fulfilled')];
+    const retry = await connections[0].command(accepted, 'alex', undefined, () => assert.fail('Replayed undo at kickoff'));
+    assert.equal(retry.envelope.duplicate, true);
+    assert.deepEqual(retry.envelope.state.draft.queues['alex-1'], ['player-3', 'player-2']);
+    assert.equal(retry.envelope.state.draft.picks.length, 0);
+    assert.deepEqual((await connections[1].events(5)).events.map(event => event.summary), ['Latest draft pick undone.']);
+    assert.deepEqual(await f.counts(), { events: 6, receipts: 6 });
+  } finally { await f.cleanup(); }
+});
+
 test('PostgreSQL: concurrent independent stores commit only one command for a revision', pgOptions, async () => {
   const f = await fixture();
   try {

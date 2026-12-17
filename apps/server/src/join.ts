@@ -20,7 +20,9 @@ export function serveJoin(response: ServerResponse): void {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102e29">
   <title>League invitation · Howieszn</title>
-  <style nonce="${nonce}">${entryStyles}</style>
+  <style nonce="${nonce}">${entryStyles}
+    #draft { font-size: 14px; color: var(--forest); margin-bottom: 12px; font-weight: 600; }
+  </style>
 </head>
 <body>
   <main>
@@ -31,6 +33,7 @@ export function serveJoin(response: ServerResponse): void {
         <div aria-live="polite" aria-atomic="true">
           <h1 id="title" dir="auto">You’re invited</h1>
           <p id="spots" hidden></p>
+          <p id="draft" hidden>Draft · <time></time></p>
           <p id="info"></p>
         </div>
         <form aria-labelledby="title" hidden>
@@ -65,6 +68,7 @@ export function serveJoin(response: ServerResponse): void {
       const title = document.getElementById('title');
       const info = document.getElementById('info');
       const spots = document.getElementById('spots');
+      const draft = document.getElementById('draft');
       const form = document.querySelector('form');
       const input = document.getElementById('name');
       const button = document.querySelector('button');
@@ -74,6 +78,7 @@ export function serveJoin(response: ServerResponse): void {
       function stop(heading, message) {
         form.hidden = true;
         spots.hidden = true;
+        draft.hidden = true;
         footer.hidden = true;
         title.textContent = heading;
         info.textContent = message;
@@ -91,12 +96,22 @@ export function serveJoin(response: ServerResponse): void {
         input.removeAttribute('aria-invalid');
         error.textContent = '';
       });
-      function showLeague({ name, managerCount, openCount }) {
+      function showLeague({ name, managerCount, openCount, draftAt }) {
         const teams = 16 / managerCount;
         title.textContent = name;
         spots.textContent = (openCount === 1 ? '1 spot left' : openCount + ' of ' + managerCount + ' spots open') + ' · ' +
           teams + (teams === 1 ? ' team' : ' teams') + ' each';
         spots.hidden = false;
+        if (draftAt) {
+          const time = draft.querySelector('time');
+          const date = new Date(draftAt);
+          time.dateTime = date.toISOString();
+          time.textContent = date.toLocaleString(undefined, {
+            weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+            hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+          });
+          draft.hidden = false;
+        }
         info.textContent = 'Use the browser you’ll draft in. Your league will see the name you choose.';
         document.getElementById('identity').hidden = false;
         footer.hidden = false;

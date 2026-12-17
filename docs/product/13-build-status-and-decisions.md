@@ -2,7 +2,17 @@
 
 ## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 262 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 309 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Draft night and game day](16-nfl-leagues.md#draft-night)
+
+The commissioner can set a time, check attendance and correct a pick. Managers can [check in](../validation/game-day/checkin.png), opt into tab alerts, review draft history and download picks. [Home](../validation/game-day/home.png) highlights lineup gaps. [Scores](../validation/game-day/scores.png) covers all fantasy matchups with round and manager filters and [standings](../validation/game-day/standings.png). A reserve can start directly from the bench after reviewing positions and [who sits](../validation/game-day/choose.png).
+
+The integrated test used two isolated Chromium profiles over HTTPS and WebSockets with disposable PostgreSQL. A New York commissioner created a four-manager NFL league, scheduled it and downloaded the calendar file. A Los Angeles guest opened the generic invitation, saw the same instant in Pacific time and joined. Both checked in. Reloading the guest cleared one check-in without advancing the revision. Both clients saw the early start, pause, reversal, resume and all 128 final picks. The test restored both private queues without exposing either, made a replacement pick, filtered history, downloaded nine selections and checked score navigation and a saved lineup across clients. The seed field contained 254 draft options. No hosted league was used.
+
+Automated checks covered 106 domain, 16 client, 113 server, 16 native, 54 web and four launcher cases with no skips. Additional checks reversed every available pick before completion in all three formats. A separate search checked 9,216 combinations of starter shapes, reserve positions and locks. Sample scores excluded bench points. Browser fixtures exercised long names, same-manager games, provisional and published results, corrections, earlier rounds and archives from 320 to 1366 CSS pixels. The release checklist, all ten images, direct links and Markdown download worked on both layouts.
+
+Native iOS and Android exports built offline. Native check-ins, scheduling, paused undo, lineup moves and matchup navigation also ran in a headless component harness. Physical device behavior, background OS notifications and an actual live NFL postseason remain unverified. The protected web release remains the device test target.
 
 ### [Bench spots](16-nfl-leagues.md#bench-spots)
 

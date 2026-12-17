@@ -350,3 +350,13 @@
   .bt-medallion strong { font-size: 14px; padding-block: 2px; }
   .bt-medallion .bt-region { font-size: 10px; }
 }
+
+/* Keep all three views in reach without shrinking the bracket. */
+@media (max-width: 480px) {
+  .bt-tabs button span { display: none; }
+  .bt-tabs button { min-width: 44px; }
+}
+@media (max-width: 380px) {
+  .bt-heading h1 { font-size: 24px; }
+  .bt-tabs button { padding-inline: 6px; }
+}

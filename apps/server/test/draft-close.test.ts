@@ -47,6 +47,7 @@ test('kickoff closure is internal, skips fixture drafts and lobbies and rejects 
     const late: Command[] = [
       { type: 'draft.pick', teamId: 'alex-1', playerId: 'player-2', expectedPickIndex: 0 },
       { type: 'draft.queue', teamId: 'alex-1', playerIds: ['player-3'] },
+      { type: 'draft.undo', expectedPickIndex: 0, expectedPlayerId: 'player-2', reason: 'Mistap' },
       { type: 'draft.autopick' }, { type: 'draft.expire' }, { type: 'draft.clock', seconds: 0 },
       { type: 'draft.pause' }, { type: 'draft.resume' },
     ];

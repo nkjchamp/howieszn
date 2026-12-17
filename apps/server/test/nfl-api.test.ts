@@ -102,10 +102,10 @@ async function fixture(t: TestContext, clock = () => now) {
       return (await response.json() as { token: string }).token;
     }
     const redeem = (id: string, token: string, auth = '') => post('/api/join' + query(id), auth, { token });
-    const socket = (id: string, Cookie: string, revision: number) =>
-      new WebSocket('ws://127.0.0.1:' + port + '/events' + query(id) + '&since=' + revision, { headers: { Origin, Cookie } });
-    async function connect(id: string, auth: string, revision: number) {
-      const ws = socket(id, auth, revision);
+    const socket = (id: string, Cookie: string, revision: number, watch = false) =>
+      new WebSocket('ws://127.0.0.1:' + port + '/events' + query(id) + '&since=' + revision + (watch ? '&draftReady=1' : ''), { headers: { Origin, Cookie } });
+    async function connect(id: string, auth: string, revision: number, watch = false) {
+      const ws = socket(id, auth, revision, watch);
       const snapshot = await nextFrame(ws);
       assert.equal(snapshot.type, 'snapshot');
       assert.equal(snapshot.state.id, id);
@@ -297,6 +297,154 @@ test('draft permissions, custom order and private changes survive restart withou
   const unaffected = nextFrame(second.ws);
   assert.equal((await restarted.command(b, friendB, 1, { ...queue, playerIds: [] })).status, 200);
   assert.deepEqual(await unaffected, { type: 'changed', revision: 2 });
+});
+
+test('draft check-ins are explicit, room-local, transient and independent of league revisions', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const otherLeague = await f.create(admin, 'Another league');
+  const friend = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const observer = await f.connect(otherLeague, admin, 0, true);
+  const legacy = await f.connect(id, admin, 0);
+  const ignored: unknown[] = [];
+  for (const { ws } of [observer, legacy]) ws.on('message', raw => ignored.push(JSON.parse(String(raw))));
+  assert.equal(legacy.snapshot.draftReady, undefined);
+  const host = await f.connect(id, admin, 0, true);
+  const guest = await f.connect(id, friend, 0, true);
+  assert.deepEqual(guest.snapshot.draftReady, []);
+  assert.deepEqual(host.snapshot.draftReady, []);
+  const checkIn = (ws: WebSocket, ready: boolean) => ws.send(JSON.stringify({ type: 'draft.ready', ready }));
+  const ready = (draftReady: string[]) => ({ type: 'draft.ready', draftReady });
+  async function change(sender: WebSocket, mark: boolean, expected: string[]) {
+    const notifications = Promise.all([nextFrame(host.ws), nextFrame(guest.ws)]);
+    checkIn(sender, mark);
+    assert.deepEqual(await notifications, [ready(expected), ready(expected)]);
+  }
+  await change(guest.ws, true, ['jordan']);
+  await change(host.ws, true, ['alex', 'jordan']);
+  const tab = await f.connect(id, friend, 0, true);
+  assert.deepEqual(tab.snapshot.draftReady, ['alex', 'jordan']);
+  await change(tab.ws, false, ['alex']); // Explicitly undo from a second tab.
+  await change(guest.ws, true, ['alex', 'jordan']);
+  const departure = nextFrame(host.ws);
+  guest.ws.close();
+  assert.deepEqual(await departure, ready(['alex']));
+  const reconnected = await f.connect(id, friend, 0, true);
+  assert.deepEqual(reconnected.snapshot.draftReady, ['alex']);
+  assert.deepEqual(ignored, []);
+  assert.deepEqual((await f.read(admin, id)).state.audit, []);
+  assert.equal((await f.read(friend)).state.revision, 0);
+  const events = await (await f.get('/api/events' + query(id), admin)).json() as { events: unknown[] };
+  assert.deepEqual(events.events, []);
+  const marked = nextFrame(host.ws);
+  checkIn(reconnected.ws, true);
+  assert.deepEqual(await marked, ready(['alex', 'jordan']));
+  const revoked = nextFrame(host.ws);
+  const ended = once(reconnected.ws, 'close', timeout());
+  assert.equal((await f.post('/api/managers/revoke' + query(id), admin, { managerId: 'jordan' })).status, 200);
+  assert.deepEqual(await revoked, ready(['alex']));
+  assert.equal((await ended)[0], 4001);
+  // Readiness is advisory. The draft can start and its command is the first revision.
+  assert.equal((await f.command(id, admin, 0, { type: 'draft.start' })).status, 200);
+  const running = await f.connect(id, admin, 1, true);
+  assert.equal(running.snapshot.draftReady, undefined);
+});
+
+test('a connection that stops answering heartbeats cannot leave a stale check-in', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const host = await f.connect(id, admin, 0, true);
+  const marked = nextFrame(host.ws);
+  host.ws.send(JSON.stringify({ type: 'draft.ready', ready: true }));
+  assert.deepEqual(await marked, { type: 'draft.ready', draftReady: ['alex'] });
+  const dropped = once(host.ws, 'close', timeout());
+  // Hold the peer's event loop through the ping and its response deadline.
+  t.mock.timers.tick(60_000);
+  await dropped;
+  const after = await f.connect(id, admin, 0, true);
+  assert.deepEqual(after.snapshot.draftReady, []);
+});
+
+test('invalid or excessive lobby messages cannot spoof a check-in or change a league', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const observer = await f.connect(id, admin, 0, true);
+  const received: unknown[] = [];
+  observer.ws.on('message', raw => received.push(JSON.parse(String(raw))));
+  const mark = JSON.stringify({ type: 'draft.ready', ready: true });
+  for (const input of [
+    ['invalid'], [Buffer.from(mark)], [mark + ' '.repeat(128)], [JSON.stringify({ type: 'draft.ready', ready: 'yes' })],
+    [JSON.stringify({ type: 'draft.ready', ready: true, managerId: 'jordan' })],
+    Array<string>(13).fill(JSON.stringify({ type: 'draft.ready', ready: false })),
+  ]) {
+    const { ws } = await f.connect(id, admin, 0, true);
+    const close = once(ws, 'close', timeout());
+    for (const data of input) ws.send(data);
+    assert.equal((await close)[0], 1008);
+  }
+  assert.deepEqual(received, []);
+  assert.equal((await f.read(admin, id)).state.revision, 0);
+});
+
+test('a paused NFL draft survives restart and restores private queues after a commissioner undo', async t => {
+  let time = now;
+  const f = await fixture(t, () => time);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const friend = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const { rules, name } = (await f.read(admin, id)).state;
+  const schedule = (draftAt: unknown) => ({
+    type: 'league.configure', managerCount: 2, name, seconds: 60, rules: { ...rules, draftAt },
+  });
+  const draftAt = time + 10_000;
+  for (const bad of [String(draftAt), 1.5, false, 0, now, Number.MAX_SAFE_INTEGER]) {
+    assert.equal((await f.command(id, admin, 0, schedule(bad))).status, 400);
+  }
+  assert.equal((await f.command(id, friend, 0, schedule(draftAt))).status, 403);
+  assert.equal((await f.command(id, admin, 0, schedule(draftAt))).status, 200);
+  assert.equal((await f.read(friend)).state.rules.draftAt, draftAt);
+  time = draftAt + 1;
+  assert.equal((await f.read(friend)).state.phase, 'setup');
+  const queue = { type: 'draft.queue', teamId: 'jordan-1', playerIds: [players[1].id, qb.id] };
+  assert.equal((await f.command(id, friend, 1, queue)).status, 200);
+  assert.equal((await f.command(id, admin, 2, { type: 'draft.start' })).status, 200);
+  const pick = { type: 'draft.pick', expectedPickIndex: 0, playerId: qb.id, teamId: 'alex-1' };
+  const result = await f.command(id, admin, 3, pick);
+  assert.equal(result.status, 200);
+  assert.ok(!Object.hasOwn((await result.json() as LeagueEnvelope).state.draft, 'queueRemovals'));
+  time += 20_000;
+  assert.equal((await f.command(id, admin, 4, { type: 'draft.pause' })).status, 200);
+  await f.close();
+  const restored = await f.start();
+  const { ws, snapshot } = await restored.connect(id, friend, 5);
+  assert.ok(!Object.hasOwn(snapshot.state.draft, 'queueRemovals'));
+  assert.equal(snapshot.state.rules.draftAt, draftAt);
+  assert.deepEqual(snapshot.state.draft.queues['jordan-1'], [players[1].id]);
+  const command = { type: 'draft.undo', expectedPickIndex: 0, expectedPlayerId: qb.id, reason: 'Wrong selection' };
+  for (const bad of [{ reason: '' }, { reason: 'x'.repeat(161) }, { expectedPickIndex: -1 }, { expectedPlayerId: 7 }, { override: true }]) {
+    assert.equal((await restored.command(id, admin, 5, { ...command, ...bad })).status, 400);
+  }
+  assert.equal((await restored.command(id, friend, 5, command)).status, 403);
+  const stale = await restored.command(id, admin, 4, command);
+  assert.equal(stale.status, 409);
+  assert.ok(!Object.hasOwn((await stale.json() as LeagueEnvelope).state.draft, 'queueRemovals'));
+  const changed = nextFrame(ws);
+  assert.equal((await restored.command(id, admin, 5, command)).status, 200);
+  assert.deepEqual(await changed, { type: 'changed', revision: 6 });
+  const updated = (await restored.read(friend)).state;
+  assert.equal(updated.draft.status, 'paused');
+  assert.equal(updated.draft.picks.length, 0);
+  assert.equal(updated.draft.clock?.remainingMs, 60_000);
+  assert.deepEqual(updated.draft.queues['jordan-1'], queue.playerIds);
+  assert.match(updated.audit.at(-1)!.summary, /Wrong selection/);
+  assert.equal((await restored.read(admin, id)).state.draft.queues['jordan-1'], undefined);
+  assert.equal((await restored.command(id, admin, 6, { type: 'draft.resume' })).status, 200);
+  assert.equal((await restored.read(friend)).state.draft.clock?.deadlineAt, time + 60_000);
+  ws.close();
 });
 
 test('a pooled draft shares one queue and saves six starters plus the configured reserve on each team before kickoff', async t => {

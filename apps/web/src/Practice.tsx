@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  benchSpots, canUndoPractice, draftQueueKey, playPractice, restorePractice, savePractice, startPractice, undoPractice,
+  benchSpots, canUndoPractice, draftQueueKey, playPractice, restorePractice, startPractice, undoPractice,
   type Command, type LeagueState, type PracticeDraft, type PracticeLayout, type PracticeOrder,
 } from '@howieszn/domain';
 import { ArrowLeft, RotateCcw, Undo2 } from 'lucide-react';
@@ -8,37 +8,10 @@ import { Button, Modal } from './controls';
 import type { ProposedPractice } from './practiceOrder';
 import { PracticeSetup } from './PracticeSetup';
 import { PracticeRecap } from './PracticeRecap';
+import { save, stored } from './practiceStorage';
 import './practice.css';
 
-function stored(key: string) {
-  try { return sessionStorage.getItem(key); }
-  catch { return null; }
-}
-
-function save(key: string, draft: PracticeDraft | null) {
-  try {
-    if (draft) sessionStorage.setItem(key, savePractice(draft));
-    else sessionStorage.removeItem(key);
-    return true;
-  } catch {
-    // Never resume a stale pick if browser storage ran out of space.
-    try { sessionStorage.removeItem(key); } catch { /* Storage is disabled. */ }
-    return false;
-  }
-}
-
 const toTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
-
-export function usePracticeStorage(leagueId: string | undefined, viewerId: string, signedOut: boolean, open: boolean) {
-  const storageKey = leagueId ? 'howieszn.practice.' + leagueId + '.' + viewerId : '';
-  const lastKey = useRef('');
-  useEffect(() => {
-    if (storageKey) lastKey.current = storageKey;
-    if (signedOut && lastKey.current) save(lastKey.current, null);
-  }, [storageKey, signedOut]);
-  const resume = useMemo(() => !open && !!storageKey && !!stored(storageKey), [open, storageKey]);
-  return { storageKey, resume };
-}
 
 interface PracticeProps {
   league?: LeagueState;

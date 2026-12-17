@@ -115,8 +115,11 @@ export function createServer(options: ServerOptions): ServerApplication {
   const pendingSnapshots = new Set<Promise<void>>();
   function endSessions(room: Room, managerId: string, sessionHash?: string) {
     for (const client of sockets.clients) {
-      const viewer = socketViews.get(client)?.viewer;
-      if ((managerId === VIEWER_ID || socketViews.get(client)?.room === room) && viewer?.id === managerId && (!sessionHash || sessionHash === viewer.sessionHash)) client.close(4001, 'Session ended');
+      const view = socketViews.get(client);
+      if (view && (managerId === VIEWER_ID || view.room === room) && view.viewer.id === managerId && (!sessionHash || sessionHash === view.viewer.sessionHash)) {
+        view.room.checkIns.leave(client);
+        client.close(4001, 'Session ended');
+      }
     }
   }
   function notifyChanged(client: WebSocket, revision: number): void {
@@ -142,7 +145,7 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (view?.room === room && view.viewer.id === VIEWER_ID) notifyChanged(socket, 0);
     }
   }
-  async function initializeSocket(client: WebSocket, since: number, viewer: Viewer, room: Room): Promise<void> {
+  async function initializeSocket(client: WebSocket, since: number, viewer: Viewer, room: Room, watchDraft: boolean): Promise<void> {
     const { store, access } = room;
     try {
       // A change committed while these reads are pending is retained separately
@@ -160,7 +163,10 @@ export function createServer(options: ServerOptions): ServerApplication {
         const deadline = expires;
         function expire() {
           const remaining = deadline - now();
-          if (remaining <= 0) client.close(4001, 'Session ended');
+          if (remaining <= 0) {
+            room.checkIns.leave(client);
+            client.close(4001, 'Session ended');
+          }
           else expiry = setTimeout(expire, Math.min(remaining, 2_000_000_000)).unref();
         }
         expire();
@@ -168,7 +174,8 @@ export function createServer(options: ServerOptions): ServerApplication {
       }
       if (closing || client.readyState !== WebSocket.OPEN) return;
       if (since < envelope.state.revision) client.send(JSON.stringify({ type: 'events', ...events }));
-      client.send(JSON.stringify({ type: 'snapshot', ...envelope, ...rooms.feed(room), ...sessionInfo(viewer) }));
+      const draftReady = watchDraft && envelope.state.phase === 'setup' ? room.checkIns.watch(client, viewer.id) : undefined;
+      client.send(JSON.stringify({ type: 'snapshot', ...envelope, ...rooms.feed(room), ...sessionInfo(viewer), draftReady }));
       const view = socketViews.get(client)!;
       view.ready = true;
       if (view.latestRevision > envelope.state.revision) notifyChanged(client, view.latestRevision);
@@ -313,10 +320,12 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
         // Preserve retries of confirmed saves even if kickoff happens before the reply arrives.
-        const beforeKickoff = input.command.type === 'draft.start' || input.command.type === 'draft.assign';
+        const beforeKickoff = input.command.type === 'draft.start' || input.command.type === 'draft.assign' ||
+          input.command.type === 'draft.undo';
         const checkSchedule = beforeKickoff && room !== rooms.home ? rooms.checkSchedule : undefined;
         const result = await store.command(input, viewer.id, viewer.sessionHash, checkSchedule);
         if (result.changed) {
+          if (input.command.type === 'draft.start') room.checkIns.end();
           clock.schedule(result.envelope.state);
           broadcast(room.id, result.envelope.state.revision);
         }
@@ -376,7 +385,7 @@ export function createServer(options: ServerOptions): ServerApplication {
       sockets.handleUpgrade(request, socket, head, client => {
         client.on('error', () => { /* Transport errors trigger client snapshot recovery. */ });
         socketViews.set(client, { room, viewer, ready: false, latestRevision: 0 });
-        const pending = initializeSocket(client, since, viewer, room);
+        const pending = initializeSocket(client, since, viewer, room, url.searchParams.get('draftReady') === '1');
         pendingSnapshots.add(pending);
         void pending.finally(() => pendingSnapshots.delete(pending));
         sockets.emit('connection', client, request);

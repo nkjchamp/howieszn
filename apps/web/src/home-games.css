@@ -1,0 +1,38 @@
+.home-round .moment-heading h2 { text-wrap: balance; }
+.home-lock {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+  margin-top: 12px; font-size: 13px; font-weight: 500;
+}
+.home-lock time { color: var(--lime); font-weight: 660; }
+.home-round .home-actions { margin-top: 18px; }
+.home-games { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.home-game { padding-bottom: var(--space-xs); }
+.home-game + .home-game { border-top: 1px solid var(--line); }
+.home-game .sb-game { width: 100%; padding-bottom: var(--space-sm); }
+.home-lineup {
+  width: 100%; background: none; border: none; text-align: start;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
+  min-height: 44px; padding: var(--space-xs) var(--space-lg); font-size: 13px;
+}
+.home-lineup:focus-visible { outline-offset: -4px; }
+.home-lineup > span, .home-lineup strong { display: flex; align-items: center; gap: 7px; }
+.home-lineup > span { font-weight: 510; color: var(--muted); }
+.home-lineup > span[data-alert="true"] { color: var(--warning); }
+.home-lineup svg { flex-shrink: 0; }
+.home-lineup strong { color: var(--green); font-weight: 650; gap: 3px; flex-shrink: 0; }
+@media (hover: hover) {
+  .home-lineup:hover { background: var(--paper); }
+}
+@container (max-width: 440px) {
+  .home-lineup { font-size: 12px; }
+}
+@container (max-width: 339px) {
+  .home-lineup { padding-inline: var(--space-md); }
+}
+@media (max-width: 680px) {
+  .home-lock { font-size: 12px; }
+  .home-round .home-actions { margin-top: 14px; }
+}
+@media (max-width: 360px) {
+  .home-lock { font-size: 11px; gap: 5px; }
+}

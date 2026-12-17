@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Command, LeagueState } from '@howieszn/domain';
+export { startOptions, sharedBenchClosed, type StartOption } from './lineupMoves.ts';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 export interface FeedStatus { lastSuccess: number | null; lastAttempt: number | null; unavailable: boolean }
@@ -70,11 +71,30 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
       onStatus: (status: ConnectionStatus) => void,
       getRevision: () => number = () => -1,
       onReadError?: (error: ClientError) => void,
+      onDraftReady?: (ids: string[] | undefined) => void,
     ) {
       let stopped = false, socket: WebSocket | undefined, synchronized = false;
+      let lobby: Set<string> | undefined;
       let reconnectTimer: ReturnType<typeof setTimeout> | undefined, reloadTimer: ReturnType<typeof setTimeout> | undefined;
       let reconnects = 0, reloads = 0, readId = 0, requiredRevision = -1;
       const backoff = (attempt: number) => 1000 * 2 ** Math.min(attempt, 3);
+
+      function clearLobby() {
+        if (!lobby) return;
+        lobby = undefined;
+        onDraftReady?.(undefined);
+      }
+      function updateReady(ids: unknown) {
+        if (!lobby || !Array.isArray(ids) || ids.length > lobby.size ||
+            !ids.every(id => lobby?.has(id)) || new Set(ids).size !== ids.length) return;
+        onDraftReady?.(ids);
+      }
+      function setDraftReady(ready: boolean) {
+        // Check-ins are bound to this live connection. Never replay one after reconnecting.
+        if (stopped || !synchronized || !lobby || socket?.readyState !== WebSocket.OPEN) return;
+        try { socket.send(JSON.stringify({ type: 'draft.ready', ready })); }
+        catch { socket.close(); }
+      }
 
       function accept(value: LeagueEnvelope): boolean {
         if (value.state.revision < Math.max(requiredRevision, getRevision())) return false;
@@ -83,6 +103,7 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         clearTimeout(reloadTimer);
         requiredRevision = -1;
         reloads = 0;
+        if (value.state.phase !== 'setup') clearLobby();
         onSnapshot(value);
         if (synchronized) onStatus('connected');
         return true;
@@ -119,6 +140,7 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         if (!origin) { onStatus('offline'); return; }
         const url = new URL('/events', origin); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'; url.searchParams.set('since', String(getRevision()));
         if (options.leagueId) url.searchParams.set('league', options.leagueId);
+        if (onDraftReady) url.searchParams.set('draftReady', '1');
         let current: WebSocket;
         try { current = new WebSocket(url.toString()); }
         catch { retry(); return; }
@@ -132,8 +154,13 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
           if (data.type === 'snapshot' && isEnvelope(data)) {
             reconnects = 0;
             synchronized = true;
+            if (onDraftReady && data.state.phase === 'setup' && Array.isArray(data.draftReady)) {
+              lobby = new Set(data.state.managers.map(manager => manager?.id));
+              updateReady(data.draftReady);
+            } else clearLobby();
             if (!accept(data)) void refresh();
           }
+          if (data.type === 'draft.ready' && synchronized) updateReady(data.draftReady);
           if (data.type === 'changed' && synchronized) {
             requiredRevision = Math.max(requiredRevision, Number.isSafeInteger(data.revision) ? Number(data.revision) : 0);
             void refresh();
@@ -152,6 +179,7 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
       }
       function retry() {
         if (stopped) return;
+        clearLobby();
         socket = undefined;
         if (synchronized) readId++;
         synchronized = false;
@@ -166,12 +194,13 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         socket?.close();
       }
       function endAccess() {
+        clearLobby();
         unsubscribe();
         onStatus('offline');
         onReadError?.(new ClientError('INVALID_SESSION', 'This session ended. Sign in again or use a fresh invitation.'));
       }
       connect();
-      return Object.assign(unsubscribe, { refresh });
+      return Object.assign(unsubscribe, { refresh, setDraftReady });
     }
   };
 }
@@ -184,6 +213,7 @@ export function useLeague(baseUrl: string, leagueId?: string) {
   const [commissionerSession, setCommissionerSession] = useState(false);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [checkIns, setCheckIns] = useState<{ client: typeof client; ids: string[] }>();
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [uncertainCommand, setUncertainCommand] = useState(false);
@@ -202,7 +232,12 @@ export function useLeague(baseUrl: string, leagueId?: string) {
   }, []);
   const subscription = useRef<ReturnType<typeof client.subscribe> | null>(null);
   const refresh = useCallback(async () => { await subscription.current?.refresh(); }, []);
+  const draftReady = status === 'connected' && state?.phase === 'setup' && checkIns?.client === client ? checkIns.ids : undefined;
+  const setDraftReady = useCallback((ready: boolean) => {
+    if (draftReady && clientRef.current === client) subscription.current?.setDraftReady(ready);
+  }, [draftReady, client]);
   useEffect(() => {
+    setCheckIns(undefined);
     revision.current = -1; uncertain.current = null; pendingRef.current = null; setPending(false); setUncertainCommand(false); setLoading(true); setState(null); setError(null);
     const active = client.subscribe(
       value => { receive(value); if (!uncertain.current) setError(null); },
@@ -215,6 +250,7 @@ export function useLeague(baseUrl: string, leagueId?: string) {
         } else if (!uncertain.current) setError(error);
         setLoading(false);
       },
+      ids => setCheckIns(ids ? { client, ids } : undefined),
     );
     subscription.current = active;
     void active.refresh();
@@ -253,5 +289,5 @@ export function useLeague(baseUrl: string, leagueId?: string) {
     const previous = uncertain.current;
     if (previous) await send(previous.command, previous.revision, previous.id);
   }, [send]);
-  return { state, feed, viewerId, commissionerSession, serverOffsetMs, status, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
+  return { state, feed, viewerId, commissionerSession, serverOffsetMs, status, draftReady, setDraftReady, loading, pending, uncertainCommand, error, send, retryLastCommand, refresh };
 }

@@ -70,7 +70,8 @@ function scoringMap(value: unknown, all: boolean): void {
 }
 function validateRules(value: unknown): asserts value is LeagueRules {
   const rules = object(value, 'Rules');
-  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination', 'benchSpots']);
+  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination', 'benchSpots', 'draftAt']);
+  if (Object.hasOwn(rules, 'draftAt') && rules.draftAt !== null) integer(rules.draftAt, 'Scheduled draft time');
   if (Object.hasOwn(rules, 'benchSpots')) integer(rules.benchSpots, 'Bench spots per team');
   if (Object.hasOwn(rules, 'draftDestination') && rules.draftDestination !== 'team' && rules.draftDestination !== 'pool') {
     invalid('Choose whether to draft by team or into one pool per manager.');
@@ -120,6 +121,12 @@ export function validateCommandRequest(value: unknown): CommandRequest {
     case 'draft.pick':
       keys(command, ['type', 'teamId', 'playerId', 'expectedPickIndex']);
       string(command.teamId, 'teamId'); string(command.playerId, 'playerId'); integer(command.expectedPickIndex, 'expectedPickIndex'); break;
+    case 'draft.undo':
+      keys(command, ['type', 'expectedPickIndex', 'expectedPlayerId', 'reason']);
+      integer(command.expectedPickIndex, 'expectedPickIndex');
+      if (command.expectedPlayerId !== null) string(command.expectedPlayerId, 'expectedPlayerId');
+      string(command.reason, 'Undo reason');
+      break;
     case 'draft.queue':
       keys(command, ['type', 'teamId', 'playerIds']); string(command.teamId, 'teamId'); strings(command.playerIds, 'playerIds');
       if (new Set(command.playerIds).size !== command.playerIds.length) invalid('Queue players must be unique.'); break;

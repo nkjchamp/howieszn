@@ -1,0 +1,85 @@
+import {
+  matchLabel, playerGame, roundLineup, type BracketGame, type LeagueState, type Team,
+} from '@howieszn/domain';
+
+export function scoreStatus(game: BracketGame) {
+  const match = game.matchup;
+  if (!match) return 'Pending';
+  if (match.status === 'review') return 'Under review';
+  if (match.status === 'settled') {
+    if (match.correction?.status === 'applied') return 'Corrected';
+    if (match.correction?.status === 'kept') return 'Result kept';
+    return 'Settled';
+  }
+  if (match.status === 'tied') return 'Tied';
+  if (match.status === 'ready') return 'Awaiting result';
+  return game.scores ? 'Provisional' : 'Upcoming';
+}
+
+// Count actual NFL games for this starting lineup only. Byes, eliminated
+// NFL players and bench players cannot add points in a later game this round.
+export function startersLeft(state: LeagueState, team: Team, round: number) {
+  let live = 0, scheduled = 0;
+  for (const id of Object.values(roundLineup(team, round))) {
+    const player = state.players.find(value => value.id === id);
+    const status = player && playerGame(state, player, round)?.status;
+    if (status === 'live') live++;
+    if (status === 'scheduled') scheduled++;
+  }
+  return { live, scheduled };
+}
+
+interface RecordRow {
+  id: string;
+  name: string;
+  stage: number;
+  alive: number;
+  wins: number;
+  losses: number;
+  hundredths: number;
+}
+
+function compare(a: RecordRow, b: RecordRow) {
+  return b.stage - a.stage || b.alive - a.alive || b.wins - a.wins || b.hundredths - a.hundredths;
+}
+
+// The bracket owns advancement. In particular it retains published scores
+// during review and includes each captured player only on the team that
+// actually started them that round. Never re-score a roster here.
+export function managerStandings(state: LeagueState, rounds: BracketGame[][]) {
+  const rows = state.managers.map<RecordRow>(manager => ({
+    id: manager.id, name: manager.name, stage: 1, wins: 0, losses: 0, hundredths: 0,
+    alive: state.teams.filter(team => team.managerId === manager.id).length,
+  }));
+  const managers = new Map(rows.map(row => [row.id, row]));
+  let started = false;
+  let provisional = false;
+  for (const game of rounds.flat()) {
+    const { scores } = game;
+    if (!game.matchup || !scores) continue;
+    started = true;
+    if (!game.winnerId) provisional = true;
+    game.teams.forEach((team, i) => {
+      if (!team) return;
+      const row = managers.get(team.managerId)!;
+      // Sum integer hundredths so exact ties remain ties.
+      row.hundredths += Math.round(scores[i] * 100);
+      if (!game.winnerId) return;
+      if (game.winnerId === team.id) {
+        row.wins++;
+        row.stage = Math.max(row.stage, game.round + 1);
+      } else {
+        row.losses++;
+        row.alive--;
+      }
+    });
+  }
+  let rank = 0;
+  const standings = rows.sort(compare).map((row, index) => {
+    if (index === 0 || compare(row, rows[index - 1]) !== 0) rank = index + 1;
+    const reached = row.stage > 4 ? (state.phase === 'archived' ? 'Champion' : 'Won Super Bowl')
+      : matchLabel(row.stage);
+    return { ...row, rank: started ? rank : null, points: started ? row.hundredths / 100 : null, reached };
+  });
+  return { standings, provisional };
+}

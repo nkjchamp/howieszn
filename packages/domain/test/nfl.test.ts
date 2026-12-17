@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { playPractice, restorePractice, savePractice, startPractice, undoPractice } from '../src/practice.ts';
 import {
-  applyCommand, canAssignLineup, computeMatchup, createFixtureLeague, createNflLeague, draftPositionLimits,
+  applyCommand, canAssignLineup, computeMatchup, createFixtureLeague, createNflLeague, draftPositionLimits, draftScheduleCutoff,
   getCurrentDraftTeam, getPublicView, nflAlive, scorePlayer,
   type Command, type Game, type LeagueState, type NflField, type Player, type Position, type StatFact,
 } from '../src/index.ts';
@@ -91,6 +91,28 @@ test('creation preserves stable identities, evenly assigns seats and accepts set
   const invalid = pool();
   invalid.teams[3].seed = 1;
   assert.throws(() => league(invalid), { code: 'INVALID_FIELD' });
+});
+
+test('scheduling respects the known NFL cutoff without blocking a late manual start after a schedule change', () => {
+  const original = league();
+  assert.equal(draftScheduleCutoff(original), null);
+  const games = schedule(1, original.nfl!.teams.filter(t => t.seed !== 1).map(t => t.code));
+  const kickoff = games[0].startsAt;
+  const save = (state: LeagueState, draftAt: number | null) =>
+    send(state, { type: 'rules.update', rules: { ...state.rules, draftAt } }, 1_001);
+  const saved = save(original, kickoff + 60_000);
+  const scheduled = sync(saved, games.slice().reverse());
+  assert.equal(draftScheduleCutoff(scheduled), kickoff);
+  for (const time of [kickoff, kickoff + 1]) {
+    assert.throws(() => save(scheduled, time), { code: 'INVALID_DRAFT_TIME' });
+  }
+  assert.equal(save(scheduled, kickoff - 1).rules.draftAt, kickoff - 1);
+  assert.equal(save(scheduled, null).rules.draftAt, null);
+  assert.equal(send(scheduled, { type: 'draft.start' }, kickoff - 1).draft.status, 'running');
+  assert.throws(() => send(scheduled, { type: 'draft.start' }, kickoff), { code: 'DRAFT_CLOSED' });
+  const live = sync(scheduled, [{ ...games[0], status: 'live', sourceRevision: 2 }]);
+  assert.equal(draftScheduleCutoff(live), 0);
+  assert.throws(() => save(live, kickoff - 1), { code: 'INVALID_DRAFT_TIME' });
 });
 
 test('a lobby refresh keeps surviving private queues, then freezes eligibility at draft start', () => {

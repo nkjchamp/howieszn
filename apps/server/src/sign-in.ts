@@ -4,6 +4,11 @@ import { entryHeader, entryIcon, entryStyles } from './entry-layout.ts';
 
 // Both the form action and the post-login location come from this fixed list.
 export const APP_PAGES = [
+  { path: '/teams', action: '/sign-in?next=teams' },
+  { path: '/draft', action: '/sign-in?next=draft' },
+  { path: '/matchups/scores', action: '/sign-in?next=matchups/scores' },
+  { path: '/matchups/nfl', action: '/sign-in?next=matchups/nfl' },
+  { path: '/setup/timing', action: '/sign-in?next=setup/timing' },
   { path: '/matchups', action: '/sign-in?next=matchups' },
   { path: '/practice', action: '/sign-in?next=practice' },
   { path: '/setup', action: '/sign-in?next=setup' },

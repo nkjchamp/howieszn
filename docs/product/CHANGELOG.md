@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.5 · From draft night to game day
+
+Schedule a draft, see who’s ready and fix a mistaken pick. After the draft, Home shows your opponents and lineup gaps. Scores puts every matchup and the manager standings in one place.
+
+**Try it** Save a time in Set Up → Timing. Have a friend join from the group link and check in with I’m ready. In a test league, start the draft, make one pick, then pause and undo it. Check History for the reason. After drafting, start a bench player, review who sits and save. In Matchups → Scores, switch to My games and open a matchup.
+
+**Good to know** Draft times display in each person’s time zone. The commissioner starts the draft and can undo only the latest pick while paused. The last pick closes the draft. Turn alerts work while the tab stays open. Scores can change until the commissioner confirms results.
+
+[Set draft time](https://howieszn-preview.onrender.com/setup/timing) · [Open draft](https://howieszn-preview.onrender.com/draft) · [League scores](https://howieszn-preview.onrender.com/matchups/scores)
+
+[Timing](../validation/game-day/timing.png) · [Guest’s local time](../validation/game-day/invite.png) · [Ready check](../validation/game-day/checkin.png) · [Turn alerts](../validation/game-day/alerts.png) · [Undo pick](../validation/game-day/undo.png) · [Draft history](../validation/game-day/history.png) · [Game day](../validation/game-day/home.png) · [Bench swap](../validation/game-day/choose.png) · [Simulated scores](../validation/game-day/scores.png) · [Standings](../validation/game-day/standings.png)
+
 ## 2026-12-17.4 · Choose your starting bench size
 
 New leagues start with two bench spots per team. Draft six starters first, then pick any position in the remaining rounds. Only starters count toward your team score.

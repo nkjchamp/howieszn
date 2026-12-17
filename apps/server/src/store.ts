@@ -402,7 +402,7 @@ export function publicSummary(type: string, destination?: LeagueState['rules']['
     'manager.join': 'A manager joined the league.',
     'bracket.updated': 'Wild Card matchups updated so each manager faces more opponents.',
     'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
-    'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.',
+    'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.', 'draft.undo': 'Latest draft pick undone.',
     'draft.queue': destination === 'pool' ? 'A private draft pool queue was updated.' : 'A private team queue was updated.',
     'draft.assign': 'A manager assigned drafted players to their teams.',
     'draft.clock': 'Pick clock updated.', 'draft.expire': 'Time expired. The server resolved the pick.',

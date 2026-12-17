@@ -21,6 +21,7 @@ export interface ManagerAccess {
 }
 export interface GroupInfo {
   name: string;
+  draftAt?: number;
   managerCount: number;
   openCount: number;
   claimedCount: number;

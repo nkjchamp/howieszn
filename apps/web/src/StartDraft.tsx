@@ -1,17 +1,24 @@
 import { useEffect, useState } from 'react';
-import { benchSpots, draftPickCount, draftRounds, type LeagueState } from '@howieszn/domain';
+import { benchSpots, draftPickCount, draftRounds, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
+import { useDraftNow } from './DraftTime';
+import { localDraftTime } from './draftTimeModel';
 
 type Access = { managerId: string; sessionExpiresAt: number | null; claimed?: boolean };
 type Readiness = { waiting: string[]; signedOut: string[] };
 
-export function StartDraft({ state, disabled, start, invite }: {
-  state: LeagueState; disabled: boolean; start: () => Promise<void>; invite: () => void;
+export function StartDraft({ state, disabled, start, invite, draftReady, serverOffsetMs = 0 }: {
+  state: LeagueState; disabled: boolean; start: () => Promise<void>; invite: () => void; serverOffsetMs: number; draftReady?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Readiness | null>();
+  const at = state.rules.draftAt;
+  const cutoff = draftScheduleCutoff(state);
+  const now = useDraftNow(open ? at ?? null : null, serverOffsetMs, cutoff);
+  const closed = cutoff !== null && now >= cutoff;
+  const early = at != null && at > now;
   useEffect(() => {
-    if (!open) return;
+    if (!open || closed) return;
     let ignore = false;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 7000);
@@ -34,8 +41,10 @@ export function StartDraft({ state, disabled, start, invite }: {
       finally { clearTimeout(timeout); }
     })();
     return () => { ignore = true; clearTimeout(timeout); controller.abort(); };
-  }, [open, state.id, state.managers]);
+  }, [open, closed, state.id, state.managers]);
+  if (closed) return <p className="field-warning" role="status">The first playoff game has started. Drafting is closed.</p>;
   const missing = status && (status.waiting.length > 0 || status.signedOut.length > 0);
+  const waiting = draftReady && state.managers.filter(manager => !draftReady.includes(manager.id));
   const field = state.nfl!;
   const pooled = state.rules.draftDestination === 'pool';
   const firstTeam = state.teams.find(team => team.id === state.draft.order[0]);
@@ -44,6 +53,11 @@ export function StartDraft({ state, disabled, start, invite }: {
     <Button variant="primary" onClick={() => setOpen(true)} disabled={disabled}>Start draft</Button>
     {open && <Modal title="Ready to draft?" onClose={() => setOpen(false)}>
       <div className="modal-body">
+        {early && <p className="callout"><strong>Starting early?</strong> The draft is scheduled for {localDraftTime(at)}. Check that everyone is ready before starting now.</p>}
+        {waiting && <div className="dr-start-check" role="status">
+          <strong>{state.managers.length - waiting.length} of {state.managers.length} ready</strong>
+          {waiting.length > 0 && <small>Waiting for {waiting.map(manager => manager.name).join(', ')}</small>}
+        </div>}
         <p><strong>{draftRounds(state.rules)} rounds · {draftPickCount(state)} picks</strong><br />
           Each team drafts six starters{benchSpots(state.rules) > 0 && ` and ${benchSpots(state.rules)} for the bench`}. Only starters score.</p>
         <p><strong>{first?.name}</strong> picks first. {state.draft.clock
@@ -65,7 +79,7 @@ export function StartDraft({ state, disabled, start, invite }: {
       <div className="modal-actions">
         <Button onClick={() => setOpen(false)}>Cancel</Button>
         <Button variant="primary" disabled={disabled || status === undefined}
-          onClick={() => { setOpen(false); void start(); }}>{missing || status === null ? 'Start anyway' : 'Start now'}</Button>
+          onClick={() => { setOpen(false); void start(); }}>{early ? 'Start early' : missing || status === null || waiting?.length ? 'Start anyway' : 'Start now'}</Button>
       </div>
     </Modal>}
   </>;

@@ -4,13 +4,14 @@ import {
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { useLeague } from '@howieszn/client';
+import { sharedBenchClosed, startOptions, useLeague } from '@howieszn/client';
 import {
-  draftNote, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
+  draftNote, gameLabel, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
   benchSpots, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, SLOTS,
   canArrangePool, draftPool, draftQueueKey, poolAssignmentDeadline, remainingPoolSlots,
   canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, draftOrderIssue, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
-  type Command, type Draft, type LeagueState, type Matchup, type Player, type Slot, type Team,
+  draftCutoff, draftScheduleCutoff,
+  type Command, type Draft, type DraftPick, type LeagueState, type Matchup, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 import { tokens } from '@howieszn/tokens';
 import { getCaptureReceipt } from './components/rosterReceipt';
@@ -18,12 +19,20 @@ import { readPickTimer } from './components/pickTimer';
 import { draftDestination, draftPickIssue, poolSwaps } from './components/draftPool';
 import { PlayoffBracket } from './components/PlayoffBracket';
 import { readDraftSeats } from './components/draftSeats';
+import { DraftSchedule } from './components/DraftSchedule';
+import { playerStatus, startCommand, type MoveReview } from './components/rosterMoves';
+import { gameStatus, lineupNotice, personalGames } from './components/personalGames';
+import { initialSchedule, localDraftTime, pickLabel, readSchedule, reviewUndo, undoCommand, type Schedule, type UndoReview } from './components/draftLobby';
 
 const C = tokens.colors;
 const TABS = ['Home', 'Draft', 'Team', 'Matchups'] as const;
 type Tab = typeof TABS[number];
 type Sheet =
   | { kind: 'connection' }
+  | { kind: 'schedule'; value: Schedule; revision: number }
+  | { kind: 'early'; revision: number }
+  | { kind: 'undo'; review: UndoReview }
+  | ({ kind: 'startPlayer' } & MoveReview)
   | { kind: 'player'; playerId: string }
   | { kind: 'confirm'; playerId: string; teamId: string; pickIndex: number; revision: number }
   | { kind: 'teams' }
@@ -123,7 +132,8 @@ function LeagueApp() {
   const initialAddress = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:4000';
   const [address, setAddress] = useState(initialAddress);
   const [addressDraft, setAddressDraft] = useState(initialAddress);
-  const { state, viewerId, status, serverOffsetMs, loading, pending, error, send, refresh, uncertainCommand, retryLastCommand } = useLeague(address);
+  const { state, viewerId, status, serverOffsetMs, loading, pending, error, send, refresh,
+    draftReady, setDraftReady, uncertainCommand, retryLastCommand } = useLeague(address);
   const [tab, setTab] = useState<Tab>('Home');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -151,13 +161,21 @@ function LeagueApp() {
   const now = Date.now() + serverOffsetMs;
   const arrangement = pooled && ownTeams.length > 1 && canArrangePool(state, viewerId, now);
   const deadline = arrangement ? poolAssignmentDeadline(state) : null;
+  const draftAt = state?.rules.draftAt;
+  const draftClose = state ? draftCutoff(state) : null;
+  const nextKickoff = state?.phase === 'active'
+    ? Math.min(...state.games.filter(g => g.round === state.round && g.status === 'scheduled' && g.startsAt > now).map(g => g.startsAt))
+    : Infinity;
+  const nextChange = Math.min(...[deadline, nextKickoff, draftClose, state?.roundFirstKickoffAt?.[state.round],
+    state?.draft.status === 'lobby' ? draftAt : null].map(at => at != null && at > now ? at : Infinity));
   const [, refreshDeadline] = React.useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    if (deadline === null) return;
-    const timer = setTimeout(refreshDeadline, Math.min(86_400_000, Math.max(0, deadline - now)));
+    if (!Number.isFinite(nextChange)) return;
+    const timer = setTimeout(refreshDeadline, Math.min(86_400_000, nextChange - now));
     return () => clearTimeout(timer);
-  }, [deadline, now]);
-  const bracket = useMemo(() => state && tab === 'Matchups' ? playoffBracket(state) : null, [state, tab]);
+  }, [nextChange, now]);
+  const bracket = useMemo(() => state && (tab === 'Matchups' || (tab === 'Home' && state.draft.status === 'complete'))
+    ? playoffBracket(state) : null, [state, tab]);
   const seats = state && tab === 'Draft' ? readDraftSeats(state, viewerId) : [];
   const commissioner = state?.managers.find(manager => manager.id === viewerId)?.commissioner || false;
   const blocked = pending || uncertainCommand || status !== 'connected';
@@ -199,6 +217,25 @@ function LeagueApp() {
     </View>;
   }
   function openSheet(next: Sheet) { setLocalError(''); setSheet(next); }
+  function startDraft() {
+    if (!state || state.draft.status !== 'lobby' || blocked) return;
+    if (draftAt != null && draftAt > Date.now() + serverOffsetMs) {
+      openSheet({ kind: 'early', revision: state.revision });
+    } else void run({ type: 'draft.start' });
+  }
+  async function saveSchedule(clear: boolean) {
+    if (!state || sheet?.kind !== 'schedule') return;
+    const result = readSchedule(sheet.value, Date.now() + serverOffsetMs, draftScheduleCutoff(state), draftAt);
+    if (!clear && result.error) { setLocalError(result.error); return; }
+    const rules = { ...state.rules, draftAt: clear ? null : result.at };
+    if (await run({ type: 'rules.update', rules }, sheet.revision)) setSheet(null);
+  }
+  async function confirmUndo() {
+    if (!state || sheet?.kind !== 'undo') return;
+    const command = undoCommand(state, viewerId, Date.now() + serverOffsetMs, sheet.review, reason);
+    if (!command) { setLocalError('Review the latest pick and enter a short reason.'); return; }
+    if (await run(command, sheet.review.revision)) setSheet(null);
+  }
   function pickConfirmation(player: Player) {
     if (!state || !currentTeam || currentTeam.managerId !== viewerId) return;
     openSheet({ kind: 'confirm', playerId: player.id, teamId: currentTeam.id,
@@ -220,6 +257,12 @@ function LeagueApp() {
     const lineup = { ...source.lineup };
     if (playerId) lineup[snapshot.slot] = playerId; else delete lineup[snapshot.slot];
     if (await run({ type: 'lineup.set', teamId: source.id, lineup }, snapshot.revision)) setSheet(null);
+  }
+  async function confirmStartPlayer() {
+    if (!state || sheet?.kind !== 'startPlayer') return;
+    const command = startCommand(state, viewerId, Date.now() + serverOffsetMs, sheet);
+    if (!command) { setLocalError('This move is no longer available. Check the latest lineup.'); return; }
+    if (await run(command, sheet.revision)) setSheet(null);
   }
   async function toggleQueue(playerId: string) {
     if (!state || !team) return;
@@ -262,7 +305,7 @@ function LeagueApp() {
       </Pressable>
       {showReplay && <View style={styles.stack}>
         <Text style={styles.note}>Fixture actions use the configured league rules and sample NFL results.</Text>
-        {state.draft.status === 'lobby' && <Button title="Start fixture draft" disabled={blocked} onPress={() => { void run({ type: 'draft.start' }); }} />}
+        {state.draft.status === 'lobby' && <Button title="Start fixture draft" disabled={blocked} onPress={startDraft} />}
         {state.draft.status === 'running' && <>
           <Button title={pooled ? "Autopick this turn" : "Autopick current team"} secondary disabled={blocked} onPress={() => { void run({ type: 'draft.autopick' }); }} />
           <Button title="Fill remaining draft with fixtures" secondary disabled={blocked} onPress={() => { void run({ type: 'fixture.draftRemaining' }); }} />
@@ -291,20 +334,57 @@ function LeagueApp() {
     </Card>;
   }
 
+  function scheduleInfo(editable: boolean) {
+    if (!state || state.draft.status !== 'lobby') return null;
+    const canEdit = editable && commissioner;
+    if (draftAt == null) return canEdit && <Button title="Schedule draft" secondary disabled={blocked}
+      onPress={() => openSheet({ kind: 'schedule', value: initialSchedule(now), revision: state.revision })} />;
+    return <View style={styles.inset}>
+      <View>
+        <Text style={styles.eyebrow}>DRAFT TIME · YOUR TIME ZONE</Text>
+        <Text style={styles.playerName}>{localDraftTime(draftAt)}</Text>
+        <Text style={styles.note}>{draftAt <= now
+          ? commissioner ? 'Start the draft when everyone is ready.' : 'Waiting for the commissioner to start.'
+          : 'The commissioner starts the draft manually.'}</Text>
+      </View>
+      {canEdit && <Button title="Edit draft time" secondary disabled={blocked}
+        onPress={() => openSheet({ kind: 'schedule', value: initialSchedule(now, draftAt), revision: state.revision })} />}
+    </View>;
+  }
+  function pickSummary(pick: DraftPick) {
+    if (!state) return null;
+    const seat = state.teams.find(value => value.id === pick.teamId);
+    const player = pick.playerId && playerById.get(pick.playerId);
+    return <View key={pick.index} style={styles.lineupRow}>
+      <Text style={styles.boardRank}>{pickLabel(pick, state.draft.order.length)}</Text>
+      <View style={styles.flex}>
+        <Text style={styles.playerName}>{player ? player.name + ' · ' + player.position : 'Skipped pick'}</Text>
+        <Text style={styles.note}>{seat && draftDestination(state, seat, pick.round)} · {pick.source}</Text>
+      </View>
+    </View>;
+  }
   function home() {
     if (!state) return null;
     const pendingCorrections = state.matchups.filter(value => value.correction?.status === 'pending');
     const lineupReviews = state.matchups.filter(value => value.correction?.requiresLineupReview);
+    const games = bracket ? personalGames(bracket, viewerId) : [];
+    const alive = ownTeams.filter(t => !t.eliminatedRound);
+    const championId = bracket?.[3][0].winnerId;
+    const champion = state.teams.find(t => t.id === championId);
+    const openTeam = (id: string) => { setSelectedTeamId(id); setTab('Team'); };
     return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { void refresh().catch(() => {}); }} />}>
-      <View><Text style={styles.eyebrow}>{matchLabel(state.round).toUpperCase()}</Text><Text style={styles.hero}>Your league.{"\n"}Your next move.</Text></View>
-      <Card title={state.name} note="Fixture league · Persistent local server state">
-        <View style={styles.chipRow}><Pill active>{state.phase}</Pill><Pill>{state.teams.length} teams</Pill><Pill>Round {state.round}</Pill></View>
+      <View><Text style={styles.eyebrow}>{state.draft.status === 'complete' ? matchLabel(state.round).toUpperCase() : 'DRAFT ROOM'}</Text><Text style={styles.hero}>{state.name}</Text></View>
+      <Card>
+        <View style={styles.rowButtons}><Pill active>{state.phase}</Pill><Pill>{state.managers.length} managers</Pill><Pill>{state.teams.length} teams</Pill></View>
         <Text style={styles.bodyMuted}>{state.phase === 'setup' ? `${rounds} rounds · ${rosterPlan}`
           : state.phase === 'draft' ? (state.draft.status === 'paused' ? 'The draft is paused.' : `Picking now · ${destinationName}`)
-          : state.phase === 'archived' ? 'The replay competition is complete. Your league history stays intact.'
-          : 'Set your starters, follow matchups, and review each round’s outcome.'}</Text>
+          : champion ? 'Super Bowl winner · ' + champion.name + (bracket?.[3][0].matchup?.status === 'review' ? ' · Under review' : '')
+          : alive.length ? ownTeams.length === 1 ? 'Your team is still in the playoffs.' : `Your teams still in the playoffs · ${alive.length} of ${ownTeams.length}`
+          : 'Your playoff run is over. Follow the rest of the bracket.'}</Text>
+        {scheduleInfo(false)}
         {!sheet && pickTimer()}
-        <Button title={state.draft.status === 'complete' ? 'Manage my teams' : 'Open draft room'} onPress={() => setTab(state.draft.status === 'complete' ? 'Team' : 'Draft')} />
+        {state.draft.status !== 'complete' ? <Button title="Open draft room" onPress={() => setTab('Draft')} />
+          : <Button title="View playoff bracket" onPress={() => setTab('Matchups')} />}
       </Card>
       {pendingCorrections.length > 0 && <Card title={`${pendingCorrections.length} correction${pendingCorrections.length === 1 ? '' : 's'} need review`}>
         <Text style={styles.bodyMuted}>Published winners and captured rosters are retained while these corrections await commissioner review.</Text>
@@ -314,16 +394,39 @@ function LeagueApp() {
         <Text style={styles.bodyMuted}>A roster correction was applied. Review starters before their games lock.</Text>
         <Button title="Review my teams" secondary onPress={() => setTab('Team')} />
       </Card>}
-      {pooling ? poolOverview() : <>
+      {games.length ? <>
+        <Text style={styles.sectionTitle}>{games[0].round < state.round ? 'My last matchups' : 'My matchups'}</Text>
+        {games.map(game => <Card key={game.matchup!.id}>
+          <Pressable accessibilityRole="button" accessibilityLabel={gameLabel(game, viewerId) + '. ' + gameStatus(game)}
+            accessibilityHint="Open matchup details" onPress={() => showGame(game)}>
+            <View style={styles.between}>
+              <Text style={[styles.link, styles.flex]}>{gameTitle(game)} ›</Text>
+              <Pill active={!!game.winnerId}>{gameStatus(game)}</Pill>
+            </View>
+            {game.teams.map((side, i) => side && <View key={side.id} style={styles.matchSide}>
+              <Text style={[styles.playerName, styles.flex, side.managerId === viewerId && styles.mine]}>
+                {side.name}{game.winnerId === side.id && ' ✓'}
+              </Text>
+              {game.scores && <Text style={styles.cardTitle}>{formatScore(game.scores[i])}</Text>}
+            </View>)}
+          </Pressable>
+          {!game.winnerId && game.round === state.round && game.teams.map(side => {
+            if (!side || side.managerId !== viewerId) return null;
+            const notice = lineupNotice(state, side, now);
+            return <View key={side.id}>
+              {notice && <Text style={[styles.body, styles.caution]}>{notice}</Text>}
+              <Button title={'Lineup · ' + side.name} secondary onPress={() => openTeam(side.id)} />
+            </View>;
+          })}
+        </Card>)}
+      </> : pooling ? poolOverview() : <>
       <Text style={styles.sectionTitle}>My teams</Text>
       {ownTeams.map(value => {
-        const score = scoreTeam(state, value.id);
-        return <Pressable key={value.id} accessibilityRole="button" onPress={() => { setSelectedTeamId(value.id); setTab('Team'); }}>
+        const count = state.draft.picks.filter(pick => pick.teamId === value.id).length;
+        return <Pressable key={value.id} accessibilityRole="button" onPress={() => openTeam(value.id)}>
           <Card><View style={styles.between}><View style={styles.flex}><Text style={styles.cardTitle}>{value.name}</Text>
-            <Text style={styles.note}>{state.draft.status === 'complete'
-              ? `${value.playerIds.length} rostered · ${value.eliminatedRound ? 'Eliminated in round ' + value.eliminatedRound : 'In competition'}`
-              : `${state.draft.picks.filter(pick => pick.teamId === value.id).length} of ${rounds} drafted`}</Text></View>
-            <Text style={styles.score}>{formatScore(score.total)}</Text></View></Card>
+            <Text style={styles.note}>{count} of {rounds} drafted</Text></View>
+            <Text style={styles.link}>View ›</Text></View></Card>
         </Pressable>;
       })}</>}
       {replayTools()}
@@ -336,25 +439,55 @@ function LeagueApp() {
   function draftHeader() {
     if (!state) return null;
     const lobby = state.draft.status === 'lobby';
+    const paused = state.draft.status === 'paused';
+    const ready = state.managers.filter(m => draftReady?.includes(m.id));
+    const checkedIn = draftReady?.includes(viewerId);
+    const closed = draftClose !== null && now >= draftClose;
+    const last = state.draft.picks.at(-1);
+    const review = reviewUndo(state, viewerId, now);
+    const lastControl = paused && state.audit.slice().reverse().find(event => event.type === 'draft.pause' || event.type === 'draft.undo');
     const maxSpots = maxBenchSpots(state.players);
     const orderIssue = lobby && draftOrderIssue(state.draft.order, state.teams, state.managers);
     const mine = seats.filter(row => row.mine).map(row => row.seat);
     return <View style={styles.stack}>
-      <View><Text style={styles.eyebrow}>DRAFT ROOM</Text><Text style={styles.heroSmall}>{state.draft.status === 'complete' ? 'Your teams are drafted.' : lobby ? 'Plan your picks.' : 'Make the next pick count.'}</Text></View>
+      <View><Text style={styles.eyebrow}>DRAFT ROOM</Text><Text style={styles.heroSmall}>{lobby ? 'Plan your picks.' : paused ? 'Draft paused' : currentTeam?.managerId === viewerId ? 'Your turn' : 'On the clock'}</Text></View>
       <Card title={destinationName || (state.draft.status === 'complete' ? 'Draft complete' : 'Draft lobby')}>
         <View style={styles.rowButtons}><Pill active>{state.draft.status}</Pill><Pill>{state.draft.picks.length}/{draftPickCount(state)} picks</Pill><Pill>{rounds} rounds</Pill></View>
         {orderIssue && <Text accessibilityRole="alert" style={styles.note}>{orderIssue}</Text>}
         {lobby && !orderIssue && <Text accessibilityLiveRegion="polite" style={styles.playerName}>
           {mine.length === 1 ? 'Your seat' : 'Your seats'} · {mine.join(', ')}
         </Text>}
-        <Text style={styles.bodyMuted}>{currentTeam ? `${currentTeam.managerId === viewerId ? 'Your turn' : 'Another manager is picking'} · Pick ${Math.floor(state.draft.picks.length / 16) + 1}.${String(state.draft.picks.length % 16 + 1).padStart(2, '0')}` : rosterPlan}</Text>
+        <Text style={styles.bodyMuted}>{currentTeam ? `${paused ? 'Up next' : 'Picking now'} · Pick ${Math.floor(state.draft.picks.length / 16) + 1}.${String(state.draft.picks.length % 16 + 1).padStart(2, '0')}` : rosterPlan}</Text>
+        {scheduleInfo(true)}
+        {lobby && draftReady !== undefined && <View style={styles.inset}>
+          <View style={styles.between}>
+            <Text accessibilityLiveRegion="polite" style={[styles.playerName, styles.flex]}>{ready.length} of {state.managers.length} ready</Text>
+            <Pressable accessibilityRole="checkbox" accessibilityLabel="Ready to draft"
+              accessibilityState={{ checked: checkedIn, disabled: blocked }} disabled={blocked}
+              style={[styles.button, checkedIn && styles.secondaryButton]}
+              onPress={() => setDraftReady(!checkedIn)}>
+              <Text style={[styles.buttonText, checkedIn && styles.mine]}>{checkedIn ? 'Ready ✓' : 'I’m ready'}</Text>
+            </Pressable>
+          </View>
+          {ready.length > 0 && <Text style={styles.body}>{ready.map(m => m.name).join(', ')}</Text>}
+          <Text style={styles.note}>Optional check-in. If you disconnect, check in again.</Text>
+        </View>}
+        {closed && <Text style={styles.warning}>The playoffs have started. Remaining picks are being filled.</Text>}
+        {last && <View>
+          <Text style={styles.eyebrow}>LAST PICK</Text>
+          {pickSummary(last)}
+          {commissioner && !paused && !closed && <Text style={styles.note}>Pause to undo the latest pick before the draft ends.</Text>}
+          {review && <Button title="Review undo" secondary disabled={blocked}
+            onPress={() => { setReason(''); openSheet({ kind: 'undo', review }); }} />}
+        </View>}
+        {lastControl && lastControl.type === 'draft.undo' && <Text accessibilityLiveRegion="polite" style={styles.body}>{lastControl.summary}</Text>}
         {commissioner && lobby && <BenchSetting spots={spots} max={maxSpots} blocked={blocked}
           onChange={benchSpots => { void run({ type: 'rules.update', rules: { ...state.rules, benchSpots } }); }} />}
         {spots > 0 && state.draft.status !== 'complete' && <Text style={styles.note}>
           {benchTurn ? 'Bench pick · Any position.' : `Draft starters first, then any position from round ${SLOTS.length + 1}.`}{' '}
           {shared && ownTeams.length > 1 && `Your teams share ${ownTeams.length * spots} bench picks. `}Only starters score.
         </Text>}
-        {commissioner && (state.draft.status === 'lobby' || state.draft.status === 'paused') && <View>
+        {commissioner && !closed && (lobby || paused) && <View>
           <Text style={styles.eyebrow}>COMMISSIONER · TIME PER PICK</Text>
           <View style={styles.rowButtons} accessibilityRole="radiogroup" accessibilityLabel="Time per pick">
             {DRAFT_CLOCK_SECONDS.map(seconds => {
@@ -375,8 +508,8 @@ function LeagueApp() {
           : <Text style={styles.note}>The pick destination follows the turn, independently of the team you are viewing.</Text>}
         <View style={styles.rowButtons}>
           <Button title={lobby ? 'Draft order' : 'Board'} secondary onPress={() => openSheet({ kind: 'board' })} />
-          {commissioner && lobby && <Button title="Start draft" disabled={blocked || !!orderIssue || spots > maxSpots} onPress={() => { void run({ type: 'draft.start' }); }} />}
-          {commissioner && ['running', 'paused'].includes(state.draft.status) && <Button title={state.draft.status === 'paused' ? 'Resume' : 'Pause'} secondary disabled={blocked}
+          {commissioner && lobby && <Button title="Start draft" disabled={blocked || !!orderIssue || spots > maxSpots} onPress={startDraft} />}
+          {commissioner && ['running', 'paused'].includes(state.draft.status) && <Button title={state.draft.status === 'paused' ? 'Resume' : 'Pause'} secondary disabled={blocked || closed}
             onPress={() => { void run({ type: state.draft.status === 'paused' ? 'draft.resume' : 'draft.pause' }); }} />}
         </View>
       </Card>
@@ -393,13 +526,14 @@ function LeagueApp() {
     </View>;
   }
   function draft() {
-    if (pooled && state.draft.status === 'complete') {
+    if (state?.draft.status === 'complete') {
       return <ScrollView contentContainerStyle={styles.content}>
         <Card title="Draft complete">
           <Text style={styles.bodyMuted}>{arrangement ? 'Your picks are divided into teams. You can still swap players before kickoff.' : 'Manage each team’s own lineup and bench.'}</Text>
           <Button title="Review my teams" onPress={() => setTab('Team')} />
           <Button title="View draft board" secondary onPress={() => openSheet({ kind: 'board' })} />
         </Card>
+        {replayTools()}
       </ScrollView>;
     }
     return <>{pickTimer()}<FlatList data={available} keyExtractor={player => player.id} contentContainerStyle={styles.content}
@@ -413,15 +547,30 @@ function LeagueApp() {
       </Pressable>} /></>;
   }
 
+  function rosterStatus(player: Player) {
+    if (!state || state.phase === 'setup' || state.phase === 'draft') return null;
+    const info = playerStatus(state, player, now);
+    return <Text style={[styles.note, info.warning && styles.caution]}>{info.label}</Text>;
+  }
   function rosterRows(source: Team, lineup: Team['lineup'], editable: boolean) {
+    if (!state) return null;
     return SLOTS.map(slot => {
       const player = playerById.get(lineup[slot] || '');
-      return <Pressable key={slot} accessibilityRole={editable ? 'button' : undefined} disabled={!editable || blocked}
-        onPress={() => state && openSheet({ kind: 'lineup', teamId: source.id, slot, revision: state.revision })}
+      const locked = !!player && playerStatus(state, player, now).locked;
+      const canEdit = editable && !locked;
+      return <Pressable key={slot} accessibilityRole="button" disabled={canEdit ? blocked : !player}
+        onPress={() => {
+          if (canEdit) openSheet({ kind: 'lineup', teamId: source.id, slot, revision: state.revision });
+          else if (player) openSheet({ kind: 'player', playerId: player.id });
+        }}
         style={styles.lineupRow}>
         <Text style={styles.slot}>{slot}</Text><View style={styles.flex}><Text style={styles.playerName}>{player?.name || 'Empty slot'}</Text>
-          <Text style={styles.note}>{player ? `${player.position} · ${player.nflTeam}` : 'Allowed by this league'}</Text></View>
-        <Text style={styles.link}>{editable ? 'Edit' : ''}</Text>
+          <Text style={styles.note}>{player ? `${player.position} · ${player.nflTeam}` : 'Allowed by this league'}</Text>
+          {player && rosterStatus(player)}</View>
+        {canEdit ? <Text style={styles.link}>Edit</Text> : player && <View>
+          {locked && <Text style={styles.playerName}>{formatScore(scorePlayer(state, player.id).total)}</Text>}
+          <Text style={styles.note}>{locked ? 'Locked' : 'View'}</Text>
+        </View>}
       </Pressable>;
     });
   }
@@ -449,9 +598,10 @@ function LeagueApp() {
       : 'Players whose games have started cannot be moved. Server validation determines final eligibility.';
     const benchIds = shared ? state.managers.find(value => value.id === viewerId)?.benchPlayerIds || [] : team.playerIds.filter(id => !starters.has(id));
     const bench = benchIds.map(id => playerById.get(id)).filter((p): p is Player => Boolean(p));
+    const sharedClosed = shared && sharedBenchClosed(state, now);
     const initialSpots = spots * (shared ? ownTeams.length : 1);
     return <ScrollView contentContainerStyle={styles.content}>
-      <View><Text style={styles.eyebrow}>MY TEAMS</Text><Text style={styles.heroSmall}>Set the lineup.{"\n"}Keep the advantage.</Text></View>
+      <View><Text style={styles.eyebrow}>MY TEAMS</Text><Text style={styles.heroSmall}>{matchLabel(state.round)} lineup</Text></View>
       {teamSelector}
       {arrangement && <Card title={state.draft.arrangedBy?.includes(viewerId) ? 'Teams saved' : 'Suggested teams'}>
         <Text style={styles.bodyMuted}>Swap players between your teams until {deadline === null ? 'the first playoff kickoff' : correctionTime(deadline)}. Each team then keeps its own roster and bench.</Text>
@@ -465,9 +615,22 @@ function LeagueApp() {
         {rosterRows(team, lineup, editable)}
       </Card>
       <Card title={`${shared ? 'Shared bench' : 'Team bench'} · ${bench.length}${initialSpots && state.draft.status !== 'complete' ? ' of ' + initialSpots : ''}`}
-        note={editable ? 'Only starters score. Edit a starting slot to put an eligible reserve in the lineup.' : 'Only starters count toward the team score.'}>
-        {bench.length ? bench.map(player => <Pressable key={player.id} onPress={() => openSheet({ kind: 'player', playerId: player.id })}
-          accessibilityRole="button" style={styles.lineupRow}><Pill>{player.position}</Pill><View style={styles.flex}><Text style={styles.playerName}>{player.name}</Text><Text style={styles.note}>{player.nflTeam}</Text></View></Pressable>)
+        note={editable && !sharedClosed ? 'Only starters score. Tap Start to review a move before saving.' : 'Only starters count toward the team score.'}>
+        {editable && sharedClosed && <Text style={styles.note}>Shared bench assignments closed at the first kickoff of this round.</Text>}
+        {bench.length ? bench.map(player => {
+          const locked = sharedClosed || playerStatus(state, player, now).locked;
+          const canStart = editable && !locked && startOptions(state, team.id, team.lineup, player.id, now).length > 0;
+          return <View key={player.id} style={styles.lineupRow}>
+            <Pressable style={styles.flex} onPress={() => openSheet({ kind: 'player', playerId: player.id })} accessibilityRole="button">
+              <Text style={styles.playerName}>{player.name}</Text>
+              <Text style={styles.note}>{player.position} · {player.nflTeam}</Text>
+              {rosterStatus(player)}
+            </Pressable>
+            {canStart ? <Button title="Start" secondary disabled={blocked} onPress={() =>
+              openSheet({ kind: 'startPlayer', teamId: team.id, playerId: player.id, revision: state.revision })} />
+              : editable && <Text style={styles.note}>{locked ? 'Locked' : 'No open move'}</Text>}
+          </View>;
+        })
           : <Text style={styles.note}>{initialSpots && state.draft.status !== 'complete'
             ? `Draft any position starting in round ${SLOTS.length + 1}.` : 'No reserves yet.'}</Text>}
       </Card>
@@ -477,7 +640,7 @@ function LeagueApp() {
     const correction = matchup.correction;
     if (!state || !correction) return null;
     const correctedWinner = state.teams.find(value => value.id === correction.proposedWinnerTeamId)?.name;
-    return <View style={styles.correctionComparison}>
+    return <View style={styles.inset}>
       <Text style={styles.cardTitle}>{correction.status === 'applied' ? 'Correction applied' : correction.status === 'kept' ? 'Published result retained' : 'Correction needs review'}</Text>
       <Text style={styles.note}>{correction.reason}</Text>
       <Text style={styles.note}>Previously published → Corrected statistics</Text>
@@ -554,7 +717,7 @@ function LeagueApp() {
             <Text style={styles.bodyMuted}>{rosterPlan}. {pooled ? 'Each manager splits their pool into teams after the draft.' : 'Picks appear here during the draft.'}</Text>}
           {matchup.status === 'review' && <Text style={styles.warning}>A correction needs commissioner review. The published result stays in place.</Text>}
           {correctionDetails(matchup)}
-          {corrected && result && !matchup.correction && <View style={styles.correctionComparison}>
+          {corrected && result && !matchup.correction && <View style={styles.inset}>
             <Text style={styles.cardTitle}>Corrected statistics</Text>
             {game.teams.map((side, i) => side && <View style={styles.between} key={side.id}>
               <Text style={[styles.note, styles.flex]}>{side.name}</Text><Text style={styles.playerName}>{formatScore(result.scores[i])}</Text>
@@ -613,6 +776,51 @@ function LeagueApp() {
         catch { setLocalError('Enter a valid http or https server address.'); }
       }} /></View>;
     if (!sheet || !state) return null;
+    if (sheet.kind === 'schedule' || sheet.kind === 'early') {
+      if (!commissioner || state.draft.status !== 'lobby' || state.revision !== sheet.revision) {
+        return <Text style={styles.warning}>The draft room changed. Close this sheet to review the latest details.</Text>;
+      }
+      if (sheet.kind === 'early') return <View style={styles.stack}>
+        <Text style={styles.modalTitle}>Start the draft early?</Text>
+        {draftAt != null && <Text style={styles.playerName}>Scheduled for {localDraftTime(draftAt)}</Text>}
+        <Text style={styles.bodyMuted}>Check that everyone is ready. Starting now locks league setup and opens the first pick.</Text>
+        <Button title="Start now" disabled={blocked} onPress={() => {
+          void run({ type: 'draft.start' }, sheet.revision).then(started => { if (started) setSheet(null); });
+        }} />
+        <Button title="Keep scheduled time" secondary disabled={pending} onPress={() => setSheet(null)} />
+      </View>;
+      const cutoff = draftScheduleCutoff(state);
+      const result = readSchedule(sheet.value, now, cutoff, draftAt);
+      return <View style={styles.stack}>
+        <Text accessibilityRole="header" style={styles.modalTitle}>{draftAt != null ? 'Edit draft time' : 'Schedule draft'}</Text>
+        {draftAt != null && <Text style={styles.note}>Currently set for {localDraftTime(draftAt)}</Text>}
+        <DraftSchedule value={sheet.value} now={now} cutoff={cutoff}
+          onChange={value => openSheet({ ...sheet, value })} />
+        {result.at == null ? <Text style={styles.warning}>{result.error}</Text>
+          : <Text accessibilityLiveRegion="polite" style={styles.playerName}>{localDraftTime(result.at)}</Text>}
+        <Text style={styles.bodyMuted}>Everyone sees this in their own time zone. You’ll still need to start the draft manually.</Text>
+        <Button title="Save draft time" disabled={blocked || result.at == null || result.at === draftAt} onPress={() => { void saveSchedule(false); }} />
+        {draftAt != null && <Button title="Remove draft time" secondary disabled={blocked} onPress={() => { void saveSchedule(true); }} />}
+      </View>;
+    }
+    if (sheet.kind === 'undo') {
+      const { review } = sheet;
+      if (state.revision !== review.revision || !reviewUndo(state, viewerId, now)) {
+        return <Text style={styles.warning}>The draft changed. Review the latest board before undoing a pick.</Text>;
+      }
+      return <View style={styles.stack}>
+        <Text accessibilityRole="header" style={styles.modalTitle}>Undo pick {pickLabel(review.pick, state.draft.order.length)}?</Text>
+        {pickSummary(review.pick)}
+        <Text style={styles.bodyMuted}>{review.pick.playerId && 'The player becomes available again. '}The draft stays paused. This turn starts over when you resume.</Text>
+        <Text style={styles.playerName}>Reason for the league</Text>
+        <TextInput accessibilityLabel="Reason for undoing the last pick" value={reason} onChangeText={setReason}
+          style={styles.input} maxLength={160} placeholder="What happened?" placeholderTextColor={C.muted} multiline />
+        <Text style={styles.note}>Visible on the draft board · {reason.length}/160</Text>
+        <Button title="Undo latest pick" danger disabled={blocked || !undoCommand(state, viewerId, now, review, reason)}
+          onPress={() => { void confirmUndo(); }} />
+        <Button title="Keep pick" secondary disabled={pending} onPress={() => setSheet(null)} />
+      </View>;
+    }
     if (sheet.kind === 'game') {
       const game = bracket?.[sheet.round - 1]?.[sheet.number - 1];
       return game ? gameDetails(game) : <Text style={styles.note}>This matchup is unavailable.</Text>;
@@ -717,27 +925,74 @@ function LeagueApp() {
         {row.mine && <Pill active>You</Pill>}
       </View>)}</View>
     </View>;
-    if (sheet.kind === 'board') return <View style={styles.stack}><Text style={styles.modalTitle}>Confirmed picks</Text><Text style={styles.note}>{state.draft.picks.length} of {draftPickCount(state)} picks</Text>
-      {state.draft.picks.slice().reverse().map(pick => <View key={pick.index} style={styles.lineupRow}><Text style={styles.boardRank}>{pick.round}.{String(pick.index % 16 + 1).padStart(2, '0')}</Text>
-        <View style={styles.flex}><Text style={styles.playerName}>{playerById.get(pick.playerId || '')?.name || 'Passed'}</Text><Text style={styles.note}>{draftDestination(state, state.teams.find(value => value.id === pick.teamId)!, pick.round)} · {pick.source}</Text></View></View>)}
-      {!state.draft.picks.length && <Text style={styles.empty}>No accepted picks yet.</Text>}</View>;
+    if (sheet.kind === 'board') {
+      const undos = state.audit.filter(event => event.type === 'draft.undo').reverse();
+      return <View style={styles.stack}>
+        <Text accessibilityRole="header" style={styles.modalTitle}>Draft board</Text>
+        <Text style={styles.note}>{state.draft.picks.length} of {draftPickCount(state)} picks</Text>
+        {undos.length > 0 && <Card title="Pick corrections">{undos.map(event => <View key={event.id} style={styles.activityRow}>
+          <Text style={styles.body}>{event.summary}</Text>
+          <Text style={styles.note}>{state.managers.find(m => m.id === event.actorId)?.name ?? 'Commissioner'} · {localDraftTime(event.at)}</Text>
+        </View>)}</Card>}
+        <View>{state.draft.picks.slice().reverse().map(pickSummary)}</View>
+        {!state.draft.picks.length && <Text style={styles.empty}>No accepted picks yet.</Text>}
+      </View>;
+    }
+    if (sheet.kind === 'startPlayer') {
+      const source = ownTeams.find(t => t.id === sheet.teamId);
+      const player = playerById.get(sheet.playerId);
+      if (!source || !player || sheet.revision !== state.revision) {
+        return <Text style={styles.warning}>The league changed. Close this sheet to review your latest lineup.</Text>;
+      }
+      const options = startOptions(state, source.id, source.lineup, player.id, now);
+      const { selected } = sheet;
+      const available = options.length > 0 && (!selected || !!startCommand(state, viewerId, now, sheet));
+      if (!available) return <Text style={styles.warning}>This move is no longer available. Check which players have locked.</Text>;
+      return <View style={styles.stack}>
+        <View>
+          <Text style={styles.eyebrow}>{source.name} · {matchLabel(state.round)}</Text>
+          <Text style={styles.modalTitle}>Start {player.name}{selected ? '?' : ''}</Text>
+          <Text style={styles.bodyMuted}>{player.position} · {player.nflTeam}</Text>
+          {rosterStatus(player)}
+        </View>
+        {selected ? <>
+          <View style={styles.inset}>
+            <Text style={styles.playerName}>{player.name} → {selected.slot}</Text>
+            {selected.moves.map(move => <Text key={move.from} style={styles.body}>{move.player.name} · {move.from} → {move.to}</Text>)}
+            {selected.sit && <Text style={styles.body}>{selected.sit.name} → {shared ? 'Shared bench' : 'Bench'}</Text>}
+          </View>
+          {shared && <Text style={styles.note}>A shared reserve can start on only one of your teams at a time.</Text>}
+          <Button title="Save lineup" disabled={blocked} onPress={() => { void confirmStartPlayer(); }} />
+          <Button title="Review other moves" secondary disabled={pending} onPress={() => openSheet({ ...sheet, selected: undefined })} />
+        </> : <>
+          <Text style={styles.bodyMuted}>Choose a move to review before saving.</Text>
+          {options.map(option => <Pressable key={option.destination} accessibilityRole="button"
+            style={styles.choice} onPress={() => openSheet({ ...sheet, selected: option })}>
+            <Text style={styles.playerName}>{option.sit ? 'Sit ' + option.sit.name : 'Fill empty ' + option.destination}</Text>
+            {option.sit && rosterStatus(option.sit)}
+            <Text style={styles.link}>Start at {option.slot}{option.moves.length ? ' · Moves ' + option.moves.map(m => m.player.name).join(', ') : ''}</Text>
+          </Pressable>)}
+        </>}
+      </View>;
+    }
     if (sheet.kind === 'lineup') {
       const source = state.teams.find(value => value.id === sheet.teamId); if (!source) return null;
       if (hasPublishedResult(state, source.id, state.round)) {
         return <Text style={styles.warning}>This matchup has settled. The lineup is locked for this round.</Text>;
       }
       const stale = state.revision !== sheet.revision;
-      const sharedIds = state.rules.benchAllocation === 'manager' ? state.managers.find(value => value.id === source.managerId)?.benchPlayerIds || [] : [];
+      const sharedIds = shared && !sharedBenchClosed(state, now) ? state.managers.find(value => value.id === source.managerId)?.benchPlayerIds || [] : [];
       const candidateIds = [...new Set([...source.playerIds, ...sharedIds])];
       const candidates: (Player | undefined)[] = [undefined, ...candidateIds.map(id => playerById.get(id)).filter((p): p is Player => Boolean(p))];
       return <View style={styles.stack}><Text style={styles.eyebrow}>{source.name}</Text><Text style={styles.modalTitle}>Choose {sheet.slot}</Text>
         {stale && <><Text style={styles.warning}>The league changed. Refresh these choices before changing the lineup.</Text><Button title="Review updated choices" secondary onPress={() => openSheet({ ...sheet, revision: state.revision })} /></>}
         {candidates.map(player => {
           const lineup = { ...source.lineup }; if (player) lineup[sheet.slot] = player.id; else delete lineup[sheet.slot];
-          const valid = canAssignLineup(state, source.id, lineup, Date.now());
+          const valid = canAssignLineup(state, source.id, lineup, now);
           return <Pressable key={player?.id || 'empty'} accessibilityRole="button" disabled={blocked || stale || !valid.ok}
             style={[styles.choice, (!valid.ok || stale) && { opacity: 0.45 }]} onPress={() => { void setLineup(player?.id); }}>
             <Text style={styles.playerName}>{player?.name || 'Leave empty'}</Text><Text style={styles.note}>{player ? `${player.position} · ${player.nflTeam}` : 'No starter in this slot'}{!valid.ok ? ` · ${valid.error}` : ''}</Text>
+            {player && rosterStatus(player)}
           </Pressable>;
         })}
       </View>;
@@ -833,7 +1088,8 @@ function LeagueApp() {
           {(sheet?.kind === 'queue' || sheet?.kind === 'board') && pickTimer()}
           {uncertainPrompt()}
           {localError && !uncertainCommand && <Text accessibilityRole="alert" style={styles.modalError}>{localError}</Text>}
-          <ScrollView key={sheet?.kind === 'game' ? sheet.round + '-' + sheet.number : sheet?.kind}
+          <ScrollView key={sheet?.kind === 'game' ? sheet.round + '-' + sheet.number :
+            sheet?.kind === 'startPlayer' && sheet.selected ? 'reviewPlayer' : sheet?.kind}
             keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>{sheetContent()}</ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
@@ -874,6 +1130,7 @@ const styles = StyleSheet.create({
   modalTitle: { color: C.ink, fontWeight: '600', fontSize: 27, lineHeight: 31, letterSpacing: -0.6 }, destination: { backgroundColor: '#eaf2df', padding: 18, borderRadius: 13, gap: 5 },
   choice: { borderWidth: 1, borderColor: C.line, borderRadius: 11, backgroundColor: C.white, padding: 14, gap: 4 }, queueRow: { flexDirection: 'row', gap: 7, alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line },
   iconButton: { width: 34, height: 40, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  correctionComparison: { backgroundColor: '#f0f3ea', borderRadius: 10, padding: 13, gap: 10 },
+  inset: { backgroundColor: '#f0f3ea', borderRadius: 10, padding: 13, gap: 10 },
+  caution: { color: C.warning, fontWeight: '600' },
   errorBanner: { backgroundColor: '#faeae5', paddingHorizontal: 18, paddingVertical: 10, gap: 7 }, errorText: { color: C.danger, fontSize: 12, lineHeight: 18 }, modalError: { color: C.danger, fontSize: 12, lineHeight: 18, marginHorizontal: 20, marginTop: 10 },
 });

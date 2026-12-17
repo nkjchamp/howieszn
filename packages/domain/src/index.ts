@@ -9,6 +9,7 @@ import { eligibleSlots, fitRoster } from './roster.ts';
 import { assignPool, canFitDraftPlayer, draftQueueKey, splitDraftPools, configureDraftQueues } from './pool.ts';
 export { createNflLeague, draftPositionLimits } from './nfl.ts';
 import { draftPositionLimits } from './nfl.ts';
+import { removeFromQueues, undoLatestPick } from './draftRecovery.ts';
 import { validGame, validFact, setGame, setFact, syncNfl } from './feed.ts';
 import { check, fail, leagueName, player, POSITIONS, sameData } from './shared.ts';
 export { createFixtureLeague, fixtureSeats, upgradeLobbyBracket, SLOTS } from './fixtures.ts';
@@ -42,8 +43,21 @@ function assertCommissioner(state:LeagueState,actorId:string){check(state.manage
 function assertManager(t:Team,actorId:string){check(t.managerId===actorId,'FORBIDDEN','This action belongs to that team’s manager');}
 function assertActiveTeam(state:LeagueState,t:Team){check(t.eliminatedRound===null&&state.matchups.some(m=>m.round===state.round&&m.teamIds.includes(t.id)),'TEAM_ELIMINATED','This team is no longer active');check(!state.matchups.some(m=>m.status==='review'&&!(m.correction?.status==='pending'&&m.winnerTeamId)&&(m.teamIds.includes(t.id)||m.winnerTeamId===t.id)),'REVIEW_REQUIRED','An affected result must be reviewed first');}
 function assertDraftRunning(state:LeagueState){check(state.phase==='draft'&&state.draft.status==='running','DRAFT_NOT_RUNNING','The draft is not accepting picks');}
-function validatedRules(state: LeagueState, rules: LeagueRules): LeagueRules {
+function validatedRules(state: LeagueState, rules: LeagueRules, now: number): LeagueRules {
   check(rules&&typeof rules==='object','INVALID_RULE','Rules are required');
+  // An older client may omit the schedule. Only an explicit null clears it.
+  if (rules.draftAt === undefined && state.rules.draftAt !== undefined) {
+    rules = { ...rules, draftAt: state.rules.draftAt };
+  }
+  // A meeting time can pass or become obsolete when the schedule changes.
+  // Keep unrelated saves and a manual start available until actual kickoff.
+  if (rules.draftAt != null && rules.draftAt !== state.rules.draftAt) {
+    check(Number.isSafeInteger(rules.draftAt) && rules.draftAt > now && rules.draftAt <= Date.UTC(10000, 0, 1) - 1,
+      'INVALID_DRAFT_TIME', 'Choose a future date and time for the draft.');
+    const cutoff = draftScheduleCutoff(state);
+    check(cutoff === null || rules.draftAt < cutoff,
+      'INVALID_DRAFT_TIME', 'Schedule the draft before the first NFL playoff kickoff.');
+  }
   // Older clients can edit another setting without resetting a saved bench.
   if (rules.benchSpots === undefined && state.rules.benchSpots !== undefined) {
     rules = { ...rules, benchSpots: state.rules.benchSpots };
@@ -214,12 +228,12 @@ function assertDraftOrder(state: LeagueState, order: string[]) {
   if (issue) fail('INVALID_DRAFT_ORDER', issue);
 }
 
-function configureLeague(state: LeagueState, command: Extract<Command, { type: 'league.configure' }>): boolean {
+function configureLeague(state: LeagueState, command: Extract<Command, { type: 'league.configure' }>, now: number): boolean {
   check(state.phase === 'setup' && state.round === 1 && state.draft.status === 'lobby' && state.draft.picks.length === 0,
     'RULES_LOCKED', 'Save league setup before the draft begins.');
   const name = leagueName(command.name);
   check(isManagerCount(command.managerCount), 'INVALID_MANAGER_COUNT', 'Choose 2, 4, 8 or 16 managers.');
-  const rules = validatedRules(state, command.rules);
+  const rules = validatedRules(state, command.rules, now);
 
   const countChanged = command.managerCount !== state.managers.length;
   const explicitOrder = Object.hasOwn(command, 'draftOrder');
@@ -264,12 +278,17 @@ function firstKickoff(state: LeagueState): number {
   return Math.min(state.roundFirstKickoffAt?.['1'] ?? Infinity, ...state.games.map(game => game.startsAt));
 }
 
-/** Applies to started NFL drafts, including pauses and leagues without a pick clock. */
-export function draftCutoff(state: LeagueState): number | null {
-  if (state.fixture || !state.nfl || state.phase !== 'draft' ||
-      (state.draft.status !== 'running' && state.draft.status !== 'paused')) return null;
+/** Sample kickoff dates do not constrain scheduling a demo. */
+export function draftScheduleCutoff(state: LeagueState): number | null {
+  if (state.fixture || !state.nfl) return null;
   const kickoff = firstKickoff(state);
   return Number.isFinite(kickoff) ? kickoff : null;
+}
+
+/** Applies to started NFL drafts, including pauses and leagues without a pick clock. */
+export function draftCutoff(state: LeagueState): number | null {
+  if (state.phase !== 'draft' || (state.draft.status !== 'running' && state.draft.status !== 'paused')) return null;
+  return draftScheduleCutoff(state);
 }
 
 // Once a turn expires its queue must stay fixed until the server resolves the pick.
@@ -307,13 +326,12 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
         target.lineups['1'] = copy(lineup);
       }
     }
-    for (const id of Object.keys(state.draft.queues)) {
-      state.draft.queues[id] = state.draft.queues[id].filter(pid => pid !== playerId);
-    }
+    removeFromQueues(state.draft, playerId);
   }
   const index=state.draft.picks.length;state.draft.picks.push({index,round:Math.floor(index/16)+1,teamId,playerId,source});
   if (state.draft.picks.length === draftPickCount(state)) {
     delete state.draft.clock;
+    delete state.draft.queueRemovals;
     state.draft.status = 'complete';
     if (state.rules.draftDestination === 'pool') splitDraftPools(state);
     state.phase = 'active';
@@ -362,7 +380,10 @@ function ensureFixtureRoundSchedule(state:LeagueState,now:number){
   for(const game of fixtureGames(state.round,remaining,baseTime)){while(ids.has(`fixture-r${state.round}-g${number}`))number++;game.id=`fixture-r${state.round}-g${number++}`;ids.add(game.id);state.games.push(game);}
 }
 export function getPublicView(state:LeagueState,actorId:string):LeagueState {
-  const result=copy(state);result.draft.queues=Object.fromEntries(Object.entries(result.draft.queues).filter(([id])=>team(result,id).managerId===actorId));return result;
+  const result = copy(state);
+  delete result.draft.queueRemovals;
+  result.draft.queues = Object.fromEntries(Object.entries(result.draft.queues).filter(([id]) => team(result, id).managerId === actorId));
+  return result;
 }
 export function applyCommand(state:LeagueState,command:Command,context:CommandContext):LeagueState {
   check(command&&typeof command.type==='string','INVALID_COMMAND','Command type is required');check(Number.isFinite(context.now),'INVALID_CONTEXT','An authoritative command time is required');check(state.managers.some(m=>m.id===context.actorId),'FORBIDDEN','Unknown league member');
@@ -379,14 +400,14 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   switch(command.type){
     case 'league.configure':
       assertCommissioner(next, context.actorId);
-      changed = configureLeague(next, command);
+      changed = configureLeague(next, command, context.now);
       summary = `League setup saved for ${command.managerCount} managers`;
       break;
     case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this league before drafting');next.name=leagueName(command.name);summary='League renamed';break;
     case 'rules.update': {
       assertCommissioner(next, context.actorId);
       check(next.draft.picks.length === 0 && next.draft.status === 'lobby', 'RULES_LOCKED', 'Edit rules before drafting.');
-      const rules = validatedRules(next, command.rules);
+      const rules = validatedRules(next, command.rules, context.now);
       configureDraftQueues(next, rules);
       next.rules = copy(rules);
       summary = 'Scoring and reserve rules updated before drafting';
@@ -404,7 +425,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
         check(context.now < firstKickoff(next),
           'DRAFT_CLOSED', 'The draft must begin before the first NFL playoff kickoff.');
       }
-      validatedRules(next, next.rules);
+      validatedRules(next, next.rules, context.now);
       assertDraftOrder(next, next.draft.order);
       next.draft.status = 'running';
       next.phase = 'draft';
@@ -432,7 +453,10 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
         player(next, id);
         check(!alreadyOwned(next, id), 'PLAYER_UNAVAILABLE', 'A queued player was already drafted');
       }
-      next.draft.queues[draftQueueKey(next, t.id)] = [...command.playerIds];
+      const queueId = draftQueueKey(next, t.id);
+      // A later explicit ranking takes precedence over restoring a removed choice.
+      delete next.draft.queueRemovals?.[queueId];
+      next.draft.queues[queueId] = [...command.playerIds];
       summary = next.rules.draftDestination === 'pool' ? 'Private draft pool queue updated' : `Private queue updated for ${t.name}`;
       break;
     }
@@ -453,6 +477,10 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       summary = 'Draft paused';
       break;
     }
+    case 'draft.undo':
+      assertCommissioner(next, context.actorId);
+      summary = undoLatestPick(next, command);
+      break;
     case 'draft.resume':
       assertCommissioner(next, context.actorId);
       check(next.draft.status === 'paused', 'DRAFT_NOT_PAUSED', 'Draft is not paused');

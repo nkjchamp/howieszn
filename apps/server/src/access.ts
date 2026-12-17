@@ -127,8 +127,8 @@ export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof p
     async previewGroup(body: unknown) {
       if (!store.groupMembership) throw invalidGroup();
       const nonce = await verifyGroup(field(body, 'token'));
-      const { name, managerCount, openCount } = (await store.groupMembership(nonce)).group;
-      return { name, managerCount, openCount };
+      const { name, managerCount, openCount, draftAt } = (await store.groupMembership(nonce)).group;
+      return { name, managerCount, openCount, draftAt };
     },
     async join(body: unknown): Promise<{ managerId: string; cookie: string; revision?: number }> {
       const credential = secret();
