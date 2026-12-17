@@ -6,7 +6,7 @@ The preview password grants commissioner access to all hosted leagues. Keep it p
 
 ## Live preview and verification
 
-[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Practice a draft](https://howieszn-preview.onrender.com/practice) · [Draft order](https://howieszn-preview.onrender.com/setup/order) · [Scoring & Ties](https://howieszn-preview.onrender.com/setup/scoring) · [Release log](https://howieszn-preview.onrender.com/updates) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
+[Commissioner sign-in](https://howieszn-preview.onrender.com/sign-in) · [Open the protected preview](https://howieszn-preview.onrender.com) · [Matchups](https://howieszn-preview.onrender.com/matchups) · [Practice a draft](https://howieszn-preview.onrender.com/practice) · [Draft order](https://howieszn-preview.onrender.com/setup/order) · [Scoring & Ties](https://howieszn-preview.onrender.com/setup/scoring) · [Release log](https://howieszn-preview.onrender.com/updates) · [Check the running release](https://howieszn-preview.onrender.com/healthz)
 
 On December 15, 2026, fresh public health checks verified the release labels and exact commit prefixes for both NFL releases. [Feed health](https://howieszn-preview.onrender.com/healthz?nfl=1) reported 14 projected playoff teams, 254 players and defenses and 15 Week 14 games. Regular-season success timestamps advanced on repeat checks. The postseason schedule loaded without confirmed game pairings. The seven public application entry points still served the sign-in form over HTTPS. [Authenticated checks](../product/16-nfl-leagues.md#verification-on-december-15-2026) used disposable PostgreSQL data and separate browser sessions.
 
@@ -28,8 +28,14 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-15.3 | `e20ac3647239` | [Group signup](../product/16-nfl-leagues.md#inviting-friends), live capacity, private reservations and permanent membership |
 | 2026-12-16.1 | `eac1c719ec47` | [Mobile and desktop web design system](../product/17-web-design-system.md), personalized home, draft room, scoring and [test gallery](../product/CHANGELOG.md) |
 | 2026-12-17.1 | `b403a34e7fe6` | [Draft pool](../product/16-nfl-leagues.md#draft-pool), private practice, suggested teams and [phone and desktop walkthrough](../product/CHANGELOG.md) |
+| 2026-12-17.2 | `02d90d7fdb7d` | [Playoff bracket](../product/16-nfl-leagues.md#playoff-bracket), balanced Wild Card opponents, [Matchups](https://howieszn-preview.onrender.com/matchups) and [device checks](../product/CHANGELOG.md) |
 
-On December 17, 2026 UTC, [health](https://howieszn-preview.onrender.com/healthz) and [feed health](https://howieszn-preview.onrender.com/healthz?nfl=1) returned HTTP 200 with the expected release and running commit. All three feeds had successful refreshes. The field showed 14 projected playoff teams and 252 draft options. The Week 15 schedule covered 16 games. The playoff feed had no scheduled games yet.
+For 2026-12-17.2 both health routes returned HTTP 200 and commit `02d90d7fdb7d`. All feeds refreshed successfully, with 14 projected playoff teams, 252 draft options, 16 Week 15 games and no postseason games on the schedule yet. Matchups and the seven existing entry points returned the protected sign-in form. An incomplete invitation showed missing-link guidance.
+
+All 241 automated checks passed. A clean install reproduced the web assets byte for byte. [Signed-in testing](../product/13-build-status-and-decisions.md#playoff-bracket) used isolated PostgreSQL leagues, a recorded NFL week and a simulated postseason. At startup the service upgrades original automatic draws in eligible four- and eight-manager lobbies and records an activity entry. Started drafts keep their draw. No hosted test picks or results were submitted.
+
+
+For 2026-12-17.1 on December 17, 2026 UTC, [health](https://howieszn-preview.onrender.com/healthz) and [feed health](https://howieszn-preview.onrender.com/healthz?nfl=1) returned HTTP 200 with the expected release and running commit. All three feeds had successful refreshes. The field showed 14 projected playoff teams and 252 draft options. The Week 15 schedule covered 16 games. The playoff feed had no scheduled games yet.
 
 Home, sign-in, practice, setup, order, scoring and updates all returned HTTP 200 and the commissioner sign-in form. An incomplete invitation showed missing-link guidance. Signed-in checks used isolated local PostgreSQL data for [a four-manager draft and two private rehearsals](../product/13-build-status-and-decisions.md#draft-pool). No hosted league was modified. All 229 automated checks passed, and a clean install from the release commit produced byte-identical web assets.
 
