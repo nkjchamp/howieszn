@@ -7,14 +7,26 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 ## First game with friends
 
 1. Name the league, choose 2, 4, 8 or 16 managers including yourself and enter your name. You are the commissioner. The manager count is fixed at creation. Each manager gets the same number of teams and picks. You can leave your friends’ names blank.
-2. Use **Set Up** to change the default 90-second clock, custom order, scoring or reserve rules. Each of the 16 teams occupies a unique seat. The snake draft reverses every round. Settings save separately from invitations.
+2. Use **Set Up** to change the default 90-second clock, custom order, scoring or way to play. Under **Rosters & Draft**, choose Team bench (default), Shared manager bench or [Draft pool](#draft-pool). Each of the 16 teams occupies a unique seat. The snake draft reverses every round. Settings save separately from invitations.
 3. In **Invite managers**, choose **Create group link**. Copy it or use the share sheet to send the same link to your group chat. Friends enter a display name and tap **Join league** in the browser they plan to draft in. They need no commissioner password. Watch the remaining spots and draft seats update as friends join.
-4. Open **Draft → View players & queue**. Each team has its own private queue. **Practice draft** lets a manager try the current pool and their own seats against simulated opponents without making league picks. A private practice draft keeps the original player snapshot until a new practice starts.
-5. Check who has joined, then start the draft. Pick six starters for each team over 96 turns. A timeout takes the first legal player on that team's queue and falls back to the remaining eligible player with the highest draft rank. The clock continues when browsers close. A paused draft can change the timer. With the clock off the commissioner can confirm one automatic pick for an absent manager.
+4. Open **Draft → View players & queue**. Draft pool gives you one private queue for all your seats. The other formats give you one queue per team. **Practice draft** lets a manager try the current pool and their own seats against simulated opponents without making league picks. A private practice draft keeps the original player snapshot until a new practice starts.
+5. Check who has joined, then start the draft. Pick six starters for each team over 96 turns. A timeout takes the first legal player in the active queue and falls back to the remaining eligible player with the highest draft rank. The clock continues when browsers close. A paused draft can change the timer. With the clock off the commissioner can confirm one automatic pick for an absent manager.
 6. Visit **Matchups** before January to follow current NFL games. Tap a game or choose **Player stats**. Search the draft pool, filter to starters and expand a player to check raw statistics and points under the league’s own rules. Regular-season scores never settle playoff matchups.
 7. During the playoffs, use **Teams** to set starters before kickoff. Tap a matchup to inspect its score. Once every game in a round has a complete final box score, the commissioner confirms each result and opens the next round. If points tie, more surviving NFL starters wins. A remaining tie needs a commissioner decision and recorded reason.
 8. After a win, check inherited players. **Review swaps** suggests reserves for empty slots, eliminated players and byes. It preserves players still in play and can move flex starters to free a slot. **Use swaps** previews the changes in the editor. **Save lineup** publishes them. Review current injury news independently.
 9. After the last result, choose **Crown champion**. The season remains available for review. Start a separate league without clearing the old draft, scores or history.
+
+## Draft pool
+
+Pick for all your teams first. Decide who plays together when you know everyone you drafted.
+
+1. Before the draft, the commissioner selects **Set Up → Rosters & Draft → Draft pool → Review → Save setup**. The snake order and custom seats stay the same. In a four-manager league you have 24 picks across four seats. You can take two quarterbacks in a row if both fit across your teams.
+2. Use **Teams** to see your picks and remaining slots. Each manager has one private queue. The draft checks that everyone can still fill their starting positions.
+3. After the last pick, every team gets six eligible starters. The suggested split spreads projected Wild Card byes across teams and balances early and late picks. A player on a bye still earns zero that round. You can keep the suggestion without opening the app.
+4. In **Teams → Arrange teams**, tap a player and choose a swap. Only swaps that keep both teams legal appear. Flex slots can adjust automatically. Use **Undo** or **Save teams**. Each player belongs to exactly one team. Changes refill the starters on the teams you change and preserve the others.
+5. You can revise the split until the first Wild Card kickoff. After that, set each team's lineup separately each round. There are no extra bench picks. Players you sit stay on that team's bench, and a winning team takes its opponent's entire roster, including reserves. Those players stay with the winner.
+
+[Practice privately](https://howieszn-preview.onrender.com/practice) with **Four teams → Draft pool** to try the entire flow. The [phone and desktop walkthrough](CHANGELOG.md) includes screenshots.
 
 ## Inviting friends
 

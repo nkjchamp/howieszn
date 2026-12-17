@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ChevronRight, LockKeyhole, PencilLine, Timer } from 'lucide-react';
+import { ChevronDown, ChevronRight, LockKeyhole, PencilLine, Timer } from 'lucide-react';
 import { DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
 import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
 import type { ProposedPractice } from './practiceOrder';
@@ -71,21 +71,49 @@ export function LeagueIdentity({ name, shared, onChange, children }: {
   </div>;
 }
 
-export function RosterStep({ rules, onChange }: { rules: LeagueRules; onChange: (value: LeagueRules) => void }) {
+const modes = [
+  { id: 'team', label: 'Team bench' },
+  { id: 'manager', label: 'Shared manager bench' },
+  { id: 'pool', label: 'Draft pool' },
+] as const;
+
+export function rosterMode(rules: LeagueRules) {
+  const selected = rules.draftDestination === 'pool' ? 'pool' : rules.benchAllocation;
+  return modes.find(mode => mode.id === selected)!;
+}
+
+export function RosterStep({ rules, count, onChange }: {
+  rules: LeagueRules; count: ManagerCount; onChange: (value: LeagueRules) => void;
+}) {
+  const selected = rosterMode(rules).id;
+  const descriptions = {
+    team: 'Draft by team. The winner inherits the losing roster, bench included.',
+    manager: 'Draft by team. Share the losing starters across all your teams after a win.',
+    pool: count === 16
+      ? 'With one team per manager, all six picks go straight to that team. Each team keeps its own bench.'
+      : `Draft ${96 / count} players first. Then build ${16 / count} teams with separate benches.`,
+  };
   return <>
-    <p className="su-lead">Pick six starters per team in a snake draft. Every bench starts empty.</p>
-    <div className="su-slots">{slots.map(([label, description]) => <div key={label}><b>{label}</b><span>{description}</span></div>)}</div>
-    <fieldset className="su-choices">
-      <legend>Where do reserves go?</legend>
-      <div>{(['team', 'manager'] as const).map(value => <label key={value}>
-        <input className="hz-radio" name="bench" type="radio" value={value} checked={rules.benchAllocation === value}
-          onChange={() => onChange({ ...rules, benchAllocation: value })} />
-        <strong>{value === 'team' ? 'Team bench' : 'Shared manager bench'}</strong>
-        <span>{value === 'team' ? 'The winner inherits the entire losing roster, including reserves.'
-          : 'The losing starters join a shared bench for all of the winner’s teams.'}</span>
+    <fieldset className="su-choices su-modes">
+      <legend>How will managers build their teams?</legend>
+      <div>{modes.map(({ id, label }) => <label key={id}>
+        <input className="hz-radio" name="bench" type="radio" value={id} checked={selected === id}
+          aria-label={label} aria-describedby={'mode-' + id}
+          onChange={() => onChange({ ...rules, draftDestination: id === 'pool' ? 'pool' : 'team',
+            benchAllocation: id === 'manager' ? 'manager' : 'team' })} />
+        <strong>{label}</strong>
+        <span id={'mode-' + id}>{descriptions[id]}</span>
       </label>)}</div>
     </fieldset>
-    <p className="su-note">Only starters score. You can leave a slot empty.</p>
+    {selected === 'pool' && count < 16 && <p className="su-split" role="status">
+      <LockKeyhole size={16} aria-hidden="true" />
+      Each manager can adjust their suggested teams until the first playoff kickoff.
+    </p>}
+    <details className="su-roster">
+      <summary>Six starters per team <ChevronDown size={18} aria-hidden="true" /></summary>
+      <div className="su-slots">{slots.map(([label, description]) => <div key={label}><b>{label}</b><span>{description}</span></div>)}</div>
+      <p className="su-note">Six snake rounds fill the starting slots. Benches start empty. Only starters score.</p>
+    </details>
   </>;
 }
 
@@ -108,8 +136,9 @@ function useSeatCheck(enabled: boolean) {
   return enabled ? status : 'open';
 }
 
-export function ManagersStep({ fixed, count, savedCount, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
+export function ManagersStep({ fixed, count, savedCount, pooled, active, privateRun, onChange, seating, onOrder, editorRevision, onPractice }: {
   onPractice: (plan: ProposedPractice) => void;
+  pooled: boolean;
   editorRevision: number; seating: Seating; onOrder: (order: string[]) => void;
   fixed?: boolean; count: ManagerCount; savedCount: number; active: boolean; privateRun: boolean; onChange: (count: ManagerCount) => void;
 }) {
@@ -127,7 +156,7 @@ export function ManagersStep({ fixed, count, savedCount, active, privateRun, onC
       <b>{count} managers · 16 teams</b>
       <strong>{allocation(count)}</strong>
     </div>
-    <DraftOrderEditor onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
+    <DraftOrderEditor pooled={pooled} onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
     {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
       !fixed && !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;
@@ -135,6 +164,7 @@ export function ManagersStep({ fixed, count, savedCount, active, privateRun, onC
 
 export function TimingStep({ value, change }: { value: Configuration; change: (patch: Partial<Configuration>) => void }) {
   const { rules, seconds } = value;
+  const pooled = rules.draftDestination === 'pool';
   return <>
     <fieldset className="su-choices su-count su-timer">
       <legend><Timer aria-hidden="true" size={17} />Pick clock</legend>
@@ -144,11 +174,13 @@ export function TimingStep({ value, change }: { value: Configuration; change: (p
         <strong>{n ? n + 's' : 'Off'}</strong>
       </label>)}</div>
     </fieldset>
-    <p className="su-note">{seconds ? 'At zero, the team drafts its first eligible queued player or the highest-ranked eligible player. The clock runs even with every tab closed.'
+    <p className="su-note">{seconds ? (pooled ? 'At zero, we pick the first eligible player in the manager’s queue.' : 'At zero, we pick the first eligible player in the team’s queue.')
+      + ' Otherwise we take the highest-ranked eligible player. The clock keeps running with every tab closed.'
       : 'Managers pick at their own pace. You can turn on the clock in the draft lobby or while paused.'}</p>
     <div className="su-rule">
       <h2><LockKeyhole aria-hidden="true" size={17} />Lineup locks</h2>
-      <p>Starters lock at their NFL kickoff. You can still swap players before they play. Publishing the result locks both lineups.</p>
+      {pooled && value.managerCount < 16 && <p><strong>Split the pool before the first playoff kickoff.</strong> Open Teams and choose Arrange teams to adjust the suggested split. After kickoff, each team keeps its roster and bench for the playoffs.</p>}
+      <p>Players lock at their own NFL kickoff. Publishing a result locks both lineups.</p>
     </div>
     {rules.benchAllocation === 'manager' ? <fieldset className="su-choices">
       <legend>Assign shared reserves until</legend>
@@ -158,12 +190,13 @@ export function TimingStep({ value, change }: { value: Configuration; change: (p
         <strong>{lock === 'round-start' ? 'First kickoff of the round' : 'Each player’s kickoff'}</strong>
         <span>{lock === 'round-start' ? 'Decide which teams use reserves before the first game starts.' : 'An unstarted reserve can join a team later in the round.'}</span>
       </label>)}</div>
-    </fieldset> : <p className="su-info">Team reserves stay with their team. Even after Saturday’s kickoff, you can still swap Sunday players.</p>}
+    </fieldset> : <p className="su-info">Even after Saturday’s kickoff, you can still swap Sunday players on the same team.</p>}
   </>;
 }
 
 export function Review({ value, edit, complete, seating }: { seating: Seating; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
   const { name, rules, managerCount, seconds } = value;
+  const pooled = rules.draftDestination === 'pool';
   const shared = rules.benchAllocation === 'manager';
   function row(index: number, title: string, content: ReactNode) {
     return <section>
@@ -174,15 +207,19 @@ export function Review({ value, edit, complete, seating }: { seating: Seating; v
   return <div className="su-review">
     {row(0, name.trim(), <p>Playoff absorption · 16 teams · 4 rounds</p>)}
     {row(1, 'Rosters & Draft', <>
+      <p><strong>{rosterMode(rules).label}</strong> · {pooled && managerCount < 16
+        ? `One private queue per manager. Split ${96 / managerCount} picks across ${16 / managerCount} teams after the draft.`
+        : 'Draft six players per team.'}</p>
       <p>Six snake rounds · SFLEX, WR, RB, TE, DEF/K, FLEX</p>
-      <p>{shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster on its own team bench.'}</p>
+      <p>{shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster, including its bench.'}</p>
     </>)}
     {row(2, 'Managers', <>
       <p>{managerCount} managers · {allocation(managerCount)}</p>
-      <DraftOrderSummary seating={seating} />
+      <DraftOrderSummary seating={seating} pooled={pooled} />
     </>)}
     {row(3, 'Timing', <>
       <p>{!complete && clockText(seconds) + ' · '}Players lock at their NFL kickoff.</p>
+      {pooled && managerCount < 16 && <p>Managers can adjust their suggested teams until the first playoff kickoff.</p>}
       {shared && <p>Shared bench assignment closes at {rules.assignmentLock === 'round-start' ? 'the round’s first kickoff.' : 'each player’s kickoff.'}</p>}
     </>)}
     {row(4, 'Scoring & Ties', <ScoringReview rules={rules} />)}

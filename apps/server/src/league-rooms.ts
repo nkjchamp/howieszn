@@ -78,7 +78,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     // A cold start or provider outage cannot reopen an already closed draft.
     const games = nfl.playoffs().games;
     if (games.some(g => g.status !== 'scheduled' || g.startsAt <= now())) {
-      throw new RequestError(409, 'SEASON_STARTED', 'New drafts closed at the first NFL playoff kickoff.');
+      throw new RequestError(409, 'SEASON_STARTED', 'Drafts and team assignments closed at the first NFL playoff kickoff.');
     }
     if (nfl.field().season === 2026 && now() >= Date.UTC(2027, 0, 16, 5) &&
         (games.filter(g => g.round === 1).length !== 6 || !nfl.status().lastSuccess || nfl.status().unavailable)) {

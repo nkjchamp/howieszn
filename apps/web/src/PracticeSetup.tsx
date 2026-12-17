@@ -11,6 +11,7 @@ import './practice-setup.css';
 interface PracticeSetupProps {
   nfl?: LeagueState['nfl'];
   leagueOrder: PracticeOrder | null;
+  leaguePooled: boolean;
   proposal: ProposedPractice | null;
   backLabel: string;
   onStart: (layout: PracticeLayout) => void;
@@ -60,7 +61,7 @@ function FieldIllustration() {
 
 const seatsAt = (seat: number, teams: 1 | 4) => Array.from({ length: teams }, (_, i) => seat + i * 4);
 
-function PickPreview({ preview }: { preview: ReturnType<typeof practicePreview> }) {
+function PickPreview({ preview, pooled }: { preview: ReturnType<typeof practicePreview>; pooled: boolean }) {
   const { seating, managerId, seats } = preview;
   const picks = buildPickSchedule(seating, managerId)?.rounds.flatMap(round => round.turns).slice(0, 6);
   if (!picks) return null;
@@ -74,23 +75,28 @@ function PickPreview({ preview }: { preview: ReturnType<typeof practicePreview> 
         </li>)}
       </ol>
     </div>
-    <PickSchedule seating={seating} managerId={managerId} label="All six rounds" />
+    <PickSchedule pooled={pooled} seating={seating} managerId={managerId} label="All six rounds" />
   </div>;
 }
 
-export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagueOrder }: PracticeSetupProps) {
+export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagueOrder, leaguePooled }: PracticeSetupProps) {
   const [mode, setMode] = useState<'league' | 1 | 4>(leagueOrder ? 'league' : 1);
   const [seat, setSeat] = useState(1);
+  const [draftPool, setDraftPool] = useState(leaguePooled);
   const teams = mode === 4 ? 4 : 1;
   const choices = 16 / teams;
   const layout: PracticeLayout = proposal?.order ?? (mode === 'league' && leagueOrder ? leagueOrder : { teams, seat });
   const preview = practicePreview(layout);
   const count = preview.seats.length;
+  const pooled = count > 1 && (proposal?.pooled ?? draftPool);
   const options = [
     ...(leagueOrder ? [{ mode: 'league' as const, title: 'My seats', picks: 96 / leagueOrder.managerCount }] : []),
     { mode: 1 as const, title: 'One team', picks: 6 },
     { mode: 4 as const, title: 'Four teams', picks: 24 },
   ];
+  const explanation = pooled
+    ? `Draft ${count * 6} players, then build ${count} teams.`
+    : 'Each seat drafts for its own team.';
   return <section className="practice-setup" aria-labelledby="practice-title">
     <BackHeader onBack={onBack} label={backLabel} />
     <div className="practice-container">
@@ -101,11 +107,11 @@ export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagu
             <span>16 teams · 6 rounds · Snake draft</span>
             <h1 id="practice-title">{proposal ? 'Practice as ' + proposal.managerName : 'Practice draft'}</h1>
             <p>{nfl
-              ? `Try your league’s ${nfl.projected ? 'projected ' : ''}NFL playoff pool against simulated opponents at your own pace.`
+              ? `Try the ${nfl.projected ? 'projected ' : ''}NFL playoff field against simulated opponents. No timer.`
               : 'Draft against simulated opponents using sample rankings. No timer.'}</p>
           </div>
         </header>
-        <form onSubmit={event => { event.preventDefault(); onStart(layout); }}>
+        <form onSubmit={event => { event.preventDefault(); onStart(pooled ? { ...layout, draftDestination: 'pool' } : layout); }}>
           {!proposal && <fieldset>
             <legend>Practice with</legend>
             <div className="practice-team-options">
@@ -138,7 +144,17 @@ export function PracticeSetup({ nfl, onStart, onBack, backLabel, proposal, leagu
               <Button aria-label="Next seat" onClick={() => setSeat(seat === choices ? 1 : seat + 1)}><ChevronRight size={18} aria-hidden="true" /></Button>
             </div>
           </div>}
-          <PickPreview preview={preview} />
+          {count > 1 && <fieldset className="practice-destination">
+            <legend>{proposal ? pooled ? 'Draft pool' : 'Draft by team' : 'How do you want to draft?'}</legend>
+            {!proposal && <div className="practice-team-options">
+              {[false, true].map(usePool => <label key={String(usePool)}>
+                <input type="radio" name="practice-draft-mode" checked={pooled === usePool} onChange={() => setDraftPool(usePool)} />
+                <strong>{usePool ? 'Draft pool' : 'By team'}</strong>
+              </label>)}
+            </div>}
+            <p aria-live="polite">{explanation}</p>
+          </fieldset>}
+          <PickPreview preview={preview} pooled={pooled} />
           <div className="practice-submit">
             <Button type="submit" variant="primary">Start practice <ArrowRight size={18} aria-hidden="true" /></Button>
             <p><LockKeyhole size={13} aria-hidden="true" /> Private to this tab. Your league stays unchanged.</p>

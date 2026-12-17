@@ -63,6 +63,7 @@ test('setup validates the entire command, requires commissioner access and permi
   for (const change of [
     { name: '  ' }, { name: 'a'.repeat(81) }, { managerCount: 3 }, { managerCount: '8' },
     { seconds: 45 }, { seconds: undefined }, { teams: [] }, { rules: { ...initial.rules, correctionWindowHours: 12 } },
+    { rules: { ...initial.rules, draftDestination: 'league' } }, { rules: { ...initial.rules, draftDestination: null } },
     { rules: { ...initial.rules, scoring: { ...initial.rules.scoring, positions: { FLEX: {} } } } },
   ]) {
     const response = await command(admin, 0, { ...setup, ...change });
@@ -87,6 +88,29 @@ test('setup validates the entire command, requires commissioner access and permi
   assert.equal(resized.status, 200);
   assert.equal((await resized.json() as LeagueEnvelope).state.managers.length, 2);
   assert.equal((await post('/api/managers/invite', admin, { managerId: 'casey' })).status, 400);
+});
+
+test('the roster assignment endpoint rejects malformed team maps, duplicate picks and spoofed identity', async t => {
+  const { admin, command, get } = await fixture(t);
+  const { state } = await (await get('/api/league', admin)).json() as LeagueEnvelope;
+  const six = state.players.slice(0, 6).map(p => p.id);
+  const rosters = { 'alex-1': six };
+  const malformed = [
+    {}, { rosters, managerId: 'jordan' }, { rosters, actorId: 'jordan' },
+    ...[null, [], {}, { '': six }, { 'alex-1': six[0] }, { 'alex-1': six.slice(1) },
+      { 'alex-1': [...six, 'extra'] }, { 'alex-1': [null, ...six.slice(1)] },
+      { 'alex-1': [six[1], ...six.slice(1)] }, { ...rosters, 'alex-2': six },
+      { ['__proto__']: six },
+      Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['team-' + i, six.map(id => id + '-' + i)])),
+    ].map(rosters => ({ rosters })),
+  ];
+  for (const payload of malformed) {
+    const response = await command(admin, 0, { type: 'draft.assign', ...payload });
+    assert.equal(response.status, 400);
+    const body = await response.json() as LeagueEnvelope & { error: { code: string } };
+    assert.equal(body.error.code, 'INVALID_REQUEST');
+    assert.deepEqual(body.state, state);
+  }
 });
 
 test('invalid seat lists cannot partially change the league, its clock or the saved draft order', async t => {

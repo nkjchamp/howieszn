@@ -70,8 +70,8 @@ The native app still targets the development API. Use mobile web for invitations
 
 [Open practice](https://howieszn-preview.onrender.com/practice) or choose **Practice draft** on **League home**. Commissioners and invited managers can both play. Managers should use the browser where they joined.
 
-1. **My seats** uses the saved draft order. Expand **All six rounds** to see your team numbers and picks. For a quick draft, choose **One team** and seat 16 for back-to-back picks at 1.16 and 2.01. Choose **Four teams** for 24 picks across six rounds.
-2. Tap a player to review and confirm a pick. Simulated opponents draft between your turns. **Autopick** uses the team's first eligible queued player, then the best eligible draft rank.
+1. **My seats** uses the saved draft order. Expand **All six rounds** to see your team numbers and picks. For a quick draft, choose **One team** and seat 16 for back-to-back picks at 1.16 and 2.01. Choose **Four teams** for 24 picks across six rounds. Try **Draft pool** to queue for all four teams together, then **Finish draft → Finish practice → Arrange teams** to swap and save a private split.
+2. Tap a player to review and confirm a pick. Simulated opponents draft between your turns. **Autopick** uses the first eligible player in the active queue, then the best eligible draft rank.
 3. Use **Undo pick** to try another strategy or **Finish draft** to see your lineup and the full board. **Draft again** varies the opponents' choices.
 
 To test an unsaved order as commissioner, open [Draft order](https://howieszn-preview.onrender.com/setup/order). Highlight a manager and tap **Practice as** beneath the seat grid. Review the seats, start practice and expand **My picks**. Use **Back to setup** to return to your edits. If you already have a practice draft, starting a different one requires confirmation.
@@ -86,11 +86,11 @@ Practice leaves the shared league untouched. To continue, use **Resume practice*
 4. Use **Local replay controls** to play the sample round. **Matchups** explains points and pending facts; settling a replay requires a recorded reason.
 5. Review the post-win roster receipt. Both lineups lock when their matchup settles. Settle the remaining fixtures and advance to edit the next lineup. **My teams** shows the expanded roster, while **Draft room** keeps the original picks. Historical receipts remain intact after later elimination.
 
-The default splits sixteen teams among four managers. Each team drafts individually. Commissioners can choose a team bench or a shared manager bench. Drafting directly into a manager pool remains future work.
+The default splits sixteen teams among four managers. Team bench (default) and Shared manager bench both draft by team. Commissioners can also choose **Set Up → Rosters & Draft → Draft pool → Review → Save setup** before the draft starts. Each manager keeps every seat and drafts into one pool with one private queue. [Arrange teams](docs/product/16-nfl-leagues.md#draft-pool) until the first Wild Card kickoff. Then manage each team and its bench separately.
 
 ## Try a timed draft
 
-In **Draft room**, the commissioner can set **Pick clock** to 30, 60, 90 or 120 seconds before starting or while paused. New NFL leagues default to **90 seconds** and demo leagues default to **Off**. To test, queue an eligible player for the team on the clock and let its timer expire. The server picks from that team's queue first, then by eligible rank. It keeps drafting even with every browser closed. Pause before leaving if you want to keep the turn open.
+In **Draft room**, the commissioner can set **Pick clock** to 30, 60, 90 or 120 seconds before starting or while paused. New NFL leagues default to **90 seconds** and demo leagues default to **Off**. To test, queue an eligible player for the team on the clock and let its timer expire. The server picks from the active queue first, then by eligible rank. It keeps drafting even with every browser closed. Pause before leaving if you want to keep the turn open.
 
 Pausing saves the remaining time. Selecting a different limit gives the current turn the full new interval. Turn the clock off while paused and resume to use manual replay controls. Completed drafts stay intact.
 

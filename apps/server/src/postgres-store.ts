@@ -335,10 +335,10 @@ export class PostgresLeagueStore {
       [state.revision, JSON.stringify(state), this.leagueId, state.revision - 1]);
     if (update.rowCount !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
     await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`,
-      [this.leagueId, state.revision, type, publicSummary(type), now]);
+      [this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination), now]);
   }
 
-  async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string): Promise<CommandResult> {
+  async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string, checkSchedule?: () => void): Promise<CommandResult> {
     const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
     const key = receiptKey(actorId, request.commandId);
     return this.write(async (client, current) => {
@@ -357,6 +357,7 @@ export class PostgresLeagueStore {
         return { envelope: { ...envelope, duplicate: true, committedRevision: integer(previous.revision) }, changed: false };
       }
       if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
+      checkSchedule?.();
       const commandTime = this.now();
       const next = applyCommand(current, request.command, { actorId, now: commandTime });
       if (next.managers.length !== current.managers.length) {

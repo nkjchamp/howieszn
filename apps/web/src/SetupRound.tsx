@@ -24,7 +24,10 @@ function replay(rules: LeagueRules, managerCount: ManagerCount, draftOrder: stri
   const remaining = fixture.players.filter(player => !featured.has(player.id)).map(player => player.id);
   fixture.teams.forEach((team, index) => { fixture.draft.queues[team.id] = queues[index] ?? remaining; });
 
-  let state = applyCommand(fixture, { type: 'rules.update', rules }, context);
+  // This example starts after managers have split their pools. Draft the two
+  // fixed lineups directly so the scoring comparison stays identical in all modes.
+  const exampleRules = rules.draftDestination === 'pool' ? { ...rules, draftDestination: 'team' as const } : rules;
+  let state = applyCommand(fixture, { type: 'rules.update', rules: exampleRules }, context);
   for (const type of ['draft.start', 'fixture.draftRemaining', 'fixture.playRound'] as const) {
     state = applyCommand(state, { type }, context);
   }

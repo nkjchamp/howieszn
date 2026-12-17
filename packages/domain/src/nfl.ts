@@ -1,3 +1,4 @@
+import { draftPool } from './pool.ts';
 import { fixtureSeats, isManagerCount } from './fixtures.ts';
 import { baseScoring, copy } from './scoring.ts';
 import { check, leagueName, POSITIONS, sameData } from './shared.ts';
@@ -109,21 +110,29 @@ export function draftPositionLimits(state: LeagueState, teamId: string): Set<Pos
   const pool = depth(state.players);
   const spare = { WR: pool.WR - 16, RB: pool.RB - 16, TE: pool.TE - 16 };
   let skillSuperflex = pool.WR + pool.RB + pool.TE - 64;
-  let target: ReturnType<typeof depth> | undefined;
-  let targetExtras = 0;
-  for (const team of state.teams) {
-    const roster = depth(team.playerIds.map(id => players.get(id)!));
+  // Reserve one natural starter and one FLEX per team. A pooled manager
+  // may use any of their teams' slots regardless of which seat is up.
+  const pooled = state.rules.draftDestination === 'pool';
+  const groups = pooled
+    ? state.managers.map(manager => {
+      const seats = state.teams.filter(t => t.managerId === manager.id);
+      return { count: seats.length, target: seats.some(t => t.id === teamId), roster: depth(draftPool(state, manager.id)) };
+    })
+    : state.teams.map(t => ({ count: 1, target: t.id === teamId, roster: depth(t.playerIds.map(id => players.get(id)!)) }));
+  let flexFilled = false;
+  for (const group of groups) {
     let extras = 0;
     for (const pos of skillPositions) {
-      const extra = Math.max(0, roster[pos] - 1);
+      const extra = Math.max(0, group.roster[pos] - group.count);
       spare[pos] -= extra;
       extras += extra;
     }
-    if (extras >= 2) skillSuperflex--;
-    if (team.id === teamId) { target = roster; targetExtras = extras; }
+    skillSuperflex -= Math.max(0, extras - group.count);
+    if (group.target) flexFilled = extras >= group.count;
   }
+  const target = groups.find(group => group.target);
   for (const pos of skillPositions) {
-    if (target?.[pos] && (spare[pos] <= 0 || (targetExtras === 1 && skillSuperflex <= 0))) blocked.add(pos);
+    if (target && target.roster[pos] >= target.count && (spare[pos] <= 0 || (flexFilled && skillSuperflex <= 0))) blocked.add(pos);
   }
   return blocked;
 }

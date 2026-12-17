@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  canUndoPractice, playPractice, restorePractice, savePractice, startPractice, undoPractice,
+  canUndoPractice, draftQueueKey, playPractice, restorePractice, savePractice, startPractice, undoPractice,
   type Command, type LeagueState, type PracticeDraft, type PracticeLayout, type PracticeOrder,
 } from '@howieszn/domain';
 import { ArrowLeft, RotateCcw, Undo2 } from 'lucide-react';
@@ -116,7 +116,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
       if (!finish) {
         const pick = current.current?.state.draft.picks[draft.state.draft.picks.length];
         const player = draft.state.players.find(item => item.id === pick?.playerId);
-        const queued = pick && player && draft.state.draft.queues[pick.teamId]?.includes(player.id);
+        const queued = pick && player && draft.state.draft.queues[draftQueueKey(draft.state, pick.teamId)]?.includes(player.id);
         setNotice(player ? player.name + (queued ? ' selected from your queue.' : ' selected by rank.') : 'No eligible player remained. The team passed.');
       }
     } catch { /* send displays the reason */ }
@@ -128,7 +128,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
   const backLabel = proposal ? 'Back to setup' : 'Back to league';
   if (!draft) return <main>
     {warning}{alert}
-    <PracticeSetup nfl={field} onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
+    <PracticeSetup nfl={field} leaguePooled={league?.rules.draftDestination === 'pool'} onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
     {replacement && <Modal title="Replace your practice draft?" onClose={() => setReplacement(null)}>
       <div className="modal-body">This tab already has a practice draft. Starting a new one clears its picks and queues. Your league stays unchanged.</div>
       <div className="modal-actions">
@@ -140,11 +140,12 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
 
   const { config, state, viewerId } = draft;
   const complete = state.draft.status === 'complete';
+  const pooled = state.rules.draftDestination === 'pool';
   const actions = <div className="practice-controls">
     <Button disabled={!canUndoPractice(draft)} onClick={() => {
       update(undoPractice(draft));
       setNotice('Restored the previous turn and queues.');
-    }}><Undo2 size={15} aria-hidden="true" />{complete && draft.inputs.at(-1)?.type === 'fixture.draftRemaining' ? 'Undo finish' : 'Undo pick'}</Button>
+    }}><Undo2 size={15} aria-hidden="true" />{complete && draft.inputs.some(input => input.type === 'fixture.draftRemaining') ? 'Undo finish' : 'Undo pick'}</Button>
     {!complete && <>
       <Button onClick={() => void autopick()}>Autopick</Button>
       <Button onClick={() => setConfirm('finish')}>Finish draft</Button>
@@ -163,7 +164,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
     {storageFailed && <div className="practice-live" role="alert">Tab storage is unavailable. Leaving this page will clear practice.</div>}
     {alert}
     <main className="app-main app-main-draft">
-      {complete && <PracticeRecap state={state} viewerId={viewerId}
+      {complete && <PracticeRecap state={state} viewerId={viewerId} send={send}
         onReplay={() => start(config)} onNew={proposal ? onBack : () => update(null)} />}
       <div className="practice-result" role="status">{notice || (!complete && 'Autopick follows your queue, then eligible rank.')}</div>
       <div key={config.seed + '-' + state.draft.picks.length}>
@@ -172,8 +173,11 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
     </main>
     {confirm && <Modal title={confirm === 'finish' ? 'Finish this practice draft?' : 'Start over?'} onClose={() => setConfirm(null)}>
       <div className="modal-body">
-        {confirm === 'finish' ? 'Autopick will fill your remaining slots from each team’s queue, then by eligible rank. You can undo this step from the recap.'
-          : 'This clears the practice picks and queues in this tab. Your league stays unchanged.'}
+        {confirm === 'restart'
+          ? 'This clears the practice picks and queues in this tab. Your league stays unchanged.'
+          : pooled
+            ? 'Autopick will use your queue, then rank. You can rearrange your teams or undo from the recap.'
+            : 'Autopick will fill your remaining slots from each team’s queue, then by eligible rank. You can undo this step from the recap.'}
       </div>
       <div className="modal-actions">
         <Button onClick={() => setConfirm(null)}>Cancel</Button>

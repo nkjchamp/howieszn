@@ -432,3 +432,47 @@
   .dr-room .player-table th, .dr-room .player-table td { padding-inline: 3px; }
   .dr-queue-list .queue-row { gap: 3px; }
 }
+
+/* One queue belongs to the manager, regardless of the pool on display. */
+.dr-shared-guide { padding: var(--space-lg) 0; border-bottom: 1px solid var(--line); }
+.dr-shared-guide h3 { color: var(--green); font-size: 15px; }
+.dr-shared-guide p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.dr-sidebar .dr-shared-pool { flex: 1.5 1 230px; }
+.dr-shared-header {
+  display: flex; align-items: center; gap: var(--space-sm); justify-content: space-between;
+  padding: 8px 12px; border-bottom: 1px solid var(--line);
+}
+.dr-shared-header select {
+  width: 100%; min-width: 0; min-height: 38px; padding: 5px 6px;
+  font-size: 13px; color: var(--green); font-weight: 650; background-color: var(--white);
+}
+.dr-shared-header strong { color: var(--muted); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.dr-needs { padding: 10px 12px; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); }
+.dr-needs h3 { font-size: 12px; font-weight: 600; margin-bottom: 7px; }
+.dr-needs dl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; }
+.dr-needs dl > div { display: grid; justify-items: center; gap: 3px; border-radius: 5px; padding: 5px 0; background: var(--soft); }
+.dr-needs dt { color: var(--green); font-size: 10px; font-weight: 650; }
+.dr-needs dd { display: grid; place-items: center; margin: 0; height: 18px; font: 700 18px/1 var(--display); }
+.dr-needs dd svg { color: var(--green); }
+.dr-shared-pool .empty-state { padding: 14px; font-size: 12px; }
+.dr-shared-player {
+  width: 100%; padding: 7px 12px; text-align: left; min-height: 38px;
+  display: flex; align-items: center; gap: 7px;
+  background: var(--white); color: var(--ink); border: 0;
+}
+.dr-shared-player + .dr-shared-player { border-top: 1px solid var(--line); }
+button.dr-shared-player:hover { background: var(--paper); }
+.dr-room .dr-shared-player:focus-visible { outline-offset: -2px; }
+.dr-shared-player b { flex: 1; overflow-wrap: anywhere; font-size: 12px; font-weight: 630; }
+.dr-shared-player span:first-child, .dr-shared-player small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dr-shared-player span:first-child { min-width: 3.5ch; }
+.dr-shared-player small { min-width: 3.5ch; text-align: right; }
+.dr-room[data-status=complete][data-pooled=true] .dr-mobile-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dr-room[data-status=complete][data-pooled=true] .dr-pool-tools { padding-bottom: var(--space-md); }
+@media (max-width: 900px) {
+  .dr-sidebar .dr-shared-pool { flex: auto; }
+  .dr-shared-header select { font-size: 16px; min-height: 44px; }
+  .dr-shared-player { min-height: 48px; gap: var(--space-sm); }
+  .dr-shared-player b { font-size: 14px; }
+  .dr-shared-player small, .dr-shared-player span:first-child { font-size: 12px; }
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownUp, Check, ChevronDown, LockKeyhole } from 'lucide-react';
-import { SLOTS, draftTeamIdAt, nflAlive } from '@howieszn/domain';
+import { SLOTS, canArrangePool, draftTeamIdAt, nflAlive } from '@howieszn/domain';
 import type { LeagueState, Player, Slot, Team } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { planLineup } from './lineupPlan';
@@ -83,7 +83,9 @@ export function LineupGuide({ state, team, now, writable, apply }: {
     <div>
       <strong>{6 - missing.length} of 6 starters in play</strong>
       <p>{missing.map(slot => slot + ' · ' + explanation(slot)).join(' / ')}</p>
-      {!plan && <p>No eligible replacements available right now.</p>}
+      {!plan && <p>{state.managers.length < 16 && canArrangePool(state, team.managerId, now)
+        ? 'Use Arrange teams to swap players across your rosters.'
+        : 'No eligible replacements available right now.'}</p>}
     </div>
     {plan && <Button onClick={() => setReview(plan)}><ArrowDownUp aria-hidden="true" size={16} />Review swaps</Button>}
     {review && <Modal title="Review lineup swaps" onClose={() => setReview(null)}>

@@ -55,8 +55,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: 20px;
-  padding: 23px var(--setup-inset) 20px;
+  gap: 17px;
+  padding: 20px var(--setup-inset);
 }
 .practice-card fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 .practice-card legend, .practice-seats > label, .practice-card h2 {
@@ -76,6 +76,7 @@
   position: relative;
   align-items: center;
   align-content: center;
+  min-height: 44px;
   text-align: center;
   gap: 2px;
   padding: 10px 2px;
@@ -104,6 +105,9 @@
 .practice-team-options label:hover { border-color: var(--green); }
 .practice-team-options strong { font-size: 14px; font-weight: 700; }
 .practice-team-options span { color: var(--muted); font-size: 12px; }
+.practice-destination .practice-team-options label { padding-block: 8px; }
+.practice-destination p { color: var(--muted); font-size: 13px; text-wrap: pretty; }
+.practice-destination .practice-team-options + p { margin-top: 6px; }
 .practice-seats > div { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; gap: 8px; }
 .practice-seats .button { min-height: 46px; padding-inline: 0; color: var(--green); }
 .practice-seats select.hz-select {

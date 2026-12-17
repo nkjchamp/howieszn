@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-17.1 · Draft one pool, then build your teams
+
+Commissioners can choose Draft pool under Set Up → Rosters & Draft. In a four-manager league, you make 24 picks with one private queue, then arrange four teams of six. Team bench and Shared manager bench are still available.
+
+**Try it** In Practice, choose Four teams and Draft pool. Tap Start practice, then Finish draft and Finish practice. Open Arrange teams, tap a player, swap with another team and save. Refresh to check your new rosters.
+
+**Good to know** Every team gets a legal starting lineup automatically. In a league, you can swap until the first Wild Card kickoff. Each team then keeps its own players, bench and anyone it wins in the playoffs.
+
+[Open practice](https://howieszn-preview.onrender.com/practice)
+
+[Three ways to play](../validation/draft-pool/mode.png) · [Practice](../validation/draft-pool/practice.png) · [Making a pick](../validation/draft-pool/pick.png) · [Your pool](../validation/draft-pool/teams-pool.png) · [Suggested teams](../validation/draft-pool/split-desk.png) · [Swapping on a phone](../validation/draft-pool/swap.png)
+
 ## 2026-12-16.1 · A new look from signup to game day
 
 League home shows your next pick across all your teams. The new phone navigation keeps Draft, Teams and Matchups within reach. On desktop, you can compare players, check your queue and watch the clock side by side.

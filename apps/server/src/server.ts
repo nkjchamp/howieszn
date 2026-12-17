@@ -312,10 +312,10 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (request.method === 'GET' && pathname === '/api/events') { json(response, 200, await store.events(cursor(url.searchParams.get('since')))); return; }
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
-        if (input.command.type === 'draft.start' && room !== rooms.home) {
-          rooms.checkSchedule();
-        }
-        const result = await store.command(input, viewer.id, viewer.sessionHash);
+        // Preserve retries of confirmed saves even if kickoff happens before the reply arrives.
+        const beforeKickoff = input.command.type === 'draft.start' || input.command.type === 'draft.assign';
+        const checkSchedule = beforeKickoff && room !== rooms.home ? rooms.checkSchedule : undefined;
+        const result = await store.command(input, viewer.id, viewer.sessionHash, checkSchedule);
         if (result.changed) {
           clock.schedule(result.envelope.state);
           broadcast(room.id, result.envelope.state.revision);

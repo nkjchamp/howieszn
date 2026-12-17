@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, useReducer, type ReactNode } from 'react';
 import { ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, Trophy, UsersRound } from 'lucide-react';
-import { getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
+import { canArrangePool, poolAssignmentDeadline, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
+import { PoolOverview } from './PoolOverview';
 import { LeagueHub } from './LeagueHub';
 import { Managers } from './Managers';
 import { Button, Panel } from './controls';
@@ -9,7 +10,7 @@ import type { View } from './usePages';
 import './home.css';
 
 type HomeProps = {
-  state: LeagueState; viewerId: string; commissioner: boolean;
+  state: LeagueState; viewerId: string; commissioner: boolean; serverOffsetMs: number;
   inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
   navigate: (view: View) => void; onTeam: (id: string) => void;
 };
@@ -18,37 +19,51 @@ const count = (value: number, unit: string) => value + ' ' + unit + (value === 1
 
 type PersonalHome = HomeProps & { mine: Team[]; picks: ReturnType<typeof homePicks> };
 
-function LeagueMoment({ state, viewerId, navigate, practiceAction, mine, picks }: PersonalHome) {
+function LeagueMoment({ state, viewerId, navigate, onTeam, serverOffsetMs, practiceAction, mine, picks }: PersonalHome) {
   const { phase, draft } = state;
   const lobby = phase === 'setup';
   const drafting = phase === 'draft';
   const picking = drafting ? getCurrentDraftTeam(state) : null;
   const yourTurn = picking?.managerId === viewerId;
   const next = picks.next;
+  const pooled = state.rules.draftDestination === 'pool';
+  const now = Date.now() + serverOffsetMs;
+  const [, tick] = useReducer(n => n + 1, 0);
+  const review = pooled && mine.length > 1 && !draft.arrangedBy?.includes(viewerId) && canArrangePool(state, viewerId, now);
+  const deadline = review ? poolAssignmentDeadline(state) : null;
+  useEffect(() => {
+    if (deadline === null) return;
+    const timer = window.setTimeout(tick, Math.min(86400000, Math.max(0, deadline - now)));
+    return () => window.clearTimeout(timer);
+  }, [deadline, now]);
+  const pickingName = pooled ? state.managers.find(m => m.id === picking?.managerId)?.name : picking?.name;
   const alive = mine.filter(team => team.eliminatedRound === null);
   const championId = state.matchups.find(matchup => matchup.round === 4)?.winnerTeamId;
   const champion = state.teams.find(team => team.id === championId);
-  const title = lobby ? <>Your first pick <em>{next}</em></>
+  const title = review ? 'Review your teams' : lobby ? <>Your first pick <em>{next}</em></>
     : drafting ? draft.status === 'paused' ? 'Draft paused' : yourTurn ? 'You’re on the clock' : next ? <>You’re up at <em>{next}</em></> : 'Your picks are in'
     : phase === 'archived' ? champion?.name : rounds[state.round - 1];
-  const caption = lobby ? count(mine.length, 'team') + ' · ' + mine.length * 6 + ' picks · 6 rounds'
-    : drafting ? [picking?.name, 'Pick ' + pickLabel(draft.picks.length), draft.picks.length + ' of 96 complete'].filter(Boolean).join(' · ')
+  const caption = review ? mine.length + ' teams of six. Swap players before kickoff.'
+    : lobby && pooled ? mine.length * 6 + ' picks · One pool · ' + count(mine.length, 'team')
+    : lobby ? count(mine.length, 'team') + ' · ' + mine.length * 6 + ' picks · 6 rounds'
+    : drafting ? [pickingName, 'Pick ' + pickLabel(draft.picks.length), draft.picks.length + ' of 96 complete'].filter(Boolean).join(' · ')
     : phase === 'archived' ? 'Super Bowl winner · Season complete'
     : alive.length ? alive.length + ' of your ' + count(mine.length, 'team') + ' still in contention' : 'Your teams are out. Follow the rest of the bracket.';
   const Icon = lobby ? ListOrdered : drafting ? Radio : Trophy;
   return <section className="league-moment">
     <div className="moment-heading">
       <div className="moment-kicker"><Icon size={17} aria-hidden="true" />
-        {lobby ? 'Snake draft' : drafting ? 'Draft room' : phase === 'archived' ? 'League champion' : 'Playoffs'}
+        {review ? 'Draft complete' : pooled && lobby ? 'Draft pool' : lobby ? 'Snake draft' : drafting ? 'Draft room' : phase === 'archived' ? 'League champion' : 'Playoffs'}
       </div>
       <h2>{title}</h2>
       <p>{caption}</p>
     </div>
     <div className="home-actions">
-      <Button variant="accent" onClick={() => navigate(lobby || drafting ? 'draft' : 'matchups')}>
-        {lobby ? 'Open draft lobby' : drafting ? 'Enter draft room' : 'See matchups'} <ArrowRight size={17} aria-hidden="true" />
+      <Button variant="accent" onClick={() => review ? onTeam(mine[0].id) : navigate(lobby || drafting ? 'draft' : 'matchups')}>
+        {review ? 'Review teams' : lobby ? 'Open draft lobby' : drafting ? 'Enter draft room' : 'See matchups'} <ArrowRight size={17} aria-hidden="true" />
       </Button>
-      {lobby ? practiceAction : <Button className="moment-secondary" onClick={() => navigate('teams')}>View rosters</Button>}
+      {lobby ? practiceAction : <Button className="moment-secondary" onClick={() => review ? navigate('matchups') : onTeam(mine[0]?.id ?? '')}>
+        {review ? 'See matchups' : drafting && pooled ? 'View pool' : 'View rosters'}</Button>}
     </div>
   </section>;
 }
@@ -122,7 +137,9 @@ export function Home(props: HomeProps) {
     <LeagueMoment {...props} mine={mine} picks={picks} />
     {commissioner && active && <Managers autoOpen={inviting} state={state} />}
     <div className="home-columns">
-      <YourTeams {...props} mine={mine} picks={picks} />
+      {state.rules.draftDestination === 'pool' && state.draft.status !== 'complete'
+        ? <PoolOverview state={state} viewerId={viewerId} openPool={() => props.onTeam(mine[0]?.id ?? '')} />
+        : <YourTeams {...props} mine={mine} picks={picks} />}
       <aside>
         <Details {...props} />
         {state.audit.length > 0 && <Panel title="League activity">

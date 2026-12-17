@@ -12,6 +12,7 @@ type Props = { storageKey: string; onGo: (path: Destination) => void };
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/draft-pool/{mode,practice,pick,teams-pool,split-desk,swap}.png',
   '../../../docs/validation/web-design/{league,league-desktop,settings,join,draft-desktop,pick-mobile,score}.png',
   '../../../docs/validation/group-invites/{host,join,filled,full}.png',
   '../../../docs/validation/lineup-swaps/{teams,swaps}.png',

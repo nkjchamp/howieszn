@@ -1,5 +1,5 @@
 import type { Command, LeagueRules, Position, StatKey } from '@howieszn/domain';
-import { DRAFT_CLOCK_SECONDS } from '@howieszn/domain';
+import { DRAFT_CLOCK_SECONDS, SLOTS } from '@howieszn/domain';
 
 export class RequestError extends Error {
   status: number;
@@ -11,7 +11,7 @@ export class RequestError extends Error {
 }
 
 const positions = new Set<Position>(['QB', 'RB', 'WR', 'TE', 'K', 'DEF']);
-const slots = new Set(['SFLEX', 'WR', 'RB', 'TE', 'DEF/K', 'FLEX']);
+const slots = new Set<string>(SLOTS);
 const statKeys = new Set<StatKey>(['passingYards', 'passingTouchdowns', 'interceptions', 'rushingYards', 'rushingTouchdowns', 'receptions', 'receivingYards', 'receivingTouchdowns', 'fumblesLost', 'extraPoints', 'fieldGoals', 'sacks', 'defensiveInterceptions', 'defensiveTouchdowns', 'nflTeamWins']);
 const unsafe = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -69,7 +69,11 @@ function scoringMap(value: unknown, all: boolean): void {
   }
 }
 function validateRules(value: unknown): asserts value is LeagueRules {
-  const rules = object(value, 'Rules'); keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring']);
+  const rules = object(value, 'Rules');
+  keys(rules, ['ownership', 'benchAllocation', 'assignmentLock', 'fractionalYardage', 'correctionWindowHours', 'scoring'], ['draftDestination']);
+  if (Object.hasOwn(rules, 'draftDestination') && rules.draftDestination !== 'team' && rules.draftDestination !== 'pool') {
+    invalid('Choose whether to draft by team or into one pool per manager.');
+  }
   if (!['team', 'manager'].includes(rules.ownership as string)) invalid('Unsupported ownership mode.');
   if (!['team', 'manager'].includes(rules.benchAllocation as string)) invalid('Unsupported bench allocation.');
   if (!['round-start', 'player-kickoff'].includes(rules.assignmentLock as string)) invalid('Unsupported assignment lock.');
@@ -118,6 +122,23 @@ export function validateCommandRequest(value: unknown): CommandRequest {
     case 'draft.queue':
       keys(command, ['type', 'teamId', 'playerIds']); string(command.teamId, 'teamId'); strings(command.playerIds, 'playerIds');
       if (new Set(command.playerIds).size !== command.playerIds.length) invalid('Queue players must be unique.'); break;
+    case 'draft.assign': {
+      keys(command, ['type', 'rosters']);
+      const teams = Object.entries(object(command.rosters, 'Team rosters'));
+      // The league decides the exact team IDs and number of rosters under its write lock.
+      if (!teams.length || teams.length > 8) invalid('Send the roster for each of your teams.');
+      const assigned = new Set<string>();
+      for (const [teamId, ids] of teams) {
+        string(teamId, 'Team ID');
+        strings(ids, 'Roster players', SLOTS.length);
+        if (ids.length !== SLOTS.length) invalid('Assign six players to each team.');
+        for (const id of ids) {
+          if (assigned.has(id)) invalid('Assign each player only once.');
+          assigned.add(id);
+        }
+      }
+      break;
+    }
     case 'lineup.set': {
       keys(command, ['type', 'teamId', 'lineup']); string(command.teamId, 'teamId');
       const lineup = object(command.lineup, 'Lineup');

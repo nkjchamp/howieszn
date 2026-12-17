@@ -36,7 +36,8 @@ export interface LeagueStorage {
   openLeague?(id: string): Awaitable<LeagueStorage | null>;
   load(): Awaitable<LeagueState>;
   envelope(state?: LeagueState, actorId?: string): Awaitable<LeagueEnvelope>;
-  command(request: CommandRequest, actorId?: string, sessionHash?: string): Awaitable<CommandResult>;
+  /** Check the latest NFL schedule only for new writes, after the receipt lookup. */
+  command(request: CommandRequest, actorId?: string, sessionHash?: string, checkSchedule?: () => void): Awaitable<CommandResult>;
   createCommissionerSession?(sessionHash: string, expiresAt: number): Awaitable<void>;
   commissionerSessionExpiry?(sessionHash: string): Awaitable<number | null>;
   endCommissionerSession?(sessionHash: string): Awaitable<void>;

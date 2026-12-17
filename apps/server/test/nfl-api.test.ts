@@ -47,7 +47,7 @@ function cookie(response: Response) {
   return value.split(';')[0];
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, clock = () => now) {
   const dir = await mkdtemp(join(tmpdir(), 'howieszn-nfl-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const staticDir = join(dir, 'web');
@@ -64,7 +64,7 @@ async function fixture(t: TestContext) {
       fetchScores: () => nextScores,
     };
     const app = createServer({
-      dbPath: join(dir, 'leagues.sqlite'), host: '127.0.0.1', port: 0, now: () => now,
+      dbPath: join(dir, 'leagues.sqlite'), host: '127.0.0.1', port: 0, now: clock,
       preview: { username, password, staticDir, allowedOrigins: [Origin] }, nfl,
     });
     t.after(() => app.close());
@@ -277,6 +277,91 @@ test('draft permissions, custom order and private changes survive restart withou
   const unaffected = nextFrame(second.ws);
   assert.equal((await restarted.command(b, friendB, 1, { ...queue, playerIds: [] })).status, 200);
   assert.deepEqual(await unaffected, { type: 'changed', revision: 2 });
+});
+
+test('a pooled draft shares one queue across a manager’s seats and saves the whole split before kickoff', async t => {
+  let time = now;
+  const f = await fixture(t, () => time);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const friend = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const { state } = await f.read(admin, id);
+  const setup = {
+    type: 'league.configure', name: state.name, managerCount: 2, seconds: 0,
+    rules: { ...state.rules, draftDestination: 'pool' },
+  };
+  assert.equal((await f.command(id, friend, 0, setup)).status, 403);
+  assert.equal((await f.command(id, admin, 0, setup)).status, 200);
+
+  // Queue a player from the last seat and use that queue at the first owned turn.
+  const queue = { type: 'draft.queue', teamId: 'jordan-8', playerIds: [qb.id] };
+  assert.equal((await f.command(id, friend, 1, queue)).status, 200);
+  const history = await (await f.get('/api/events' + query(id) + '&since=1', admin)).json() as { events: { summary: string }[] };
+  assert.equal(history.events[0].summary, 'A private draft pool queue was updated.');
+  const denied = await f.command(id, admin, 2, queue);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json() as LeagueEnvelope).state.draft.queues['jordan-1'], undefined);
+  const hostView = await f.connect(id, admin, 2);
+  const managerView = await f.connect(id, friend, 2);
+  assert.equal(hostView.snapshot.state.draft.queues['jordan-1'], undefined);
+  assert.deepEqual(managerView.snapshot.state.draft.queues['jordan-1'], [qb.id]);
+  hostView.ws.close();
+  managerView.ws.close();
+
+  assert.equal((await f.command(id, admin, 2, { type: 'draft.start' })).status, 200);
+  for (let index = 0; index < 96; index++) {
+    const response = await f.command(id, admin, 3 + index, { type: 'draft.autopick' });
+    assert.equal(response.status, 200, 'Pick ' + (index + 1));
+    if (index === 1) {
+      const { state: current } = await response.json() as LeagueEnvelope;
+      assert.equal(current.draft.picks[1].teamId, 'jordan-1');
+      assert.equal(current.draft.picks[1].playerId, qb.id);
+      assert.ok(current.teams.every(team => !team.playerIds.length));
+    } else await response.arrayBuffer();
+  }
+  const { state: drafted } = await f.read(friend);
+  const mine = drafted.teams.filter(team => team.managerId === 'jordan');
+  const rosters = Object.fromEntries(mine.map(team => [team.id, team.playerIds]));
+  const [a, b] = mine.map(team => team.id);
+  [rosters[a], rosters[b]] = [rosters[b], rosters[a]];
+  const command = { type: 'draft.assign', rosters };
+  assert.equal((await f.command(id, admin, 99, command)).status, 403);
+  assert.equal((await f.command(id, friend, 98, command)).status, 409);
+  const wrongPlayer = { ...rosters, [a]: [drafted.teams[0].playerIds[0], ...rosters[a].slice(1)] };
+  assert.equal((await f.command(id, friend, 99, { ...command, rosters: wrongPlayer })).status, 400);
+  const incomplete = Object.fromEntries(Object.entries(rosters).slice(1));
+  assert.equal((await f.command(id, friend, 99, { ...command, rosters: incomplete })).status, 400);
+  assert.deepEqual((await f.read(friend)).state, drafted);
+
+  const save = () => f.post('/api/commands' + query(id), friend, { commandId: 'my-split', expectedRevision: 99, command });
+  const response = await save();
+  assert.equal(response.status, 200);
+  const { state: saved } = await response.json() as LeagueEnvelope;
+  assert.equal(saved.revision, 100);
+  assert.equal(saved.audit.at(-1)?.actorId, 'jordan');
+  for (const team of saved.teams) {
+    if (team.managerId === 'jordan') {
+      assert.deepEqual(new Set(team.playerIds), new Set(rosters[team.id]));
+      assert.deepEqual(new Set(Object.values(team.lineup)), new Set(rosters[team.id]));
+    } else assert.deepEqual(team, drafted.teams.find(t => t.id === team.id));
+  }
+  assert.deepEqual(saved.draft.picks, drafted.draft.picks);
+
+  // A missing board on Wild Card day must stop new writes but allow receipt recovery.
+  time = Date.UTC(2027, 0, 16, 5);
+  const pending = await f.command(id, friend, 100, command);
+  assert.equal(pending.status, 503);
+  assert.equal((await pending.json() as { error: { code: string } }).error.code, 'SCHEDULE_PENDING');
+  assert.equal((await (await save()).json() as { duplicate: boolean }).duplicate, true);
+  const watching = await f.connect(id, friend, 100);
+  const updated = nextFrame(watching.ws);
+  f.release({ games: [{ ...game, startsAt: time }], stats: [fact] });
+  assert.deepEqual(await updated, { type: 'changed', revision: 101 });
+  const late = await f.command(id, friend, 101, command);
+  assert.equal(late.status, 409);
+  assert.equal((await late.json() as { error: { code: string } }).error.code, 'SEASON_STARTED');
+  assert.equal((await (await save()).json() as { duplicate: boolean }).duplicate, true);
+  assert.deepEqual((await f.read(friend)).state.draft.assignments, saved.draft.assignments);
 });
 
 test('two managers draft 96 players and both see playoff stats, scoring overrides and the corrected final after restart', async t => {

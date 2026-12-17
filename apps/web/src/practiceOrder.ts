@@ -4,6 +4,7 @@ import type { Seating } from './draftOrderModel.ts';
 export interface ProposedPractice {
   order: PracticeOrder;
   managerName: string;
+  pooled?: boolean;
 }
 
 // Pass only numeric positions to the simulator. A team's number follows its

@@ -19,6 +19,7 @@
 .order-highlight span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .order-highlight span strong { color: var(--green); }
 .order-instructions, .order-note, .order-summary p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.order-pool { margin-top: 5px; }
 .order-instructions { min-height: 44px; margin-block: 2px; }
 .order-instructions .link-button { font-size: 13px; min-height: 44px; }
 .order-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; }

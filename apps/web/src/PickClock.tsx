@@ -5,10 +5,11 @@ interface SettingsProps {
   seconds: DraftClockSeconds;
   paused: boolean;
   writable: boolean;
+  pooled?: boolean;
   onChange?: (seconds: DraftClockSeconds) => void;
 }
 
-export function PickClockSettings({ seconds, paused, writable, onChange }: SettingsProps) {
+export function PickClockSettings({ seconds, paused, writable, pooled, onChange }: SettingsProps) {
   return <div className="dr-clock-settings">
     <div className="dr-clock-choice">
       {onChange ? <>
@@ -25,7 +26,7 @@ export function PickClockSettings({ seconds, paused, writable, onChange }: Setti
     </div>
     <div id="pick-clock-help">
       {paused && onChange && <p><strong>Changing the limit resets this pick.</strong> Resume without changes to keep the remaining time.</p>}
-      {Boolean(seconds) && <p>At zero, autopick uses the first eligible player in the team’s queue, then draft rank. The clock keeps running when you leave.</p>}
+      {Boolean(seconds) && <p>At zero, autopick uses the first eligible player in the {pooled ? 'manager’s' : 'team’s'} queue, then draft rank. The clock keeps running when you leave.</p>}
     </div>
   </div>;
 }

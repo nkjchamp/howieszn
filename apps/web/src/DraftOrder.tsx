@@ -8,9 +8,9 @@ import './draft-order.css';
 
 const seatList = (row: ManagerSeats) => row.seats.map(seat => seat.number).join(', ');
 const teamLabel = (seat: Seat) => seat.team.name.replace(seat.manager.name + ' · ', '');
-const seatText = (seat: Seat) => 'Seat ' + seat.number + ' · ' + seat.team.name;
+const seatText = (seat: Seat, pooled: boolean) => 'Seat ' + seat.number + ' · ' + (pooled ? seat.manager.name : seat.team.name);
 
-export function DraftOrderSummary({ seating, viewerId }: { seating: Seating; viewerId?: string }) {
+export function DraftOrderSummary({ seating, viewerId, pooled = false }: { seating: Seating; viewerId?: string; pooled?: boolean }) {
   const { groups, seats, issue } = describeOrder(seating);
   if (issue) return <p role="alert" className="su-warning">{issue}</p>;
   return <div className="order-summary">
@@ -19,8 +19,8 @@ export function DraftOrderSummary({ seating, viewerId }: { seating: Seating; vie
       <span>{seatList(row)}</span>
     </li>)}</ul>
     <details>
-      <summary>All 16 teams by seat</summary>
-      <ol>{seats.map(seat => <li key={seat.number}><span>{seat.number}</span>{seat.team.name}</li>)}</ol>
+      <summary>{pooled ? 'Managers by draft seat' : 'All 16 teams by seat'}</summary>
+      <ol>{seats.map(seat => <li key={seat.number}><span>{seat.number}</span>{pooled ? seat.manager.name : seat.team.name}</li>)}</ol>
     </details>
     <p>Round 2 starts at seat 16. The order reverses each round.</p>
   </div>;
@@ -28,13 +28,14 @@ export function DraftOrderSummary({ seating, viewerId }: { seating: Seating; vie
 
 interface OrderProps {
   seating: Seating;
+  pooled: boolean;
   onChange: (order: string[]) => void;
   onPractice: (plan: ProposedPractice) => void;
 }
 
 // All edits operate on a complete permutation, so there is never an empty
 // seat to fill later or a second claim on an occupied seat.
-export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) {
+export function DraftOrderEditor({ seating, onChange, onPractice, pooled }: OrderProps) {
   const { teams, managers, order } = seating;
   const { issue, seats, groups } = describeOrder(seating);
   const [byManager, setByManager] = useState(false);
@@ -70,6 +71,8 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
       setHighlight(seat.manager.id);
     } else if (first.number === seat.number) {
       setFirst(null);
+    } else if (pooled && first.manager.id === seat.manager.id) {
+      setMessage('Choose a seat held by a different manager.');
     } else {
       update(swapSeats(order, first.number, seat.number), 'Swapped seats ' + first.number + ' and ' + seat.number + '.');
     }
@@ -90,11 +93,12 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
   </div>;
 
   const plan = practiceOrder(seating, selected.manager.id);
-  return <div className="order-editor" onKeyDown={event => { if (event.key === 'Escape') setFirst(null); }}>
+  return <div className="order-editor" onKeyDown={event => { if (event.key === 'Escape' && first) { setFirst(null); setMessage(''); } }}>
     <div className="order-heading">
       <h2>Draft order</h2>
       <span><Check aria-hidden="true" size={15} />16 of 16 filled</span>
     </div>
+    {pooled && managers.length < 16 && <p className="order-note order-pool">Seats determine when managers pick. All their picks go into one pool per manager.</p>}
     <div className="order-controls">
       <div role="group" aria-label="Edit draft order" className="hz-tabs order-tabs">
         <button type="button" className="hz-tab" aria-pressed={!byManager} onClick={() => mode(false)}>Swap seats</button>
@@ -124,18 +128,18 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
       </ol>
     </> : <>
       <div className="order-instructions" role="status">
-        {first ? <><span>Seat {first.number} · Choose a second seat.</span>
-          <button type="button" className="link-button" onClick={() => setFirst(null)}>Cancel</button></>
-          : <span>Select any two seats to swap their teams.</span>}
+        {first ? <><span>Seat {first.number} · {pooled ? 'Choose another manager’s seat.' : 'Choose a second seat.'}</span>
+          <button type="button" className="link-button" onClick={() => { setFirst(null); setMessage(''); }}>Cancel</button></>
+          : <span>{pooled ? 'Select two seats to swap their managers.' : 'Select any two seats to swap their teams.'}</span>}
       </div>
       <div className="order-grid" role="group" aria-label="First-round draft seats">
         {seats.map(seat => <button type="button" key={seat.number} data-seat={seat.number}
-          aria-label={seatText(seat)} aria-pressed={first?.number === seat.number}
+          aria-label={seatText(seat, pooled)} aria-pressed={first?.number === seat.number}
           className={seat.manager.id === selected.manager.id ? 'highlighted' : ''}
           onClick={() => pick(seat)}>
           <b>{seat.number}</b>
           <strong>{seat.manager.name}</strong>
-          {teamLabel(seat) !== seat.manager.name && <span>{teamLabel(seat)}</span>}
+          {!pooled && teamLabel(seat) !== seat.manager.name && <span>{teamLabel(seat)}</span>}
         </button>)}
       </div>
     </>}
@@ -146,14 +150,14 @@ export function DraftOrderEditor({ seating, onChange, onPractice }: OrderProps) 
         <button type="button" disabled={!custom} onClick={reset}>Reset to default</button>
       </div>
     </div>
-    <PickSchedule seating={seating} managerId={selected.manager.id} label={selected.manager.name + '’s picks'} />
+    <PickSchedule pooled={pooled} seating={seating} managerId={selected.manager.id} label={selected.manager.name + '’s picks'} />
     {plan && <div className="order-rehearsal">
       <Button disabled={!!first}
-        onClick={() => onPractice({ order: plan, managerName: selected.manager.name })}>
+        onClick={() => onPractice({ order: plan, managerName: selected.manager.name, pooled })}>
         Practice as {selected.manager.name} <ArrowRight size={16} aria-hidden="true" />
       </Button>
       <p className="order-note">{first ? 'Finish or cancel your swap first.' : 'Try this order privately before saving.'}</p>
     </div>}
-    <p className="order-note">Each round reverses the order. Teams keep their managers and queues.</p>
+    <p className="order-note">Each round reverses the order. {pooled ? 'Managers keep their own queues.' : 'Teams keep their managers and queues.'}</p>
   </div>;
 }

@@ -313,9 +313,9 @@ export class LeagueStore {
       .run(state.revision, JSON.stringify(state), this.leagueId, state.revision - 1);
     if (update.changes !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
     this.db.prepare('INSERT INTO events (league_id, revision, type, summary, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(this.leagueId, state.revision, type, publicSummary(type), now);
+      .run(this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination), now);
   }
-  command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string): CommandResult {
+  command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string, checkSchedule?: () => void): CommandResult {
     const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
     const key = receiptKey(actorId, request.commandId);
     return this.write(current => {
@@ -332,6 +332,7 @@ export class LeagueStore {
         return { envelope: { ...envelope, duplicate: true, committedRevision: previous.revision }, changed: false };
       }
       if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
+      checkSchedule?.();
       const commandTime = this.now();
       const next = applyCommand(current, request.command, { actorId, now: commandTime });
       // Invitations and sessions can change without advancing the league revision.
@@ -366,11 +367,13 @@ export function addCorrectionDefault(state: LeagueState): boolean {
   return true;
 }
 
-export function publicSummary(type: string): string {
+export function publicSummary(type: string, destination?: LeagueState['rules']['draftDestination']): string {
   const summaries: Record<string, string> = {
     'manager.join': 'A manager joined the league.',
     'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
-    'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.', 'draft.queue': 'A private team queue was updated.',
+    'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.',
+    'draft.queue': destination === 'pool' ? 'A private draft pool queue was updated.' : 'A private team queue was updated.',
+    'draft.assign': 'A manager assigned drafted players to their teams.',
     'draft.clock': 'Pick clock updated.', 'draft.expire': 'Time expired. The server resolved the pick.',
     'draft.close': 'Remaining picks completed at playoff kickoff.',
     'draft.pause': 'Draft paused.', 'draft.resume': 'Draft resumed.', 'draft.autopick': 'Draft autopick confirmed.',

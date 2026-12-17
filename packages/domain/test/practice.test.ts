@@ -296,3 +296,64 @@ test('league practice rejects incomplete permutations, extra league data and inv
   const legacy = '{"version":1,"config":{"teams":4,"seat":3,"seed":1},"inputs":[{"type":"draft.autopick"}]}';
   assert.equal(savePractice(restorePractice(legacy)!), legacy);
 });
+
+test('draft pool practice follows custom seats with a single queue and a private, editable team split', () => {
+  for (const managerCount of [2, 4, 8] as const) {
+    const setup = { managerCount, managerIndex: managerCount - 1, order: customOrder, seed: 21, draftDestination: 'pool' } as const;
+    const initial = startPractice(setup);
+    const { viewerId, state } = initial;
+    const mine = state.teams.filter(t => t.managerId === viewerId);
+    const [first, second] = state.players.filter(player => player.position === 'K').slice(-2);
+    const earlier = play(initial, { type: 'draft.queue', teamId: mine[0].id, playerIds: [first.id] });
+    const queued = play(earlier, { type: 'draft.queue', teamId: mine[1].id, playerIds: [second.id, first.id] });
+    assert.equal(queued.inputs.length, 1);
+    const picked = play(queued, auto);
+    assert.equal(picked.state.draft.picks[0].playerId, second.id);
+    assert.ok(picked.state.teams.every(t => t.playerIds.length === 0));
+    assert.throws(() => play(picked, { type: 'draft.assign', rosters: {} }), DomainError);
+    const done = play(picked, finish);
+    const teams = done.state.teams.filter(t => t.managerId === viewerId);
+    const rosters = Object.fromEntries(teams.map(team => [team.id, [...team.playerIds]]));
+    assert.ok(teams.every(t => t.playerIds.length === 6));
+    assert.equal(new Set(Object.values(rosters).flat()).size, 96 / managerCount);
+    const [a, b] = teams;
+    const swap = (slot: 'TE' | 'WR') => {
+      const ra = rosters[a.id], rb = rosters[b.id];
+      const ia = ra.indexOf(a.lineup[slot]!), ib = rb.indexOf(b.lineup[slot]!);
+      [ra[ia], rb[ib]] = [rb[ib], ra[ia]];
+    };
+    swap('TE');
+    const edited = play(done, { type: 'draft.assign', rosters });
+    assert.ok(edited.state.teams.find(t => t.id === a.id)!.playerIds.includes(b.lineup.TE!));
+    const savedOnce = savePractice(edited);
+    swap('WR');
+    assert.equal(savePractice(edited), savedOnce);
+    const adjusted = play(edited, { type: 'draft.assign', rosters });
+    assert.equal(adjusted.inputs.filter(cmd => cmd.type === 'draft.assign').length, 1);
+    const restored = restorePractice(savePractice(adjusted))!;
+    assert.deepEqual(restored.config, setup);
+    assert.deepEqual(restored.state.draft, adjusted.state.draft);
+    assert.deepEqual(restored.state.teams, adjusted.state.teams);
+    assert.deepEqual(undoPractice(restored).state.draft, picked.state.draft);
+  }
+});
+
+test('pool practice restores only legal team assignments and never changes older individual practice saves', () => {
+  const setup = { teams: 4, seat: 2, seed: 60, draftDestination: 'pool' } as const;
+  const done = play(startPractice(setup), finish);
+  const saved = JSON.parse(savePractice(done));
+  assert.deepEqual(restorePractice(savePractice(done))!.state, done.state);
+  for (const draftDestination of ['invalid', null, {}, true]) {
+    assert.equal(restorePractice(JSON.stringify({ ...saved, config: { ...setup, draftDestination } })), null);
+  }
+  assert.throws(() => startPractice({ ...setup, teams: 1 }), DomainError);
+  for (const rosters of [null, [], {}, { 'jordan-1': ['bogus'] }, { 'alex-1': Array(6).fill('player-5') }]) {
+    const input = { type: 'draft.assign', rosters };
+    assert.equal(restorePractice(JSON.stringify({ ...saved, inputs: [...saved.inputs, input] })), null);
+  }
+  const individual = play(startPractice({ teams: 4, seat: 2, seed: 60 }), finish);
+  const rosters = Object.fromEntries(individual.state.teams.filter(team => team.managerId === individual.viewerId)
+    .map(team => [team.id, team.playerIds]));
+  assert.throws(() => play(individual, { type: 'draft.assign', rosters }), DomainError);
+  assert.deepEqual(restorePractice(savePractice(individual)), individual);
+});

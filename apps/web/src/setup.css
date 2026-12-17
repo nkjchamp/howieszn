@@ -115,7 +115,7 @@
 .su-actions > span { color: var(--muted); font-size: 13px; }
 .su-actions .button { min-height: 46px; font-size: 14px; padding-inline: 22px; }
 .su-actions .primary { min-width: 138px; }
-.su-note, .su-lead, .su-rule p, .su-review section > p { color: var(--muted); }
+.su-note, .su-rule p, .su-review section > p { color: var(--muted); }
 .su-note { margin-top: var(--space-md); font-size: 13px; }
 .su-info, .su-warning, .su-diff { font-size: 13px; border-radius: var(--radius-sm); padding: 13px var(--space-lg); }
 .su-info { background: var(--soft); color: var(--forest); }
@@ -125,10 +125,16 @@
 .su-warning { background: #fff2df; color: #714318; margin-bottom: var(--space-lg); }
 .su-content .su-warning { margin: var(--space-lg) 0 0; }
 .su-diff { background: var(--soft); color: var(--green); margin-bottom: var(--space-md); }
+.su-roster { margin-top: var(--space-lg); border-top: 1px solid var(--line); }
+.su-roster summary {
+  min-height: 48px; list-style: none; color: var(--green); font-weight: 660;
+  display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+}
+.su-roster summary::-webkit-details-marker { display: none; }
+.su-roster[open] svg { transform: rotate(180deg); }
 .su-slots {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: var(--space-lg) 0 var(--space-xl);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   overflow: hidden;
@@ -149,6 +155,12 @@
 .su-choices label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
 .su-choices label span { grid-column: 1 / -1; }
 .su-choices input { grid-area: 1 / 2; align-self: center; width: 18px; height: 18px; min-height: 0; margin: 0; color: var(--green); }
+.su-modes > div { grid-template-columns: 1fr; gap: var(--space-sm); }
+.su-modes label { padding: var(--space-md) var(--space-lg); gap: 2px var(--space-md); }
+.su-modes label:has(:checked) strong { color: var(--green); }
+.su-split { display: flex; gap: var(--space-sm); margin-top: var(--space-md); color: var(--ink); font-size: 13px; }
+.su-split svg { flex-shrink: 0; margin-top: 2px; color: var(--green); }
+.su-rule p + p { margin-top: var(--space-sm); }
 .su-count > div { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-sm); }
 .su-count label {
   display: grid; grid-template-columns: 1fr; text-align: center; position: relative;
@@ -212,6 +224,7 @@
   .su-format li { font: 700 clamp(11px, 2.7vw, 13px)/1.25 var(--display); }
   .su-format li svg { top: 6px; }
   .su-choices:not(.su-count) > div { grid-template-columns: 1fr; gap: var(--space-sm); }
+  .su-modes label { padding: 10px var(--space-md); }
   .su-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .su-slots > div { padding: var(--space-md); gap: 3px; }
   .su-slots span { font-size: 12px; }

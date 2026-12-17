@@ -6,7 +6,7 @@ import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
 import { withoutDuplicateOffRules } from './scoringOverrides';
 import { SetupScoring, scoringIssue } from './SetupScoring';
-import { clockText, LeagueIdentity, ManagersStep, Review, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
+import { clockText, LeagueIdentity, ManagersStep, Review, rosterMode, RosterStep, STEPS, TimingStep, type Configuration } from './SetupSteps';
 import './setup.css';
 
 interface Props {
@@ -27,7 +27,7 @@ function readConfiguration(state: LeagueState): Configuration {
   return {
     type: 'league.configure', name: state.name, managerCount: state.managers.length as ManagerCount,
     draftOrder: state.draft.order, seconds: state.draft.clock?.seconds ?? 0,
-    rules: { ...state.rules, scoring: withoutDuplicateOffRules(state.rules.scoring) },
+    rules: { ...state.rules, draftDestination: state.rules.draftDestination ?? 'team', scoring: withoutDuplicateOffRules(state.rules.scoring) },
   };
 }
 
@@ -47,9 +47,13 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
   // Keep intentional opt-outs in the draft if the commissioner briefly toggles
   // Base off and back on. Review and save only the effective settings.
   const value = useMemo(() => {
-    const scoring = withoutDuplicateOffRules(draft.rules.scoring);
-    return scoring === draft.rules.scoring ? draft : { ...draft, rules: { ...draft.rules, scoring } };
-  }, [draft]);
+    const rules = { ...draft.rules, scoring: withoutDuplicateOffRules(draft.rules.scoring) };
+    // Keep the shared bench deadline in the editor in case the commissioner switches back.
+    if (rules.benchAllocation === 'team') {
+      rules.assignmentLock = rules.draftDestination === 'pool' ? 'round-start' : base.rules.assignmentLock;
+    }
+    return { ...draft, rules };
+  }, [draft, base.rules.assignmentLock]);
   const [numeric, setNumeric] = useState<Record<string, string>>({});
   const orders = useRef(new Map<ManagerCount, string[]>());
   const [editorRevision, setEditorRevision] = useState(0);
@@ -79,19 +83,22 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
   const isPrivate = trial || (!live && dirty);
   const conflict = !isPrivate && dirty && savedKey !== baseKey && currentKey !== savedKey;
   const blocked = !isPrivate && (pending || recovery.uncertain);
+  const mode = rosterMode(value.rules);
+  const pooled = mode.id === 'pool';
+  const queueChange = value.managerCount < 16 && pooled !== (base.rules.draftDestination === 'pool');
   const changes = [
     value.name.trim() !== base.name && 'name',
     value.managerCount !== base.managerCount && 'managers',
     value.draftOrder.some((id, i) => id !== base.draftOrder[i]) && 'draft order',
     value.seconds !== base.seconds && 'pick clock',
-    value.rules.benchAllocation !== base.rules.benchAllocation && 'reserves',
+    mode.id !== rosterMode(base.rules).id && 'game mode',
     value.rules.benchAllocation === 'manager' && value.rules.assignmentLock !== base.rules.assignmentLock && 'assignment deadline',
     value.rules.correctionWindowHours !== base.rules.correctionWindowHours && 'correction window',
     (value.rules.fractionalYardage !== base.rules.fractionalYardage || JSON.stringify(value.rules.scoring) !== JSON.stringify(base.rules.scoring)) && 'scoring',
   ].filter(Boolean);
   const stepNotes = [
     value.name.trim() || 'League name',
-    value.rules.benchAllocation === 'manager' ? 'Shared manager bench' : 'Team bench',
+    mode.label,
     value.managerCount + ' managers · ' + (16 / value.managerCount) + (value.managerCount === 16 ? ' team each' : ' teams each'),
     clockText(value.seconds),
     (value.rules.scoring.base.receptions.enabled ? value.rules.scoring.base.receptions.value + ' PPR' : 'Non-PPR')
@@ -257,8 +264,8 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
               </div>}
             </LeagueIdentity>
           </form>}
-          {step === 1 && <RosterStep rules={draft.rules} onChange={rules => change({ rules })} />}
-          {step === 2 && <ManagersStep fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
+          {step === 1 && <RosterStep count={value.managerCount} rules={draft.rules} onChange={rules => change({ rules })} />}
+          {step === 2 && <ManagersStep pooled={pooled} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <TimingStep value={draft} change={change} />}
@@ -267,6 +274,9 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           {step === 5 && <SetupRound draftOrder={value.draftOrder} managerCount={value.managerCount} rules={value.rules} />}
           {step === last && <>
             {changes.length > 0 && <p className="su-diff">Changed settings · {changes.join(', ')}</p>}
+            {queueChange && !isPrivate && <p className="su-note">{pooled
+              ? 'Saving combines each manager’s queues in team number order and removes duplicates.'
+              : 'Saving copies each manager’s draft queue to each of their teams.'}</p>}
             <Review value={value} seating={seating} edit={go} />
             {!isPrivate && dirty && <p className="su-note">Saving updates the league for everyone. Invitations and the draft start are separate actions.</p>}
           </>}
@@ -274,7 +284,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
       </div>
       <div className="su-actions">
         {step ? <Button disabled={blocked} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</Button> : <span>16 teams · 4 rounds</span>}
-        {step === 2 && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
+        {(step === 1 || step === 2) && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
         {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <ArrowRight size={16} aria-hidden="true" /></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>
           : dirty ? <Button variant="primary" disabled={!writable || conflict || blocked || !!orderError} onClick={() => void save()}>{pending ? 'Saving…' : 'Save setup'}</Button>

@@ -1,0 +1,24 @@
+.pool-overview-body {
+  padding: var(--space-lg) var(--gd-inset, 16px);
+  font-size: 14px;
+  line-height: 1.5;
+  display: grid;
+  gap: var(--space-md);
+}
+.pool-counts {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  padding-block: var(--space-md); border-radius: var(--radius-sm); background: var(--soft);
+}
+.pool-counts span { text-align: center; font-size: 12px; }
+.pool-counts span + span { border-left: 1px solid var(--outline); }
+.pool-counts b { display: block; color: var(--forest); font: 700 25px/1.15 var(--display); }
+.pool-seats { color: var(--muted); font-size: 13px; font-weight: 550; }
+.gd-teams .pool-standings { align-items: start; }
+.gd-teams .pool-standings .dr-shared-pool { height: auto; min-height: auto; }
+.gd-teams .pool-standings .dr-shared-header { padding: 12px var(--gd-inset); }
+.gd-teams .pool-standings .dr-shared-header select { min-height: 44px; }
+.gd-teams .pool-standings .dr-shared-player { font-size: 14px; min-height: 48px; padding-inline: var(--gd-inset); }
+.gd-teams .pool-standings .dr-roster-list { overflow: visible; }
+@media (max-width: 800px) {
+  .gd-teams .pool-standings { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 0; }
+}

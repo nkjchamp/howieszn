@@ -4,6 +4,8 @@ export type ManagerCount = 2 | 4 | 8 | 16;
 export type StatKey = 'passingYards' | 'passingTouchdowns' | 'interceptions' | 'rushingYards' | 'rushingTouchdowns' | 'receptions' | 'receivingYards' | 'receivingTouchdowns' | 'fumblesLost' | 'extraPoints' | 'fieldGoals' | 'sacks' | 'defensiveInterceptions' | 'defensiveTouchdowns' | 'nflTeamWins';
 export interface ScoringRule { enabled: boolean; value: number; mode: 'points' | 'yardsPerPoint' }
 export interface LeagueRules {
+  /** Legacy leagues draft straight to each team. The pool is divided once, before play. */
+  draftDestination?: 'team' | 'pool';
   ownership: 'team' | 'manager';
   benchAllocation: 'team' | 'manager';
   assignmentLock: 'round-start' | 'player-kickoff';
@@ -35,6 +37,9 @@ export interface Draft {
   order: string[];
   picks: DraftPick[];
   queues: Record<string, string[]>;
+  /** Immutable after Wild Card kickoff. Original pick seat IDs remain in picks. */
+  assignments?: Record<string, string[]>;
+  arrangedBy?: string[];
   clock?: DraftClock;
 }
 export interface Game { boxScoreComplete?: boolean; scores?: [number, number]; detail?: string; id: string; round: number; nflTeams: [string, string]; startsAt: number; completedAt?: number; status: 'scheduled' | 'live' | 'final'; winner: string | null; sourceRevision: number }
@@ -84,6 +89,7 @@ export type Command =
   | { type: 'draft.start' }
   | { type: 'draft.pick'; teamId: string; playerId: string; expectedPickIndex: number }
   | { type: 'draft.queue'; teamId: string; playerIds: string[] }
+  | { type: 'draft.assign'; rosters: Record<string, string[]> }
   | { type: 'draft.pause' }
   | { type: 'draft.resume' }
   | { type: 'draft.expire' } // Internal server command only.

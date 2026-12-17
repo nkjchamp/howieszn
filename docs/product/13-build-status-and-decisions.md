@@ -1,8 +1,14 @@
 # Implementation and next decisions
 
-## Current web release · December 16, 2026
+## Current web release · December 17, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 209 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 229 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Draft pool](16-nfl-leagues.md#draft-pool)
+
+The third format covers commissioner setup, personal queues, manual and automatic picks, private practice, suggested teams, legal swaps and separate benches. Existing leagues retain their selected format.
+
+In an isolated PostgreSQL league, four browser sessions joined, a fifth manager was blocked and all 96 picks produced 16 legal teams. A mobile swap changed two teams and survived reload. A subsequent lineup change affected one team. Both desktop and phone layouts passed the [practice walkthrough](CHANGELOG.md) through a saved split and reload. Tests cover ownership, stale saves, kickoff locks, scoring and full-roster transfers. Expo bundles built for iOS and Android. Physical device checks are still separate.
 
 ## Earlier demo foundation
 

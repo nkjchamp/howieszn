@@ -54,10 +54,13 @@ test('kickoff closure is internal, skips fixture drafts and lobbies and rejects 
   }
 });
 
-for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late live feed']) {
+for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late live feed', 'shared pools']) {
   test('first kickoff fills the remaining snake draft once with private queues and rankings — ' + scenario, async () => {
     let time = kickoff - 40;
     let state = league();
+    if (scenario === 'shared pools') {
+      state = act(state, { type: 'rules.update', rules: { ...state.rules, draftDestination: 'pool' } });
+    }
     if (scenario !== 'late live feed') state = act(state, { type: 'nfl.sync', games: [game], stats: [] });
     if (scenario === 'untimed') state = act(state, { type: 'draft.clock', seconds: 0 });
     state = act(state, { type: 'draft.start' });
@@ -97,6 +100,14 @@ for (const scenario of ['paused', 'untimed', 'restart with expired pick', 'late 
       assert.ok(final.draft.picks.slice(1).every(p => p.source === 'autopick' && p.playerId));
       assert.deepEqual(final.draft.picks.slice(16, 32).map(p => p.teamId), final.draft.order.toReversed());
       assert.equal(final.audit.at(-1)?.actorId, 'system');
+      if (scenario === 'shared pools') {
+        assert.equal(new Set(final.teams.flatMap(team => team.playerIds)).size, 96);
+        for (const team of final.teams) {
+          assert.equal(team.playerIds.length, 6);
+          assert.deepEqual(new Set(team.playerIds), new Set(final.draft.assignments?.[team.id]));
+          assert.deepEqual(new Set(team.playerIds), new Set(Object.values(team.lineup)));
+        }
+      }
       assert.deepEqual(store.events(state.revision).events.map(e => e.type), ['draft.close']);
       assert.throws(() => act(final, close, time), { code: 'DRAFT_NOT_DUE' });
       if (scenario === 'late live feed') assert.equal(scoreTeam(final, 'jordan-1').total, 10);

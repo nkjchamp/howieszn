@@ -13,6 +13,7 @@ interface Props {
   label?: string;
   paused?: boolean;
   resolving?: boolean;
+  pooled?: boolean;
 }
 
 // When a manager opens the schedule mid-draft, show their upcoming pick
@@ -28,7 +29,7 @@ function showNextPick(node: HTMLDetailsElement) {
   }
 }
 
-export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving }: Props) {
+export function PickSchedule({ seating, managerId, picks, players, label = 'My picks', paused, resolving, pooled = false }: Props) {
   const schedule = buildPickSchedule(seating, managerId, picks, players);
   const details = useRef<HTMLDetailsElement>(null);
   const floating = picks !== undefined;
@@ -78,9 +79,9 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
             aria-current={current ? 'step' : undefined} className={next?.overall === overall ? 'ps-next' : undefined}>
             <b><span className="sr-only">Pick </span>{pickLabel}</b>
             <span className="ps-overall"><span className="sr-only">Overall </span>#{overall}</span>
-            <span>{teamLabel}</span>
+            <span>{pooled ? 'Seat ' + seat : teamLabel}</span>
             <span className="ps-detail">
-              {result ?? (current ? status : 'Seat ' + seat)}
+              {result ?? (current ? status : pooled ? 'Draft pool' : 'Seat ' + seat)}
               {consecutive && <strong>Back-to-back</strong>}
             </span>
           </li>)}

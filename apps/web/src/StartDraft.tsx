@@ -37,14 +37,17 @@ export function StartDraft({ state, disabled, start, invite }: {
   }, [open, state.id, state.managers]);
   const missing = status && (status.waiting.length > 0 || status.signedOut.length > 0);
   const field = state.nfl!;
+  const pooled = state.rules.draftDestination === 'pool';
   const firstTeam = state.teams.find(team => team.id === state.draft.order[0]);
+  const first = pooled ? state.managers.find(manager => manager.id === firstTeam?.managerId) : firstTeam;
   return <>
     <Button variant="primary" onClick={() => setOpen(true)} disabled={disabled}>Start draft</Button>
     {open && <Modal title="Ready to draft?" onClose={() => setOpen(false)}>
       <div className="modal-body">
-        <p><strong>{firstTeam?.name}</strong> picks first. {state.draft.clock
-          ? 'After ' + state.draft.clock.seconds + ' seconds, an automatic pick uses that team’s queue, then draft rank.'
+        <p><strong>{first?.name}</strong> picks first. {state.draft.clock
+          ? 'After ' + state.draft.clock.seconds + ' seconds, an automatic pick uses that ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
           : 'There’s no timer. Each manager needs to make their own picks.'}</p>
+        {pooled && state.managers.length < 16 && <p>Each manager drafts one pool. We’ll suggest a lineup for every team. Managers can move players between teams until the first playoff kickoff.</p>}
         <p>Starting closes group signups and locks the rules, seats and {state.players.length} draft options. {field.projected &&
           'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
         <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>

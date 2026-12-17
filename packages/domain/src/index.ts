@@ -1,5 +1,9 @@
 export * from './types.ts';
 export * from './scoring.ts';
+export { eligibleSlots, fitRoster } from './roster.ts';
+export { draftPool, draftQueueKey, remainingPoolSlots, canFitDraftPlayer, canArrangePool, poolAssignmentDeadline } from './pool.ts';
+import { eligibleSlots, fitRoster } from './roster.ts';
+import { assignPool, canFitDraftPlayer, draftQueueKey, splitDraftPools, configureDraftQueues } from './pool.ts';
 export { createNflLeague, draftPositionLimits } from './nfl.ts';
 import { draftPositionLimits } from './nfl.ts';
 import { validGame, validFact, setGame, setFact, syncNfl } from './feed.ts';
@@ -11,30 +15,31 @@ import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam,
 import { fixtureGames, fixtureSeats, isManagerCount, newMatchup, SLOTS } from './fixtures.ts';
 
 function team(state:LeagueState,id:string):Team {const found=state.teams.find(t=>t.id===id);if(!found)fail('NOT_FOUND','Team not found',{teamId:id});return found;}
-export function eligibleSlots(p:Player):Slot[]{return p.position==='QB'?['SFLEX']:p.position==='K'||p.position==='DEF'?['DEF/K']:[p.position,'FLEX','SFLEX'];}
-export function fitRoster(players:Player[]):Partial<Record<Slot,string>>|null {
-  if(players.length>6||new Set(players.map(p=>p.id)).size!==players.length)return null;
-  const sorted=[...players].sort((a,b)=>eligibleSlots(a).length-eligibleSlots(b).length),result:Partial<Record<Slot,string>>={};
-  function visit(index:number):boolean {if(index===sorted.length)return true;for(const slot of eligibleSlots(sorted[index]))if(!result[slot]){result[slot]=sorted[index].id;if(visit(index+1))return true;delete result[slot];}return false;}
-  return visit(0)?result:null;
-}
 export function getDraftPickIndex(state:LeagueState):number{return state.draft.picks.length;}
 export function draftTeamIdAt(state:LeagueState,index:number):string|null {if(index<0||index>=96)return null;const round=Math.floor(index/16),seat=index%16;return state.draft.order[round%2?15-seat:seat];}
 export function getCurrentDraftTeam(state:LeagueState):Team|null {const id=draftTeamIdAt(state,getDraftPickIndex(state));return id?team(state,id):null;}
 export function currentRoster(state:LeagueState,teamId:string):Player[]{return team(state,teamId).playerIds.map(id=>player(state,id));}
 // Preserve pick order for deterministic slot assignment, even after roster transfers.
 export function draftedRoster(state: LeagueState, teamId: string): Player[] {
+  if (state.rules.draftDestination === 'pool') return (state.draft.assignments?.[teamId] ?? []).map(id => player(state, id));
   return state.draft.picks.flatMap(pick =>
     pick.teamId === teamId && pick.playerId !== null ? [player(state, pick.playerId)] : []
   );
 }
-function alreadyOwned(state:LeagueState,id:string):boolean{return state.teams.some(t=>t.playerIds.includes(id))||state.managers.some(m=>m.benchPlayerIds.includes(id));}
+function alreadyOwned(state: LeagueState, id: string) {
+  return state.draft.picks.some(pick => pick.playerId === id)
+    || state.teams.some(t => t.playerIds.includes(id)) || state.managers.some(m => m.benchPlayerIds.includes(id));
+}
 function assertCommissioner(state:LeagueState,actorId:string){check(state.managers.some(m=>m.id===actorId&&m.commissioner),'FORBIDDEN','Commissioner access required');}
 function assertManager(t:Team,actorId:string){check(t.managerId===actorId,'FORBIDDEN','This action belongs to that team’s manager');}
 function assertActiveTeam(state:LeagueState,t:Team){check(t.eliminatedRound===null&&state.matchups.some(m=>m.round===state.round&&m.teamIds.includes(t.id)),'TEAM_ELIMINATED','This team is no longer active');check(!state.matchups.some(m=>m.status==='review'&&!(m.correction?.status==='pending'&&m.winnerTeamId)&&(m.teamIds.includes(t.id)||m.winnerTeamId===t.id)),'REVIEW_REQUIRED','An affected result must be reviewed first');}
 function assertDraftRunning(state:LeagueState){check(state.phase==='draft'&&state.draft.status==='running','DRAFT_NOT_RUNNING','The draft is not accepting picks');}
 function validateRules(rules:LeagueRules){
   check(rules&&typeof rules==='object','INVALID_RULE','Rules are required');
+  check(rules.draftDestination === undefined || rules.draftDestination === 'pool' || rules.draftDestination === 'team',
+    'INVALID_RULE', 'Choose how managers draft their players.');
+  check(rules.draftDestination !== 'pool' || (rules.benchAllocation === 'team' && rules.assignmentLock === 'round-start'),
+    'INVALID_RULE', 'Draft pools split into teams with separate benches before the first kickoff.');
   check(rules.ownership==='team','UNSUPPORTED_MODE','Manager-owned draft/round assignment is not implemented in the first local slice');
   check(['team','manager'].includes(rules.benchAllocation),'INVALID_RULE','Choose a supported reserve allocation');
   check(['round-start','player-kickoff'].includes(rules.assignmentLock),'INVALID_RULE','Choose a supported assignment deadline');
@@ -225,6 +230,7 @@ function configureLeague(state: LeagueState, command: Extract<Command, { type: '
   const clockChanged = configureClock(state.draft, command.seconds);
   if (!countChanged && !orderChanged && !clockChanged && name === state.name && sameData(state.rules, command.rules)) return false;
   state.name = name;
+  configureDraftQueues(state, command.rules);
   state.rules = copy(command.rules);
   return true;
 }
@@ -264,13 +270,17 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
   if (playerId) {
     const p = player(state, playerId);
     check(!alreadyOwned(state, p.id), 'PLAYER_UNAVAILABLE', 'That player was already drafted');
-    const lineup = fitRoster([...currentRoster(state, teamId), p]);
-    check(lineup, 'ROSTER_FULL', 'No eligible starting slot; initial bench picks are not supported');
+    const pooled = state.rules.draftDestination === 'pool';
+    const lineup = pooled ? null : fitRoster([...currentRoster(state, teamId), p]);
+    check(pooled ? canFitDraftPlayer(state, teamId, p) : lineup, 'ROSTER_FULL',
+      pooled ? 'Choose a position that fits your remaining teams.' : 'No eligible starting slot; initial bench picks are not supported');
     check(!draftPositionLimits(state, teamId).has(p.position), 'POSITION_RESERVED',
       'The remaining players at this position are needed to fill starting lineups. Choose another position.');
-    target.playerIds.push(p.id);
-    target.lineup = lineup;
-    target.lineups['1'] = copy(lineup);
+    if (lineup) {
+      target.playerIds.push(p.id);
+      target.lineup = lineup;
+      target.lineups['1'] = copy(lineup);
+    }
     for (const id of Object.keys(state.draft.queues)) {
       state.draft.queues[id] = state.draft.queues[id].filter(pid => pid !== playerId);
     }
@@ -279,6 +289,7 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
   if (state.draft.picks.length === 96) {
     delete state.draft.clock;
     state.draft.status = 'complete';
+    if (state.rules.draftDestination === 'pool') splitDraftPools(state);
     state.phase = 'active';
     refreshMatchups(state);
   } else {
@@ -288,9 +299,8 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
 function autopick(state:LeagueState,source:'autopick'|'fixture',now:number){
   const t=getCurrentDraftTeam(state);check(t,'DRAFT_COMPLETE','All picks are complete');
   const limits = draftPositionLimits(state, t.id);
-  const roster = currentRoster(state, t.id);
-  const available = (p: Player) => !limits.has(p.position) && !alreadyOwned(state, p.id) && fitRoster([...roster,p]) !== null;
-  const queued=(state.draft.queues[t.id]||[]).map(id=>player(state,id)).find(available),p=queued||state.players.slice().sort((a,b)=>a.rank-b.rank).find(available);
+  const available = (p: Player) => !limits.has(p.position) && !alreadyOwned(state, p.id) && canFitDraftPlayer(state, t.id, p);
+  const queued=(state.draft.queues[draftQueueKey(state, t.id)]||[]).map(id=>player(state,id)).find(available),p=queued||state.players.slice().sort((a,b)=>a.rank-b.rank).find(available);
   draftPick(state,t.id,p?.id||null,source,now);
 }
 function applyLineup(state:LeagueState,t:Team,lineup:Partial<Record<Slot,string>>,now:number){
@@ -347,7 +357,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       summary = `League setup saved for ${command.managerCount} managers`;
       break;
     case 'league.rename':assertCommissioner(next,context.actorId);check(next.phase==='setup','RULES_LOCKED','Rename this league before drafting');next.name=leagueName(command.name);summary='League renamed';break;
-    case 'rules.update':assertCommissioner(next,context.actorId);check(next.draft.picks.length===0&&next.draft.status==='lobby','RULES_LOCKED','In-competition rule-change governance is not selected; edit rules before drafting');validateRules(command.rules);next.rules=copy(command.rules);summary='Scoring and reserve rules updated before drafting';break;
+    case 'rules.update':assertCommissioner(next,context.actorId);check(next.draft.picks.length===0&&next.draft.status==='lobby','RULES_LOCKED','In-competition rule-change governance is not selected; edit rules before drafting');validateRules(command.rules);configureDraftQueues(next, command.rules);next.rules=copy(command.rules);summary='Scoring and reserve rules updated before drafting';break;
     case 'draft.clock':
       assertCommissioner(next, context.actorId);
       changed = configureClock(next.draft, command.seconds);
@@ -365,7 +375,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       next.draft.status = 'running';
       next.phase = 'draft';
       startPickClock(next.draft, context.now);
-      summary = 'Team-owned snake draft started';
+      summary = next.rules.draftDestination === 'pool' ? 'Shared draft pools opened' : 'Team-owned snake draft started';
       break;
     case 'draft.pick': {
       assertDraftRunning(next);
@@ -374,7 +384,8 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       timeLeftForAction(next.draft, context.now);
       check(command.expectedPickIndex === getDraftPickIndex(next), 'TURN_CHANGED', 'The draft advanced while this pick was being reviewed');
       draftPick(next, t.id, command.playerId, 'manager', context.now);
-      summary = `Pick ${next.draft.picks.length} confirmed for ${t.name}`;
+      const destination = next.rules.draftDestination === 'pool' ? next.managers.find(m => m.id === t.managerId)!.name + '’s pool' : t.name;
+      summary = `Pick ${next.draft.picks.length} confirmed for ${destination}`;
       break;
     }
     case 'draft.queue': {
@@ -387,8 +398,13 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
         player(next, id);
         check(!alreadyOwned(next, id), 'PLAYER_UNAVAILABLE', 'A queued player was already drafted');
       }
-      next.draft.queues[t.id] = [...command.playerIds];
-      summary = `Private queue updated for ${t.name}`;
+      next.draft.queues[draftQueueKey(next, t.id)] = [...command.playerIds];
+      summary = next.rules.draftDestination === 'pool' ? 'Private draft pool queue updated' : `Private queue updated for ${t.name}`;
+      break;
+    }
+    case 'draft.assign': {
+      changed = assignPool(next, context.actorId, context.now, command.rosters);
+      summary = next.managers.find(m => m.id === context.actorId)!.name + ' saved their team rosters';
       break;
     }
     case 'draft.pause': {
