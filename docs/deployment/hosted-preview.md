@@ -36,6 +36,11 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-17.7 | `9c787fb255e2` | [One slot per manager in shared and pool drafts](../product/16-nfl-leagues.md#draft-order), [Snake or Linear](https://howieszn-preview.onrender.com/setup/order), [practice](https://howieszn-preview.onrender.com/practice) and [device checks](../product/CHANGELOG.md) |
 | 2026-12-17.8 | `bf559deef38a` | [Sort draft players and see FPPG](../product/16-nfl-leagues.md#sorting-draft-players), [draft room](https://howieszn-preview.onrender.com/draft) and [device walkthrough](../product/CHANGELOG.md) |
 | 2026-12-17.9 | `4cec8eef6dd4` | [League-scored FPPG](../product/16-nfl-leagues.md#sorting-draft-players), [scoring setup](https://howieszn-preview.onrender.com/setup/scoring) and [draft walkthrough](../product/CHANGELOG.md) |
+| 2026-12-20.1 | `66abf1419a10` | [Draft research](../product/16-nfl-leagues.md#draft-research), [draft room](https://howieszn-preview.onrender.com/draft) and [test log](https://howieszn-preview.onrender.com/updates) |
+
+For 2026-12-20.1 both health routes reported commit `66abf1419a10` and a healthy service. The live field contained 14 projected playoff teams and 250 draft options. All 237 options with season totals also had dated game logs and win results. The other 13 lacked a recorded average. All three NFL feeds reported success. The playoff schedule had no published games yet.
+
+All 33 protected routes returned sign-in forms with the expected return paths. An incomplete invitation showed recovery guidance. Fresh phone-sized and desktop Chromium sessions verified the Draft, Practice and What’s new links through the public sign-in screen. Signed-in rehearsals used disposable leagues on local PostgreSQL. The [test log](../product/CHANGELOG.md) includes seven screenshots from those rehearsals.
 
 For 2026-12-17.9 both health routes returned HTTP 200 with commit `4cec8eef6dd4`. The live field contained 14 projected playoff teams and 252 draft options. All 240 options with season totals had complete game logs and results for win bonuses. The other 12 lacked a recorded average. All three NFL feeds reported success. All 33 protected routes returned sign-in forms, deep links kept their return paths and an empty invitation showed recovery guidance.
 
