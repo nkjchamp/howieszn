@@ -37,6 +37,13 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-17.8 | `bf559deef38a` | [Sort draft players and see FPPG](../product/16-nfl-leagues.md#sorting-draft-players), [draft room](https://howieszn-preview.onrender.com/draft) and [device walkthrough](../product/CHANGELOG.md) |
 | 2026-12-17.9 | `4cec8eef6dd4` | [League-scored FPPG](../product/16-nfl-leagues.md#sorting-draft-players), [scoring setup](https://howieszn-preview.onrender.com/setup/scoring) and [draft walkthrough](../product/CHANGELOG.md) |
 | 2026-12-20.1 | `66abf1419a10` | [Draft research](../product/16-nfl-leagues.md#draft-research), [draft room](https://howieszn-preview.onrender.com/draft) and [test log](https://howieszn-preview.onrender.com/updates) |
+| 2026-12-20.2 | `bb3244eac4e1` | [Multiplayer rehearsal](../product/16-nfl-leagues.md#multiplayer-rehearsal), [create a league](https://howieszn-preview.onrender.com/) and [test log](https://howieszn-preview.onrender.com/updates) |
+
+For 2026-12-20.2 both health routes reported commit `bb3244eac4e1` and a healthy service. The three NFL feeds reported success. The projected field had 14 teams and 250 draft options, including 237 with dated game logs and win results. Week 15 had 16 games. The postseason schedule had no published games.
+
+All 33 protected routes served the expected sign-in form and preserved return paths. The bare invitation route offered recovery guidance. Fresh Chromium sessions verified the sign-in layouts and links at phone and desktop widths. Hosted checks were read-only.
+
+All 405 automated checks passed with PostgreSQL and no skips. A clean offline install passed type checks and reproduced the web assets. The [four-browser rehearsal](../product/13-build-status-and-decisions.md#multiplayer-rehearsal) used disposable PostgreSQL data and went from group signup to a shared champion. The mobile and desktop release log checks covered all 11 screenshots, four links, a saved checkmark and the downloaded checklist.
 
 For 2026-12-20.1 both health routes reported commit `66abf1419a10` and a healthy service. The live field contained 14 projected playoff teams and 250 draft options. All 237 options with season totals also had dated game logs and win results. The other 13 lacked a recorded average. All three NFL feeds reported success. The playoff schedule had no published games yet.
 
