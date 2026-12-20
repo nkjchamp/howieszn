@@ -90,6 +90,7 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
         fppg: {
           seasonTotals: field.players.filter(p => p.regularSeason).length,
           gameLogs: field.players.filter(p => p.regularSeason?.lines).length,
+          datedLogs: field.players.filter(p => p.regularSeason?.weeks).length,
           winResults: field.players.filter(p => p.regularSeason?.lines?.every(line => line.nflTeamWins != null)).length,
         },
       },

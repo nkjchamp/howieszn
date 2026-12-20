@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFixtureLeague, createNflLeague, draftRates, scorePlayer, type NflField, type Player } from '../src/index.ts';
+import { createFixtureLeague, createNflLeague, draftRates, recentForm, scorePlayer, type NflField, type Player } from '../src/index.ts';
 import { restorePractice, savePractice, startPractice } from '../src/practice.ts';
 
 function sample(position: Player['position'], regularSeason?: Player['regularSeason'], pprPerGame?: number): Player {
@@ -109,20 +109,62 @@ test('FPPG rounds each game to cents before averaging and rounding to one decima
   assert.equal(draftRates({ players, rules }).basis, 'missing');
 });
 
+test('recent form scores the last three appearances in week order, skipping gaps but retaining zeros', () => {
+  const { rules } = createFixtureLeague();
+  const { base, positions } = rules.scoring;
+  rules.fractionalYardage = false;
+  base.nflTeamWins.enabled = true;
+  positions.WR = { receptions: { ...base.receptions, value: 1.5 } };
+  const player = sample('WR', { games: 4, weeks: [4, 8, 11, 12],
+    stats: { receptions: 11, receivingYards: 28, fumblesLost: 1 }, lines: [
+      { receptions: 10 }, { receptions: 1, receivingYards: 19, nflTeamWins: 1 },
+      { receivingYards: 9, nflTeamWins: 0 }, { fumblesLost: 1, nflTeamWins: 0 },
+    ] });
+  // An unknown bonus in week 4 affects the season, not this sample.
+  assert.equal(draftRates({ players: [player], rules }).rates.size, 0);
+  assert.deepEqual(recentForm(player, rules), { average: 1.8,
+    games: [{ week: 8, points: 7.5 }, { week: 11, points: 0 }, { week: 12, points: -2 }] });
+  delete player.regularSeason!.lines![1].nflTeamWins;
+  assert.equal(recentForm(player, rules), undefined);
+  positions.WR.nflTeamWins = { ...base.nflTeamWins, enabled: false };
+  assert.equal(recentForm(player, rules)?.average, 0.2);
+});
+
+test('one and two game samples use FPPG rounding and never infer weeks from array order', () => {
+  const { rules } = createFixtureLeague();
+  rules.scoring.base.fumblesLost.value = -0.045;
+  for (const weeks of [[8], [8, 18]]) {
+    const player = sample('RB', { games: weeks.length, weeks, stats: { fumblesLost: weeks.length },
+      lines: weeks.map(() => ({ fumblesLost: 1 })) });
+    const form = recentForm(player, rules);
+    assert.deepEqual(form, { average: -0.1, games: weeks.map(week => ({ week, points: -0.05 })) });
+    assert.equal(form?.average, draftRates({ players: [player], rules }).rates.get(player.id));
+    delete player.regularSeason!.weeks;
+    assert.equal(recentForm(player, rules), undefined);
+  }
+  assert.equal(recentForm(sample('QB'), rules), undefined);
+  assert.equal(recentForm(sample('DEF', { games: 2, stats: { sacks: 1 } }), rules), undefined);
+});
+
 test('season stats survive practice restoration and malformed data is rejected at both entry points', () => {
   const teams = (['AFC', 'NFC'] as const).flatMap(conference =>
     Array.from({ length: 7 }, (_, i) => ({ conference, code: conference[0] + i, name: conference + i, seed: i + 1 })));
   const field: NflField = { season: 2026, asOf: 1, source: 'Test', projected: true, teams,
     players: createFixtureLeague().players.map((p, i) => ({ ...p, fixture: false, nflTeam: teams[i % teams.length].code })) };
   field.players[0].regularSeason = { games: 18, stats: { rushingYards: -18 },
+    weeks: Array.from({ length: 18 }, (_, i) => i + 1),
     lines: Array.from({ length: 18 }, (_, i) => ({ rushingYards: -1, nflTeamWins: i % 2 })) };
   const serialized = savePractice(startPractice({ teams: 1, seat: 1, seed: 1 }, field));
   const restored = restorePractice(serialized)!;
   assert.deepEqual(restored.state.players[0].regularSeason, field.players[0].regularSeason);
   assert.equal(draftRates(restored.state).rates.get(field.players[0].id), -0.1);
+  assert.deepEqual(recentForm(restored.state.players[0], restored.state.rules)?.games.map(g => g.week), [16, 17, 18]);
   const saved = JSON.parse(serialized);
   for (const bad of [null, { games: 0, stats: {} }, { games: 19, stats: {} }, { games: 2.5, stats: {} },
     { games: 2, stats: [] }, { games: 2, stats: {}, extra: true },
+    { games: 2, stats: {}, weeks: [1, 2] },
+    ...[null, {}, [], [2], [1, 2, 3], [1, 1], [12, 11], [0, 2], [1, 19], [1, 1.5], ['1', 2]]
+      .map(weeks => ({ games: 2, stats: {}, lines: [{}, {}], weeks })),
     { games: 2, stats: { receptions: 3 }, lines: [{ receptions: 1 }, {}] },
     ...[{}, [{}], [{}, {}, {}], [null, {}], [[], {}], [{ rushingYards: 1 }, {}], [{ nflTeamWins: 2 }, {}],
       [{ nflTeamWins: -1 }, {}], [{ nflTeamWins: true }, {}], [{ unknown: 0 }, {}],

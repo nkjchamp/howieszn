@@ -1,4 +1,4 @@
-import { validRegularSeason, type Player, type Position, type StatKey } from '@howieszn/domain';
+import { validRegularSeason, validSeasonWeeks, type Player, type Position, type StatKey } from '@howieszn/domain';
 
 export const teamCode = (code: string) => code === 'WAS' ? 'WSH' : code === 'LA' ? 'LAR' : code;
 
@@ -98,7 +98,7 @@ function byParticipant(season: number, csv: string | undefined, teams: boolean) 
   if (!csv) return groups;
   const rows = supplementalRows(() => records(csv, season, ['season_type', 'game_id', 'team',
     ...(teams ? Object.keys(defense) : ['player_id', ...Object.keys(athlete)])],
-    teams ? [] : [...participation, 'fumbles_lost_total']));
+    teams ? ['week'] : ['week', ...participation, 'fumbles_lost_total']));
   for (const row of rows) {
     const id = teams ? teamCode(row.team) : row.player_id;
     if (!id || row.season_type !== 'REG') continue;
@@ -120,8 +120,13 @@ export function gameLogs(season: number, weekly?: string, teamWeekly?: string, s
   return (position: Position, id: string, summary: Production): Production => {
     const rows = (position === 'DEF' ? teams : players).get(id);
     if (!rows || rows.length !== summary.games || new Set(rows.map(r => r.game_id)).size !== rows.length) return summary;
+    // Preserve the season average if week labels are absent or ambiguous.
+    // Only attach chronology if each line has a unique regular-season week.
+    const sorted = [...rows].sort((a, b) => numeric(a.week) - numeric(b.week));
+    const weeks = sorted.map(row => numeric(row.week));
+    const dated = validSeasonWeeks(weeks, summary.games);
     const lines: NonNullable<Production['lines']> = [];
-    for (const row of rows) {
+    for (const row of dated ? sorted : rows) {
       const stats = seasonStats(row, position);
       if (!stats || !row.game_id || !row.team) return summary;
       const won = wins.get(row.game_id + '/' + teamCode(row.team));
@@ -130,7 +135,7 @@ export function gameLogs(season: number, weekly?: string, teamWeekly?: string, s
       else if (won === 1 && eligible) stats.nflTeamWins = 1;
       lines.push(stats);
     }
-    const complete = { ...summary, lines };
+    const complete = { ...summary, lines, ...(dated && { weeks }) };
     return validRegularSeason(complete) ? complete : summary;
   };
 }

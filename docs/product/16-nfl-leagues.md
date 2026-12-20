@@ -55,6 +55,16 @@ Open **Draft → View players & queue** before the draft, or **Players** during 
 - A dash means the player lacks enough data for your rules. These rows sort last in either direction. Older drafts can recover game details that match their frozen totals. The demo uses fictional players without regular-season stats.
 - **Rank** still uses [reference season totals](../../apps/server/src/nfl-data/README.md) and places inactive players after active players. A high average over a few games can come with a low rank.
 
+## Draft research
+
+Open **Draft → View players & queue** in an NFL league. The same tools work in practice.
+
+- **Wild Card** shows the opponent under each [player’s name](../validation/draft-intel/sorted.png). Each conference’s first seed has a bye. Seeds 2, 3 and 4 host 7, 6 and 5 respectively. Projections use the current field. A scheduled game takes precedence and supplies the kickoff time. An unknown opponent stays pending. **Hide byes** filters the list. You can still draft a player with a bye after reviewing the [zero-point warning](../validation/draft-intel/confirm-bye.png).
+- Tap a player for [recent scores](../validation/draft-intel/research.png). These use the same league scoring as FPPG for up to three recorded regular-season appearances. The NFL weeks identify gaps. A zero counts and a week without a recorded appearance doesn’t. When dates or required stats are missing, recent scores stay unavailable.
+- **[Compare](../validation/draft-intel/comparison.png)** starts with available players at the same position, highest league FPPG first. Search for a name, position or NFL team to include other positions and drafted players. Both columns stay in place when [another manager picks](../validation/draft-intel/live-compare.png). Tap View under either player to return to their details.
+- **Star** saves a player to **[My ranks](../validation/draft-intel/live-ranks.png)**. Use the arrows to reorder favorites. Your list belongs to your manager in this league and browser. Practice uses the same order with its own pick history. Clearing browser storage clears the list. Only the queue sets autopick priorities.
+- **[Depth](../validation/draft-intel/after-pick.png)** counts open starters and reserves for your team or draft pool. Choose another team to review its needs. Several positions can fill the same FLEX slot. The Wild Card column counts remaining players with a first-round game, including projected games while seeding is unsettled. Select a position to show every available player there and clear other filters.
+
 ## Game day
 
 After the draft, [Home](../validation/game-day/home.png) highlights an unfinished pool split, a lineup with cover on the bench, an approaching lock or results awaiting a decision. Tap a matchup for the scoring breakdown or its lineup link to edit the relevant team. Two of your teams facing each other share one matchup card with two roster links.

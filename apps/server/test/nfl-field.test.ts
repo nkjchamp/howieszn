@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createNflLeague, draftRates } from '@howieszn/domain';
+import { createNflLeague, draftRates, recentForm } from '@howieszn/domain';
 import { fallbackField, fetchField } from '../src/nfl-field.ts';
 
 function feeds() {
@@ -164,6 +164,7 @@ test('the dated offline field is a full draft pool, including fourteen defenses 
     assert.doesNotMatch(p.name, /^Sample/);
     assert.ok(p.pprPerGame === undefined || Number.isFinite(p.pprPerGame));
     assert.equal(Boolean(p.regularSeason), p.pprPerGame !== undefined);
+    if (p.regularSeason) assert.equal(recentForm(p, league.rules)?.games.length, Math.min(3, p.regularSeason.games));
   });
   field.players.length = 0;
   assert.deepEqual(fallbackField().players, league.players);
@@ -234,5 +235,37 @@ test('an unknown win or partial weekly feed never substitutes a provider average
     const { rates } = draftRates(league);
     assert.equal(rates.has('espn-2'), false);
     assert.equal(rates.has('def-DEN'), kind !== 'unplayed');
+  }
+});
+
+test('weekly research sorts athlete and defense games by actual regular-season week, including trades and byes', async () => {
+  const { weekly, defenses, request } = history();
+  [0, 1, 3, 4, 5, 7, 19].forEach((week, i) => { weekly[i] += ',' + (week || 'week'); });
+  [weekly[1], weekly[4]] = [weekly[4], weekly[1]];
+  defenses[0] += ',week';
+  defenses[1] += ',1';
+  defenses[2] += ',4';
+  [defenses[1], defenses[2]] = [defenses[2], defenses[1]];
+  const field = await fetchField(2026, request);
+  const wr = field.players.find(p => p.id === 'espn-2')!;
+  const defense = field.players.find(p => p.id === 'def-DEN')!;
+  const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
+  league.rules.scoring.base.nflTeamWins.enabled = true;
+  assert.deepEqual(wr.regularSeason?.weeks, [1, 3, 4, 5, 7]);
+  assert.deepEqual(recentForm(wr, league.rules), { average: 3.3,
+    games: [{ week: 4, points: 5 }, { week: 5, points: 0 }, { week: 7, points: 5 }] });
+  assert.deepEqual(recentForm(defense, league.rules), { average: 3.5, games: [{ week: 1, points: 1 }, { week: 4, points: 6 }] });
+});
+
+test('missing or unreliable week numbers suppress recent form without dropping valid season rates', async () => {
+  for (const last of [undefined, '', '0', '3', '12.2', '19']) {
+    const { weekly, request } = history();
+    if (last !== undefined) [0, 1, 3, 4, 5, last, 19].forEach((week, i) => { weekly[i] += ',' + (i ? week : 'week'); });
+    const field = await fetchField(2026, request);
+    const wr = field.players.find(p => p.id === 'espn-2')!;
+    const league = createNflLeague({ field, id: 'test', name: 'Test', managerNames: ['A', 'B'], now: 0 });
+    league.rules.scoring.base.nflTeamWins.enabled = true;
+    assert.equal(recentForm(wr, league.rules), undefined);
+    assert.equal(draftRates(league).rates.get(wr.id), 3.4);
   }
 });

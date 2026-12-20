@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Command, LeagueState } from '@howieszn/domain';
 export { startOptions, sharedBenchClosed, type StartOption } from './lineupMoves.ts';
 export { nextDraftSort, sortDraftPlayers, type DraftSort, type DraftSortKey } from './draftSort.ts';
+export { wildCardMatchups, type WildCardMatchup } from './wildCard.ts';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 export interface FeedStatus { lastSuccess: number | null; lastAttempt: number | null; unavailable: boolean }

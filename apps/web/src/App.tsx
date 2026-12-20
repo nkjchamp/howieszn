@@ -24,6 +24,12 @@ import { pickLabel } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
 import { practiceOrder, type ProposedPractice } from './practiceOrder';
 import { DraftPlayers, RateInfo } from './DraftPlayers';
+import { DraftDepth } from './DraftDepth';
+import { ShortlistDialog, useShortlist } from './Shortlist';
+import { Opener, PlayerComparison, RecentScores, ResearchTools } from './PlayerResearch';
+import { openerLabel } from './draftResearchModel';
+import { wildCardMatchups } from '@howieszn/client';
+import { ChartNoAxesColumn, Star } from 'lucide-react';
 import { DraftBoard } from './DraftBoard';
 import { DraftOrderSummary } from './DraftOrder';
 import { Button, Modal, Panel, PositionBadge, RecoveryContext } from './controls';
@@ -147,7 +153,7 @@ export function App() {
     leagueOrder={practiceOrder({ teams: state.teams, managers: state.managers, order: state.draft.order }, league.viewerId)}
     onBack={backToLeague} timedLeague={state.draft.status === 'running' && !!state.draft.clock}
     onDraft={() => navigate('draft')}
-    renderRoom={props => <DraftRoom {...props} practice rateRules={state?.rules} commissioner={false} serverOffsetMs={0} pending={false} writable />} /></Suspense>}
+    renderRoom={props => <DraftRoom {...props} practice rateRules={state.rules} rankScope={{ leagueId: state.id, viewerId: league.viewerId }} commissioner={false} serverOffsetMs={0} pending={false} writable />} /></Suspense>}
   {updates && <Suspense fallback={<main className="loading-screen" role="status">Opening the release log…</main>}>
     <ReleaseLog storageKey={JSON.stringify([state.id, league.viewerId])} onGo={path => navigate(({
     '/': 'home', '/setup/timing': 'setup/timing', '/draft': 'draft', '/teams': 'teams', '/matchups/scores': 'matchups/scores',
@@ -198,7 +204,7 @@ export function App() {
 }
 
 interface PickConfirmation { playerId: string; teamId: string; pickIndex: number; revision: number }
-function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, rateRules = state.rules, practiceAction, alerts, draftReady, setDraftReady, setupDirty, onSetup, onInvite, onEditOrder, onTiming, onTeams }: SharedProps & CheckInProps & { serverOffsetMs: number; practice?: boolean; rateRules?: LeagueState['rules']; practiceAction?: ReactNode; alerts?: ReactNode; setupDirty?: boolean; onSetup?: () => void; onInvite?: () => void; onEditOrder?: () => void; onTiming?: () => void; onTeams?: () => void }) {
+function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, rateRules = state.rules, rankScope, practiceAction, alerts, draftReady, setDraftReady, setupDirty, onSetup, onInvite, onEditOrder, onTiming, onTeams }: SharedProps & CheckInProps & { serverOffsetMs: number; practice?: boolean; rateRules?: LeagueState['rules']; rankScope?: { leagueId: string; viewerId: string }; practiceAction?: ReactNode; alerts?: ReactNode; setupDirty?: boolean; onSetup?: () => void; onInvite?: () => void; onEditOrder?: () => void; onTiming?: () => void; onTeams?: () => void }) {
   const [logOpen, setLogOpen] = useState(false);
   const boardId = practice ? 'practice-board' : 'draft-full-board';
   const selectId = practice ? 'practice-view-team' : 'draft-view-team';
@@ -232,7 +238,11 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   // when another manager is picking or I'm looking through their pool.
   const scopeId = pooled && target ? mySeatId : target?.id;
   const limits = useMemo(() => scopeId ? draftPositionLimits(state, scopeId) : new Set<Position>(), [state, scopeId]);
-  const bye = new Set(state.byeTeams?.['1']);
+  const openers = useMemo(() => wildCardMatchups(state), [state.nfl, state.games, state.players]);
+  const [hideByes, setHideByes] = useState(false);
+  const [tool, setTool] = useState<'compare' | 'depth' | 'ranks' | null>(null);
+  const ranks = useShortlist(rankScope?.leagueId ?? state.id, rankScope?.viewerId ?? viewerId);
+  const closeTool = () => setTool(null);
   const eligibleIds = useMemo(() => {
     if ((!pooled && !practice && !state.nfl) || !scopeId) return null;
     // Position determines fit across a manager's pool. Reuse the result for each position.
@@ -246,6 +256,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   }, [pooled, practice, state, scopeId, limits]);
   const [selectedId, setSelectedId] = useState(() => (eligibleIds && state.players.find(player => !takenIds.has(player.id) && eligibleIds.has(player.id))?.id) ?? state.players[0]?.id ?? '');
   const [researchOpen, setResearchOpen] = useState(false);
+  const reviewedPick = useRef<{ id: string; count: number } | null>(null);
   const [mobileTab, setMobileTab] = useState<'players' | 'queue' | 'roster' | 'board'>(practice && state.draft.status === 'complete' ? 'board' : poolHistory ? 'roster' : 'players');
   const previousStatus = useRef(state.draft.status);
   useEffect(() => {
@@ -256,6 +267,8 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     if (poolHistory && previousStatus.current !== 'complete') {
       setQuery('');
       setPosition('ALL');
+      setHideByes(false);
+      setTool(null);
       if (!takenIds.has(selectedId)) {
         const first = state.draft.picks.find(pick => pick.playerId)?.playerId;
         if (first) setSelectedId(first);
@@ -305,18 +318,23 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const averages = useMemo(() => draftRates({ players: state.players, rules: rateRules }), [state.players, rateRules]);
   const season = selected && seasonScore(selected, rateRules);
   useEffect(() => {
-    if ((!state.nfl && !pooled) || !target || !ownTurn || researchOpen || confirmation || !availableOnly ||
+    if ((!state.nfl && !pooled) || !target || !ownTurn || researchOpen || tool || confirmation || !availableOnly ||
         (selected && !takenIds.has(selected.id))) return;
+    // Keep a drafted player explicitly opened from Compare or My ranks visible for this turn.
+    if (reviewedPick.current?.id === selected?.id && reviewedPick.current?.count === state.draft.picks.length) return;
     const preferred = state.draft.queues[draftQueueKey(state, target.id)]?.find(id => !takenIds.has(id) && eligibleIds?.has(id));
     const next = preferred ?? state.players.find(p => !takenIds.has(p.id) && eligibleIds?.has(p.id))?.id;
     if (next) setSelectedId(next);
-  }, [state, target, selected, ownTurn, takenIds, availableOnly, researchOpen, confirmation, eligibleIds, pooled]);
+  }, [state, target, selected, ownTurn, takenIds, availableOnly, researchOpen, tool, confirmation, eligibleIds, pooled]);
   const pickIndex = state.draft.picks.length;
   const paused = state.draft.status === 'paused';
   const clock = state.draft.clock;
   const deadline = state.draft.status === 'running' && clock?.deadlineAt != null ? clock.deadlineAt - serverOffsetMs : null;
   const expired = usePickExpired(deadline);
   const timer = clock && !lobby && !complete && <PickClock deadline={deadline} remainingMs={clock.remainingMs} />;
+  const turn = target ? (paused ? 'Paused' : ownTurn ? 'Your pick' : pickingName(target, pickIndex) + ' picking') +
+    ' · ' + pickLabel(pickIndex, width) : '';
+  const turnDisplay = turn && <div className="pr-turn"><b role="status">{turn}</b>{timer}</div>;
   const clockSettings = <PickClockSettings pooled={pooled} seconds={clock?.seconds ?? 0} paused={paused} writable={writable}
     onChange={commissioner && !(lobby && setupDirty) ? seconds => {
       void act({ type: 'draft.clock', seconds }, seconds ? `Pick clock set to ${seconds} seconds.` : 'Pick clock turned off.');
@@ -346,7 +364,8 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const available = state.players.filter(player => {
     const visible = poolHistory ? takenIds.has(player.id)
       : (!fitsOnly || !eligibleIds || eligibleIds.has(player.id)) && (!availableOnly || !takenIds.has(player.id));
-    return visible && (position === 'ALL' || player.position === position) &&
+    return visible && (!hideByes || openers.get(player.nflTeam)?.kind !== 'bye') &&
+      (position === 'ALL' || player.position === position) &&
       `${player.name} ${player.nflTeam}`.toLowerCase().includes(query.toLowerCase());
   });
   const takenPick = state.draft.picks.find(pick => pick.playerId === selectedId);
@@ -355,6 +374,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const canDraft = writable && state.draft.status === 'running' && !expired && yourTurn && selectedFits;
   const queueWritable = writable && !complete && ownQueue && !expired;
   const picks = pooled ? draftPool(state, viewed.managerId) : draftedRoster(state, viewed.id);
+  const confirmingPlayer = confirmation && playerById(state, confirmation.playerId);
   const confirmingBench = confirmation && confirmation.pickIndex >= width * starterRounds;
   const roundNumber = Math.floor(pickIndex / width) + 1;
   const progress = benchRound ? `Bench ${roundNumber - starterRounds} of ${rounds - starterRounds}` : `Round ${roundNumber} of ${rounds}`;
@@ -386,6 +406,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   }
 
   function selectPlayer(id: string) {
+    reviewedPick.current = takenIds.has(id) ? { id, count: state.draft.picks.length } : null;
     setSelectedId(id);
     if (window.matchMedia('(max-width:900px)').matches) setResearchOpen(true);
   }
@@ -455,12 +476,20 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const openSlots = !benchRound && pooled && target && selected && !takenPick && fits ? remainingPoolSlots(state, viewerId) : null;
   const fitsLabel = pooled ? 'Fits my pool' : 'Fits roster';
   const nflClub = state.nfl?.teams.find(team => team.code === selected?.nflTeam);
+  const selectedOpener = selected && openers.get(selected.nflTeam);
+  const researchTools = selected && state.nfl && <ResearchTools favorite={ranks.ids.includes(selected.id)}
+    toggle={() => ranks.toggle(selected.id)} compare={() => setTool('compare')} />;
+  const viewFromTool = (id: string) => { closeTool(); selectPlayer(id); };
+  useEffect(() => {
+    if ((tool === 'compare' && !selected) || (tool === 'depth' && complete)) closeTool();
+  }, [tool, selected, complete]);
   const researchContent = (mobile: boolean) => selected ? <>
-    <div className="dr-research-body">
+    <div className="dr-research-body" key={selected.id}>
       <div className="dr-research-label">
-        <span>{mobile ? 'Player details' : 'Selected player'}</span>
+        {researchTools ?? <span>{mobile ? 'Player details' : 'Selected player'}</span>}
         {mobile && timer ? timer : <small>{state.nfl ? state.nfl.season + ' NFL' : 'Demo'}</small>}
       </div>
+      {state.nfl && !ranks.persisted && <p className="pr-note">My ranks won’t be saved after a reload.</p>}
       <div className="dr-player-heading">
         <div className={`dr-player-mark pos-${selected.position.toLowerCase()}`}>{selected.position}</div>
         <div>
@@ -481,9 +510,12 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           Fantasy points per game · League scoring
           <br />Regular season · {season.total.toFixed(2)} pts ÷ {season.games} {season.games === 1 ? 'game' : 'games'}
         </> : 'Not enough regular-season data to calculate league FPPG.'}</span>
-        {bye.has(selected.nflTeam) && <strong>{state.nfl.projected ? 'Projected Wild Card bye' : 'Wild Card bye'}</strong>}
         {selected.inactive && <strong>Inactive last game</strong>}
       </div>}
+      {state.nfl && <>
+        <Opener match={selectedOpener} />
+        <RecentScores player={selected} rules={rateRules} />
+      </>}
       <div className="dr-eligibility">
         <strong>Starting slots</strong>
         <span>{eligibleSlots(selected).join(' · ')}</span>
@@ -651,7 +683,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
 
       <div className="dr-workspace" onFocus={boardVisible && !(practice && complete) ? hideBoard : undefined}
         onPointerDown={boardVisible && !(practice && complete) ? hideBoard : undefined}>
-        <Panel title={poolHistory ? 'Drafted players' : 'Players'} accessory={<span className="small">{available.length} shown</span>} className="dr-pool">
+        <Panel title={poolHistory ? 'Drafted players' : 'Players'} accessory={<span className="small">{available.length} shown</span>} className={state.nfl ? "dr-pool pr-pool" : "dr-pool"}>
           <div className="dr-pool-tools">
             <div className="dr-search">
               <DraftSearch size={16} aria-hidden="true" />
@@ -664,6 +696,8 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             {!poolHistory && <div className="dr-filters">
               <label className="checkbox-label"><input type="checkbox" checked={availableOnly} onChange={event => setAvailableOnly(event.target.checked)} />Available only</label>
               {eligibleIds && !benchRound && <label className="checkbox-label"><input type="checkbox" checked={fitsOnly} onChange={event => setFitsOnly(event.target.checked)} />{fitsLabel}</label>}
+              {state.nfl && <label className="checkbox-label"><input type="checkbox" checked={hideByes}
+                onChange={event => setHideByes(event.target.checked)} />Hide byes</label>}
               <span className="dr-shown">{available.length} shown</span>
             </div>}
           </div>
@@ -672,13 +706,23 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
               <span>{ownQueue ? 'Queue for' : 'Private queue for'} <b>{viewed.name}</b></span>
               {target && viewed.id !== target.id && <button type="button" className="link-button" onClick={() => setViewTeamId(target.id)}>View picking team</button>}
             </>)}
-            <RateInfo basis={averages.basis} rules={rateRules} />
+            {!state.nfl && <RateInfo basis={averages.basis} rules={rateRules} />}
           </div>
+          {state.nfl && <div className="pr-links">
+            <button type="button" onClick={() => setTool('ranks')} aria-haspopup="dialog">
+              <Star size={14} aria-hidden="true" />My ranks{ranks.ids.length > 0 && <b>{ranks.ids.length}</b>}
+            </button>
+            {!complete && <button type="button" onClick={() => setTool('depth')} aria-haspopup="dialog">
+              <ChartNoAxesColumn size={15} aria-hidden="true" />Depth
+            </button>}
+            <RateInfo basis={averages.basis} rules={rateRules} />
+          </div>}
           <DraftPlayers key={poolHistory ? 'history' : 'draft'} players={available} picks={state.draft.picks}
             queue={viewQueue} queueLabel={queueLabel} queueWritable={queueWritable} poolHistory={poolHistory}
-            width={width} rates={averages.rates} selectedId={selectedId} bye={state.nfl ? bye : new Set<string>()}
+            width={width} rates={averages.rates} selectedId={selectedId} openers={openers} favorites={ranks.ids}
+            filterKey={JSON.stringify([query, position, availableOnly, fitsOnly, hideByes])}
             selectPlayer={selectPlayer} toggleQueue={toggleQueue}
-            emptyHint={fitsOnly && !poolHistory ? 'Change your filters or clear ' + fitsLabel + '.' : 'Try a different name or position.'} />
+            emptyHint={hideByes ? 'Try showing players on a bye or changing your filters.' : fitsOnly && !poolHistory ? 'Change your filters or clear ' + fitsLabel + '.' : 'Try a different name or position.'} />
         </Panel>
 
         <Panel className="dr-research">{researchContent(false)}</Panel>
@@ -711,7 +755,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
                     <span>{index + 1}</span>
                     <div>
                       <button className="dr-queue-player" onClick={() => selectPlayer(id)}>{player.name}</button>
-                      <small>{player.position} · {player.nflTeam}</small>
+                      <small>{player.position} · {player.nflTeam}{state.nfl && <> · {openerLabel(openers.get(player.nflTeam))}</>}</small>
                     </div>
                     <button data-queue-direction="up" aria-label={`Move ${player.name} up`} disabled={!queueWritable || index === 0} onClick={event => reorderQueue(index, -1, event.detail === 0)}><DraftUp size={15} aria-hidden="true" /></button>
                     <button data-queue-direction="down" aria-label={`Move ${player.name} down`} disabled={!queueWritable || index === viewQueue.length - 1} onClick={event => reorderQueue(index, 1, event.detail === 0)}><DraftDown size={15} aria-hidden="true" /></button>
@@ -731,11 +775,23 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
       <DraftHistory state={state} viewerId={viewerId} close={() => setLogOpen(false)} />
     </Suspense>}
     {researchOpen && <Modal title="Player research" className="mobile-player-sheet dr-player-sheet" onClose={() => setResearchOpen(false)}>{researchContent(true)}</Modal>}
+    {tool === 'compare' && selected && <PlayerComparison first={selected} state={state} rules={rateRules}
+      rates={averages.rates} taken={takenIds} openers={openers} turn={turn} timer={timer} onView={viewFromTool} onClose={closeTool} />}
+    {tool === 'ranks' && <ShortlistDialog list={ranks} players={state.players} taken={takenIds} rates={averages.rates}
+      turnDisplay={turnDisplay} onPlayer={viewFromTool} onClose={closeTool} />}
+    {tool === 'depth' && !complete && <DraftDepth state={state} viewerId={viewerId} turnDisplay={turnDisplay}
+      teamId={ownQueue ? viewed.id : firstSeat ?? ownTeams[0].id} onClose={closeTool} onPosition={pos => {
+        setQuery(''); setPosition(pos); setAvailableOnly(true); setFitsOnly(false); setHideByes(false); closeTool();
+      }} />}
     {confirmation && <Modal title="Confirm your pick" onClose={() => setConfirmation(null)}>
       <div className="modal-body">
         <div className="eyebrow">{confirmingBench ? 'Bench pick' : 'Pick'} {pickLabel(confirmation.pickIndex, width)}</div>
-        <h2 className="dialog-player-name">{playerById(state, confirmation.playerId)?.name}</h2>
-        <p className="muted">{playerById(state, confirmation.playerId)?.position} · {playerById(state, confirmation.playerId)?.nflTeam}</p>
+        <h2 className="dialog-player-name">{confirmingPlayer?.name}</h2>
+        <p className="muted">{confirmingPlayer?.position} · {confirmingPlayer?.nflTeam}</p>
+        {state.nfl && confirmingPlayer && <>
+          <Opener match={openers.get(confirmingPlayer.nflTeam)} />
+          {confirmingPlayer.inactive && <p className="pr-note">Inactive last game. Check availability before kickoff.</p>}
+        </>}
         <div className="destination-card dr-destination">
           <span>{pooled ? 'Drafting to' : 'Drafting for'}</span>
           <b>{pooled ? 'My pool' : shared && confirmingBench ? 'My shared bench' : teamById(state, confirmation.teamId)?.name}</b>

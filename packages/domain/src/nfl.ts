@@ -85,18 +85,27 @@ function completeHistory(players: Player[], source: Player[]) {
   let changed = false;
   const result = players.map(player => {
     const saved = player.regularSeason;
-    if (!saved || saved.lines?.every(line => line.nflTeamWins != null)) return player;
+    if (!saved || (saved.weeks && saved.lines?.every(line => line.nflTeamWins != null))) return player;
     const match = byId.get(player.id);
     const history = match?.regularSeason;
     if (!history?.lines || match?.position !== player.position || match.nflTeam !== player.nflTeam ||
         saved.games !== history.games || !sameData(saved.stats, history.stats) ||
-        !history.lines.every(line => line.nflTeamWins != null)) return player;
+        (saved.weeks && history.weeks && !sameData(saved.weeks, history.weeks))) return player;
+    const addsWeeks = !saved.weeks && history.weeks;
+    const addsWins = !saved.lines?.every(line => line.nflTeamWins != null) &&
+      history.lines.every(line => line.nflTeamWins != null);
+    if (!addsWeeks && !addsWins) return player;
     // An incomplete schedule can leave participation known for only some
     // games. Accept the rest only if all recorded values still agree.
-    if (saved.lines && !saved.lines.every((line, i) =>
-      sameData({ nflTeamWins: history.lines![i].nflTeamWins, ...line }, history.lines![i]))) return player;
+    if (saved.lines && !saved.lines.every(({ nflTeamWins, ...stats }, i) => {
+      const { nflTeamWins: incomingWin, ...incomingStats } = history.lines![i];
+      return sameData(stats, incomingStats) &&
+        (nflTeamWins == null || incomingWin == null || nflTeamWins === incomingWin);
+    })) return player;
     changed = true;
-    return { ...player, regularSeason: copy(history) };
+    return { ...player, regularSeason: copy({ ...saved, ...history,
+      lines: history.lines.map((line, i) => ({ ...line, ...saved.lines?.[i] })),
+    }) };
   });
   return changed ? result : players;
 }

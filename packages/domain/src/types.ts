@@ -33,6 +33,8 @@ export interface Player {
     /** One sparse stat line per game. nflTeamWins is 1 for an eligible win,
      * 0 for a known non-bonus and absent when the result is unknown. */
     lines?: Partial<Record<StatKey, number>>[];
+    /** NFL weeks in chronological order, one per line. Gaps are normal. */
+    weeks?: number[];
   };
 }
 export interface NflField {

@@ -47,6 +47,8 @@ The web app loads font files locally. The production build collects the fonts, i
 
 ### Draft and matchup interactions
 
+[Player research](../validation/draft-intel/research.png) opens in a sheet on phones or beside the list on desktop. Keep the pick and queue actions reachable while the stats scroll. [Compare](../validation/draft-intel/live-compare.png) keeps the two players in stable columns with a common scale for recent points. Update the clock and drafted labels in place. Keep any [bye warning](../validation/draft-intel/confirm-bye.png) visible again when the manager confirms a pick.
+
 The [lobby](../../apps/web/src/DraftCheckIn.tsx) separates a saved meeting from a manager’s live check-in. The bell is an opt-in control. The [undo confirmation](../../apps/web/src/UndoPick.tsx) identifies the affected pick, team, next turn and public reason. Changes to a reviewed pick invalidate the confirmation.
 
 [Home](../../apps/web/src/GameDayHome.tsx) and [Scores](../../apps/web/src/Scoreboard.tsx) share one matchup row. Home brings the viewer’s team first. Scores retains the bracket order. Keep each score and status attached to its team. Tap a row for details. Back returns to the original row, preserving round and manager filters. The bracket keeps the two-stage zoom path. On small screens use **NFL** for the separate NFL scores tab.

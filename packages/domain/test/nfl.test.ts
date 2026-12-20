@@ -317,3 +317,22 @@ test('matching weekly data can complete frozen draft research without adding lat
   delete outage.players[0].regularSeason!.lines;
   assert.equal(sync(lobby, [], [], outage), lobby);
 });
+
+test('frozen logs gain matching week labels exactly once without replacing known wins or admitting changed stats', () => {
+  const original = pool();
+  for (const p of original.players.slice(0, 3)) p.regularSeason = { games: 2, stats: { receptions: 3 },
+    lines: [{ receptions: 1, nflTeamWins: 0 }, { receptions: 2, nflTeamWins: 1 }] };
+  const started = send(league(original), { type: 'draft.start' });
+  const fresh = structuredClone(original);
+  fresh.asOf++;
+  for (const player of fresh.players.slice(0, 3)) player.regularSeason!.weeks = [1, 4];
+  delete fresh.players[0].regularSeason!.lines![1].nflTeamWins;
+  fresh.players[1].regularSeason!.lines![0].nflTeamWins = 1;
+  fresh.players[2].regularSeason!.lines![0].receptions = 0;
+  fresh.players[2].regularSeason!.lines![1].receptions = 3;
+  const updated = sync(started, [], [], fresh);
+  assert.deepEqual(updated.players[0].regularSeason, { ...original.players[0].regularSeason, weeks: [1, 4] });
+  assert.deepEqual(updated.players.slice(1), started.players.slice(1));
+  assert.deepEqual(updated.draft, started.draft);
+  assert.equal(sync(updated, [], [], fresh), updated);
+});

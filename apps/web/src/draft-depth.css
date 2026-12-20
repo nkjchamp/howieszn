@@ -1,0 +1,49 @@
+.draft-depth {
+  font-variant-numeric: tabular-nums;
+  --depth-gap: var(--space-md);
+}
+.draft-depth .modal-heading { position: sticky; top: 0; background: var(--white); z-index: 1; }
+.draft-depth select { width: 100%; font-weight: 650; }
+.draft-depth h3 { font-size: 16px; }
+.depth-counts {
+  display: flex; flex-wrap: wrap; gap: 2px var(--space-lg);
+  margin-top: var(--space-sm); color: var(--muted); font-size: 13px;
+}
+.depth-counts b { color: var(--ink); }
+.depth-slots {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  list-style: none; padding: 0; margin: var(--space-sm) 0 0;
+}
+.depth-slots li {
+  font-size: 11px; font-weight: 650; padding: 4px 7px;
+  border-radius: 4px; color: var(--green); background: var(--soft);
+}
+.depth-positions { margin-top: var(--space-lg); }
+.depth-positions > * {
+  display: grid; align-items: center; justify-items: end;
+  grid-template-columns: 1fr 1fr 1fr 16px; gap: var(--depth-gap);
+  width: 100%; padding: 0 8px; font-size: 14px;
+}
+.depth-positions[data-nfl="true"] > * { grid-template-columns: 1fr .65fr 1.6fr 1.1fr 16px; }
+.depth-positions > * > :first-child { justify-self: start; }
+.depth-header {
+  min-height: 36px; line-height: 1.2; text-align: right; font-size: 11px;
+  font-weight: 650; color: var(--muted); background: var(--paper); border-radius: 4px;
+}
+.depth-positions button {
+  min-height: 46px; background: var(--white); border: 0; border-bottom: 1px solid var(--line);
+  text-align: right; color: var(--ink);
+}
+.depth-positions button svg { color: var(--green); }
+.depth-fit { font-size: 12px; font-weight: 650; color: var(--green); }
+.depth-fit[data-reserved="true"] { color: var(--warning); }
+.depth-notes { display: grid; gap: 4px; margin-top: var(--space-md); font-size: 12px; color: var(--muted); }
+@media (hover: hover) {
+  .depth-positions button:enabled:hover { background: var(--soft); }
+}
+@media (max-width: 420px) {
+  .draft-depth { --depth-gap: 6px; }
+  .depth-positions > * { padding-inline: 4px; }
+  .depth-fit { font-size: 11px; }
+  .depth-counts { font-size: 12px; }
+}

@@ -76,21 +76,51 @@ function canUseTotals(player: Player, rules: LeagueRules, season: NonNullable<Pl
   return true;
 }
 
-export function seasonScore(player: Player, rules: LeagueRules) {
-  const season = player.regularSeason;
-  if (!season) return;
+function scoreHistory(player: Player, rules: LeagueRules, lines: Stats[], count: number) {
   const win = ruleFor(rules, player, 'nflTeamWins');
   const needsWins = win.enabled && win.value !== 0;
-  if (!season.lines && (needsWins || !canUseTotals(player, rules, season))) return;
   let total: Fraction = [0n, 1n];
-  for (const line of season.lines ?? [season.stats]) {
+  const points: number[] = [];
+  for (const line of lines) {
     if (needsWins && line.nflTeamWins == null) return;
-    total = add(total, fraction(gamePoints(player, rules, line)));
+    const score = gamePoints(player, rules, line);
+    points.push(score);
+    total = add(total, fraction(score));
   }
   return {
+    points,
     total: round(total),
-    games: season.games,
-    average: round([total[0], total[1] * BigInt(season.games)], 10n) || 0,
+    average: round([total[0], total[1] * BigInt(count)], 10n) || 0,
+  };
+}
+
+export function seasonScore(player: Player, rules: LeagueRules) {
+  const season = player.regularSeason;
+  if (!season || (!season.lines && !canUseTotals(player, rules, season))) return;
+  const result = scoreHistory(player, rules, season.lines ?? [season.stats], season.games);
+  if (result) return { total: result.total, games: season.games, average: result.average };
+}
+
+export function validSeasonWeeks(weeks: number[], count: number) {
+  if (!Array.isArray(weeks) || !count || weeks.length !== count) return false;
+  for (let i = 0; i < count; i++) {
+    if (!Number.isInteger(weeks[i]) || weeks[i] < 1 || weeks[i] > 18 || (i && weeks[i] <= weeks[i - 1])) return false;
+  }
+  return true;
+}
+
+/** Last three recorded appearances, including zero scores. Without week
+ * numbers we cannot infer chronology from the order of provider rows. */
+export function recentForm(player: Player, rules: LeagueRules) {
+  const season = player.regularSeason;
+  if (!season?.lines || !season.weeks || season.lines.length !== season.games ||
+      !validSeasonWeeks(season.weeks, season.games)) return;
+  const games = season.lines.slice(-3);
+  const result = scoreHistory(player, rules, games, games.length);
+  if (!result) return;
+  return {
+    average: result.average,
+    games: season.weeks.slice(-3).map((week, i) => ({ week, points: result.points[i] })),
   };
 }
 

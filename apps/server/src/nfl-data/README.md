@@ -14,6 +14,8 @@ FPPG uses the same per-game scoring function as playoff results. Each game appli
 
 The weekly tables from the player and team releases above provide regular-season stat lines. Match each player by GSIS ID and each defense by team. Require distinct game IDs, matching game counts and the same scoring totals as the corresponding summary. The overall fumbles lost column includes returns. The offline field includes complete game details for 241 of 254 draft options. It uses the same December 15 cutoff for summaries and weekly lines.
 
+Sort weekly lines by NFL week before attaching the parallel `weeks` array. Weeks must be distinct and within 1–18. Recent form uses the last three recorded appearances, or all appearances if fewer than three. Without reliable dates the season average can still be shown. When adding dates to a frozen league, check its existing per-game lines and recorded results for agreement.
+
 Join [nflverse results](https://github.com/nflverse/nfldata/blob/master/data/games.csv) on game ID and the club in that game, including before a trade. A win requires two recorded scores and a higher final score. Defense qualifies as a unit. Player eligibility uses evidence of passing, rushing, receiving, fumbling, kicking or returning, including a target without a reception or a missed kick. A week with only unrelated activity counts toward games but earns no bonus.
 
 If game logs are missing, season totals can still support rules that produce the same result without game-by-game rounding. An unknown team result suppresses the affected average only if a win bonus could change it. Matching game counts and scoring totals can restore missing detail on a frozen roster without changing draft rank, availability or pick order.

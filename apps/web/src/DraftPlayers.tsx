@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUpDown, Info, Plus } from 'lucide-react';
-import { nextDraftSort, sortDraftPlayers, type DraftSort, type DraftSortKey } from '@howieszn/client';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronsUpDown, Info, Plus, Star } from 'lucide-react';
+import { openerCaution, openerLabel } from './draftResearchModel';
+import { type WildCardMatchup, nextDraftSort, sortDraftPlayers, type DraftSort, type DraftSortKey } from '@howieszn/client';
 import type { DraftPick, DraftRates, LeagueRules, Player } from '@howieszn/domain';
 import { Button, Modal, PositionBadge } from './controls';
 import { ScoringReview } from './SetupScoring';
@@ -42,18 +43,25 @@ type Props = {
   width: number;
   rates: ReadonlyMap<string, number>;
   selectedId: string;
-  bye: Set<string>;
+  openers: ReadonlyMap<string, WildCardMatchup>;
+  favorites: readonly string[];
+  filterKey: string;
   emptyHint: string;
   selectPlayer: (id: string) => void;
   toggleQueue: (id: string) => void;
 };
 
 export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable, poolHistory, width, rates,
-  selectedId, bye, emptyHint, selectPlayer, toggleQueue }: Props) {
+  selectedId, openers, favorites, filterKey, emptyHint, selectPlayer, toggleQueue }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState<DraftSort>({ key: 'rank', direction: 'ascending' });
+  // Surface the best matches after a filter change. Keep the reader's place on live picks.
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [filterKey, sort]);
   const sorted = sortDraftPlayers(players, sort, { rates, queue, picks });
   const taken = new Map(picks.map(pick => [pick.playerId, pick.index]));
+  const personal = new Map(favorites.map((id, i) => [id, i + 1]));
   const queued = new Map(queue.map((id, i) => [id, i + 1]));
   function header(key: DraftSortKey) {
     const [label, description] = headers[key];
@@ -64,10 +72,7 @@ export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable,
       ? next.direction === 'ascending' ? 'queued first' : 'unqueued first'
       : next.direction;
     return <th key={key} scope="col" className={'dr-col-' + key} aria-sort={active ? sort.direction : undefined}>
-      <button type="button" title={'Sort by ' + description + ', ' + direction} onClick={() => {
-        setSort(next);
-        if (scroll.current) scroll.current.scrollTop = 0;
-      }}>
+      <button type="button" title={'Sort by ' + description + ', ' + direction} onClick={() => setSort(next)}>
         {label}<Icon size={12} strokeWidth={2.5} aria-hidden="true" />
       </button>
     </th>;
@@ -78,6 +83,8 @@ export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable,
       <thead><tr>{columns.map(header)}{header(poolHistory ? 'pick' : 'queue')}</tr></thead>
       <tbody>{sorted.map(player => {
         const priority = queued.get(player.id);
+        const opener = openers.get(player.nflTeam);
+        const rank = personal.get(player.id);
         const pick = taken.get(player.id);
         const rate = rates.get(player.id);
         return <tr key={player.id} className={selectedId === player.id ? 'selected' : ''}>
@@ -85,7 +92,8 @@ export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable,
           <td>
             <button type="button" className="player-name" onClick={() => selectPlayer(player.id)}>{player.name}</button>
             <span className="dr-form-line">
-              {bye.has(player.nflTeam) && <span>Bye</span>}
+              {rank && <span aria-label={'My rank ' + rank} className="pr-favorite"><Star size={11} fill="currentColor" aria-hidden />{rank}</span>}
+              {opener && <span title={openerCaution(opener) ?? 'Wild Card opponent'} className={openerCaution(opener) ? 'pr-caution' : ''}>{openerLabel(opener)}</span>}
               {player.inactive && <span>Last game inactive</span>}
               {pick != null && !poolHistory && <span className="taken">Drafted</span>}
             </span>

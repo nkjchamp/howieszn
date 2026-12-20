@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-20.1 · Compare players and plan your picks
+
+See who plays on Wild Card weekend. Compare two players side by side, check their last three games under your scoring rules and rank your favorites. Depth shows which slots you still need to fill and how many players are left.
+
+**Try it** In your NFL league, open Draft → View players & queue. Tap a player, then Star and Compare. Choose a second player and check both Wild Card opponents. Star the second player too. Open My ranks to move one up. In Depth, tap QB to see available quarterbacks, then try Hide byes.
+
+**Good to know** Projected matchups can change. A bye means zero first-round points. My ranks stays in this browser for this league and carries into practice. Starring a player leaves your queue and autopick order alone.
+
+[Open draft](https://howieszn-preview.onrender.com/draft) · [Practice draft](https://howieszn-preview.onrender.com/practice)
+
+[Players](../validation/draft-intel/sorted.png) · [Recent scores](../validation/draft-intel/research.png) · [Compare](../validation/draft-intel/comparison.png) · [My ranks](../validation/draft-intel/live-ranks.png) · [Depth](../validation/draft-intel/after-pick.png) · [Bye warning](../validation/draft-intel/confirm-bye.png) · [Live pick on desktop](../validation/draft-intel/live-compare.png)
+
 ## 2026-12-17.9 · FPPG follows your league scoring
 
 The draft and practice room use your saved league rules for every FPPG value. That includes position overrides, team-win bonuses and whole yardage points. Tap League FPPG to see the rules, or a player to see points and games played.

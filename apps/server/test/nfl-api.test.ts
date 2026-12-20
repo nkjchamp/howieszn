@@ -213,7 +213,7 @@ test('NFL creation is commissioner-only and public requests cannot supply player
   }
   assert.deepEqual((await f.read(admin)).state, original.state);
   const health = await (await f.get('/healthz?nfl=1')).text();
-  assert.deepEqual(JSON.parse(health).nfl.field.fppg, { seasonTotals: 0, gameLogs: 0, winResults: 0 });
+  assert.deepEqual(JSON.parse(health).nfl.field.fppg, { seasonTotals: 0, gameLogs: 0, datedLogs: 0, winResults: 0 });
   for (const secret of [registration.name, ...registration.managerNames, id, qb.name]) assert.ok(!health.includes(secret));
 });
 

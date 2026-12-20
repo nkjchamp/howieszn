@@ -1,8 +1,14 @@
 # Implementation and next decisions
 
-## Current web release · December 17, 2026
+## Current web release · December 20, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 365 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 386 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Draft research and personal rankings](16-nfl-leagues.md#draft-research)
+
+Managers can [compare players](../validation/draft-intel/comparison.png), check their last three games and see projected Wild Card opponents and byes. Web adds [My ranks](../validation/draft-intel/live-ranks.png) for each manager in this browser and [Depth](../validation/draft-intel/after-pick.png) for roster needs and remaining players. The personal list carries into practice. A live feed check returned 250 options with dated logs for 237.
+
+Two Chromium sessions joined disposable PostgreSQL leagues using a group link. Tests covered Draft pool, Shared manager bench, a remote pick while comparing quarterbacks, a bye pick, a clock change, ordering favorites, reloading, practice and layouts from 320 to 1910 CSS pixels. With a WR override, whole yardage points and a win bonus, both sessions showed 29.5, 11.0 and 50.5 points for the same receiver, averaging 30.3. The screenshots use the dated sample field. Native checks were headless. These rehearsals used no physical device or private hosted league.
 
 ### [League scoring for FPPG](16-nfl-leagues.md#sorting-draft-players)
 

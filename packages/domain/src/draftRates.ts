@@ -1,4 +1,4 @@
-import { seasonAverage, STAT_DEFINITIONS } from './scoring.ts';
+import { seasonAverage, STAT_DEFINITIONS, validSeasonWeeks } from './scoring.ts';
 import type { LeagueState, Player, StatKey } from './types.ts';
 
 export type DraftRates = {
@@ -20,11 +20,12 @@ function validStats(stats: Stats, game: boolean) {
 export function validSeason(value: Player['regularSeason']): boolean {
   if (value === undefined) return true;
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).some(k => !['games', 'stats', 'lines'].includes(k)) ||
+      Object.keys(value).some(k => !['games', 'stats', 'lines', 'weeks'].includes(k)) ||
       !Number.isInteger(value.games) || value.games < 1 || value.games > 18 ||
       !validStats(value.stats, false)) return false;
-  const { lines } = value;
-  if (lines === undefined) return true;
+  const { lines, weeks } = value;
+  if (lines === undefined) return weeks === undefined;
+  if (weeks !== undefined && !validSeasonWeeks(weeks, value.games)) return false;
   if (!Array.isArray(lines) || lines.length !== value.games) return false;
   const totals: Stats = {};
   for (const line of lines) {

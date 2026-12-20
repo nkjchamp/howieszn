@@ -4,7 +4,7 @@ import {
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { sharedBenchClosed, startOptions, useLeague, type DraftSort } from '@howieszn/client';
+import { sharedBenchClosed, startOptions, useLeague, wildCardMatchups, type DraftSort } from '@howieszn/client';
 import {
   draftNote, draftRates, gameLabel, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
   benchSpots, draftLayout, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, SLOTS,
@@ -21,6 +21,8 @@ import { PlayoffBracket } from './components/PlayoffBracket';
 import { readDraftSeats } from './components/draftSeats';
 import { DraftOrder } from './components/DraftOrder';
 import { DraftPlayers, DraftRateDetails } from './components/DraftPlayers';
+import { ComparePlayers, DraftOutlook } from './components/DraftResearch';
+import { draftWarning } from './components/draftOutlook';
 import { DraftSchedule } from './components/DraftSchedule';
 import { playerStatus, startCommand, type MoveReview } from './components/rosterMoves';
 import { gameStatus, lineupNotice, personalGames } from './components/personalGames';
@@ -36,6 +38,7 @@ type Sheet =
   | { kind: 'undo'; review: UndoReview }
   | ({ kind: 'startPlayer' } & MoveReview)
   | { kind: 'player'; playerId: string }
+  | { kind: 'compare'; firstId: string; secondId: string }
   | { kind: 'confirm'; playerId: string; teamId: string; pickIndex: number; revision: number }
   | { kind: 'teams' }
   | { kind: 'swap'; teamId: string; revision: number; playerId?: string; replacementId?: string }
@@ -142,6 +145,7 @@ function LeagueApp() {
   const [query, setQuery] = useState('');
   const [position, setPosition] = useState('ALL');
   const [sort, setSort] = useState<DraftSort>({ key: 'rank', direction: 'ascending' });
+  const [compareId, setCompareId] = useState('');
   const [showReplay, setShowReplay] = useState(false);
   const [reason, setReason] = useState('');
   const [manualWinner, setManualWinner] = useState('');
@@ -187,7 +191,10 @@ function LeagueApp() {
   const commissioner = state?.managers.find(manager => manager.id === viewerId)?.commissioner || false;
   const blocked = pending || uncertainCommand || status !== 'connected';
   const playerById = useMemo(() => new Map(state?.players.map(player => [player.id, player]) || []), [state?.players]);
-  const needRates = tab === 'Draft' || sheet?.kind === 'player';
+  const needRates = tab === 'Draft' || sheet?.kind === 'player' || sheet?.kind === 'compare';
+  const wildCards = useMemo(() => state && wildCardMatchups(state), [state]);
+  const comparing = playerById.get(compareId);
+  useEffect(() => { setCompareId(''); }, [address, state?.id, tab, viewerId, state?.draft.status === 'complete']);
   const ratings = useMemo(() => state && needRates ? draftRates(state) : null, [state, needRates]);
 
   useEffect(() => {
@@ -239,6 +246,15 @@ function LeagueApp() {
     const command = undoCommand(state, viewerId, Date.now() + serverOffsetMs, sheet.review, reason);
     if (!command) { setLocalError('Review the latest pick and enter a short reason.'); return; }
     if (await run(command, sheet.review.revision)) setSheet(null);
+  }
+  function startComparison(player: Player) {
+    setCompareId(player.id);
+    setSheet(null);
+  }
+  function openDraftPlayer(playerId: string) {
+    setCompareId('');
+    openSheet(comparing && comparing.id !== playerId
+      ? { kind: 'compare', firstId: comparing.id, secondId: playerId } : { kind: 'player', playerId });
   }
   function pickConfirmation(player: Player) {
     if (!state || !currentTeam || currentTeam.managerId !== viewerId) return;
@@ -543,11 +559,18 @@ function LeagueApp() {
         {replayTools()}
       </ScrollView>;
     }
-    if (!state || !ratings) return null;
-    return <>{pickTimer()}<DraftPlayers state={state} query={query} position={position}
-      sort={sort} onSort={setSort} ratings={ratings} queue={queueIds}
-      header={draftHeader()} footer={replayTools()}
-      onPlayer={playerId => openSheet({ kind: 'player', playerId })} /></>;
+    if (!state || !ratings || !wildCards) return null;
+    return <>{pickTimer()}
+      {comparing && <View style={[styles.between, styles.clock]}>
+        <View style={styles.flex} accessibilityLiveRegion="polite">
+          <Text style={styles.playerName}>{comparing.name}</Text>
+          <Text style={styles.note}>Select another player to compare.</Text>
+        </View>
+        <Button title="Cancel" secondary onPress={() => setCompareId('')} />
+      </View>}
+      <DraftPlayers state={state} query={query} position={position}
+        sort={sort} onSort={setSort} ratings={ratings} queue={queueIds} matchups={wildCards} comparing={comparing}
+        header={draftHeader()} footer={replayTools()} onPlayer={openDraftPlayer} /></>;
   }
 
   function rosterStatus(player: Player) {
@@ -829,8 +852,23 @@ function LeagueApp() {
       return game ? gameDetails(game) : <Text style={styles.note}>This matchup is unavailable.</Text>;
     }
     if (sheet.kind === 'teams') return <View style={styles.stack}><Text style={styles.modalTitle}>My teams</Text>{ownTeams.map(value => <Button key={value.id} title={value.name} secondary onPress={() => { setSelectedTeamId(value.id); setSheet(null); }} />)}</View>;
+    if (sheet.kind === 'compare') {
+      const first = playerById.get(sheet.firstId), second = playerById.get(sheet.secondId);
+      if (!first || !second || !ratings || !wildCards) {
+        return <Text style={styles.note}>The player pool changed. Close this sheet and choose two available players.</Text>;
+      }
+      return <View style={styles.stack}>
+        <Text style={styles.modalTitle} accessibilityRole="header">Compare players</Text>
+        <ComparePlayers players={[first, second]} state={state} ratings={ratings} matchups={wildCards}
+          onView={playerId => openSheet({ kind: 'player', playerId })} />
+        {state.draft.status !== 'complete' && <Button title={'Compare ' + first.name + ' with someone else'} secondary
+          onPress={() => startComparison(first)} />}
+      </View>;
+    }
     if (sheet.kind === 'player') {
-      const player = playerById.get(sheet.playerId); if (!player) return null;
+      const player = playerById.get(sheet.playerId);
+      if (!player) return <Text style={styles.note}>This player left the draft pool.</Text>;
+      const researching = tab === 'Draft' && state.draft.status !== 'complete';
       const picked = state.draft.picks.some(value => value.playerId === player.id), score = scorePlayer(state, player.id);
       const target = currentTeam?.managerId === viewerId ? currentTeam : pooling ? team : null;
       const issue = !picked && target ? draftPickIssue(state, target, player) : null;
@@ -839,9 +877,11 @@ function LeagueApp() {
       return <View style={styles.stack}><Pill>{player.position} · {player.nflTeam}</Pill><Text style={styles.modalTitle}>{player.name}</Text>
         {reserve && <Text style={styles.note}>Bench · This player’s points do not count toward the team score.</Text>}
         <Text style={styles.bodyMuted}>{state.fixture ? 'Sample rank' : 'Draft rank'} {player.rank}{state.draft.status === 'complete' && ' · ' + formatScore(score.total) + ' round points'}</Text>
-        {ratings && <DraftRateDetails player={player} ratings={ratings} />}
-        {score.parts.map((part, index) => <View key={index} style={styles.between}><Text style={styles.body}>{part.label}</Text><Text style={styles.body}>{formatScore(part.points)}</Text></View>)}
-        {score.issues.map((issue, index) => <Text key={index} style={styles.note}>{issue}</Text>)}
+        {ratings && <DraftRateDetails player={player} ratings={ratings}>
+          {researching && state.nfl && <DraftOutlook player={player} rules={state.rules} match={wildCards?.get(player.nflTeam)} />}
+        </DraftRateDetails>}
+        {!researching && score.parts.map((part, index) => <View key={index} style={styles.between}><Text style={styles.body}>{part.label}</Text><Text style={styles.body}>{formatScore(part.points)}</Text></View>)}
+        {!researching && score.issues.map((issue, index) => <Text key={index} style={styles.note}>{issue}</Text>)}
         {!picked && currentTeam && <Card title="Pick destination"><Text style={styles.playerName}>{destinationName}</Text>
           {benchTurn && <Text style={styles.note}>Any position. Only starters score.</Text>}
         </Card>}
@@ -851,15 +891,18 @@ function LeagueApp() {
           disabled: blocked || !!issue || state.draft.status !== 'running' || currentTeam?.managerId !== viewerId, onPress: () => pickConfirmation(player) })}
         {!picked && team && <Button title={`${queueIds.includes(player.id) ? 'Remove from queue' : 'Queue'} · ${pooled ? 'My pool' : team.name}`}
           secondary disabled={blocked || state.draft.status === 'complete' || (pooled && !!issue && !spots && !queueIds.includes(player.id))} onPress={() => { void toggleQueue(player.id); }} />}
+        {researching && <Button title="Compare players" secondary onPress={() => startComparison(player)} />}
         {picked && <Text style={styles.note}>Already drafted · {state.draft.picks.find(value => value.playerId === player.id)?.source}</Text>}
       </View>;
     }
     if (sheet.kind === 'confirm') {
       const player = playerById.get(sheet.playerId), destination = state.teams.find(value => value.id === sheet.teamId), stale = state.revision !== sheet.revision;
+      const warning = player && draftWarning(player, wildCards?.get(player.nflTeam));
       return <View style={styles.stack}><Text style={styles.eyebrow}>CONFIRM YOUR PICK</Text><Text style={styles.modalTitle}>{player?.name}</Text><Pill>{player?.position} · {player?.nflTeam}</Pill>
         <View style={styles.destination}><Text style={styles.note}>DRAFTING FOR</Text>
           <Text style={styles.heroSmall}>{destination && draftDestination(state, destination, Math.floor(sheet.pickIndex / layout.width) + 1)}</Text>
         </View>
+        {!!warning && <Text style={styles.warning}>{warning}</Text>}
         {!pooled && !(shared && benchTurn) && team?.id !== sheet.teamId && <Text style={styles.note}>You are viewing {team?.name}. This pick belongs to {destination?.name}.</Text>}
         {stale && <Text style={styles.warning}>The league changed while you reviewed. Check the current player and destination before confirming again.</Text>}
         {state.draft.picks.length === sheet.pickIndex && currentTeam?.id === sheet.teamId
@@ -1084,7 +1127,7 @@ function LeagueApp() {
     <Modal visible={Boolean(sheet)} animationType="slide" transparent onRequestClose={() => setSheet(null)}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <SafeAreaView edges={['bottom']} style={styles.modalCard}><View style={styles.modalHeader}><Text style={styles.eyebrow}>{state?.name || 'HOWIESZN PREVIEW'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close sheet" onPress={() => setSheet(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View>
-          {(sheet?.kind === 'queue' || sheet?.kind === 'board') && pickTimer()}
+          {(sheet?.kind === 'queue' || sheet?.kind === 'board' || sheet?.kind === 'compare') && pickTimer()}
           {uncertainPrompt()}
           {localError && !uncertainCommand && <Text accessibilityRole="alert" style={styles.modalError}>{localError}</Text>}
           <ScrollView key={sheet?.kind === 'game' ? sheet.round + '-' + sheet.number :
