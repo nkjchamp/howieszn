@@ -54,12 +54,12 @@ async function fixture(t: TestContext, clock = () => now) {
   await mkdir(staticDir);
   await writeFile(join(staticDir, 'index.html'), '<title>Protected app</title>');
   const username = 'preview', password = randomBytes(32).toString('base64url');
-  async function start() {
+  async function start(nextField: NflField = field) {
     let release!: (board: Board) => void;
     const nextScores = new Promise<Board>(resolve => { release = resolve; });
     const nfl: NflSource = {
       fallbackField: () => field,
-      fetchField: async () => field,
+      fetchField: async () => nextField,
       fetchWeek: async () => week,
       fetchScores: () => nextScores,
     };
@@ -89,8 +89,8 @@ async function fixture(t: TestContext, clock = () => now) {
       assert.equal(response.status, 200);
       return await response.json() as LeagueEnvelope & { feed?: { lastSuccess: number; unavailable: boolean } };
     }
-    async function create(auth: string, name = registration.name) {
-      const response = await post('/api/leagues', auth, { ...registration, name });
+    async function create(auth: string, name = registration.name, rehearsal = false) {
+      const response = await post('/api/leagues', auth, { ...registration, name, ...(rehearsal && { rehearsal }) });
       assert.equal(response.status, 201);
       const { id } = await response.json() as { id: string };
       assert.match(id, /^[a-f0-9-]{36}$/);
@@ -179,6 +179,7 @@ test('NFL creation is commissioner-only and public requests cannot supply player
   for (const change of [
     { id: DEFAULT_LEAGUE_ID }, { fixture: true }, { field }, { players }, { games: [game] }, { stats: [fact] },
     { managers: [{ commissioner: true }] }, { rules: original.state.rules }, { actorId: 'alex' },
+    { rehearsal: 'true' }, { rehearsal: 1 }, { rehearsal: null }, { rehearsal: true, games: [game] },
     { managerNames: ['A', 'a '] }, { managerNames: ['A', 'B', 'C'] }, { managerNames: ['A', ''] },
   ]) {
     assert.equal((await f.post('/api/leagues', admin, { ...registration, ...change })).status, 400);
@@ -204,6 +205,8 @@ test('NFL creation is commissioner-only and public requests cannot supply player
   assert.deepEqual(state.stats, []);
   for (const command of [
     { type: 'draft.expire' }, { type: 'fixture.draftRemaining' }, { type: 'fixture.playRound' },
+    { type: 'rehearsal.draft', through: 'end' }, { type: 'rehearsal.play', stage: 'halftime' }, { type: 'rehearsal.settle' },
+    { type: 'rehearsal.ready', ready: true },
     { type: 'feed.game', game }, { type: 'feed.stats', fact }, { type: 'nfl.sync', games: [game], stats: [fact] },
     { type: 'league.configure', managerCount: 4, name: 'Changed', seconds: 0, rules: state.rules },
   ]) {
@@ -215,6 +218,108 @@ test('NFL creation is commissioner-only and public requests cannot supply player
   const health = await (await f.get('/healthz?nfl=1')).text();
   assert.deepEqual(JSON.parse(health).nfl.field.fppg, { seasonTotals: 0, gameLogs: 0, datedLogs: 0, winResults: 0 });
   for (const secret of [registration.name, ...registration.managerNames, id, qb.name]) assert.ok(!health.includes(secret));
+});
+
+test('rehearsal invites, manager readiness and commissioner controls stay isolated from real games', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const name = 'Saturday rehearsal';
+  const id = await f.create(admin, name, true);
+  const suffix = query(id);
+  const rehearsal = await f.read(admin, id);
+  assert.equal(rehearsal.state.rehearsal, true);
+  assert.equal(rehearsal.state.fixture, false);
+  assert.equal(rehearsal.capabilities.liveProvider, false);
+  assert.equal(rehearsal.feed, undefined);
+  assert.equal((await f.get('/api/nfl/week' + suffix, admin)).status, 404);
+  const health = await (await f.get('/api/health' + suffix, admin)).json() as { mode: string; liveProvider: boolean };
+  assert.equal(health.mode, 'rehearsal');
+  assert.equal(health.liveProvider, false);
+  const { token } = await (await f.post('/api/managers/group' + suffix, admin, {})).json() as { token: string };
+  const preview = await f.post('/api/join/preview' + suffix, '', { token });
+  assert.deepEqual(await preview.json(), { name, managerCount: 2, openCount: 1, rehearsal: true });
+  const join = (name: string) => f.post('/api/join' + suffix, '', { token, name });
+  const manager = cookie(await join('Zoe'));
+  assert.equal((await join('Extra')).status, 409);
+  const { snapshot, ws } = await f.connect(id, manager, 1);
+  assert.equal(snapshot.state.rehearsal, true);
+  assert.equal(snapshot.capabilities.liveProvider, false);
+  assert.equal(snapshot.feed, undefined);
+  const update = nextFrame(ws);
+  assert.equal((await f.command(id, admin, 1, { type: 'draft.start' })).status, 200);
+  assert.deepEqual(await update, { type: 'changed', revision: 2 });
+  ws.close();
+  for (const command of [
+    { type: 'rehearsal.draft', through: 'next' }, { type: 'rehearsal.draft' },
+    { type: 'rehearsal.play', stage: 'live' }, { type: 'rehearsal.play', stage: 'halftime', games: [game] },
+    { type: 'rehearsal.ready', ready: 'yes' }, { type: 'rehearsal.ready', ready: true, managerId: 'alex' },
+    { type: 'rehearsal.settle', winnerTeamId: 'alex-1' },
+  ]) {
+    const response = await f.command(id, admin, 2, command);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { error: { code: string } }).error.code, 'INVALID_REQUEST');
+  }
+  const draft = { type: 'rehearsal.draft', through: 'end' };
+  assert.equal((await f.command(id, manager, 2, draft)).status, 403);
+  assert.equal((await f.command(id, admin, 2, draft)).status, 200);
+  const ready = { type: 'rehearsal.ready', ready: true };
+  assert.equal((await f.command(id, manager, 3, ready)).status, 200);
+  assert.deepEqual((await f.read(admin, id)).state.rehearsalReady, ['jordan']);
+  const play = { type: 'rehearsal.play', stage: 'halftime' };
+  assert.equal((await f.command(id, manager, 4, play)).status, 403);
+  const send = () => f.post('/api/commands' + suffix, admin, { commandId: 'kickoff', expectedRevision: 4, command: play });
+  assert.equal((await send()).status, 200);
+  assert.equal((await (await send()).json() as { duplicate: boolean }).duplicate, true);
+  const half = (await f.read(manager)).state;
+  assert.equal(half.games.length, 6);
+  assert.ok(half.stats.length > 0);
+  assert.equal((await f.command(id, manager, 5, { ...ready, ready: false })).status, 400);
+  assert.equal((await f.command(id, admin, 5, { ...play, stage: 'final' })).status, 200);
+  assert.equal((await f.command(id, manager, 6, { type: 'rehearsal.settle' })).status, 403);
+  assert.equal((await f.command(id, admin, 6, { type: 'rehearsal.settle' })).status, 200);
+  assert.equal((await f.read(manager)).state.revision, 7);
+  assert.equal((await f.read(admin)).state.revision, 0);
+});
+
+test('restored rehearsal lobbies ignore roster updates, live kickoffs and real draft deadlines', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin, 'Rehearsal', true);
+  const live = await f.create(admin);
+  const manager = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const frozen = (await f.read(manager)).state;
+  await f.close();
+
+  const next = structuredClone(field);
+  next.asOf++;
+  next.players[0].name = 'New player';
+  const restored = await f.start(next);
+  const liveState = (await restored.read(admin, live)).state;
+  assert.equal(liveState.players[0].name, 'New player');
+  const { ws } = await restored.connect(live, admin, liveState.revision);
+  const update = nextFrame(ws);
+  restored.release({ games: [game], stats: [fact] });
+  await update;
+  ws.close();
+  assert.deepEqual((await restored.read(admin, live)).state.games, [game]);
+  const isolated = await restored.read(manager);
+  assert.deepEqual(isolated.state, frozen);
+  assert.equal(isolated.feed, undefined);
+  assert.equal((await restored.command(live, admin, liveState.revision + 1, { type: 'draft.start' })).status, 409);
+  assert.equal((await restored.post('/api/leagues', admin, { ...registration, rehearsal: false })).status, 409);
+  const afterKickoff = await restored.create(admin, 'Later rehearsal', true);
+  assert.equal((await restored.read(admin, afterKickoff)).state.games.length, 0);
+  const setup = { type: 'league.configure', managerCount: 2, seconds: 0, name: frozen.name,
+    rules: { ...frozen.rules, draftDestination: 'pool' } };
+  assert.equal((await restored.command(id, admin, 0, setup)).status, 200);
+  assert.equal((await restored.command(id, admin, 1, { type: 'draft.start' })).status, 200);
+  assert.equal((await restored.command(id, admin, 2, { type: 'rehearsal.draft', through: 'round' })).status, 200);
+  assert.equal((await restored.read(manager)).state.draft.picks.length, 2);
+  assert.equal((await restored.command(id, admin, 3, { type: 'rehearsal.draft', through: 'end' })).status, 200);
+  const drafted = (await restored.read(manager)).state;
+  const rosters = Object.fromEntries(drafted.teams.filter(t => t.managerId === 'jordan').map(t => [t.id, t.playerIds]));
+  assert.equal((await restored.command(id, manager, 4, { type: 'draft.assign', rosters })).status, 200);
+  assert.deepEqual((await restored.read(manager)).state.games, []);
 });
 
 test('one-time invitations and manager credentials cannot cross leagues or replace a different active session', async t => {

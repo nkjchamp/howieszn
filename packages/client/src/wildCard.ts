@@ -9,10 +9,11 @@ export interface WildCardMatchup {
   game?: Game;
 }
 
-export function wildCardMatchups({ nfl, games, players }: Pick<LeagueState, 'nfl' | 'games' | 'players'>) {
+export function wildCardMatchups({ nfl, games, players, rehearsal }: Pick<LeagueState, 'nfl' | 'games' | 'players' | 'rehearsal'>) {
   const matchups = new Map<string, WildCardMatchup>();
   if (!nfl) return matchups;
-  const { teams, projected } = nfl;
+  const { teams } = nfl;
+  const projected = nfl.projected && !rehearsal;
   const field = new Set(teams.map(team => team.code));
 
   // The roster can be frozen before the final field is known.

@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-20.2 · Rehearse the playoffs with friends
+
+Invite friends with one link, draft real players and play through the Super Bowl together. The commissioner controls the pace. Everyone can follow the same simulated games, player stats and bracket.
+
+**Try it** From Home choose Create league → Multiplayer rehearsal. Try four managers and choose Draft pool in Set Up. Share the group link. Draft a round together, then use Fast forward to finish. In Teams, arrange your players, save and tap I’m ready. The commissioner opens Rehearsal → Play to halftime. Check Scores and player stats, then Finish games and Review results. Set lineups again every round until you can Crown champion.
+
+**Good to know** A rehearsal saves its own NFL field when you create it. Scores use your league rules and simulated stats. Starting games locks everyone’s saved lineups, even if a manager hasn’t checked in. Your live league stays separate.
+
+[League home](https://howieszn-preview.onrender.com/) · [Open draft](https://howieszn-preview.onrender.com/draft) · [My teams](https://howieszn-preview.onrender.com/teams) · [League scores](https://howieszn-preview.onrender.com/matchups/scores)
+
+[Create a rehearsal](../validation/rehearsal/create.png) · [Join your friends](../validation/rehearsal/join.png) · [Start the draft](../validation/rehearsal/lobby.png) · [Fast forward](../validation/rehearsal/forward.png) · [Swap players](../validation/rehearsal/swap.png) · [Check lineups](../validation/rehearsal/lineups.png) · [Halftime scores](../validation/rehearsal/half.png) · [Player stats](../validation/rehearsal/stats.png) · [Review results](../validation/rehearsal/settle.png) · [Final bracket](../validation/rehearsal/bracket.png) · [Champion](../validation/rehearsal/champion.png)
+
 ## 2026-12-20.1 · Compare players and plan your picks
 
 See who plays on Wild Card weekend. Compare two players side by side, check their last three games under your scoring rules and rank your favorites. Depth shows which slots you still need to fill and how many players are left.

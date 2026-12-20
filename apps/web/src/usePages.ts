@@ -87,7 +87,7 @@ export function usePages() {
     show('matchups');
   }
   function openGame({ round, number }: GamePosition) {
-    const destination = view === 'home' ? 'matchups/scores' : view;
+    const destination = view.startsWith('matchups') ? view : 'matchups/scores';
     const path = matchupPath(round, number) + leagueQuery;
     const entry = { ...window.history.state, view: destination, game: { round, number }, scoreRound };
     if (game) {

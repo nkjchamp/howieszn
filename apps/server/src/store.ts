@@ -10,6 +10,27 @@ import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './s
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 
 export const VIEWER_ID = 'alex';
+
+const independentEdits = new Set(['draft.assign', 'lineup.set', 'rehearsal.ready']);
+
+// Called inside the write lock, after session and command receipt checks.
+// Before simulated kickoff, these edits can only touch the actor's own teams.
+// Require a complete, contiguous audit trail of edits by *other* managers.
+// Every command still runs the normal ownership, eligibility and lock checks.
+export function verifyCommandRevision(current: LeagueState, request: CommandRequest, actorId: string) {
+  const { expectedRevision, command } = request;
+  if (expectedRevision === current.revision) return;
+  const gap = current.revision - expectedRevision;
+  if (current.rehearsal && current.phase === 'active' && !current.games.some(g => g.round === current.round)
+      && independentEdits.has(command.type) && gap > 0 && gap <= current.audit.length) {
+    const later = current.audit.slice(-gap);
+    if (later.every((event, i) => event.revision === expectedRevision + i + 1 &&
+      event.actorId !== actorId && independentEdits.has(event.type))) return;
+  }
+  throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.',
+    { expectedRevision, actualRevision: current.revision });
+}
+
 // Only a newly seeded demo gets the current defaults. Stored leagues and
 // explicitly supplied fixtures retain their original draft length.
 export function newDemoLeague(id: string, now: number) {
@@ -34,12 +55,13 @@ export interface LeagueSummaryRow {
   name: string;
   phase: LeagueState['phase'];
   fixture: number | boolean;
+  rehearsal: number | boolean | null;
   season: number | null;
 }
 
 export function leagueSummary(row: LeagueSummaryRow): LeagueSummary {
-  const { id, name, phase, fixture, season } = row;
-  return { id, name, phase, fixture: Boolean(fixture), ...(season == null ? {} : { season }) };
+  const { id, name, phase, fixture, rehearsal, season } = row;
+  return { id, name, phase, fixture: Boolean(fixture), ...(rehearsal && { rehearsal: true }), ...(season == null ? {} : { season }) };
 }
 
 export function leagueExists(): RequestError {
@@ -198,6 +220,7 @@ export class LeagueStore {
   listLeagues(): LeagueSummary[] {
     const rows = this.db.prepare(`SELECT id, json_extract(state_json, '$.name') AS name,
       json_extract(state_json, '$.fixture') AS fixture, json_extract(state_json, '$.phase') AS phase,
+      json_extract(state_json, '$.rehearsal') AS rehearsal,
       json_extract(state_json, '$.nfl.season') AS season FROM leagues ORDER BY fixture, name, id`).all();
     return (rows as unknown as LeagueSummaryRow[]).map(leagueSummary);
   }
@@ -217,7 +240,7 @@ export class LeagueStore {
     return JSON.parse(row.state_json) as LeagueState;
   }
   envelope(state = this.load(), actorId = VIEWER_ID): LeagueEnvelope {
-    return { state: getPublicView(state, actorId), viewerId: actorId, serverTime: this.now(), capabilities: { fixture: state.fixture, liveProvider: !state.fixture, storage: 'sqlite' } };
+    return { state: getPublicView(state, actorId), viewerId: actorId, serverTime: this.now(), capabilities: { fixture: state.fixture, liveProvider: !state.fixture && !state.rehearsal, storage: 'sqlite' } };
   }
   private write<T>(operation: (state: LeagueState) => T): T {
     this.db.exec('BEGIN IMMEDIATE');
@@ -361,7 +384,7 @@ export class LeagueStore {
         const envelope = this.envelope(current, actorId);
         return { envelope: { ...envelope, duplicate: true, committedRevision: previous.revision }, changed: false };
       }
-      if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
+      verifyCommandRevision(current, request, actorId);
       checkSchedule?.();
       const commandTime = this.now();
       const next = applyCommand(current, request.command, { actorId, now: commandTime });
@@ -409,6 +432,10 @@ export function publicSummary(type: string, destination?: LeagueState['rules']['
     'draft.close': 'Remaining picks completed at playoff kickoff.',
     'draft.pause': 'Draft paused.', 'draft.resume': 'Draft resumed.', 'draft.autopick': 'Draft autopick confirmed.',
     'fixture.draftRemaining': 'Remaining fixture picks simulated.', 'lineup.set': 'Team lineup updated.',
+    'rehearsal.draft': 'Rehearsal picks completed from queues and draft ranks.',
+    'rehearsal.ready': 'A manager updated lineup readiness for the rehearsal.',
+    'rehearsal.play': 'Rehearsal scores and player stats published.',
+    'rehearsal.settle': 'Rehearsal results confirmed and rosters transferred.',
     'nfl.sync': 'NFL field, games or player stats updated.',
     'feed.game': 'Game fact revised.', 'feed.stats': 'Player statistics revised.', 'fixture.playRound': 'Fixture round replayed.',
     'matchup.settle': 'Matchup settled with an explicit reason.', 'matchup.keepPublished': 'Commissioner reviewed a correction and retained the published outcome.',

@@ -42,7 +42,7 @@ export function planLineup(state: LeagueState, teamId: string, now: number, rese
   const players = new Map(state.players.map(p => [p.id, p]));
   const alive = nflAlive(state, state.round - 1);
   const byes = new Set(state.byeTeams?.[state.round] ?? []);
-  const playing = (p: Player) => alive.has(p.nflTeam) && !byes.has(p.nflTeam);
+  const playing = (p: Player) => alive.has(p.nflTeam) && !byes.has(p.nflTeam) && !(state.rehearsal && p.inactive);
   const locked = (p: Player) => {
     const game = playerGame(state, p);
     return game && (game.startsAt <= now || game.status !== 'scheduled');

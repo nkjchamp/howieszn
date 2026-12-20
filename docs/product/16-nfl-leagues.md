@@ -2,7 +2,20 @@
 
 [Play on a phone or desktop](https://howieszn-preview.onrender.com/) · [Device test log](https://howieszn-preview.onrender.com/updates) · [Release history](CHANGELOG.md)
 
-The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. The example league remains available under **My leagues** for a full rehearsal with simulated results.
+The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. Use **Multiplayer rehearsal** to play a separate season with friends today. **Practice draft** is a solo draft against simulated opponents. The example league under **My leagues** uses sample data.
+
+## Multiplayer rehearsal
+
+1. On [Home](https://howieszn-preview.onrender.com/), choose **Create league → Multiplayer rehearsal**. Name your league and choose the number of managers including you. Each rehearsal saves the NFL field available at creation. It has its own draft, scores and champion. Live NFL results cannot change it.
+2. Try **four managers**. In **Set Up → Rosters & Draft**, choose **Draft pool** and keep two bench spots. Save your setup. Each manager drafts once per round for 32 rounds and manages four teams. The league has 128 picks and 16 teams.
+3. Open **Invite managers → Create group link**. Send that link to the group once. Friends choose a name and join in their own browser without the commissioner password. With four managers, the link accepts three friends. Use the same browser to return. To recover a seat on another device, ask the commissioner for a private link.
+4. Have everyone open **Draft**, check in and queue players. Start the draft when the room is ready. Play every pick on the clock or try a few rounds and choose **Fast forward → Entire draft → Finish draft**. You can also finish just the current round. Automatic picks use the manager’s queue, then the draft rankings, subject to roster eligibility.
+5. In [Teams](https://howieszn-preview.onrender.com/teams), use **Arrange teams** to preview swaps. Save the split and check each team’s starters. A bye means zero points. Bench players only score once you start them. Tap **I’m ready** when all your teams are set. Select **Not ready** to withdraw. Saving a lineup or a new split also clears your check-in.
+6. The commissioner opens **Rehearsal** to watch check-ins. **Play to halftime** locks all saved lineups together, including those of absent managers, and closes Wild Card team swaps. In **Matchups**, open **Scores** for head-to-head totals or **NFL** for simulated games and player stats. Only the commissioner can move play forward. Halftime lasts as long as you need.
+7. Choose **Finish games → Review results** and confirm the winners. For a tie, use **Review tie** and record a winner and reason. Each winning team inherits its opponent’s roster, bench included. Open the next round and let the remaining managers choose starters and check in again.
+8. Repeat through Divisional, Conference and the Super Bowl. Select **Crown champion** after confirming the last result. Everyone can return to the bracket and scores. Create another rehearsal for a fresh draft.
+
+The NFL simulation uses 14 clubs, first-round byes and conference reseeding. Its 13 games generate two sets of stats per game, at halftime and final. League rules convert those stats to fantasy points across 15 bracket matchups. These scores are simulated and have no predictive value. See the [illustrated test checklist](https://howieszn-preview.onrender.com/updates).
 
 ## First game with friends
 
@@ -131,7 +144,7 @@ Pick for all your teams first. Decide who plays together when you know everyone 
 
 1. Before the draft, the commissioner selects **Set Up → Rosters & Draft → Draft pool → Review → Save setup**. Choose Snake or Linear in **Draft order**. With four managers and two bench spots per team, you have one seat and 32 picks across 32 rounds. You can take two quarterbacks in a row if both fit across your teams.
 2. Use **Teams** to see your picks and remaining slots. Each manager has one private queue. The draft checks that everyone can still fill their starting positions.
-3. After the last pick, every team gets six eligible starters and the selected number of reserves. The suggested split spreads projected Wild Card byes across teams and balances early and late picks. A player on a bye still earns zero that round. You can keep the suggestion without opening the app.
+3. After the last pick, every team gets six eligible starters and the selected number of reserves. The suggested NFL split considers Wild Card availability and league FPPG. It uses eligible backups to cover byes where possible and spreads the risk across teams. Preview each swap’s effect on the starting lineups before saving. A player on a bye still earns zero that round. You can keep the suggestion without opening the app.
 4. In **Teams → Arrange teams**, tap a player and choose a swap. Only swaps that keep both teams legal appear. Flex slots can adjust automatically. Use **Undo** or **Save teams**. Each player belongs to exactly one team. Changes refill the starters on the teams you change and preserve the others.
 5. You can revise the split until the first Wild Card kickoff. After that, set each team's lineup separately each round. Players you sit stay on that team's bench, and a winning team takes its opponent's entire roster, including reserves. Those players stay with the winner.
 

@@ -9,6 +9,7 @@ export interface LeagueSummary {
   id: string;
   name: string;
   fixture: boolean;
+  rehearsal?: true;
   phase: LeagueState['phase'];
   season?: number;
 }

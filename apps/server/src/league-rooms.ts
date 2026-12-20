@@ -12,6 +12,7 @@ import { RequestError, validateCreation } from './validation.ts';
 
 export interface Room {
   id: string;
+  readonly rehearsal: boolean;
   store: LeagueStorage;
   clock: ReturnType<typeof createDraftClock>;
   checkIns: ReturnType<typeof createDraftCheckIns>;
@@ -24,9 +25,9 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
   broadcast: (id: string, revision: number) => void) {
   const rooms = new Map<string, Room>();
   const nfl = source && nflService(source, now, publish);
-  function register(id: string, store: LeagueStorage) {
+  function register(id: string, store: LeagueStorage, rehearsal = false) {
     const room = {
-      id, store, access: browserAccess(store, preview, secure, now, id), feedIssue: false,
+      id, store, rehearsal, access: browserAccess(store, preview, secure, now, id), feedIssue: false,
       clock: createDraftClock(store, now, revision => broadcast(id, revision)),
       checkIns: createDraftCheckIns(),
     };
@@ -35,7 +36,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
   }
   const home = register(DEFAULT_LEAGUE_ID, root);
   function feed(room: Room) {
-    if (!nfl || room === home) return {};
+    if (!nfl || room === home || room.rehearsal) return {};
     const status = nfl.status();
     return { feed: { ...status, unavailable: status.unavailable || room.feedIssue } };
   }
@@ -66,7 +67,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
   }
   async function publish() {
     for (const room of rooms.values()) {
-      if (room === home) continue;
+      if (room === home || room.rehearsal) continue;
       try { await sync(room); }
       catch {
         room.feedIssue = true;
@@ -96,7 +97,8 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
         if (id === home.id) continue;
         const store = await root.openLeague?.(id);
         if (!store) throw new Error('A saved league could not be opened.');
-        states.set(register(id, store), await store.load());
+        const state = await store.load();
+        states.set(register(id, store, state.rehearsal), state);
       }
       return () => {
         for (const [room, state] of states) room.clock.schedule(state);
@@ -121,11 +123,14 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     },
     async create(input: unknown) {
       if (!nfl || !root.createLeague) throw new RequestError(503, 'UNAVAILABLE', 'League creation is unavailable.');
-      checkSchedule();
+      const options = validateCreation(input);
+      if (!options.rehearsal) checkSchedule();
       const id = randomUUID();
-      const state = createNflLeague({ ...validateCreation(input), id, field: nfl.field(), now: now() });
-      const seeded = applyCommand(state, syncCommand(state), { actorId: VIEWER_ID, now: now() });
-      const room = register(id, await root.createLeague(seeded));
+      const state = createNflLeague({ ...options, id, field: nfl.field(), now: now() });
+      // Rehearsals share the player pool at creation only. All later scores,
+      // kickoffs and eliminations belong to that room's simulated postseason.
+      const seeded = state.rehearsal ? state : applyCommand(state, syncCommand(state), { actorId: VIEWER_ID, now: now() });
+      const room = register(id, await root.createLeague(seeded), seeded.rehearsal);
       room.clock.schedule(seeded);
       return { id };
     },

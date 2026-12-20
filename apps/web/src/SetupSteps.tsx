@@ -203,7 +203,7 @@ export function ManagersStep({ fixed, count, savedCount, rules, layout, active, 
   </>;
 }
 
-export function TimingStep({ value, change }: { value: Configuration; change: (patch: Partial<Configuration>) => void }) {
+export function TimingStep({ value, change, rehearsal }: { rehearsal?: boolean; value: Configuration; change: (patch: Partial<Configuration>) => void }) {
   const { rules, seconds } = value;
   const pooled = rules.draftDestination === 'pool';
   return <>
@@ -221,9 +221,9 @@ export function TimingStep({ value, change }: { value: Configuration; change: (p
     <div className="su-rule">
       <h2><LockKeyhole aria-hidden="true" size={17} />Lineup locks</h2>
       {pooled && value.managerCount < 16 && <p><strong>Split the pool before the first playoff kickoff.</strong> Open Teams and choose Arrange teams to adjust the suggested split. After kickoff, each team keeps its roster and bench for the playoffs.</p>}
-      <p>Players lock at their own NFL kickoff. Publishing a result locks both lineups.</p>
+      <p>{rehearsal ? 'All teams lock together when the commissioner starts the simulated games.' : 'Players lock at their own NFL kickoff. Publishing a result locks both lineups.'}</p>
     </div>
-    {rules.benchAllocation === 'manager' ? <fieldset className="su-choices">
+    {rehearsal ? null : rules.benchAllocation === 'manager' ? <fieldset className="su-choices">
       <legend>Assign shared reserves until</legend>
       <div>{(['round-start', 'player-kickoff'] as const).map(lock => <label key={lock}>
         <input className="hz-radio" type="radio" name="deadline" checked={rules.assignmentLock === lock}
@@ -235,7 +235,7 @@ export function TimingStep({ value, change }: { value: Configuration; change: (p
   </>;
 }
 
-export function Review({ value, edit, complete, seating, layout }: { seating: Seating; layout: OrderLayout; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
+export function Review({ value, edit, complete, seating, layout, rehearsal }: { rehearsal?: boolean; seating: Seating; layout: OrderLayout; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
   const { name, rules, managerCount, seconds } = value;
   const pooled = rules.draftDestination === 'pool';
   const shared = rules.benchAllocation === 'manager';
@@ -264,9 +264,9 @@ export function Review({ value, edit, complete, seating, layout }: { seating: Se
     {row(3, 'Timing', <>
       {rules.draftAt && <p><strong>Scheduled draft</strong> · <time dateTime={new Date(rules.draftAt).toISOString()}>{localDraftTime(rules.draftAt)}</time></p>}
       {!complete && <p>The commissioner starts the draft manually.</p>}
-      <p>{!complete && clockText(seconds) + ' · '}Players lock at their NFL kickoff.</p>
+      <p>{!complete && clockText(seconds) + ' · '}{rehearsal ? 'All lineups lock when the commissioner starts the simulated games.' : 'Players lock at their NFL kickoff.'}</p>
       {pooled && managerCount < 16 && <p>Managers can adjust their suggested teams until the first playoff kickoff.</p>}
-      {shared && <p>Shared bench assignment closes at {rules.assignmentLock === 'round-start' ? 'the round’s first kickoff.' : 'each player’s kickoff.'}</p>}
+      {!rehearsal && shared && <p>Shared bench assignment closes at {rules.assignmentLock === 'round-start' ? 'the round’s first kickoff.' : 'each player’s kickoff.'}</p>}
     </>)}
     {row(4, 'Scoring & Ties', <ScoringReview rules={rules} />)}
   </div>;

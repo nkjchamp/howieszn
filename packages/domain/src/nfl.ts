@@ -43,7 +43,7 @@ function byes(field: Omit<NflField, 'players'>) {
 }
 
 export function createNflLeague(options: {
-  id: string; name: string; managerNames: string[]; field: NflField; now: number;
+  id: string; name: string; managerNames: string[]; field: NflField; now: number; rehearsal?: boolean;
 }): LeagueState {
   const { id, managerNames, field } = options;
   const name = leagueName(options.name);
@@ -69,6 +69,7 @@ export function createNflLeague(options: {
   seats.draft.clock = { seconds: 90, deadlineAt: null, remainingMs: null };
   return {
     id, name, fixture: false, revision: 0, phase: 'setup', round: 1, ...seats, players, nfl,
+    ...(options.rehearsal === true && { rehearsal: true, rehearsalReady: [] }),
     games: [], stats: [], audit: [], byeTeams: byes(nfl), roundFirstKickoffAt: {},
     rules: {
       benchSpots: Math.min(DEFAULT_BENCH_SPOTS, maxBenchSpots(players)),

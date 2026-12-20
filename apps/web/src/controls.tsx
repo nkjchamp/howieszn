@@ -38,12 +38,26 @@ export function Modal({ title, children, onClose, className = '' }: { title: str
   useLayoutEffect(() => {
     const element = ref.current!;
     element.showModal();
+    // Repeated Escape presses can issue a non-cancelable native dismissal.
+    // If the parent kept this dialog mounted (e.g. to confirm discarding
+    // unsaved edits), restore it. Intentional unmounts remove the listener.
+    let forcedClose = false;
     const cancel = (event: Event) => {
+      forcedClose = !event.cancelable;
       event.preventDefault();
       closeRef.current();
     };
+    const restore = () => {
+      if (forcedClose && element.isConnected && !element.open) element.showModal();
+      forcedClose = false;
+    };
     element.addEventListener('cancel', cancel);
-    return () => { element.removeEventListener('cancel', cancel); element.close(); };
+    element.addEventListener('close', restore);
+    return () => {
+      element.removeEventListener('cancel', cancel);
+      element.removeEventListener('close', restore);
+      element.close();
+    };
   }, []);
   return <dialog ref={ref} className={`modal ${className}`} aria-label={title}>
     <div className="modal-heading">

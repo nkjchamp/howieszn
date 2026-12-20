@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { BookOpen, ChevronDown, House, ListOrdered, LogOut, Newspaper, Shirt, SlidersHorizontal, Swords } from 'lucide-react';
+import { Whistle, BookOpen, ChevronDown, House, ListOrdered, LogOut, Newspaper, Shirt, SlidersHorizontal, Swords } from 'lucide-react';
 import { Brand } from './Brand';
 import type { View } from './usePages';
 import './navigation.css';
@@ -26,10 +26,10 @@ function Destinations({ mobile = false, commissioner, view, navigate }: NavProps
 
 interface HeaderProps extends NavProps {
   status: string; pending: boolean; name?: string; identity: string; signOut?: () => void;
-  leagueName?: string; demo?: boolean;
+  leagueName?: string; demo?: boolean; showRehearsal?: () => void;
 }
 
-export function LeagueNavigation({ status, pending, identity, name, leagueName, demo, signOut, ...nav }: HeaderProps) {
+export function LeagueNavigation({ status, pending, identity, name, leagueName, demo, showRehearsal, signOut, ...nav }: HeaderProps) {
   const menu = useRef<HTMLDivElement>(null);
   const statusLabel = status === 'connected' ? pending ? 'Saving…' : 'Connected'
     : status === 'connecting' ? 'Connecting…' : status === 'reconnecting' ? 'Reconnecting…' : 'Offline';
@@ -39,12 +39,15 @@ export function LeagueNavigation({ status, pending, identity, name, leagueName, 
   }
   return <>
     <header className="app-header">
-      <div className="header-content">
+      <div className="header-content" data-rehearsal={!!showRehearsal}>
         <button className="wordmark on-dark" type="button" onClick={() => nav.navigate('home')} aria-label="Howieszn league home"><Brand /></button>
         <Destinations {...nav} />
         <div className="header-tools">
+          {showRehearsal && <button type="button" className="rh-tag" onClick={showRehearsal} aria-haspopup="dialog">
+            <Whistle size={16} aria-hidden />Rehearsal<ChevronDown size={12} aria-hidden />
+          </button>}
           {demo && <span className="demo-label">Demo</span>}
-          <span className="connection" role="status">
+          <span className="connection" role="status" aria-label={statusLabel}>
             <span className={'connection-dot ' + status} />
             <span>{statusLabel}</span>
           </span>

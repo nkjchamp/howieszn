@@ -47,6 +47,8 @@ The web app loads font files locally. The production build collects the fonts, i
 
 ### Draft and matchup interactions
 
+Keep [multiplayer rehearsals](16-nfl-leagues.md#multiplayer-rehearsal) labeled from the join form through shared results. Use one **Rehearsal** menu for the next action. Show managers the current stage and the commissioner’s next step. Keep the [ready list](../validation/rehearsal/lineups.png) live while the commissioner waits. Show the saved-lineup warning before kickoff and ask for a new review if a pick or result changes.
+
 [Player research](../validation/draft-intel/research.png) opens in a sheet on phones or beside the list on desktop. Keep the pick and queue actions reachable while the stats scroll. [Compare](../validation/draft-intel/live-compare.png) keeps the two players in stable columns with a common scale for recent points. Update the clock and drafted labels in place. Keep any [bye warning](../validation/draft-intel/confirm-bye.png) visible again when the manager confirms a pick.
 
 The [lobby](../../apps/web/src/DraftCheckIn.tsx) separates a saved meeting from a manager’s live check-in. The bell is an opt-in control. The [undo confirmation](../../apps/web/src/UndoPick.tsx) identifies the affected pick, team, next turn and public reason. Changes to a reviewed pick invalidate the confirmation.

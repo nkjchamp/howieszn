@@ -228,7 +228,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
       <p>The draft has started, so these settings are locked. You can try a different setup without changing the league.</p>
       <Button onClick={() => { reset(saved); setTrial(true); setStep(0); top(); }}>Try setup privately</Button>
     </div>}
-    <Review value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} layout={draftLayout(state)} complete={state.draft.status === 'complete'} />
+    <Review rehearsal={state.rehearsal} value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} layout={draftLayout(state)} complete={state.draft.status === 'complete'} />
   </section>;
 
   return <div className="su-layout">
@@ -301,7 +301,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           {step === 3 && <>
             <ScheduleEditor fields={fields} at={timing.at} issue={timing.issue} cutoff={cutoff} now={now}
               onChange={next => { setFields(next); setError(''); setConfirmed(false); }} />
-            <TimingStep value={draft} change={change} />
+            <TimingStep rehearsal={state.rehearsal} value={draft} change={change} />
           </>}
           {step === 4 && <SetupScoring rules={value.rules} draftRules={draft.rules} onChange={rules => change({ rules })} numeric={numeric}
             setNumeric={update => { setNumeric(update); setError(''); }} disabled={blocked} />}
@@ -311,7 +311,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
             {queueChange && !isPrivate && <p className="su-note">{pooled
               ? 'Saving combines each manager’s queues in team number order and removes duplicates.'
               : 'Saving copies each manager’s draft queue to each of their teams.'}</p>}
-            <Review value={value} seating={seating} layout={layout} edit={go} />
+            <Review rehearsal={state.rehearsal} value={value} seating={seating} layout={layout} edit={go} />
             {!isPrivate && dirty && <p className="su-note">Saving updates the league for everyone. Invitations and the draft start are separate actions.</p>}
           </>}
         </fieldset>

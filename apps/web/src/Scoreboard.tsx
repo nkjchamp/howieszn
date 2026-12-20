@@ -6,7 +6,7 @@ import {
 } from '@howieszn/domain';
 import type { FeedStatus } from '@howieszn/client';
 import { Button, Panel } from './controls';
-import { feedDelayed } from './nflScoresModel';
+import { feedDelayed, usesScoreFeed } from './nflScoresModel';
 import { ShareScores } from './ShareScores';
 import { managerStandings, scoreStatus, startersLeft } from './scoreboardModel';
 import './scoreboard.css';
@@ -33,18 +33,21 @@ function roundNote(state: LeagueState, round: number, games: BracketGame[], dela
   if (round > state.round) return games.some(game => game.teams.includes(null))
     ? 'Waiting for ' + matchLabel(round - 1) + ' results'
     : 'Waiting for the commissioner to open ' + matchLabel(round);
-  if (state.draft.status !== 'complete') return 'Scoring starts at kickoff';
+  if (state.draft.status !== 'complete') return state.rehearsal ? 'Simulation starts after the draft' : 'Scoring starts at kickoff';
   if (games.every(game => game.winnerId)) {
+    if (state.rehearsal) return state.phase === 'archived' && round === 4 ? 'Rehearsal complete' : 'Simulated scores · Settled';
     return games.some(game => game.matchup?.status === 'review') ? 'Published scores · Under review'
       : state.phase === 'archived' && round === 4 ? 'Season complete' : 'All results settled';
   }
   if (delayed) return games.some(game => game.scores) ? 'Updates delayed · Last known scores' : 'Waiting for NFL updates';
   const schedule = state.games.filter(game => game.round === round);
   const live = schedule.filter(game => game.status === 'live').length;
+  if (state.rehearsal && !schedule.length) return 'Waiting for the commissioner to start the simulation';
+  if (state.rehearsal && live) return 'Simulated halftime scores';
   if (live) return live === 1 ? '1 NFL game live' : live + ' NFL games live';
   const next = Math.min(...schedule.filter(game => game.status === 'scheduled').map(game => game.startsAt));
   if (Number.isFinite(next)) return 'Next kickoff · ' + date.format(next);
-  if (games.every(game => game.matchup?.status !== 'provisional')) return 'Awaiting commissioner results';
+  if (games.every(game => game.matchup?.status !== 'provisional')) return state.rehearsal ? 'Simulated final scores' : 'Awaiting commissioner results';
   return schedule.length ? 'Waiting for stats' : 'Waiting for the NFL schedule';
 }
 
@@ -58,7 +61,7 @@ export function ScoreGame({ game: original, state, viewerId, codes, open, inProg
     ? { ...original, teams: [right, left], scores: original.scores && [original.scores[1], original.scores[0]] }
     : original;
   const key = game.round + '-' + game.number;
-  const status = scoreStatus(game);
+  const status = scoreStatus(game, state.rehearsal);
   const sides = game.teams.map((team, i) => {
     if (!team) return { team, name: sourceLabel(game, i) };
     const { live, scheduled } = inProgress && !game.winnerId ? startersLeft(state, team, game.round) : { live: 0, scheduled: 0 };
@@ -67,7 +70,7 @@ export function ScoreGame({ game: original, state, viewerId, codes, open, inProg
   });
   const details = sides.map(side => side.progress && side.name + ', ' + side.progress).filter(Boolean);
   return <button type="button" className="sb-game" data-score-game={home ? undefined : key} data-home-game={home ? key : undefined}
-    aria-label={[gameLabel(game, viewerId), ...(status === 'Under review' ? [] : [status]), ...details].join('. ')}
+    aria-label={[...(state.rehearsal ? ['Simulated scores'] : []), gameLabel(game, viewerId), ...(status === 'Under review' ? [] : [status]), ...details].join('. ')}
     onClick={() => open({ round: game.round, number: game.number })}>
     <span className="sb-label">
       <span>{home ? gameTitle(game) : game.round === 4 ? 'Championship' : 'Matchup ' + game.number}</span>
@@ -94,8 +97,8 @@ function Standings({ state, rounds, viewerId, codes }: Pick<Props, 'state' | 'vi
   const { standings, provisional } = managerStandings(state, rounds);
   return <>
     <table className="sb-table">
-      <caption className={state.round === 1 && !provisional ? 'sr-only' : undefined}>
-        All rounds{provisional && ' · Points include provisional scores'}
+      <caption className={!state.rehearsal && state.round === 1 && !provisional ? 'sr-only' : undefined}>
+        All rounds{state.rehearsal && ' · Simulated scores'}{provisional && ' · Points include provisional scores'}
       </caption>
       <thead><tr>
         <th scope="col" aria-label="Rank">#</th>
@@ -143,15 +146,15 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds
   const owned = games.filter(game => game.teams.some(team => team?.managerId === viewerId));
   const shown = mine ? owned : games;
   const schedule = state.games.filter(game => game.round === round);
-  const live = schedule.some(game => game.status === 'live');
+  const live = usesScoreFeed(state) && schedule.some(game => game.status === 'live');
   useEffect(() => {
-    if (!live || state.fixture) return;
+    if (!live) return;
     setNow(Date.now());
     const interval = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(interval);
-  }, [live, state.fixture]);
-  const delayed = !state.fixture && feedDelayed(feed, schedule, now + serverOffsetMs);
-  const inProgress = !delayed && games.some(game => game.scores)
+  }, [live]);
+  const delayed = usesScoreFeed(state) && feedDelayed(feed, schedule, now + serverOffsetMs);
+  const inProgress = !state.rehearsal && !delayed && games.some(game => game.scores)
     && schedule.some(game => game.status !== 'final');
   return <div className="sb-layout">
     <Panel className="sb-scores">

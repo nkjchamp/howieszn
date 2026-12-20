@@ -72,6 +72,7 @@ export function setGame(state: LeagueState, game: Game): boolean {
 }
 
 export function syncNfl(state: LeagueState, batch: Extract<Command, { type: 'nfl.sync' }>, now: number) {
+  check(!state.rehearsal, 'REHEARSAL_FROZEN', 'Rehearsals use the NFL field saved at creation and simulated playoff scores.');
   check(!state.fixture && state.nfl, 'NOT_NFL', 'Only an NFL league accepts NFL updates.');
   check(Array.isArray(batch.games) && Array.isArray(batch.stats), 'INVALID_FEED', 'Supply game and statistic updates.');
   let changed = batch.field ? refreshNflField(state, batch.field) : false;

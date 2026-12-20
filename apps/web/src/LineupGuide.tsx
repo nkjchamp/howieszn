@@ -7,11 +7,11 @@ import { pickLabel } from './pickScheduleModel';
 import { planLineup } from './lineupPlan';
 import './lineup-guide.css';
 
-function slotLabel(player: Player | undefined, alive: Set<string>, bye: Set<string>) {
+function slotLabel(player: Player | undefined, alive: Set<string>, bye: Set<string>, rehearsal?: boolean) {
   if (!player) return 'Empty';
   if (!alive.has(player.nflTeam)) return 'Eliminated';
   if (bye.has(player.nflTeam)) return 'Bye';
-  return null;
+  return rehearsal && player.inactive ? 'Inactive' : null;
 }
 
 export function TeamTabs({ state, selected, viewerId, change, unsaved }: {
@@ -23,7 +23,7 @@ export function TeamTabs({ state, selected, viewerId, change, unsaved }: {
   if (teams.length === 1 && selected.id === teams[0].id) return null;
   return <div className="team-tabs lineup-teams" data-count={teams.length} role="group" aria-label="Your teams">
     {teams.map((team, i) => {
-      const count = Object.values(team.lineup).filter(id => !slotLabel(players.get(id), alive, bye)).length;
+      const count = Object.values(team.lineup).filter(id => !slotLabel(players.get(id), alive, bye, state.rehearsal)).length;
       const out = !!team.eliminatedRound;
       const edited = unsaved.includes(team);
       return <button key={team.id} aria-pressed={selected.id === team.id} data-out={out} onClick={() => change(team.id)}
@@ -76,13 +76,13 @@ export function LineupGuide({ state, team, now, writable, apply, reserved }: {
   const [review, setReview] = useState<ReturnType<typeof planLineup>>(null);
   const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
   const players = new Map(state.players.map(p => [p.id, p]));
-  const missing = SLOTS.filter(slot => slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye));
+  const missing = SLOTS.filter(slot => slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye, state.rehearsal));
   if (!missing.length) return null;
   const plan = planLineup(state, team.id, now, reserved);
   const expired = review && JSON.stringify(review.lineup) !== JSON.stringify(plan?.lineup);
   function explanation(slot: Slot) {
-    const status = slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye);
-    return status === 'Bye' && state.nfl?.projected ? 'Projected bye' : status;
+    const status = slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye, state.rehearsal);
+    return status === 'Bye' && state.nfl?.projected && !state.rehearsal ? 'Projected bye' : status;
   }
   return <div className="lg-note">
     <div>

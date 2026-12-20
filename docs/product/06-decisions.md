@@ -47,6 +47,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C39 | Let managers [sort every player column](16-nfl-leagues.md#sorting-draft-players) independently of rank and queue priority. Use league scoring for FPPG wherever season totals support it. | Keep one scoring system across the table, label fallback averages and keep missing values separate from zero. |
 | C40 | Calculate [FPPG](16-nfl-leagues.md#sorting-draft-players) only under the league’s saved scoring rules, including win bonuses, whole yardage points and position overrides. | Use individual games for rules that require them. Leave insufficient averages blank for just those players. This replaces the C39 reference fallback. |
 | C41 | Use [draft research](16-nfl-leagues.md#draft-research) to compare players, check opening opponents and review depth. | Separate projected matchups from published games. Score the last three recorded games with league rules. Warn before drafting a player with a bye and keep personal rankings independent of autopick. |
+| C42 | Offer a separate [multiplayer rehearsal](16-nfl-leagues.md#multiplayer-rehearsal) with a saved NFL field, normal invitations, draft, lineups and scoring. The commissioner can finish picks and simulate each half. | A group can finish a season in one sitting. Check-ins signal readiness. The commissioner can continue with absent managers’ saved lineups. Rehearsal commands stay unavailable in live leagues. |
 
 ## Private NFL pilot · December 15, 2026
 

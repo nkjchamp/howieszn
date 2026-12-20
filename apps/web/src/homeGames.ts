@@ -15,7 +15,8 @@ function lineupCheck(state: LeagueState, team: Team, players: Map<string, Player
     const player = players.get(team.lineup[slot] ?? '');
     if (!player) issues.push(slot + ' empty');
     else if (!alive.has(player.nflTeam)) issues.push(slot + ' out');
-    else if (byes.has(player.nflTeam)) issues.push(slot + (state.nfl?.projected ? ' projected bye' : ' bye'));
+    else if (byes.has(player.nflTeam)) issues.push(slot + (state.nfl?.projected && !state.rehearsal ? ' projected bye' : ' bye'));
+    else if (state.rehearsal && player.inactive) issues.push(slot + ' inactive');
     else {
       const game = playerGame(state, player);
       if (game && (game.status !== 'scheduled' || game.startsAt <= now)) locked++;

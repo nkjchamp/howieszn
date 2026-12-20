@@ -19,7 +19,7 @@ export function DraftDepth({ state, viewerId, teamId, onPosition, onClose, turnD
   const depth = draftDepth(state, viewerId, selected);
   if (!depth) return null;
   const { team, teams, pooled, shared, openings, openStarters, capacity, reservesLeft, benchRound, rows } = depth;
-  const wildCard = state.nfl?.projected ? 'Projected Wild Card' : 'Wild Card';
+  const wildCard = state.nfl?.projected && !state.rehearsal ? 'Projected Wild Card' : 'Wild Card';
   return <Modal title="Position depth" className="draft-depth" onClose={onClose}>
     {turnDisplay}
     <div className="modal-body">
@@ -54,7 +54,7 @@ export function DraftDepth({ state, viewerId, teamId, onPosition, onClose, turnD
 
       <div className="depth-notes">
         <p>Choose a position to see who’s left.</p>
-        {state.nfl && <p>{wildCard} counts players left whose teams {state.nfl.projected ? 'would play' : 'play'} in the first round.</p>}
+        {state.nfl && <p>{wildCard} counts players left whose teams {state.nfl.projected && !state.rehearsal ? 'would play' : 'play'} in the first round.</p>}
         {!benchRound && <p>Fits shows one possible slot. Several positions can fill the same opening.</p>}
         {rows.some(row => row.fit === 'Reserved') && <p>Reserved players must stay available for other teams’ required starters.</p>}
       </div>

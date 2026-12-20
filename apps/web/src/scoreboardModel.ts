@@ -2,7 +2,7 @@ import {
   matchLabel, playerGame, roundLineup, type BracketGame, type LeagueState, type Team,
 } from '@howieszn/domain';
 
-export function scoreStatus(game: BracketGame) {
+export function scoreStatus(game: BracketGame, rehearsal = false) {
   const match = game.matchup;
   if (!match) return 'Pending';
   if (match.status === 'review') return 'Under review';
@@ -12,8 +12,8 @@ export function scoreStatus(game: BracketGame) {
     return 'Settled';
   }
   if (match.status === 'tied') return 'Tied';
-  if (match.status === 'ready') return 'Awaiting result';
-  return game.scores ? 'Provisional' : 'Upcoming';
+  if (match.status === 'ready') return rehearsal ? 'Pending review' : 'Awaiting result';
+  return game.scores ? rehearsal ? 'Halftime' : 'Provisional' : 'Upcoming';
 }
 
 // Count actual NFL games for this starting lineup only. Byes, eliminated

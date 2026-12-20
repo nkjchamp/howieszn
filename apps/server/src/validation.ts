@@ -121,6 +121,19 @@ export function validateCommandRequest(value: unknown): CommandRequest {
       pickClock(command.seconds);
       break;
     case 'draft.start': case 'draft.pause': case 'draft.resume': case 'draft.autopick': case 'fixture.draftRemaining': case 'fixture.playRound': case 'round.advance': keys(command, ['type']); break;
+    case 'rehearsal.draft':
+      keys(command, ['type', 'through']);
+      if (command.through !== 'round' && command.through !== 'end') invalid('Choose this round or the remaining draft.');
+      break;
+    case 'rehearsal.play':
+      keys(command, ['type', 'stage']);
+      if (command.stage !== 'halftime' && command.stage !== 'final') invalid('Choose halftime or final scores.');
+      break;
+    case 'rehearsal.ready':
+      keys(command, ['type', 'ready']);
+      boolean(command.ready, 'Lineup readiness');
+      break;
+    case 'rehearsal.settle': keys(command, ['type']); break;
     case 'draft.pick':
       keys(command, ['type', 'teamId', 'playerId', 'expectedPickIndex']);
       string(command.teamId, 'teamId'); string(command.playerId, 'playerId'); integer(command.expectedPickIndex, 'expectedPickIndex'); break;
@@ -198,8 +211,9 @@ export function canonical(value: unknown): string {
 export function validateCreation(input: unknown) {
   rejectUnsafe(input);
   const value = object(input, 'League');
-  keys(value, ['name', 'managerNames']);
+  keys(value, ['name', 'managerNames'], ['rehearsal']);
+  if (Object.hasOwn(value, 'rehearsal')) boolean(value.rehearsal, 'Rehearsal');
   string(value.name, 'League name', 80);
   strings(value.managerNames, 'Manager names', 16);
-  return { name: value.name, managerNames: value.managerNames };
+  return { name: value.name, managerNames: value.managerNames, rehearsal: value.rehearsal === true };
 }

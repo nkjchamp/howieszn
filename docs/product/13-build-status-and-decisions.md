@@ -2,7 +2,15 @@
 
 ## Current web release · December 20, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 386 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 405 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Multiplayer rehearsal](16-nfl-leagues.md#multiplayer-rehearsal)
+
+A group can play an entire postseason in a separate web league. Managers draft against a saved NFL field, review suggested starters, swap players and check in for each round. The commissioner can finish a round or the entire draft, start the simulated games, review final scores and advance to the [championship](../validation/rehearsal/champion.png).
+
+Four isolated Chromium sessions on a disposable PostgreSQL league covered two phone layouts and two desktops. Three guests joined with one link and a fifth manager saw the capacity limit. Everyone picked, then the commissioner used both draft shortcuts. All 128 picks were distinct. Managers saved teams and checked in, tracked halftime scores and reviewed the same champion after reload. The run covered 13 simulated NFL games and 15 fantasy matchups. A separate API run used all 128 manual picks.
+
+The [four-manager server test](../../apps/server/test/multiplayer-season.test.ts) also passed on SQLite and PostgreSQL with two server restarts, simultaneous check-ins, rejected stale writes, private sessions, roster transfers and persisted results. Native exports were checked without adding native rehearsal screens. These checks used local test leagues and browser emulation. No physical phones or private hosted leagues were used.
 
 ### [Draft research and personal rankings](16-nfl-leagues.md#draft-research)
 

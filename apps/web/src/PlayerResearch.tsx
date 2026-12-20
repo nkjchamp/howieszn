@@ -124,7 +124,7 @@ export function PlayerComparison({ first, state, rules, rates, taken, openers, t
           {pair.map(player => <div key={player.id}>
             <div><PositionBadge position={player.position} /> {player.nflTeam}</div>
             <h3>{player.name}</h3>
-            <small role="status">{taken.has(player.id) ? 'Drafted' : 'Available'}{player.inactive && ' · Inactive last game'}</small>
+            <small role="status">{taken.has(player.id) ? 'Drafted' : 'Available'}{player.inactive && (state.rehearsal ? ' · Inactive' : ' · Inactive last game')}</small>
           </div>)}
         </div>
         <dl className="pr-metrics">
@@ -146,7 +146,7 @@ export function PlayerComparison({ first, state, rules, rates, taken, openers, t
           {forms[i] && <b>{numbers(forms[i]?.average)} FPPG{forms[i]!.games.length < 3 && ' (' + forms[i]!.games.length + ' played)'}</b>}
           <RecentGames form={forms[i]} max={scale} />
         </div>)}</div>
-        <p className="pr-footnote">Regular season · League scoring{state.nfl?.projected && ' · Projected seeds'}</p>
+        <p className="pr-footnote">Regular season · League scoring{state.rehearsal ? ' · Rehearsal' : state.nfl?.projected && ' · Projected seeds'}</p>
         {pair.some(p => openers.get(p.nflTeam)?.kind === 'bye') && <p className="pr-warning">A player on a bye scores zero in the Wild Card round.</p>}
         <button className="pr-change" type="button" onClick={() => { setSearch(''); setRivalId(''); }}>
           <ArrowLeftRight size={15} aria-hidden="true" />Change comparison

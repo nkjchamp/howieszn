@@ -4,7 +4,7 @@ import {
   canArrangePool, draftRounds, poolAssignmentDeadline, type Command, type LeagueState, type Player, type Team,
 } from '@howieszn/domain';
 import { Button, Modal, PositionBadge, RecoveryContext } from './controls';
-import { sameRoster, splitRows, swapInPool, type Rosters, type Transfer } from './poolSplitModel';
+import { openingAbsence, openingSummary, sameRoster, splitRows, swapInPool, type Rosters, type Transfer } from './poolSplitModel';
 import './pool-split.css';
 
 interface PoolSplitProps {
@@ -52,6 +52,7 @@ function PoolControl(props: PoolSplitProps & { teams: Team[] }) {
   if (locked && !open) return null;
   const saved = state.draft.arrangedBy?.includes(viewerId);
   const timing = practice ? 'Changes stay in this tab.' :
+    state.rehearsal ? 'Teams lock when the commissioner starts Wild Card games.' :
     deadline === null ? 'Teams lock at the first Wild Card kickoff.' : 'Teams lock ' + date.format(deadline) + '.';
   return <>
     <section className="pool-banner">
@@ -67,14 +68,21 @@ function PoolControl(props: PoolSplitProps & { teams: Team[] }) {
   </>;
 }
 
-function PlayerName({ player, state }: { player: Player; state: LeagueState }) {
-  const bye = state.byeTeams?.[1]?.includes(player.nflTeam);
+type Impact = { team: string; before: number; after: number };
+
+function PlayerName({ player, state, impact }: { player: Player; state: LeagueState; impact: Impact[] }) {
+  const absence = openingAbsence(state, player);
   return <span className="pool-name">
     <strong>{player.name}</strong>
     <span><PositionBadge position={player.position} /> {player.nflTeam}
-      {bye && <em>{state.nfl?.projected ? 'Projected bye' : 'Bye'}</em>}
-      {player.inactive && <em>Inactive last game</em>}
+      {absence && <em>{absence}</em>}
+      {player.inactive && !absence && <em>Inactive last game</em>}
     </span>
+    {!!impact.length && <span className="pool-impact">
+      {impact.map(({ team, before, after }) => <small key={team} data-gain={after > before}>
+        {team} {after > before ? '+' : ''}{after - before}
+      </small>)}
+    </span>}
   </span>;
 }
 
@@ -109,6 +117,21 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
   const back = useRef<HTMLButtonElement>(null);
   const from = teams.find(t => t.id === selected?.teamId);
   const outgoing = selected && players.get(selected.playerId);
+  const preview = baseline.teams.map(team => {
+    const rows = splitRows(team, plan[team.id], players);
+    return { rows, ...openingSummary(state, rows) };
+  });
+
+  function swapImpact(option: Rosters, team: Team) {
+    if (!from) return [];
+    return [from, team].flatMap(t => {
+      const index = teams.indexOf(t);
+      const before = preview[index];
+      const after = openingSummary(state, splitRows(baseline.teams[index], option[t.id], players));
+      if (before.inPlay === after.inPlay) return [];
+      return [{ team: label(t), before: before.inPlay, after: after.inPlay }];
+    });
+  }
 
   useLayoutEffect(() => {
     if (selected) {
@@ -172,7 +195,7 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
     </div> : <>
       {selected && outgoing && from ? <div className="pool-picking">
         <Button ref={back} onClick={exit} variant="quiet"><ArrowLeft size={16} aria-hidden="true" /> Back</Button>
-        <div><b>Swap {outgoing.name} from {label(from)}</b><p>Only valid swaps are shown.</p></div>
+        <div><b>Swap {outgoing.name} from {label(from)}</b><p>+1 means one more starter in play.</p></div>
       </div> : <div className="pool-intro">
         <p>Choose a player to swap. {timing}</p>
         <div className="pool-switch">
@@ -180,7 +203,7 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
             <ChevronLeft size={18} aria-hidden="true" />
           </Button>
           <select className="hz-select" aria-label="Team to arrange" value={teams[active].id} onChange={e => setActiveId(e.target.value)}>
-            {teams.map(t => <option key={t.id} value={t.id}>{label(t)}</option>)}
+            {teams.map((t, i) => <option key={t.id} value={t.id}>{label(t)} · {preview[i].inPlay}/6 in play</option>)}
           </select>
           <Button aria-label="Next team" disabled={active === teams.length - 1} onClick={() => setActiveId(teams[active + 1].id)}>
             <ChevronRight size={18} aria-hidden="true" />
@@ -191,26 +214,33 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
         <div className="pool-grid" data-picking={!!selected}>
           {teams.map((team, index) => {
             if (team.id === selected?.teamId) return null;
-            const rows = splitRows(baseline.teams[index], plan[team.id], players).map(({ player, slot }) => {
+            const { rows: roster, inPlay, inactive } = preview[index];
+            const rows = roster.map(({ player, slot }) => {
               const transfer = { teamId: team.id, playerId: player.id };
               const option = selected && swapInPool(plan, players, selected, transfer);
               if (selected && !option) return null;
+              const impact = option ? swapImpact(option, team) : [];
               const moved = !original[team.id].includes(player.id);
               return <button key={player.id} type="button" className="pool-player" disabled={blocked}
                 data-player={player.id} data-moved={moved} data-bench={slot === 'Bench'}
-                aria-label={'Swap ' + (selected ? 'with ' : '') + player.name + ' · ' + label(team) + ' · ' + slot + ' · ' + player.position + ' · ' + player.nflTeam}
+                aria-label={['Swap ' + (selected ? 'with ' : '') + player.name, label(team), slot, player.position, player.nflTeam,
+                  openingAbsence(state, player) ?? (player.inactive && 'Inactive last game'),
+                  ...impact.map(d => d.team + ' from ' + d.before + ' to ' + d.after + ' in play')].filter(Boolean).join(' · ')}
                 onClick={() => {
                   if (option) swap(team, player, option);
                   else { setSelected(transfer); setActiveId(team.id); }
                 }}>
                 <span className="pool-slot">{slot}</span>
-                <PlayerName state={state} player={player} />
+                <PlayerName state={state} player={player} impact={impact} />
                 {selected ? <b>Swap</b> : <ArrowLeftRight size={15} aria-hidden="true" />}
               </button>;
             });
             return <section key={team.id} className="pool-team" data-current={index === active}>
               <h3>{label(team)}{!selected &&
                 <span><Check size={14} aria-hidden="true" /> {plan[team.id].length} players</span>}</h3>
+              <p className="pool-opening" data-risk={inPlay < 6 || inactive > 0} data-inactive={inactive}>
+                Wild Card · {inPlay}/6 starters in play{inactive > 0 && <span>{inactive} inactive last game</span>}
+              </p>
               {rows.some(Boolean) ? rows : <p className="pool-none">No eligible swaps</p>}
             </section>;
           })}

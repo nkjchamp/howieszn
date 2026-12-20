@@ -103,6 +103,10 @@ export interface LeagueState {
   byeTeams?: Record<string, string[]>;
   roundFirstKickoffAt?: Record<string, number>;
   fixture: boolean;
+  /** Independent multiplayer league with a frozen NFL field and simulated playoffs. */
+  rehearsal?: true;
+  /** Managers who have reviewed their lineups for this rehearsal round. */
+  rehearsalReady?: string[];
   nfl?: Omit<NflField, 'players'>;
   draftField?: Omit<NflField, 'players'>;
 }
@@ -122,6 +126,10 @@ export type Command =
   | { type: 'draft.expire' } // Internal server command only.
   | { type: 'draft.close' } // Internal server command at first playoff kickoff.
   | { type: 'draft.autopick' }
+  | { type: 'rehearsal.draft'; through: 'round' | 'end' }
+  | { type: 'rehearsal.ready'; ready: boolean }
+  | { type: 'rehearsal.play'; stage: 'halftime' | 'final' }
+  | { type: 'rehearsal.settle' }
   | { type: 'fixture.draftRemaining' }
   | { type: 'lineup.set'; teamId: string; lineup: Partial<Record<Slot, string>> }
   | { type: 'nfl.sync'; games: Game[]; stats: StatFact[]; field?: NflField } // Internal server command only.

@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, VIEWER_ID } from './store.ts';
+import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, verifyCommandRevision, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
@@ -152,6 +152,7 @@ export class PostgresLeagueStore {
   async listLeagues(): Promise<LeagueSummary[]> {
     const result = await this.pool.query<LeagueSummaryRow>(`SELECT id, state_json->>'name' AS name,
       (state_json->>'fixture')::boolean AS fixture, state_json->>'phase' AS phase,
+      (state_json->>'rehearsal')::boolean AS rehearsal,
       (state_json#>>'{nfl,season}')::integer AS season FROM ${this.namespace}.leagues ORDER BY fixture, name, id`);
     return result.rows.map(leagueSummary);
   }
@@ -177,7 +178,7 @@ export class PostgresLeagueStore {
     const current = state ?? await this.load();
     return {
       state: getPublicView(current, actorId), viewerId: actorId, serverTime: this.now(),
-      capabilities: { fixture: current.fixture, liveProvider: !current.fixture, storage: 'postgres' },
+      capabilities: { fixture: current.fixture, liveProvider: !current.fixture && !current.rehearsal, storage: 'postgres' },
     };
   }
 
@@ -367,7 +368,7 @@ export class PostgresLeagueStore {
         const envelope = await this.envelope(current, actorId);
         return { envelope: { ...envelope, duplicate: true, committedRevision: integer(previous.revision) }, changed: false };
       }
-      if (request.expectedRevision !== current.revision) throw new RequestError(409, 'REVISION_CONFLICT', 'The league changed. Review its current state before trying again.', { expectedRevision: request.expectedRevision, actualRevision: current.revision });
+      verifyCommandRevision(current, request, actorId);
       checkSchedule?.();
       const commandTime = this.now();
       const next = applyCommand(current, request.command, { actorId, now: commandTime });

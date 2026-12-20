@@ -75,8 +75,17 @@
 .dr-ready > button { position: absolute; right: 18px; top: 9px; min-height: 44px; min-width: 100px; font-size: 13px; }
 .dr-ready > button[aria-pressed=true] { background: var(--soft); color: var(--green); border-color: var(--green); }
 .dr-checkin:empty { display: none; }
-.dr-start-check { border-left: 3px solid var(--green); padding: 10px 14px; background: var(--soft); font-size: 14px; margin: 12px 0; }
+.modal.dr-start[open] { display: flex; flex-direction: column; }
+.dr-start .modal-body { overflow: auto; overscroll-behavior: contain; }
+.dr-start .modal-body > * + * { margin-top: var(--space-md); }
+.dr-start .callout { margin-bottom: 0; }
+.dr-start .modal-actions, .dr-start .modal-heading { flex-shrink: 0; }
+.dr-start .modal-actions .button.primary { flex: 1; width: auto; }
+.dr-start-check { border-left: 3px solid var(--green); padding: 10px 14px; background: var(--soft); font-size: 14px; }
 .dr-start-check small { display: block; font-size: 13px; margin-top: 3px; }
+@media (max-height: 400px) {
+  .dr-start .modal-body { overflow: visible; }
+}
 @media (max-width: 480px) {
   .dr-ready { padding-inline: 14px; }
   .dr-ready > button { right: 14px; min-width: 96px; }

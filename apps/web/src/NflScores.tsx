@@ -4,7 +4,7 @@ import { STAT_DEFINITIONS } from '@howieszn/domain';
 import type { Game, LeagueState, StatKey, Team } from '@howieszn/domain';
 import type { FeedStatus } from '@howieszn/client';
 import { Modal } from './controls';
-import { feedDelayed, playerLines, starterTeams } from './nflScoresModel';
+import { feedDelayed, playerLines, regularSeasonLeagueId, starterTeams, usesScoreFeed } from './nflScoresModel';
 import type { NflWeek, PlayerLine } from './nflScoresModel';
 import './nfl-scores.css';
 
@@ -68,7 +68,8 @@ function useRegularSeason(leagueId?: string) {
   return leagueId ? week : undefined;
 }
 
-function GameStatus({ game, delayed }: { game: Game; delayed: boolean }) {
+function GameStatus({ game, delayed, rehearsal }: { game: Game; delayed: boolean; rehearsal?: boolean }) {
+  if (rehearsal) return <span>{game.status === 'final' ? 'Final' : 'Halftime'}</span>;
   if (game.detail && /delay|suspend|postpone|cancel/i.test(game.detail)) return <span className="nfl-delayed">{game.detail}</span>;
   if (game.status === 'scheduled') return <time dateTime={new Date(game.startsAt).toISOString()}>{stamp(game.startsAt)}</time>;
   if (game.status === 'final') return <span>{game.detail || 'Final'}</span>;
@@ -89,7 +90,7 @@ function PlayoffField({ state, onView }: { state: LeagueState; onView: () => voi
   const seeds = (conference: string) => field.teams.filter(t => t.conference === conference).sort((a, b) => a.seed - b.seed);
   return <div className="nfl-field">
     <div className="nfl-head">
-      <h2>{field.projected ? 'Projected playoff field' : 'Playoff field'}</h2>
+      <h2>{state.rehearsal ? 'Rehearsal field' : field.projected ? 'Projected playoff field' : 'Playoff field'}</h2>
       <button type="button" className="button quiet" onClick={() => { onView(); setExpanded(true); }}>View seeds <ArrowRight aria-hidden size={16} /></button>
     </div>
     <div className="nfl-seeds">
@@ -100,17 +101,19 @@ function PlayoffField({ state, onView }: { state: LeagueState; onView: () => voi
         </span>)}
       </div>)}
     </div>
-    <p>{field.projected ? 'Projected' : 'Wild Card'} byes · {field.teams.filter(t => t.seed === 1).map(t => t.code).join(' and ')}. Games appear once scheduled.</p>
+    <p>{field.projected && !state.rehearsal ? 'Projected' : 'Wild Card'} byes · {field.teams.filter(t => t.seed === 1).map(t => t.code).join(' and ')}.{' '}
+      {state.rehearsal ? 'Simulated scores appear when the commissioner starts the round.' : 'Games appear once scheduled.'}</p>
     {expanded && <Modal title={field.season + ' playoff field'} className="nfl-modal" onClose={() => setExpanded(false)}>
       <div className="nfl-draw">
         <p>{field.projected ? 'Projected seeds' : 'Playoff seeds'} · {field.source} · {new Date(field.asOf).toLocaleDateString()}</p>
         <p>The top seed in each conference skips Wild Card weekend. Players on a bye score zero that round.</p>
-        {field.projected && <p>The player pool locks when the draft starts. Players who miss the playoffs score zero.</p>}
+        {state.rehearsal ? <p>The seeds and players are fixed for this rehearsal. All playoff scores are simulated.</p>
+          : field.projected && <p>The player pool locks when the draft starts. Players who miss the playoffs score zero.</p>}
         <div>
           {conferences.map(conference => <section key={conference}>
             <h3>{conference}</h3>
             <ol>{seeds(conference).map(team => <li key={team.code}>
-              <b>{team.seed}</b><span>{team.name}{team.seed === 1 && <small>{field.projected ? 'Projected bye' : 'Bye'}</small>}</span>
+              <b>{team.seed}</b><span>{team.name}{team.seed === 1 && <small>{field.projected && !state.rehearsal ? 'Projected bye' : 'Bye'}</small>}</span>
             </li>)}</ol>
           </section>)}
         </div>
@@ -124,7 +127,7 @@ function PlayerBreakdown({ line, state }: { line: PlayerLine; state: LeagueState
   if (!score || !fact || !game) {
     return <p>{status === 'out' ? 'Out of the playoffs. No points this round.'
       : status === 'bye' ? 'Wild Card bye. No points this round.'
-      : status === 'unscheduled' ? 'Waiting for a confirmed game.'
+      : status === 'unscheduled' ? state.rehearsal ? 'Waiting for the commissioner to start this round.' : 'Waiting for a confirmed game.'
       : status === 'scheduled' ? 'Points will appear after kickoff.'
       : status === 'unlisted' ? 'No stat line in the final box score.'
       : 'Waiting for player stats.'}</p>;
@@ -195,7 +198,7 @@ function StatRow({ line, state, delayed, starter, viewerId, selected }: {
       <span className={'position pos-' + player.position.toLowerCase()}>{player.position}</span>
       <span>
         <b>{player.name}</b>
-        <small>{player.nflTeam}{!selected && <>{opponent && ' vs ' + opponent} · {game ? <GameStatus game={game} delayed={delayed} />
+        <small>{player.nflTeam}{!selected && <>{opponent && ' vs ' + opponent} · {game ? <GameStatus game={game} delayed={delayed} rehearsal={state.rehearsal} />
           : status === 'out' ? 'Eliminated' : status === 'bye' ? 'Bye' : 'TBD'}</>}</small>
         <StatLine line={line} />
         {starter && <small data-mine={starter.managerId === viewerId}>
@@ -243,10 +246,10 @@ function PlayerStats({ state, round, games, week, initialGame, feed, delayed, st
       </div>
       {selected && <div className="nfl-selected">
         <b>{selected.nflTeams.map((team, i) => team + (selected.status !== 'scheduled' && selected.scores ? ' ' + selected.scores[i] : '')).join(' · ')}</b>
-        <GameStatus game={selected} delayed={delayed} />
+        <GameStatus game={selected} delayed={delayed} rehearsal={state.rehearsal} />
       </div>}
       <p>{week ? 'League scoring preview. Regular-season points stay out of the bracket.' : 'Fantasy points use your league rules. Only starters count.'}</p>
-      <Freshness feed={feed} delayed={delayed} />
+      {state.rehearsal ? <span>Rehearsal · Simulated player stats</span> : <Freshness feed={feed} delayed={delayed} />}
     </div>
     <div className="nfl-lines" key={JSON.stringify([query, mine, selected?.id])}>
       <div className="nfl-caption"><b>Draft pool · {visible.length}</b><b>Fantasy pts</b></div>
@@ -283,13 +286,13 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
   const [now, setNow] = useState(Date.now);
   const rail = useRef<HTMLDivElement>(null);
   const playoffs = state.games.filter(g => g.round === round);
-  const week = useRegularSeason(state.nfl && round === 1 && playoffs.every(g => g.status === 'scheduled') ? state.id : undefined);
+  const week = useRegularSeason(regularSeasonLeagueId(state, round));
   const current = screen === 'week' || (!screen && !playoffs.length) ? week : undefined;
   const source = current ? current.feed : feed;
   const games = (current?.games ?? playoffs).slice().sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live') || a.startsAt - b.startsAt);
   const starters = starterTeams(state, round);
-  const delayed = feedDelayed(source, games, now);
-  const live = games.some(game => game.status === 'live');
+  const delayed = usesScoreFeed(state) && feedDelayed(source, games, now);
+  const live = usesScoreFeed(state) && games.some(game => game.status === 'live');
   useEffect(() => {
     if (!live) return;
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -305,7 +308,7 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
     {games.length ? <>
       <div className="nfl-head nfl-status">
         {tabs ?? <h2>{heading}</h2>}
-        <Freshness feed={source} delayed={delayed} />
+        {state.rehearsal ? <span>Rehearsal · Simulated scores</span> : <Freshness feed={source} delayed={delayed} />}
         <button type="button" className="button quiet" onClick={() => setStats('')}>Player stats <ArrowRight size={16} aria-hidden /></button>
       </div>
       <div ref={rail} className="nfl-games" key={heading}>
@@ -313,7 +316,7 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
           const pool = state.players.filter(p => game.nflTeams.includes(p.nflTeam));
           const myCount = pool.filter(p => starters.get(p.id)?.managerId === viewerId).length;
           return <button key={game.id} type="button" onClick={() => setStats(game.id)} aria-haspopup="dialog">
-            <GameStatus game={game} delayed={delayed} />
+            <GameStatus game={game} delayed={delayed} rehearsal={state.rehearsal} />
             {game.nflTeams.map((code, i) => <span key={code} className="nfl-team" data-winner={game.winner === code}>
               <span><i aria-hidden style={{ backgroundColor: jersey[code] }} />{code}
                 {game.winner === code && <><span aria-hidden="true">▸</span><span className="sr-only"> winner</span></>}
@@ -335,7 +338,8 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
         starters={starters} week={current} initialGame={stats} close={() => setStats(undefined)} />}
     </> : <>
       {tabs}
-      {round === 1 ? <PlayoffField state={state} onView={() => setScreen('playoffs')} /> : <p>{rounds[round]} games will appear when the schedule is confirmed.</p>}
+      {round === 1 ? <PlayoffField state={state} onView={() => setScreen('playoffs')} />
+        : <p>{rounds[round]} {state.rehearsal ? 'scores appear when the commissioner starts the simulation.' : 'games will appear when the schedule is confirmed.'}</p>}
       {delayed && <Freshness feed={feed} delayed={delayed} />}
     </>}
   </section>;

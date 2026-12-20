@@ -9,6 +9,17 @@ export interface NflWeek {
   feed: FeedStatus;
 }
 
+// A rehearsal uses a saved NFL field, but only its commissioner can advance the games.
+export function usesScoreFeed(state: LeagueState) {
+  return !state.fixture && !state.rehearsal;
+}
+
+export function regularSeasonLeagueId(state: LeagueState, round: number) {
+  if (!usesScoreFeed(state) || !state.nfl || round !== 1) return;
+  if (state.games.some(game => game.round === 1 && game.status !== 'scheduled')) return;
+  return state.id;
+}
+
 // Stop labeling a saved game as live after several missed checks, even when a
 // device is offline and can't receive the server's feed status.
 export function feedDelayed(feed: FeedStatus | undefined, games: Game[], now: number) {
@@ -40,6 +51,7 @@ export interface PlayerLine {
 export function playerLines(state: LeagueState, round: number, week?: NflWeek): PlayerLine[] {
   // A regular-season look-in reuses league rules, but its games and facts
   // never mix with the real playoff schedule, byes, lineups or scores.
+  if (state.rehearsal) week = undefined;
   const view = week ? { ...state, games: week.games, stats: week.stats, byeTeams: {}, nfl: undefined } : state;
   const scoringRound = week ? 1 : round;
   const alive = nflAlive(view, scoringRound - 1);

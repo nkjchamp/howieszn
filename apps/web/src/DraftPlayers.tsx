@@ -45,6 +45,7 @@ type Props = {
   selectedId: string;
   openers: ReadonlyMap<string, WildCardMatchup>;
   favorites: readonly string[];
+  rehearsal?: boolean;
   filterKey: string;
   emptyHint: string;
   selectPlayer: (id: string) => void;
@@ -52,7 +53,7 @@ type Props = {
 };
 
 export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable, poolHistory, width, rates,
-  selectedId, openers, favorites, filterKey, emptyHint, selectPlayer, toggleQueue }: Props) {
+  selectedId, openers, favorites, rehearsal, filterKey, emptyHint, selectPlayer, toggleQueue }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState<DraftSort>({ key: 'rank', direction: 'ascending' });
   // Surface the best matches after a filter change. Keep the reader's place on live picks.
@@ -94,7 +95,7 @@ export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable,
             <span className="dr-form-line">
               {rank && <span aria-label={'My rank ' + rank} className="pr-favorite"><Star size={11} fill="currentColor" aria-hidden />{rank}</span>}
               {opener && <span title={openerCaution(opener) ?? 'Wild Card opponent'} className={openerCaution(opener) ? 'pr-caution' : ''}>{openerLabel(opener)}</span>}
-              {player.inactive && <span>Last game inactive</span>}
+              {player.inactive && <span>{rehearsal ? 'Inactive' : 'Last game inactive'}</span>}
               {pick != null && !poolHistory && <span className="taken">Drafted</span>}
             </span>
           </td>

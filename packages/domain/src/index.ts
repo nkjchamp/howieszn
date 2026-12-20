@@ -14,6 +14,7 @@ export { createNflLeague, draftPositionLimits } from './nfl.ts';
 import { draftPositionLimits } from './nfl.ts';
 import { removeFromQueues, undoLatestPick } from './draftRecovery.ts';
 import { validGame, validFact, setGame, setFact, syncNfl } from './feed.ts';
+import { clearRehearsalReady, playRehearsal } from './rehearsal.ts';
 import { check, fail, leagueName, player, POSITIONS, sameData } from './shared.ts';
 export { createFixtureLeague, fixtureSeats, upgradeLobbyBracket, SLOTS } from './fixtures.ts';
 import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
@@ -170,6 +171,10 @@ export function canAssignLineup(state:LeagueState,teamId:string,lineup:Partial<R
   try{
     const t=team(state,teamId);assertActiveTeam(state,t);
     check(!hasPublishedResult(state, teamId, state.round), 'LINEUP_SETTLED', 'This lineup is locked because the matchup result has been published.');
+    // Every simulated game starts together. Even replacing a player on a bye
+    // could change a surviving-starters tiebreaker after scores are visible.
+    check(!state.rehearsal || !state.games.some(g => g.round === state.round),
+      'PLAYER_LOCKED', 'Rehearsal lineups lock when the commissioner starts the round.');
     check(lineup&&typeof lineup==='object'&&!Array.isArray(lineup),'INVALID_LINEUP','Lineup must be a slot-to-player map');
     const ids=Object.values(lineup);check(ids.every(id=>typeof id==='string')&&new Set(ids).size===ids.length,'DUPLICATE_PLAYER','A player can start only once per round');
     for(const [slot,id] of Object.entries(lineup)){check((SLOTS as readonly string[]).includes(slot),'INVALID_SLOT','Unknown lineup slot');const p=player(state,id);check(eligibleSlots(p).includes(slot as Slot),'INELIGIBLE_POSITION','Player is not eligible for this slot');const manager=state.managers.find(m=>m.id===t.managerId)!;check(t.playerIds.includes(id)||(state.rules.benchAllocation==='manager'&&manager.benchPlayerIds.includes(id)),'FOREIGN_PLAYER','Player does not belong to this team or its manager’s shared bench');}
@@ -394,6 +399,11 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   if (!state.fixture && (command.type.startsWith('fixture.') || command.type.startsWith('feed.'))) {
     fail('FIXTURE_ONLY', 'NFL leagues use the NFL schedule and scoring feed.');
   }
+  if (command.type.startsWith('rehearsal.')) {
+    if (command.type !== 'rehearsal.ready') assertCommissioner(state, context.actorId);
+    check(state.rehearsal === true && !state.fixture && state.nfl, 'REHEARSAL_ONLY',
+      'Simulated play is only available in a multiplayer rehearsal.');
+  }
   // The authoritative write can beat the timer callback. Freeze the queues
   // and all draft controls at the same instant as the scheduled close.
   const cutoff = draftCutoff(state);
@@ -467,6 +477,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     }
     case 'draft.assign': {
       changed = assignPool(next, context.actorId, context.now, command.rosters);
+      if (changed && next.rehearsal) clearRehearsalReady(next, context.actorId);
       summary = next.managers.find(m => m.id === context.actorId)!.name + ' saved their team rosters';
       break;
     }
@@ -526,7 +537,59 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
         summary = 'Remaining fixture picks simulated';
       }
       break;
-    case 'lineup.set':{check(next.phase==='active','NOT_ACTIVE','Lineups become editable when the draft finishes');const t=team(next,command.teamId);assertManager(t,context.actorId);applyLineup(next,t,command.lineup,context.now);summary=`Lineup updated for ${t.name}`;break;}
+    case 'rehearsal.draft': {
+      assertDraftRunning(next);
+      timeLeftForAction(next.draft, context.now);
+      check(command.through === 'round' || command.through === 'end', 'INVALID_COMMAND',
+        'Choose the end of the round or the end of the draft.');
+      const { width } = draftLayout(next);
+      const drafted = next.draft.picks.length;
+      const count = command.through === 'round' ? width - drafted % width : draftPickCount(next) - drafted;
+      for (let i = 0; i < count; i++) autopick(next, 'autopick', context.now);
+      summary = `Rehearsal autopicked ${count} ${count === 1 ? 'player' : 'players'} using queues and draft rank.`;
+      break;
+    }
+    case 'rehearsal.ready': {
+      check(typeof command.ready === 'boolean', 'INVALID_COMMAND', 'Choose a lineup review status.');
+      check(next.phase === 'active', 'NOT_ACTIVE', 'Lineup check-ins open after the rehearsal draft.');
+      check(!next.games.some(game => game.round === next.round), 'ROUND_STARTED',
+        'The commissioner already started this rehearsal round.');
+      check(next.teams.some(t => t.managerId === context.actorId && t.eliminatedRound === null),
+        'TEAM_ELIMINATED', 'You have no remaining teams in this round.');
+      const ids = next.rehearsalReady ??= [];
+      changed = command.ready !== ids.includes(context.actorId);
+      if (changed && command.ready) ids.push(context.actorId);
+      if (!command.ready) clearRehearsalReady(next, context.actorId);
+      const name = next.managers.find(m => m.id === context.actorId)!.name;
+      summary = command.ready ? `${name} is ready for round ${next.round}.` : `${name} is reviewing their lineups.`;
+      break;
+    }
+    case 'rehearsal.play':
+      playRehearsal(next, command.stage, context.now);
+      refreshMatchups(next, context.now);
+      summary = `Rehearsal round ${next.round} ${command.stage === 'halftime' ? 'reached halftime' : 'finished'}.`;
+      break;
+    case 'rehearsal.settle': {
+      check(next.phase === 'active', 'NOT_ACTIVE', 'No active rehearsal round.');
+      const current = next.matchups.filter(m => m.round === next.round);
+      check(current.every(m => m.status !== 'provisional'), 'RESULT_PROVISIONAL', 'Finish the games before confirming results.');
+      const ready = current.filter(m => m.status === 'ready');
+      check(ready.length, 'NO_READY_RESULTS', 'No results are ready for automatic confirmation. Resolve ties individually.');
+      for (const match of ready) {
+        settle(next, match, { type: 'matchup.settle', matchupId: match.id, reason: 'Confirmed simulated final scores' }, context.now);
+      }
+      summary = `Commissioner confirmed ${ready.length} ${ready.length === 1 ? 'result' : 'results'} in rehearsal round ${next.round}.`;
+      break;
+    }
+    case 'lineup.set': {
+      check(next.phase === 'active', 'NOT_ACTIVE', 'Lineups become editable when the draft finishes');
+      const t = team(next, command.teamId);
+      assertManager(t, context.actorId);
+      if (next.rehearsal && !sameData(t.lineup, command.lineup)) clearRehearsalReady(next, context.actorId);
+      applyLineup(next, t, command.lineup, context.now);
+      summary = `Lineup updated for ${t.name}`;
+      break;
+    }
     case 'nfl.sync':
       assertCommissioner(next, context.actorId);
       changed = syncNfl(next, command, context.now);
@@ -548,6 +611,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       check(matches.length > 0 && matches.every(m => m.status === 'settled'),
         'ROUND_UNSETTLED', 'Resolve every result and affected correction before advancing');
       check(!next.matchups.some(m => m.status === 'review'), 'REVIEW_REQUIRED', 'A prior result still needs review');
+      if (next.rehearsal) next.rehearsalReady = [];
       if (next.round === 4) {
         next.phase = 'archived';
         summary = 'Season archived';

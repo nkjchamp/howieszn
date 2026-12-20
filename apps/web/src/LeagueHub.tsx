@@ -1,12 +1,12 @@
 import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronRight, Link2, Plus, Trophy, UsersRound } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronRight, Link2, Plus, Trophy, UsersRound, Whistle } from 'lucide-react';
 import { DEFAULT_BENCH_SPOTS, draftRounds, maxBenchSpots, SLOTS, type LeagueState, type ManagerCount, type NflField } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import { allocation } from './SetupSteps';
 import './league-hub.css';
 
 interface Directory {
-  leagues: { id: string; name: string; fixture: boolean; phase: LeagueState['phase']; season?: number }[];
+  leagues: { id: string; name: string; fixture: boolean; rehearsal?: true; phase: LeagueState['phase']; season?: number }[];
   field: Omit<NflField, 'players'>;
   playerCount: number;
 }
@@ -19,7 +19,7 @@ async function directory(): Promise<Directory> {
   return response.json();
 }
 
-function PlayoffField({ field, playerCount }: Pick<Directory, 'field' | 'playerCount'>) {
+function PlayoffField({ field, playerCount, rehearsal }: Pick<Directory, 'field' | 'playerCount'> & { rehearsal: boolean }) {
   const asOf = new Date(field.asOf).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const seeds = Array.from(new Set(field.teams.map(team => team.seed))).sort((a, b) => a - b);
   const conferences = ['AFC', 'NFC'] as const;
@@ -42,7 +42,9 @@ function PlayoffField({ field, playerCount }: Pick<Directory, 'field' | 'playerC
       </table>
       <p>{field.source}</p>
     </details>
-    <p className="league-hint">The pool locks at draft start.{field.projected && ' Players who miss the playoffs score zero.'}</p>
+    <p className="league-hint">{rehearsal
+      ? 'Creating a rehearsal saves the current field and player pool for all four rounds.'
+      : 'The pool locks at draft start.' + (field.projected ? ' Players who miss the playoffs score zero.' : '')}</p>
   </div>;
 }
 
@@ -51,6 +53,7 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
 }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
+  const [rehearsal, setRehearsal] = useState(false);
   const [count, setCount] = useState<ManagerCount>(4);
   const benchSpots = Math.min(DEFAULT_BENCH_SPOTS, maxBenchSpots({ length: data.playerCount }));
   const rounds = draftRounds({ benchSpots });
@@ -104,7 +107,7 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
     try {
       const response = await fetch('/api/leagues', {
         method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(15_000), body: JSON.stringify({ name: name.trim(), managerNames }),
+        signal: AbortSignal.timeout(15_000), body: JSON.stringify({ name: name.trim(), managerNames, ...(rehearsal && { rehearsal: true }) }),
       });
       const result = await response.json();
       if (!response.ok && response.status < 500) {
@@ -121,7 +124,8 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
       setError({ message: 'Couldn’t confirm creation. Check My leagues before trying again.' });
       try {
         const latest = await directory();
-        const matches = latest.leagues.filter(item => item.name === name.trim() && !data.leagues.some(previous => previous.id === item.id));
+        const matches = latest.leagues.filter(item => !item.fixture && Boolean(item.rehearsal) === rehearsal &&
+          item.name === name.trim() && !data.leagues.some(previous => previous.id === item.id));
         if (matches.length === 1) {
           setRecovered(matches[0].id);
           setError({ message: 'A new league with this name is saved. Open it to review the managers.' });
@@ -153,6 +157,7 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
       <div className="league-body" ref={body} tabIndex={-1}>
         {naming ? <>
           <div className="league-summary">
+            <div className="eyebrow">{rehearsal ? 'Multiplayer rehearsal' : data.field.season + ' NFL playoffs'}</div>
             <h3>{name.trim()}</h3>
             <p>{count} managers · {count - 1} open {count === 2 ? 'spot' : 'spots'}</p>
             <p className="league-hint">The manager limit is fixed after creation.</p>
@@ -175,6 +180,18 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
               aria-invalid={error?.field === 0} aria-describedby={error?.field === 0 ? errorId : undefined}
               onChange={event => { setError(null); setName(event.target.value); }} />
           </label>
+          <fieldset className="su-choices su-count league-type">
+            <legend>League type</legend>
+            <div>
+              <label><input type="radio" name="league-type" checked={!rehearsal} onChange={() => setRehearsal(false)} />
+                <strong>NFL playoffs</strong></label>
+              <label><input type="radio" name="league-type" checked={rehearsal} onChange={() => setRehearsal(true)} />
+                <strong>Multiplayer rehearsal</strong></label>
+            </div>
+            <p className="league-hint" aria-live="polite">{rehearsal
+              ? 'Draft with friends in a separate league. You start each round and reveal simulated scores.'
+              : 'Draft with friends and follow live scores as the NFL playoffs unfold.'}</p>
+          </fieldset>
           <fieldset className="su-choices su-count">
             <legend>Managers, including you</legend>
             <div>{([2, 4, 8, 16] as const).map(n => <label key={n}>
@@ -183,9 +200,9 @@ function CreateLeague({ data, commissioner, onClose, onList }: {
               <strong>{n}</strong>
             </label>)}</div>
             <p className="league-split" aria-live="polite"><UsersRound size={16} aria-hidden="true" /> {allocation(count, rounds)} · {rounds} rounds</p>
-            <p className="league-hint">Each team drafts {SLOTS.length} starters and {benchSpots} {benchSpots === 1 ? 'reserve' : 'reserves'}. In setup, choose your bench size and a snake or linear draft.</p>
+            <p className="league-hint">{SLOTS.length} starters and {benchSpots} {benchSpots === 1 ? 'reserve' : 'reserves'} per team. Adjust the bench and draft order in setup.</p>
           </fieldset>
-          <PlayoffField {...data} />
+          <PlayoffField {...data} rehearsal={rehearsal} />
         </>}
       </div>
       <div className="league-actions">
@@ -245,9 +262,9 @@ export function LeagueHub({ state, setupDirty = false }: { state: LeagueState; s
               if (item.id === state.id) close();
               else if (canLeave()) window.location.assign('/?league=' + encodeURIComponent(item.id));
             }}>
-            <Trophy size={18} aria-hidden="true" />
+            {item.rehearsal ? <Whistle size={18} aria-hidden="true" /> : <Trophy size={18} aria-hidden="true" />}
             <span><strong>{item.name}</strong>
-              <small>{item.fixture ? 'Sample league' : item.season ? `${item.season} NFL season` : 'NFL playoffs'} · {phaseLabels[item.phase]}</small>
+              <small>{item.rehearsal ? 'Multiplayer rehearsal' : item.fixture ? 'Sample league' : item.season ? `${item.season} NFL season` : 'NFL playoffs'} · {phaseLabels[item.phase]}</small>
             </span>
             {state.id === item.id ? <b><Check aria-hidden="true" size={15} /> Current</b> : <ChevronRight size={17} aria-hidden="true" />}
           </button>)}

@@ -45,30 +45,37 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
   if (closed) return <p className="field-warning" role="status">The first playoff game has started. Drafting is closed.</p>;
   const missing = status && (status.waiting.length > 0 || status.signedOut.length > 0);
   const waiting = draftReady && state.managers.filter(manager => !draftReady.includes(manager.id));
+  const unchecked = waiting?.filter(m => !status?.waiting.includes(m.name) && !status?.signedOut.includes(m.name));
   const field = state.nfl!;
+  const reserves = benchSpots(state.rules);
   const pooled = state.rules.draftDestination === 'pool';
   const { rounds, style, managerRounds } = draftLayout(state);
   const firstTeam = state.teams.find(team => team.id === state.draft.order[0]);
   const first = pooled ? state.managers.find(manager => manager.id === firstTeam?.managerId) : firstTeam;
   return <>
     <Button variant="primary" onClick={() => setOpen(true)} disabled={disabled}>Start draft</Button>
-    {open && <Modal title="Ready to draft?" onClose={() => setOpen(false)}>
+    {open && <Modal className="dr-start" title={state.rehearsal ? 'Ready to rehearse?' : 'Ready to draft?'} onClose={() => setOpen(false)}>
       <div className="modal-body">
         {early && <p className="callout"><strong>Starting early?</strong> The draft is scheduled for {localDraftTime(at)}. Check that everyone is ready before starting now.</p>}
         {waiting && <div className="dr-start-check" role="status">
           <strong>{state.managers.length - waiting.length} of {state.managers.length} ready</strong>
-          {waiting.length > 0 && <small>Waiting for {waiting.map(manager => manager.name).join(', ')}</small>}
+          {!!unchecked?.length && <small>Waiting for {unchecked.map(manager => manager.name).join(', ')}</small>}
         </div>}
         <p><strong>{style === 'linear' ? 'Linear' : 'Snake'} · {rounds} rounds · {draftPickCount(state)} picks</strong><br />
           {managerRounds ? 'Each manager' : 'Each team'} picks once per round. {style === 'linear' ? 'The order stays the same.' : 'The order reverses each round.'}</p>
-        <p>Each team gets six starters{benchSpots(state.rules) > 0 && ` and ${benchSpots(state.rules)} bench spots`}. Only starters score.</p>
+        <p>Each team gets six starters{reserves > 0 && ` and ${reserves} bench ${reserves === 1 ? 'spot' : 'spots'}`}. Only starters score.</p>
         <p><strong>{first?.name}</strong> picks first. {state.draft.clock
-          ? 'After ' + state.draft.clock.seconds + ' seconds, an automatic pick uses that ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
-          : 'There’s no timer. Each manager needs to make their own picks.'}</p>
-        {pooled && state.managers.length < 16 && <p>Each manager drafts one pool. We’ll suggest a lineup for every team. Managers can move players between teams until the first playoff kickoff.</p>}
-        <p>Starting closes group signups and locks the rules, seats and {state.players.length} draft options. {field.projected &&
-          'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
-        <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>
+          ? 'After ' + state.draft.clock.seconds + ' seconds, autopick uses the ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
+          : 'There’s no timer. You can make an automatic pick for an absent manager.'}</p>
+        {pooled && state.managers.length < 16 && <p>We’ll suggest a split for each manager’s pool. Managers can move players between teams until {state.rehearsal ? 'you start the Wild Card games' : 'the first playoff kickoff'}.</p>}
+        {state.rehearsal ? <>
+          <p>Starting closes group signups and locks rules and seats. The player pool is already set.</p>
+          <p>You can use autopick to finish a round or the entire draft. You start each round of simulated playoff games.</p>
+        </> : <>
+          <p>Starting closes group signups and locks the rules, seats and {state.players.length} draft options. {field.projected &&
+            'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
+          <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>
+        </>}
         {status === undefined ? <p role="status">Checking invitations…</p> :
           status === null ? <p role="alert">Couldn’t check who has joined. Confirm with your friends before starting.</p> :
           missing ? <div className="callout">

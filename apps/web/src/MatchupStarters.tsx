@@ -7,11 +7,14 @@ import './matchup-starters.css';
 
 const local = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const note = {
-  empty: 'No starter assigned', out: 'NFL eliminated', bye: 'Bye', projected: 'Projected bye',
+  empty: 'No starter assigned', out: 'NFL eliminated', inactive: 'Inactive', bye: 'Bye', projected: 'Projected bye',
   unscheduled: 'Kickoff TBD', waiting: 'Awaiting update', stale: 'Last reported',
 };
 
-function playerStatus({ status, game, player }: Starter) {
+function playerStatus({ status, game, player }: Starter, rehearsal?: boolean) {
+  if (rehearsal && status === 'unscheduled') return 'To play';
+  if (rehearsal && status === 'live') return 'Halftime';
+  if (rehearsal && status === 'out') return 'Eliminated';
   if (status === 'scheduled') return <time dateTime={new Date(game!.startsAt).toISOString()}>{local.format(game!.startsAt)}</time>;
   if (status === 'paused') return game!.detail;
   if (status === 'live') return game?.detail && !/^live$/i.test(game.detail) ? 'Live · ' + game.detail : 'Live';
@@ -23,14 +26,14 @@ function playerStatus({ status, game, player }: Starter) {
   return note[status];
 }
 
-function PlayerSummary({ starter }: { starter: Starter }) {
+function PlayerSummary({ starter, rehearsal }: { starter: Starter; rehearsal?: boolean }) {
   const { player, opponent, points, status } = starter;
   return <span className="mc-player">
     <strong>{points == null ? '—' : points.toFixed(2)}</strong>
     <span>
       <b>{player?.name ?? 'Empty slot'}</b>
       {player && <small>{player.position} · {player.nflTeam}{opponent && ' vs ' + opponent}</small>}
-      <small data-state={status}>{playerStatus(starter)}</small>
+      <small data-state={status}>{playerStatus(starter, rehearsal)}</small>
     </span>
   </span>;
 }
@@ -39,16 +42,17 @@ function Breakdown({ state, starter }: { state: LeagueState; starter: Starter })
   const { player, score, game, status } = starter;
   const rules = state.rules.scoring;
   const explanation = status === 'empty' ? 'No starter assigned for this round.'
-    : status === 'out' ? 'This team is out of the NFL playoffs.'
+    : status === 'inactive' ? 'Inactive players score zero in this rehearsal.'
+    : status === 'out' ? state.rehearsal ? 'Eliminated in this rehearsal.' : 'This team is out of the NFL playoffs.'
     : status === 'projected' ? 'Projected bye. Check again when the field is confirmed.'
     : status === 'bye' ? 'Players on a bye score zero this round.'
-    : status === 'unscheduled' ? 'Waiting for the NFL schedule.'
+    : status === 'unscheduled' ? state.rehearsal ? 'The commissioner starts this round.' : 'Waiting for the NFL schedule.'
     : game?.status === 'scheduled' ? 'Scoring begins after kickoff.'
     : !score ? 'Waiting for player statistics.'
     : !score.parts.length && !score.issues.length ? 'No scoring contribution for this round.' : null;
   return <div className="score-breakdown">
     <h3>{player?.name ?? 'Empty slot'}</h3>
-    {game?.scores && <p className="hint">{game.nflTeams.map((name, i) => name + ' ' + game.scores![i]).join(' · ')}</p>}
+    {game?.scores && <p className="hint">{state.rehearsal && 'Simulated · '}{game.nflTeams.map((name, i) => name + ' ' + game.scores![i]).join(' · ')}</p>}
     {score?.parts.map(part => {
       const override = part.key !== 'roundingAdjustment' && player && rules.positions[player.position]?.[part.key];
       const rule = part.key !== 'roundingAdjustment' && (override || rules.base[part.key]);
@@ -86,7 +90,7 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
   const { sides, live, waiting, delayed, next } = matchupStarters(state, teams, round, now, feed);
   const stale = !winnerTeamId && delayed;
   useEffect(() => {
-    if (winnerTeamId || (!live && !Number.isFinite(next))) return;
+    if (state.rehearsal || winnerTeamId || (!live && !Number.isFinite(next))) return;
     const update = () => refresh(n => n + 1);
     const timer = window.setTimeout(update, Math.min(live ? 30_000 : 86_400_000, Math.max(0, next - now)));
     document.addEventListener('visibilitychange', update);
@@ -94,10 +98,12 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
     };
-  }, [winnerTeamId, next, now, live]);
+  }, [winnerTeamId, next, now, live, state.rehearsal]);
   const final = matchup.status === 'settled';
   const reviewing = matchup.status === 'review';
   const status = final ? 'Result settled' : reviewing ? 'Correction needs review' : stale ? 'Updates delayed'
+    : state.rehearsal && !scores ? 'Before simulation'
+    : state.rehearsal && live ? 'Halftime'
     : !scores ? waiting ? 'Awaiting update' : 'Before kickoff'
     : computation.status === 'provisional' ? live ? 'Live · Provisional' : 'Provisional'
     : computation.status === 'tied' ? 'Tiebreak unresolved' : 'Ready to settle';
@@ -106,7 +112,7 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
   return <>
     <div className="gd-board">
       <div className="matchup-header">
-        <p>{matchLabel(round)} · Matchup {number}</p>
+        <p>{state.rehearsal && 'Rehearsal · '}{matchLabel(round)} · Matchup {number}</p>
         <span role="status" data-alert={reviewing || stale}>{status}</span>
       </div>
       <div className="matchup-score">
@@ -114,7 +120,7 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
           <h2>{team.name}{team.managerId === viewerId && <em> · You</em>}</h2>
           <b>{scores ? scores[index].toFixed(2) : '—'}</b>
           <span>{winnerTeamId ? winnerTeamId === team.id ? win : 'Eliminated'
-            : computation.status !== 'provisional' ? computation.survivingStarters[index] + ' still in NFL playoffs'
+            : computation.status !== 'provisional' ? computation.survivingStarters[index] + (state.rehearsal ? ' still in play' : ' still in NFL playoffs')
             : progress || (scores ? 'None left to play' : 'No scheduled starters')}</span>
         </div>)}
       </div>
@@ -122,12 +128,12 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
         ? 'Last update · ' + local.format(feed.lastSuccess) : 'Waiting for NFL updates'}</p>}
     </div>
     {children}
-    <div className="lineups-caption">{corrected ? 'Player scoring · corrected facts' : 'Player scoring'}</div>
+    <div className="lineups-caption">{state.rehearsal ? 'Simulated player scoring' : corrected ? 'Player scoring · corrected facts' : 'Player scoring'}</div>
     <div className="mc-lineups">
       {SLOTS.map((slot, i) => <details key={slot} className="matchup-player">
         <summary>
           <span className="mc-slot"><span className="small">{slot}</span><ChevronDown size={15} aria-hidden /></span>
-          {sides.map(({ team, starters }) => <PlayerSummary key={team.id} starter={starters[i]} />)}
+          {sides.map(({ team, starters }) => <PlayerSummary key={team.id} starter={starters[i]} rehearsal={state.rehearsal} />)}
         </summary>
         <div className="mc-breakdowns">
           {sides.map(({ team, starters }) => <Breakdown key={team.id} state={state} starter={starters[i]} />)}

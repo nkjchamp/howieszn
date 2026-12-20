@@ -1,4 +1,4 @@
-import { fitDraftRoster, SLOTS, type Player, type Team } from '@howieszn/domain';
+import { fitDraftRoster, SLOTS, type LeagueState, type Player, type Team } from '@howieszn/domain';
 
 export type Rosters = Record<string, string[]>;
 export type Transfer = { teamId: string; playerId: string };
@@ -34,4 +34,17 @@ export function splitRows(team: Team, ids: string[], players: ReadonlyMap<string
     const player = id && players.get(id);
     return player ? [{ player, slot: slots.get(id) ?? 'Bench' }] : [];
   });
+}
+
+export function openingAbsence(state: LeagueState, p: Player) {
+  if (state.nfl && !state.nfl.projected && !state.nfl.teams.some(t => t.code === p.nflTeam)) return 'Missed playoffs';
+  if (state.byeTeams?.[1]?.includes(p.nflTeam)) return state.nfl?.projected && !state.rehearsal ? 'Projected bye' : 'Bye';
+  if (state.rehearsal && p.inactive) return 'Inactive in rehearsal';
+}
+
+// A previous inactive designation merits a review but doesn't decide a
+// future lineup. Count actual starting slots, including manually emptied ones.
+export function openingSummary(state: LeagueState, rows: ReturnType<typeof splitRows>) {
+  const playing = rows.filter(({ player, slot }) => slot !== 'Bench' && !openingAbsence(state, player));
+  return { inPlay: playing.length, inactive: playing.filter(row => row.player.inactive).length };
 }

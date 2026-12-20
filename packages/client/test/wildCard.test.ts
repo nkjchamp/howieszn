@@ -53,3 +53,11 @@ test('a frozen club outside the field is out only when the field is final and fi
   assert.equal(confirmed.get('WSH')?.kind, 'unknown');
   assert.equal(confirmed.get('GB')?.kind, 'unknown');
 });
+
+test('a multiplayer rehearsal locks the projection in its own league without changing the source', () => {
+  const nfl = field();
+  const games = wildCardMatchups({ nfl, games: [], players: [], rehearsal: true });
+  assert.deepEqual(games.get('BUF'), { kind: 'bye', projected: false });
+  assert.deepEqual(games.get('CIN'), { kind: 'game', home: false, opponent: 'DEN', projected: false });
+  assert.equal(wildCardMatchups({ nfl, games: [], players: [] }).get('BUF')?.projected, true);
+});

@@ -6,7 +6,7 @@ import { Button, Panel } from './controls';
 import { homeGames, type HomeGames } from './homeGames';
 import { scoreStatus } from './scoreboardModel';
 import { ScoreGame } from './Scoreboard';
-import { feedDelayed } from './nflScoresModel';
+import { feedDelayed, usesScoreFeed } from './nflScoresModel';
 import './home-games.css';
 
 const local = new Intl.DateTimeFormat(undefined, {
@@ -25,11 +25,13 @@ function focusForRound({ state, commissioner, onTeam, onGame, navigate }: Props,
   const round = matchLabel(state.round);
   const kicker = 'Round ' + state.round + ' · ' + round;
   if (state.phase === 'archived' && champion) return {
-    kicker: 'League champion', title: champion.name, caption: 'Super Bowl · ' + scoreStatus(final),
-    label: 'Super Bowl', action: () => onGame(final),
+    kicker: state.rehearsal ? 'Rehearsal champion' : 'League champion', title: champion.name, caption: 'Super Bowl · ' + scoreStatus(final),
+    label: state.rehearsal ? 'View bracket' : 'Super Bowl', action: () => state.rehearsal ? navigate('matchups') : onGame(final),
   };
   if (pool) return {
-    kicker, title: 'Review your teams', caption: 'Move players between your teams before kickoff.',
+    kicker, title: 'Review your teams', caption: state.rehearsal
+      ? 'Move players between teams before the commissioner starts the simulation.'
+      : 'Move players between your teams before kickoff.',
     clock: 'Teams lock', at: poolDeadline, label: 'Review teams', action: () => onTeam(mine[0].id),
   };
   if (available.length) {
@@ -108,9 +110,9 @@ function TeamLink({ team, data, game, onTeam, both }: {
 
 function Matchups({ data, state, viewerId, feed, serverOffsetMs, onGame, onTeam, navigate }: Props & { data: HomeGames }) {
   const schedule = state.games.filter(g => g.round === state.round);
-  const delayed = !state.fixture && state.phase === 'active' && !data.posted &&
+  const delayed = usesScoreFeed(state) && state.phase === 'active' && !data.posted &&
     feedDelayed(feed, schedule, Date.now() + serverOffsetMs);
-  const inProgress = !delayed && schedule.some(g => g.status !== 'scheduled') && schedule.some(g => g.status !== 'final');
+  const inProgress = !state.rehearsal && !delayed && schedule.some(g => g.status !== 'scheduled') && schedule.some(g => g.status !== 'final');
   return <Panel title="Your matchups" className="home-games" accessory={
     <Button variant="quiet" onClick={() => navigate('teams')}>View teams <ArrowRight size={15} aria-hidden /></Button>}>
     {delayed && <p role="status" className="inline-error">{data.matchups.some(({ game }) => game.scores)
@@ -127,7 +129,7 @@ export default function GameDayHome({ children, ...props }: Props & { children: 
   const { state, viewerId, serverOffsetMs } = props;
   const [tick, update] = useReducer(n => n + 1, 0);
   const data = useMemo(() => homeGames(state, viewerId, Date.now() + serverOffsetMs), [state, viewerId, serverOffsetMs, tick]);
-  const live = !state.fixture && state.games.some(g => g.round === state.round && g.status === 'live');
+  const live = usesScoreFeed(state) && state.games.some(g => g.round === state.round && g.status === 'live');
   // The lineup must change at kickoff even if no provider update has arrived.
   useEffect(() => {
     if (!live && !Number.isFinite(data.next)) return;

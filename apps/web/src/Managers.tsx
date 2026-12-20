@@ -43,14 +43,17 @@ async function request<T>(change?: Change): Promise<T> {
   return result;
 }
 
-function ShareLink({ name, invite, dismiss, draftAt }: { name: string; invite: Invite; dismiss: () => void; draftAt?: number | null }) {
+function ShareLink({ name, invite, dismiss, draftAt, rehearsal }: {
+  name: string; invite: Invite; dismiss: () => void; draftAt?: number | null; rehearsal?: boolean;
+}) {
   const field = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState('');
   const url = new URL('/api/join' + leagueQuery + '#' + invite.token, window.location.origin).href;
   const label = invite.managerId ? 'Private link for ' + name : 'Group link';
   async function share() {
     const invitation = invite.managerId ? 'Your private league invitation, ' + name : 'Join ' + name + ' on Howieszn';
-    const text = draftAt && draftAt > Date.now() ? invitation + '\nDraft · ' + localDraftTime(draftAt) : invitation;
+    const text = [invitation, rehearsal && 'Multiplayer rehearsal with simulated playoff scores.',
+      draftAt && draftAt > Date.now() && 'Draft · ' + localDraftTime(draftAt)].filter(Boolean).join('\n');
     try { await navigator.share({ title: 'Howieszn', text, url }); }
     catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) setNotice('Use Copy link to share your invitation.');
@@ -106,8 +109,9 @@ function ConfirmChange({ change, cancel, confirm }: { change: Change; cancel: ()
   </Modal>;
 }
 
-function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt }: {
+function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt, rehearsal }: {
   group: Group; busy: boolean; link: Invite | null; dismiss: () => void; draftAt?: number | null;
+  rehearsal?: boolean;
   change: (action: Change) => void; confirm: (action: Change) => void;
 }) {
   const { managerCount, claimedCount, openCount, expiresAt } = group;
@@ -134,7 +138,7 @@ function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt }: {
       disabled={busy} onClick={() => change({ action: expiresAt ? 'group/show' : 'group' })}>
       <Link2 aria-hidden="true" size={18} />{expiresAt ? 'Show group link' : 'Create group link'}
     </Button>}
-    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} draftAt={draftAt} dismiss={dismiss} />}
+    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} draftAt={draftAt} rehearsal={rehearsal} dismiss={dismiss} />}
     {!full && expiresAt && <div className="managers-group-actions">
       {openCount > 0 && <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group' })}>Replace group link</Button>}
       <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group/revoke' })}>Close group link</Button>
@@ -259,8 +263,9 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
       </button>
     </h2>
     <div hidden={!open} id={panel} className="managers-body">
+      {state.rehearsal && <p className="managers-rehearsal"><strong>Multiplayer rehearsal</strong> · These links invite friends to a separate league with simulated playoff scores.</p>}
       {group && <GroupLink group={group} busy={busy} link={link} draftAt={draftAt} dismiss={() => setLink(null)}
-        change={change} confirm={setConfirming} />}
+        rehearsal={state.rehearsal} change={change} confirm={setConfirming} />}
       {error && <div role="alert" className="inline-error">{error}</div>}
       <div role="status" className="managers-notice">{changing || (loading && !status) ? 'Updating access…' : notice}</div>
       <div className="managers-intro">
@@ -313,7 +318,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
                 aria-label={`Revoke access for ${manager.name}`} onClick={() => setConfirming({ action: 'revoke', manager, expectedClaimed })}>Revoke access</Button>}
             </div>}
             {open && invite && link?.managerId === manager.id && link.expiresAt === invite &&
-              <ShareLink key={link.expiresAt} name={manager.name} invite={link} draftAt={draftAt} dismiss={() => setLink(null)} />}
+              <ShareLink key={link.expiresAt} name={manager.name} invite={link} draftAt={draftAt} rehearsal={state.rehearsal} dismiss={() => setLink(null)} />}
           </li>;
         })}
       </ul>

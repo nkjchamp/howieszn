@@ -34,10 +34,11 @@ function teamLabels(state: LeagueState) {
 export function scoreMessage(state: LeagueState, games: BracketGame[], url: string, roundSummary: boolean) {
   const [first] = games;
   const teamLabel = teamLabels(state);
-  const status = scoreStatus(first);
-  const sameStatus = games.every(game => scoreStatus(game) === status);
-  const title = label(state.name) + (state.fixture ? ' · Howieszn demo' : ' · Howieszn');
-  const subtitle = (roundSummary ? matchLabel(first.round) : gameTitle(first)) + (sameStatus ? ' · ' + status : '');
+  const status = scoreStatus(first, state.rehearsal);
+  const sameStatus = games.every(game => scoreStatus(game, state.rehearsal) === status);
+  const title = label(state.name) + (state.rehearsal ? ' · Howieszn rehearsal' : state.fixture ? ' · Howieszn demo' : ' · Howieszn');
+  const subtitle = [roundSummary ? matchLabel(first.round) : gameTitle(first), state.rehearsal && 'Simulated scores', sameStatus && status]
+    .filter(Boolean).join(' · ');
   const lines = games.map(game => {
     const [left, right] = game.teams.map((team, i) => {
       if (!team) return sourceLabel(game, i);
@@ -45,7 +46,7 @@ export function scoreMessage(state: LeagueState, games: BracketGame[], url: stri
     });
     const score = game.scores ? game.scores.map(total => total.toFixed(2)).join(' – ') : 'vs';
     return (games.length > 1 ? game.number + '. ' : '') + left + ' ' + score + ' ' + right
-      + (sameStatus ? '' : ' · ' + scoreStatus(game));
+      + (sameStatus ? '' : ' · ' + scoreStatus(game, state.rehearsal));
   });
   if (games.length > 1 && games.some(game => game.winnerId)) lines.push('✓ Published winner');
   if (games.length === 1) {

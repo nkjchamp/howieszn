@@ -12,7 +12,7 @@ import { PostgresLeagueStore } from '../src/postgres-store.ts';
 const now = () => Date.UTC(2026, 11, 16);
 type Store = LeagueStore | PostgresLeagueStore;
 
-function newLeague(id: string, name: string) {
+function newLeague(id: string, name: string, rehearsal = false) {
   const { players } = createFixtureLeague({ now: now() });
   const codes = [...new Set(players.map(player => player.nflTeam))];
   const field: NflField = {
@@ -20,7 +20,7 @@ function newLeague(id: string, name: string) {
     teams: codes.map((code, index) => ({ code, name: code, seed: index % 7 + 1, conference: index < 7 ? 'AFC' : 'NFC' })),
     players: players.map(player => ({ ...player, fixture: false })),
   };
-  return createNflLeague({ id, name, managerNames: ['Taylor', 'Noor'], field, now: now() });
+  return createNflLeague({ id, name, managerNames: ['Taylor', 'Noor'], field, now: now(), rehearsal });
 }
 
 async function exerciseStores(open: () => Promise<Store>, countReceipts: () => Promise<number>) {
@@ -28,6 +28,7 @@ async function exerciseStores(open: () => Promise<Store>, countReceipts: () => P
   const before = await registry.load();
   const alpha = newLeague('playoffs-a', 'Alpha');
   const beta = newLeague('playoffs-b', 'Beta');
+  const rehearsal = newLeague('rehearsal', 'Rehearsal', true);
   const sessionExpiry = now() + 1_000_000;
   try {
     await registry.createCommissionerSession('commissioner', sessionExpiry);
@@ -36,16 +37,20 @@ async function exerciseStores(open: () => Promise<Store>, countReceipts: () => P
     assert.equal(await registry.openLeague(alpha.id), null);
     const a = await registry.createLeague(alpha);
     const b = await registry.createLeague(beta);
+    const practice = await registry.createLeague(rehearsal);
     await assert.rejects(async () => registry.createLeague({ ...beta, id: alpha.id }), { code: 'LEAGUE_EXISTS' });
     await assert.rejects(async () => a.createLeague({ ...beta, id: DEFAULT_LEAGUE_ID }), { code: 'LEAGUE_EXISTS' });
     assert.deepEqual(await a.load(), alpha);
     assert.deepEqual(await registry.listLeagues(), [
       { id: alpha.id, name: alpha.name, fixture: false, phase: 'setup', season: 2026 },
       { id: beta.id, name: beta.name, fixture: false, phase: 'setup', season: 2026 },
+      { id: rehearsal.id, name: rehearsal.name, fixture: false, phase: 'setup', season: 2026, rehearsal: true },
       { id: DEFAULT_LEAGUE_ID, name: before.name, fixture: true, phase: 'setup' },
     ]);
     assert.equal((await a.envelope()).capabilities.liveProvider, true);
     assert.equal((await b.envelope()).capabilities.fixture, false);
+    assert.equal((await practice.envelope()).capabilities.liveProvider, false);
+    await practice.close();
     assert.equal((await registry.envelope()).capabilities.liveProvider, false);
     assert.equal(await a.commissionerSessionExpiry('commissioner'), sessionExpiry);
     assert.equal(await a.resolveSession('demo-session'), null);
@@ -95,6 +100,11 @@ async function exerciseStores(open: () => Promise<Store>, countReceipts: () => P
   try {
     const a = await restored.openLeague(alpha.id);
     const b = await restored.openLeague(beta.id);
+    const practice = await restored.openLeague(rehearsal.id);
+    assert.ok(practice);
+    assert.deepEqual(await practice.load(), rehearsal);
+    assert.equal((await practice.envelope()).capabilities.liveProvider, false);
+    await practice.close();
     assert.ok(a && b);
     assert.equal((await restored.listLeagues())[0].phase, 'draft');
     assert.deepEqual((await a.load()).draft.queues['jordan-1'], [alpha.players[0].id]);

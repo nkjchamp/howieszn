@@ -133,8 +133,8 @@ export function Home(props: HomeProps) {
   return <div className="league-home">
     <div className="league-heading">
       <div>
-        <div className="eyebrow">{state.nfl ? state.nfl.season + ' NFL playoffs' : 'Demo league'}
-          <span>{state.nfl ? state.nfl.projected ? 'Projected field' : 'Playoff field' : 'Sample data'}</span>
+        <div className="eyebrow">{state.rehearsal ? 'Rehearsal' : state.nfl ? state.nfl.season + ' NFL playoffs' : 'Demo league'}
+          <span>{state.rehearsal ? 'Simulated scores' : state.nfl ? state.nfl.projected ? 'Projected field' : 'Playoff field' : 'Sample data'}</span>
         </div>
         <h1>{state.name}</h1>
         {!commissioner && <p>Signed in as {viewer?.name}</p>}

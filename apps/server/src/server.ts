@@ -245,7 +245,8 @@ export function createServer(options: ServerOptions): ServerApplication {
         await access.checkJoinSession(request);
         const body = await readJson(request);
         if (previewingGroup) {
-          json(response, 200, await access.previewGroup(body));
+          const details = await access.previewGroup(body);
+          json(response, 200, { ...details, ...(room.rehearsal && { rehearsal: true }) });
           return;
         }
         const { managerId, cookie, revision } = await access.join(body);
@@ -275,7 +276,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (request.method === 'GET') { json(response, 200, await rooms.list()); return; }
         if (request.method === 'POST') { json(response, 201, await rooms.create(await readJson(request))); return; }
       }
-      if (pathname === '/api/nfl/week' && request.method === 'GET' && rooms.nfl && room !== rooms.home) {
+      if (pathname === '/api/nfl/week' && request.method === 'GET' && rooms.nfl && room !== rooms.home && !room.rehearsal) {
         json(response, 200, rooms.nfl.week());
         return;
       }
@@ -312,7 +313,8 @@ export function createServer(options: ServerOptions): ServerApplication {
       }
       if (request.method === 'GET' && pathname === '/api/health') {
         const authentication = viewer.id !== VIEWER_ID ? 'manager-session' : viewer.sessionHash ? 'commissioner-session' : preview ? 'commissioner-preview-gate' : 'fixed-local-preview-identity';
-        json(response, 200, { ok: true, mode: room !== rooms.home ? 'nfl' : preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: viewer.id, authentication, liveProvider: room !== rooms.home && !!rooms.nfl });
+        const mode = room.rehearsal ? 'rehearsal' : room !== rooms.home ? 'nfl' : preview ? 'protected-fixture-preview' : 'local-fixture';
+        json(response, 200, { ok: true, mode, viewerId: viewer.id, authentication, liveProvider: mode === 'nfl' && !!rooms.nfl });
         return;
       }
       if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, { ...await store.envelope(undefined, viewer.id), ...rooms.feed(room), ...sessionInfo(viewer) }); return; }
@@ -322,7 +324,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         // Preserve retries of confirmed saves even if kickoff happens before the reply arrives.
         const beforeKickoff = input.command.type === 'draft.start' || input.command.type === 'draft.assign' ||
           input.command.type === 'draft.undo';
-        const checkSchedule = beforeKickoff && room !== rooms.home ? rooms.checkSchedule : undefined;
+        const checkSchedule = beforeKickoff && room !== rooms.home && !room.rehearsal ? rooms.checkSchedule : undefined;
         const result = await store.command(input, viewer.id, viewer.sessionHash, checkSchedule);
         if (result.changed) {
           if (input.command.type === 'draft.start') room.checkIns.end();

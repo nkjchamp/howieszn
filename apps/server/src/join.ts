@@ -29,7 +29,7 @@ export function serveJoin(response: ServerResponse): void {
     ${entryHeader}
     <div class="content">
       <section>
-        <small>Manager invitation</small>
+        <small id="invitation">Manager invitation</small>
         <div aria-live="polite" aria-atomic="true">
           <h1 id="title" dir="auto">You’re invited</h1>
           <p id="spots" hidden></p>
@@ -96,7 +96,7 @@ export function serveJoin(response: ServerResponse): void {
         input.removeAttribute('aria-invalid');
         error.textContent = '';
       });
-      function showLeague({ name, managerCount, openCount, draftAt }) {
+      function showLeague({ name, managerCount, openCount, draftAt, rehearsal }) {
         const teams = 16 / managerCount;
         title.textContent = name;
         spots.textContent = (openCount === 1 ? '1 spot left' : openCount + ' of ' + managerCount + ' spots open') + ' · ' +
@@ -112,7 +112,9 @@ export function serveJoin(response: ServerResponse): void {
           });
           draft.hidden = false;
         }
-        info.textContent = 'Use the browser you’ll draft in. Your league will see the name you choose.';
+        if (rehearsal) document.getElementById('invitation').textContent = 'Rehearsal · Manager invitation';
+        info.textContent = (rehearsal ? 'Draft together with real players and simulated scores. ' : '') +
+          'Use the browser you’ll draft in. Your league will see the name you choose.';
         document.getElementById('identity').hidden = false;
         footer.hidden = false;
         input.disabled = false;

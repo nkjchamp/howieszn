@@ -30,11 +30,12 @@ export function useLineupNow(state: LeagueState, serverOffsetMs: number) {
 
 export function playerStatus(state: LeagueState, player: Player, now: number, alive: Set<string>, compact = false) {
   if (!alive.has(player.nflTeam)) return 'NFL eliminated';
-  if (state.byeTeams?.[state.round]?.includes(player.nflTeam)) return state.nfl?.projected ? 'Projected bye' : 'Bye';
+  if (state.byeTeams?.[state.round]?.includes(player.nflTeam)) return state.nfl?.projected && !state.rehearsal ? 'Projected bye' : 'Bye';
+  if (state.rehearsal && player.inactive) return 'Inactive in rehearsal';
   const game = playerGame(state, player);
-  if (!game) return compact ? '' : 'Kickoff TBD';
+  if (!game) return compact ? '' : state.rehearsal ? 'Before kickoff' : 'Kickoff TBD';
   const opponent = game.nflTeams.find(t => t !== player.nflTeam);
-  const status = game.status === 'final' ? 'Final' : game.status === 'live' ? 'In play'
+  const status = game.status === 'final' ? 'Final' : game.status === 'live' ? state.rehearsal ? 'Halftime' : 'In play'
     : game.startsAt <= now ? 'Locked' : kickoff.format(game.startsAt).replace(/ (AM|PM)$/, '\u00a0$1');
   return 'vs ' + opponent + ' · ' + status;
 }
@@ -88,7 +89,7 @@ export function ReservePanel({ state, team, lineup, bench, captured, reserved, s
           <div>
             <b>{player.name}</b>
             <span>{status(player, true)}{captured.has(player.id) && ' · Inherited'}</span>
-            {player.inactive && !locked && <span>Inactive last game</span>}
+            {!state.rehearsal && player.inactive && !locked && <span>Inactive last game</span>}
             {elsewhere && <span>In edits for {elsewhere}</span>}
           </div>
           {options.length ? <Button disabled={pending} aria-label={'Start ' + player.name} onClick={() => {
@@ -106,9 +107,9 @@ export function ReservePanel({ state, team, lineup, bench, captured, reserved, s
       <div className="modal-body reserve-review">
         <div className="eyebrow">{team.name}</div>
         <p>{review.player.position} · {status(review.player)}</p>
-        {atRisk && <p className="reserve-warning">{state.nfl?.projected && alive.has(review.player.nflTeam)
+        {atRisk && <p className="reserve-warning">{state.nfl?.projected && !state.rehearsal && alive.has(review.player.nflTeam)
           ? 'A projected bye would mean zero points this round.' : 'This player scores zero this round.'}</p>}
-        {review.player.inactive && <p className="reserve-warning">Inactive last game. Check availability before saving.</p>}
+        {review.player.inactive && <p className="reserve-warning">{state.rehearsal ? 'Inactive in this rehearsal. This player scores zero.' : 'Inactive last game. Check availability before saving.'}</p>}
         {expired || changed(now) ? <p role="alert">Availability changed. Close this preview to check the latest lineup.</p> : <>
           <h3>{review.options.some(option => !option.sit) ? 'Choose a move' : 'Who should sit?'}</h3>
           {review.options.map(({ slot, sit, moves, destination, lineup: next }) => <button type="button" key={destination}

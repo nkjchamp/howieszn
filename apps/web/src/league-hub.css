@@ -32,6 +32,9 @@
 .league-body input[aria-invalid="true"] { border-color: var(--danger); }
 .league-title { font-weight: 650; display: grid; gap: 8px; }
 .league-hint { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.league-body .league-type > div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.league-body .league-type label { font: 650 13px/1.25 var(--font); min-height: 46px; padding: 6px; }
+.league-type .league-hint { margin-top: 8px; }
 .league-split {
   display: flex; gap: 7px; align-items: center;
   margin-top: 10px; color: var(--green); font-size: 13px; font-weight: 550;
@@ -124,6 +127,7 @@
   .league-field summary { font-size: 12px; }
 }
 @media (max-width: 365px) {
+  .league-body .league-type label { font-size: 12px; }
   .league-hub > .button, .league-actions .button { padding-inline: 10px; font-size: 12px; gap: 5px; }
   .modal.league-dialog { --pad: 14px; }
   .league-body { gap: 14px; padding-block: 14px; }
