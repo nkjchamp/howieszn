@@ -1,14 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Play } from 'lucide-react';
+import { draftStartIssue, everyoneReady } from '@howieszn/client';
 import { benchSpots, draftLayout, draftPickCount, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { useDraftNow } from './DraftTime';
 import { localDraftTime } from './draftTimeModel';
 
+export function ReadyStart({ state, commissioner, setupDirty, serverOffsetMs, disabled, start }: {
+  state: LeagueState; commissioner: boolean; setupDirty: boolean; serverOffsetMs: number;
+  disabled: boolean; start: () => void;
+}) {
+  const now = useDraftNow(null, serverOffsetMs, draftScheduleCutoff(state));
+  const issue = draftStartIssue(state, setupDirty, now);
+  const firstTeam = state.teams.find(t => t.id === state.draft.order[0]);
+  const first = state.managers.find(m => m.id === firstTeam?.managerId);
+  const clock = state.draft.clock;
+  return <div className="dr-launch">
+    <div role="status">
+      <strong><CheckCircle2 size={18} aria-hidden />Everyone’s ready</strong>
+      <p>{!commissioner ? 'Waiting for the commissioner to start the draft.' : issue ||
+        <>{first?.name} picks first · {clock ? clock.seconds + 's per pick' : 'No pick clock'}</>}</p>
+    </div>
+    {commissioner && !issue && <Button variant="primary" disabled={disabled} onClick={start}>
+      <Play size={16} fill="currentColor" aria-hidden />Start draft now
+    </Button>}
+  </div>;
+}
+
 type Access = { managerId: string; sessionExpiresAt: number | null; claimed?: boolean };
 type Readiness = { waiting: string[]; signedOut: string[] };
 
 export function StartDraft({ state, disabled, start, invite, draftReady, serverOffsetMs = 0 }: {
-  state: LeagueState; disabled: boolean; start: () => Promise<void>; invite: () => void; serverOffsetMs: number; draftReady?: string[];
+  state: LeagueState; disabled: boolean; start: (requireReady: boolean) => Promise<void>; invite: () => void; serverOffsetMs: number; draftReady?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Readiness | null>();
@@ -17,8 +40,15 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
   const now = useDraftNow(open ? at ?? null : null, serverOffsetMs, cutoff);
   const closed = cutoff !== null && now >= cutoff;
   const early = at != null && at > now;
+  const allReady = everyoneReady(state, draftReady);
+  const previouslyReady = useRef(allReady);
   useEffect(() => {
-    if (!open || closed) return;
+    // Never replace a guarded start with an unguarded one under a pending tap.
+    if (previouslyReady.current && !allReady) setOpen(false);
+    previouslyReady.current = allReady;
+  }, [allReady]);
+  useEffect(() => {
+    if (!open || closed || allReady) return;
     let ignore = false;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 7000);
@@ -41,7 +71,7 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
       finally { clearTimeout(timeout); }
     })();
     return () => { ignore = true; clearTimeout(timeout); controller.abort(); };
-  }, [open, closed, state.id, state.managers]);
+  }, [open, closed, allReady, state.id, state.managers]);
   if (closed) return <p className="field-warning" role="status">The first playoff game has started. Drafting is closed.</p>;
   const missing = status && (status.waiting.length > 0 || status.signedOut.length > 0);
   const waiting = draftReady && state.managers.filter(manager => !draftReady.includes(manager.id));
@@ -53,10 +83,12 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
   const firstTeam = state.teams.find(team => team.id === state.draft.order[0]);
   const first = pooled ? state.managers.find(manager => manager.id === firstTeam?.managerId) : firstTeam;
   return <>
-    <Button variant="primary" onClick={() => setOpen(true)} disabled={disabled}>Start draft</Button>
+    <Button variant={allReady ? 'secondary' : 'primary'} onClick={() => setOpen(true)} disabled={disabled}>
+      {allReady ? 'Review draft' : 'Start draft'}
+    </Button>
     {open && <Modal className="dr-start" title={state.rehearsal ? 'Ready to rehearse?' : 'Ready to draft?'} onClose={() => setOpen(false)}>
       <div className="modal-body">
-        {early && <p className="callout"><strong>Starting early?</strong> The draft is scheduled for {localDraftTime(at)}. Check that everyone is ready before starting now.</p>}
+        {early && !allReady && <p className="callout"><strong>Starting early?</strong> The draft is scheduled for {localDraftTime(at)}. Check that everyone is ready before starting now.</p>}
         {waiting && <div className="dr-start-check" role="status">
           <strong>{state.managers.length - waiting.length} of {state.managers.length} ready</strong>
           {!!unchecked?.length && <small>Waiting for {unchecked.map(manager => manager.name).join(', ')}</small>}
@@ -76,7 +108,7 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
             'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
           <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>
         </>}
-        {status === undefined ? <p role="status">Checking invitations…</p> :
+        {allReady ? null : status === undefined ? <p role="status">Checking invitations…</p> :
           status === null ? <p role="alert">Couldn’t check who has joined. Confirm with your friends before starting.</p> :
           missing ? <div className="callout">
             {status.waiting.length > 0 && <><strong>Still to join</strong><p>{status.waiting.join(', ')}</p></>}
@@ -87,8 +119,10 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
       </div>
       <div className="modal-actions">
         <Button onClick={() => setOpen(false)}>Cancel</Button>
-        <Button variant="primary" disabled={disabled || status === undefined}
-          onClick={() => { setOpen(false); void start(); }}>{early ? 'Start early' : missing || status === null || waiting?.length ? 'Start anyway' : 'Start now'}</Button>
+        {allReady ? <Button key="ready" variant="primary" disabled={disabled}
+          onClick={() => { setOpen(false); void start(true); }}>Start draft now</Button> :
+          <Button key="manual" variant="primary" disabled={disabled || status === undefined}
+            onClick={() => { setOpen(false); void start(false); }}>{early ? 'Start early' : missing || status === null || waiting?.length ? 'Start anyway' : 'Start now'}</Button>}
       </div>
     </Modal>}
   </>;

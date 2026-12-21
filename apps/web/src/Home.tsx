@@ -20,7 +20,7 @@ const GameDayHome = lazy(() => import('./GameDayHome').catch(() => ({
 
 export type HomeProps = {
   state: LeagueState; viewerId: string; feed?: FeedStatus; commissioner: boolean; serverOffsetMs: number;
-  openTools: () => void; inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
+  launch: ReactNode; openTools: () => void; inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
   navigate: (view: View) => void; onTeam: (id: string) => void; onTiming: () => void;
   onGame: (game: { round: number; number: number }) => void; onScores: () => void;
 };
@@ -148,6 +148,7 @@ export function Home(props: HomeProps) {
     </div>
     {state.phase === 'setup' || state.phase === 'draft' ? <>
       <DraftMoment {...props} mine={mine} picks={picks} />
+      {props.launch && <div className="panel dr-checkin">{props.launch}</div>}
       {state.phase === 'setup' && <DraftTime state={state} serverOffsetMs={props.serverOffsetMs}
         commissioner={commissioner} onEdit={props.onTiming} />}
       {managers}

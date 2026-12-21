@@ -524,6 +524,61 @@ test('draft check-ins are explicit, room-local, transient and independent of lea
   assert.equal(running.snapshot.draftReady, undefined);
 });
 
+test('the commissioner can start ahead of schedule once every live manager checks in, and retry safely', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const friend = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const { rules } = (await f.read(admin, id)).state;
+  const draftAt = now + 60 * 60_000;
+  assert.equal((await f.command(id, admin, 0, { type: 'rules.update', rules: { ...rules, draftAt } })).status, 200);
+  const host = await f.connect(id, admin, 1, true);
+  const guest = await f.connect(id, friend, 1, true);
+  const command = { type: 'draft.start', requireReady: true };
+  const request = { command, commandId: randomUUID(), expectedRevision: 1 };
+  const start = () => f.post('/api/commands' + query(id), admin, request);
+  async function mark(ws: WebSocket, ready: boolean, managers: string[]) {
+    const message = nextFrame(host.ws);
+    ws.send(JSON.stringify({ type: 'draft.ready', ready }));
+    assert.deepEqual(await message, { type: 'draft.ready', draftReady: managers });
+  }
+  async function notReady() {
+    const blocked = await start();
+    assert.equal(blocked.status, 409);
+    assert.equal((await blocked.json() as { error: { code: string } }).error.code, 'DRAFT_NOT_READY');
+    assert.equal((await f.read(friend)).state.revision, 1);
+  }
+  for (const extra of [{ requireReady: false }, { requireReady: 1 }, { draftReady: ['alex', 'jordan'] }]) {
+    assert.equal((await f.command(id, admin, 1, { ...command, ...extra })).status, 400);
+  }
+  await mark(guest.ws, true, ['jordan']);
+  await notReady(); // The commissioner counts, too.
+  await mark(host.ws, true, ['alex', 'jordan']);
+  assert.equal((await f.command(id, friend, 1, command)).status, 403);
+  assert.equal((await f.read(friend)).state.phase, 'setup');
+  await mark(guest.ws, false, ['alex']);
+  await notReady();
+  await mark(guest.ws, true, ['alex', 'jordan']);
+  const departure = nextFrame(host.ws);
+  guest.ws.close();
+  assert.deepEqual(await departure, { type: 'draft.ready', draftReady: ['alex'] });
+  await notReady();
+  const returned = await f.connect(id, friend, 1, true);
+  await mark(returned.ws, true, ['alex', 'jordan']);
+  const started = nextFrame(host.ws);
+  assert.equal((await start()).status, 200);
+  assert.deepEqual(await started, { type: 'changed', revision: 2 });
+  const { state } = await f.read(friend);
+  assert.equal(state.phase, 'draft');
+  assert.equal(state.rules.draftAt, draftAt);
+  assert.equal(state.draft.clock?.deadlineAt, now + 90_000);
+  // The lobby's check-ins are gone. The original receipt still wins on replay.
+  const retry = await start();
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json() as { duplicate: boolean }).duplicate, true);
+  assert.equal((await f.read(friend)).state.revision, 2);
+});
+
 test('a connection that stops answering heartbeats cannot leave a stale check-in', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const f = await fixture(t);

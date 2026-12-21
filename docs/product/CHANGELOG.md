@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-21.2 · Start as soon as everyone’s ready
+
+When everyone checks in, the commissioner can tap Start draft now to open the first pick immediately, even if the draft is scheduled for later.
+
+**Try it** Schedule a rehearsal for tomorrow. Have everyone, including the commissioner, tap I’m ready in Draft. Watch the button appear with the last check-in. Have a friend tap Ready again to withdraw, then check back in. Start from the lobby, Home or the player queue.
+
+**Good to know** The clock waits for the commissioner. Disconnecting clears that browser’s check-in. If someone’s missing, the commissioner can still review the room and choose to start without them. The first NFL playoff kickoff remains the deadline for a live league.
+
+[Open draft](https://howieszn-preview.onrender.com/draft) · [League home](https://howieszn-preview.onrender.com/) · [Draft timing](https://howieszn-preview.onrender.com/setup/timing)
+
+[Waiting for one manager](../validation/draft-ready/waiting.png) · [Everyone ready](../validation/draft-ready/ready.png) · [Desktop lobby](../validation/draft-ready/desk.png) · [Manager view](../validation/draft-ready/guest.png) · [Player queue](../validation/draft-ready/queue.png) · [Start from Home](../validation/draft-ready/home.png) · [Draft review](../validation/draft-ready/review.png) · [First pick](../validation/draft-ready/first.png)
+
 ## 2026-12-21.1 · Commissioner tools for draft day
 
 Refresh the NFL field, choose your Wild Card matchups or reset a draft without inviting everyone again. Open Commissioner tools from Home or your profile.

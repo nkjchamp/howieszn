@@ -127,7 +127,11 @@ export function validateCommandRequest(value: unknown): CommandRequest {
       strings(command.teamIds, 'Bracket teams', 16);
       if (command.teamIds.length !== 16 || new Set(command.teamIds).size !== 16) invalid('Include each of the 16 teams exactly once.');
       break;
-    case 'draft.start': case 'draft.pause': case 'draft.resume': case 'draft.autopick': case 'fixture.draftRemaining': case 'fixture.playRound': case 'round.advance': keys(command, ['type']); break;
+    case 'draft.start':
+      keys(command, ['type'], ['requireReady']);
+      if (Object.hasOwn(command, 'requireReady') && command.requireReady !== true) invalid('requireReady must be true when provided.');
+      break;
+    case 'draft.pause': case 'draft.resume': case 'draft.autopick': case 'fixture.draftRemaining': case 'fixture.playRound': case 'round.advance': keys(command, ['type']); break;
     case 'rehearsal.draft':
       keys(command, ['type', 'through']);
       if (command.through !== 'round' && command.through !== 'end') invalid('Choose this round or the remaining draft.');

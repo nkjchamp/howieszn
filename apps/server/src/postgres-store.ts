@@ -355,7 +355,8 @@ export class PostgresLeagueStore {
     return !!result.rowCount;
   }
 
-  async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string, checkSchedule?: () => void): Promise<CommandResult> {
+  async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string,
+    checkSchedule?: () => void, readDraftReady?: () => ReadonlySet<string>): Promise<CommandResult> {
     const hash = commandHash(request.command);
     const key = receiptKey(actorId, request.commandId);
     return this.write(async (client, current) => {
@@ -376,7 +377,7 @@ export class PostgresLeagueStore {
       verifyCommandRevision(current, request, actorId);
       checkSchedule?.();
       const commandTime = this.now();
-      const next = applyCommand(current, request.command, { actorId, now: commandTime });
+      const next = applyCommand(current, request.command, { actorId, now: commandTime, draftReady: readDraftReady?.() });
       if (next.managers.length !== current.managers.length) {
         // The league row lock also serializes issuing and redeeming invitations.
         const active = await client.query(`SELECT 1 FROM ${this.namespace}.manager_access

@@ -346,7 +346,10 @@ export function createServer(options: ServerOptions): ServerApplication {
           input.command.type === 'draft.undo';
         const checkSchedule = beforeKickoff && room !== rooms.home && !room.rehearsal
           ? () => rooms.checkSchedule(managing ? 409 : 503) : undefined;
-        const result = await store.command(input, viewer.id, viewer.sessionHash, checkSchedule);
+        // A manager can opt out while the request is waiting for the league lock.
+        const readDraftReady = input.command.type === 'draft.start' && input.command.requireReady
+          ? room.checkIns.readyManagers : undefined;
+        const result = await store.command(input, viewer.id, viewer.sessionHash, checkSchedule, readDraftReady);
         if (result.changed) {
           const reset = input.command.type === 'draft.reset';
           if (reset || input.command.type === 'draft.start') room.checkIns.transition(result.envelope.state.revision, reset);
@@ -362,7 +365,8 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (response.destroyed || response.writableEnded) return;
       const known = error instanceof RequestError || error instanceof DomainError;
       const code = known ? error.code : 'INTERNAL_ERROR';
-      const status = error instanceof RequestError ? error.status : error instanceof DomainError ? (/FORBIDDEN|UNAUTHORIZED|NOT_OWNER|PERMISSION/.test(code) ? 403 : 400) : 500;
+      const status = error instanceof RequestError ? error.status : !(error instanceof DomainError) ? 500
+        : code === 'DRAFT_NOT_READY' ? 409 : /FORBIDDEN|UNAUTHORIZED|NOT_OWNER|PERMISSION/.test(code) ? 403 : 400;
       const message = known ? error.message : 'The local server could not complete the action.';
       let envelope: Record<string, unknown> = {};
       if (signingIn) {

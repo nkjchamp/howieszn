@@ -146,6 +146,7 @@ for (const backend of ['sqlite', 'postgres'] as const) {
       }
     }
 
+    await blocked({ type: 'draft.start', requireReady: true }, admin, 409, 'DRAFT_NOT_READY');
     for (const { socket } of room) socket.send(JSON.stringify({ type: 'draft.ready', ready: true }));
     for (const client of room) {
       for (let count = 1; count <= 4; count++) {
@@ -160,7 +161,7 @@ for (const backend of ['sqlite', 'postgres'] as const) {
     for (const [i, team] of seats.entries()) {
       await send({ type: 'draft.queue', teamId: team.id, playerIds: [runningBacks[i].id] }, owner(team));
     }
-    await send({ type: 'draft.start' });
+    await send({ type: 'draft.start', requireReady: true });
     const receivers = state.players.filter(p => p.position === 'WR');
     for (const [i, team] of seats.entries()) {
       assert.equal(getCurrentDraftTeam(state)?.id, team.id);

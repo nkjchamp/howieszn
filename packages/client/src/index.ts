@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Command, LeagueState } from '@howieszn/domain';
+export { everyoneReady, draftStartIssue } from './draftStart.ts';
 export { startOptions, sharedBenchClosed, type StartOption } from './lineupMoves.ts';
 export { nextDraftSort, sortDraftPlayers, type DraftSort, type DraftSortKey } from './draftSort.ts';
 export { wildCardMatchups, type WildCardMatchup } from './wildCard.ts';
@@ -108,6 +109,11 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
         requiredRevision = -1;
         reloads = 0;
         if (value.state.phase !== 'setup') clearLobby();
+        // A demo can change its manager count while this socket stays connected.
+        // Validate subsequent check-ins against the saved seats, even on HTTP refresh.
+        else if (lobby && lobby.size !== value.state.managers.length) {
+          lobby = new Set(value.state.managers.map(manager => manager?.id));
+        }
         onSnapshot(value);
         if (synchronized) onStatus('connected');
         return true;

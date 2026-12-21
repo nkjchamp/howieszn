@@ -105,6 +105,20 @@ test('check-ins require an opted-in lobby, skip invalid frames and never replay 
   assert.deepEqual(second.sent, []);
 });
 
+test('resizing a demo updates the list of managers allowed to check in without a reconnect', async () => {
+  const updates: (string[] | undefined)[] = [];
+  const { Socket, stop, refresh } = subscribe(ids => updates.push(ids));
+  const socket = Socket.last;
+  socket.frame({ type: 'snapshot', ...envelope(0), draftReady: [] });
+  const larger = { ...envelope(1), state: { ...createFixtureLeague({ managerCount: 8 }), revision: 1 } };
+  globalThis.fetch = async () => json(larger);
+  await refresh();
+  const ids = larger.state.managers.map(m => m.id);
+  socket.frame({ type: 'draft.ready', draftReady: ids });
+  assert.deepEqual(updates, [[], ids]);
+  stop();
+});
+
 test('malformed realtime frames are ignored; a valid reconnect snapshot is delivered', () => {
   const { Socket, revisions, status, stop } = subscribe();
   for (const body of ['not json', 'null', '[]', '{}', JSON.stringify({ type: 'snapshot', state: {} })]) assert.doesNotThrow(() => Socket.last.onmessage?.({ data: body }));

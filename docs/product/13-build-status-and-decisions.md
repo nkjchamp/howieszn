@@ -2,7 +2,13 @@
 
 ## Current web release · December 21, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 423 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 430 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Starting when everyone is ready](16-nfl-leagues.md#draft-night)
+
+The last check-in gives the commissioner a [one-tap start](../validation/draft-ready/ready.png) even before a scheduled meeting. The server rechecks each manager’s live status when it processes the request. The commissioner can still review the room and confirm a start with absences.
+
+Four Chromium sessions in a disposable PostgreSQL rehearsal joined the same league and checked in for a draft scheduled two days ahead. Withdrawing and reloading removed the shortcut. One tap opened the first pick for everyone, and the selection reached the other managers. After resets, the commissioner also started from the player queue and Home. Layout checks used browser emulation from 320 to 1366 CSS pixels. Native checks covered client logic, type checks and headless iOS and Android exports. Physical phones were outside this run.
 
 ### [Commissioner tools](16-nfl-leagues.md#commissioner-tools)
 

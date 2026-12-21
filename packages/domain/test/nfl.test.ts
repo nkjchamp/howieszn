@@ -115,6 +115,23 @@ test('scheduling respects the known NFL cutoff without blocking a late manual st
   assert.throws(() => save(live, kickoff - 1), { code: 'INVALID_DRAFT_TIME' });
 });
 
+test('ready starts require the exact league members and never override kickoff', () => {
+  const original = league();
+  const games = schedule(1, original.nfl!.teams.filter(t => t.seed !== 1).map(t => t.code));
+  const lobby = sync(original, games);
+  const kickoff = games[0].startsAt;
+  const command = { type: 'draft.start', requireReady: true } as const;
+  const start = (now: number, ids?: string[], actorId = 'alex') =>
+    applyCommand(lobby, command, { now, actorId, draftReady: ids && new Set(ids) });
+  const all = lobby.managers.map(m => m.id);
+  assert.throws(() => start(1_000), { code: 'DRAFT_NOT_READY' });
+  assert.throws(() => start(1_000, ['alex', 'unknown']), { code: 'DRAFT_NOT_READY' });
+  assert.throws(() => start(1_000, all, 'jordan'), { code: 'FORBIDDEN' });
+  assert.throws(() => start(kickoff, all), { code: 'DRAFT_CLOSED' });
+  assert.equal(start(kickoff - 1, all).draft.status, 'running');
+  assert.equal(send(lobby, { type: 'draft.start' }).draft.status, 'running');
+});
+
 test('a lobby refresh keeps surviving private queues, then freezes eligibility at draft start', () => {
   const source = pool();
   const state = send(league(source), { type: 'draft.queue', teamId: 'jordan-1', playerIds: ['TE0', 'TE1'] }, 5, 'jordan');

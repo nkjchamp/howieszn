@@ -1,4 +1,23 @@
-import { draftCutoff, type Command, type DraftPick, type LeagueState } from '@howieszn/domain';
+import { draftStartIssue, everyoneReady } from '@howieszn/client';
+import {
+  draftCutoff, draftScheduleCutoff,
+  type Command, type DraftPick, type LeagueState,
+} from '@howieszn/domain';
+
+export function lobbyStart(state: LeagueState, viewerId: string, checkIns: readonly string[] | undefined, now: number) {
+  if (state.phase !== 'setup' || state.draft.status !== 'lobby') return null;
+  const ready = state.managers.filter(m => checkIns?.includes(m.id));
+  const allReady = everyoneReady(state, checkIns);
+  const commissioner = state.managers.some(m => m.id === viewerId && m.commissioner);
+  const cutoff = draftScheduleCutoff(state);
+  const issue = draftStartIssue(state, false, now);
+  const allowed = commissioner && !issue;
+  // The scheduled meeting never blocks a unanimous start. Ask the server to
+  // recheck the room in case someone left after the last check-in update.
+  const command: Extract<Command, { type: 'draft.start' }> | null = !allowed ? null
+    : allReady ? { type: 'draft.start', requireReady: true } : { type: 'draft.start' };
+  return { ready, allReady, cutoff, issue, command };
+}
 
 export function localDraftTime(at: number) {
   return new Intl.DateTimeFormat('en-US', {

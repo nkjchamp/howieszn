@@ -467,6 +467,10 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
           'DRAFT_CLOSED', 'The draft must begin before the first NFL playoff kickoff.');
         check(!next.draftField, 'STALE_FIELD', 'Refresh the NFL playoff field before starting another draft.');
       }
+      if (command.requireReady) {
+        check(next.managers.every(manager => context.draftReady?.has(manager.id)),
+          'DRAFT_NOT_READY', 'A manager is no longer ready. Check the lobby before starting.');
+      }
       validatedRules(next, next.rules, context.now);
       assertDraftOrder(next, next.draft.order);
       next.draft.roundSize = draftLayout(next).width;

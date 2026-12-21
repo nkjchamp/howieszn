@@ -15,7 +15,7 @@ import './gameday.css';
 import { MatchupStarters } from './MatchupStarters';
 import { DraftCheckIn, type CheckInProps } from './DraftCheckIn';
 import { DraftTime } from './DraftTime';
-import { StartDraft } from './StartDraft';
+import { ReadyStart, StartDraft } from './StartDraft';
 import type { FeedStatus } from '@howieszn/client';
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -46,7 +46,7 @@ import {
   Search as DraftSearch, X as DraftX,
 } from 'lucide-react';
 import { PickClock, PickClockSettings, usePickExpired } from './PickClock';
-import { ClientError, useLeague } from '@howieszn/client';
+import { ClientError, everyoneReady, useLeague } from '@howieszn/client';
 import { canAssignLineup, computeMatchup, currentRoster, draftedRoster, draftOrderIssue, draftPositionLimits, draftTeamIdAt, eligibleSlots, fitRoster, getCurrentDraftTeam, hasPublishedResult, nflAlive, scorePlayer, scoreTeam, settledLineup } from '@howieszn/domain';
 import type { Command, LeagueState, Matchup, Player, Position, Slot, Team } from '@howieszn/domain';
 
@@ -171,6 +171,13 @@ export function App() {
     setNotice('Draft reset. Your league settings and matchups are saved.');
     if (view !== 'updates' && view !== 'practice') navigate('draft');
   }, [resetRevision]);
+  const launch = state && everyoneReady(state, league.draftReady) && <ReadyStart
+    state={state} commissioner={commissioner} setupDirty={setupDirty} disabled={!writable}
+    serverOffsetMs={league.serverOffsetMs} start={() => {
+      void league.send({ type: 'draft.start', requireReady: true }, state.revision)
+        .then(() => { if (view === 'home') navigate('draft'); })
+        .catch(() => { /* The shared client shows a failed or unconfirmed start. */ });
+    }} />;
   const previousRound = useRef(state?.round);
   useEffect(() => {
     if (state?.rehearsal && previousRound.current !== state.round) {
@@ -221,12 +228,12 @@ export function App() {
       {state.rehearsal && <Suspense fallback={null}><Rehearsal {...shared!} dirty={lineupDirty} navigate={navigate} openGame={openGame}
         visible={(view === 'home' && (state.phase === 'draft' || state.phase === 'active')) || (view === 'matchups' && !game && !section && state.phase === 'active' && commissioner && matchupsView !== 'bracket')}
         open={rehearsing} onOpen={() => setRehearsing(true)} close={() => setRehearsing(false)} /></Suspense>}
-      <div hidden={view !== 'home'}><Home {...shared!} openTools={() => setTool('tools')} feed={league.feed} serverOffsetMs={league.serverOffsetMs} setupDirty={setupDirty} inviting={inviting} active={view === 'home'}
+      <div hidden={view !== 'home'}><Home {...shared!} launch={launch} openTools={() => setTool('tools')} feed={league.feed} serverOffsetMs={league.serverOffsetMs} setupDirty={setupDirty} inviting={inviting} active={view === 'home'}
         onGame={game => { homeOrigin.current = '[data-home-game="' + game.round + '-' + game.number + '"]'; openGame(game); }}
         onScores={() => { homeOrigin.current = '[data-home-scores]'; navigate('matchups/scores'); }}
         onTiming={() => navigate('setup/timing')} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
       <div hidden={view !== 'setup'}><Setup {...shared!} key={resetRevision} openTools={() => setTool('tools')} serverOffsetMs={league.serverOffsetMs} onInvite={invite} onPractice={previewOrder} setupPage={setupPage} active={view === 'setup'} onDirty={setSetupDirty} navigate={navigate} /></div>
-      <div hidden={view !== 'draft'}><DraftRoom {...shared!} key={resetRevision} onField={() => setTool('field')} onResetDraft={() => setTool('reset')} onForward={() => setRehearsing(true)} draftReady={league.draftReady} setDraftReady={league.setDraftReady}
+      <div hidden={view !== 'draft'}><DraftRoom {...shared!} launch={view === 'draft' && launch} key={resetRevision} onField={() => setTool('field')} onResetDraft={() => setTool('reset')} onForward={() => setRehearsing(true)} draftReady={league.draftReady} setDraftReady={league.setDraftReady}
         alerts={state.draft.status !== 'complete' && <DraftAlerts state={state} viewerId={league.viewerId} onDraft={() => navigate('draft')}
           connected={league.status === 'connected'} serverOffsetMs={league.serverOffsetMs} />} onTiming={() => navigate('setup/timing')} onTeams={() => { setTeamId(''); navigate('teams'); }} onInvite={invite} setupDirty={setupDirty} onSetup={() => navigate('setup')} onEditOrder={() => navigate('setup/order')} serverOffsetMs={league.serverOffsetMs} practiceAction={practiceAction} /></div>
       <div hidden={view !== 'teams'}><Roster {...shared!} key={resetRevision} onDirty={setLineupDirty} openDraft={() => navigate('draft')} serverOffsetMs={league.serverOffsetMs} teamId={teamId || state.teams.find(team => team.managerId === league.viewerId && team.eliminatedRound === null)?.id || state.teams.find(team => team.managerId === league.viewerId)?.id || ''} setTeamId={setTeamId} /></div>
@@ -254,7 +261,7 @@ export function App() {
 }
 
 interface PickConfirmation { playerId: string; teamId: string; pickIndex: number; revision: number }
-function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, rateRules = state.rules, rankScope, practiceAction, alerts, draftReady, setDraftReady, setupDirty, onSetup, onInvite, onEditOrder, onTiming, onTeams, onForward, onField, onResetDraft }: SharedProps & CheckInProps & { serverOffsetMs: number; practice?: boolean; rateRules?: LeagueState['rules']; rankScope?: { leagueId: string; viewerId: string }; practiceAction?: ReactNode; alerts?: ReactNode; setupDirty?: boolean; onSetup?: () => void; onInvite?: () => void; onEditOrder?: () => void; onTiming?: () => void; onTeams?: () => void; onForward?: () => void; onField?: () => void; onResetDraft?: () => void }) {
+function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writable, pending, notify, practice = false, rateRules = state.rules, rankScope, practiceAction, alerts, draftReady, setDraftReady, setupDirty, onSetup, onInvite, onEditOrder, onTiming, onTeams, onForward, onField, onResetDraft, launch }: SharedProps & CheckInProps & { launch?: ReactNode; serverOffsetMs: number; practice?: boolean; rateRules?: LeagueState['rules']; rankScope?: { leagueId: string; viewerId: string }; practiceAction?: ReactNode; alerts?: ReactNode; setupDirty?: boolean; onSetup?: () => void; onInvite?: () => void; onEditOrder?: () => void; onTiming?: () => void; onTeams?: () => void; onForward?: () => void; onField?: () => void; onResetDraft?: () => void }) {
   const [logOpen, setLogOpen] = useState(false);
   const boardId = practice ? 'practice-board' : 'draft-full-board';
   const selectId = practice ? 'practice-view-team' : 'draft-view-team';
@@ -310,7 +317,11 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const [mobileTab, setMobileTab] = useState<'players' | 'queue' | 'roster' | 'board'>(practice && state.draft.status === 'complete' ? 'board' : poolHistory ? 'roster' : 'players');
   const previousStatus = useRef(state.draft.status);
   useEffect(() => {
-    if (previousStatus.current === 'lobby' && state.draft.status === 'running' && (state.nfl || pooled)) {
+    if (previousStatus.current === 'lobby' && state.draft.status === 'running') {
+      setMobileTab('players');
+      setBoardExpanded(false);
+      setResearchOpen(false);
+      setTool(null);
       const room = document.getElementById(boardId)?.closest('.dr-room');
       if (room?.getClientRects().length) window.scrollTo({ top: 0, behavior: 'instant' });
     }
@@ -633,9 +644,10 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         </Button>}</div>
     </header>}
 
-    {lobby && !browsing && onTiming && <div className="panel dr-checkin">
-      <DraftTime state={state} serverOffsetMs={serverOffsetMs} commissioner={commissioner} onEdit={onTiming} />
+    {lobby && onTiming && <div className="panel dr-checkin">
+      {!browsing && <DraftTime state={state} serverOffsetMs={serverOffsetMs} commissioner={commissioner} onEdit={onTiming} />}
       <DraftCheckIn managers={state.managers} viewerId={viewerId} draftReady={draftReady} setDraftReady={setDraftReady} />
+      {launch}
     </div>}
     {lobby && !browsing ? <div className="dr-lobby">
       <Panel className="dr-format" title="Draft format" accessory={<span className="dr-format-type">{styleLabel}</span>}>
@@ -676,8 +688,8 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           {commissioner && <Button variant="quiet" onClick={onSetup}>Edit setup</Button>}</div>
           : commissioner && setupDirty ? <div className="callout">Save or discard your setup changes before starting the draft. <Button variant="quiet" onClick={onSetup}>Return to setup</Button></div>
           : commissioner && state.nfl ? <StartDraft state={state} draftReady={draftReady} serverOffsetMs={serverOffsetMs} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}
-            invite={() => { onInvite?.(); }} start={() => act({ type: 'draft.start' }, 'Draft started.')} />
-          : commissioner ? <Button variant="primary" onClick={() => { void act({ type: 'draft.start' }, 'Draft started.'); }} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}>Start draft</Button> : <p className="hint">Waiting for the commissioner to start the draft.</p>}
+            invite={() => { onInvite?.(); }} start={requireReady => act(requireReady ? { type: 'draft.start', requireReady: true } : { type: 'draft.start' }, 'Draft started.')} />
+          : launch ? null : commissioner ? <Button variant="primary" onClick={() => { void act({ type: 'draft.start' }, 'Draft started.'); }} disabled={!writable || !!draftOrderIssue(state.draft.order, state.teams, state.managers)}>Start draft</Button> : <p className="hint">Waiting for the commissioner to start the draft.</p>}
       </div></Panel>
       <Panel title="Draft order" accessory={commissioner && <Button variant="quiet" onClick={onEditOrder}>Edit order</Button>}>
         <div className="panel-body">

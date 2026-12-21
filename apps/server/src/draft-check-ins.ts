@@ -18,8 +18,16 @@ export function createDraftCheckIns() {
   let heartbeat: NodeJS.Timeout | undefined;
   let published: string[] = [];
 
+  function readyManagers() {
+    const ids = new Set<string>();
+    for (const [socket, member] of subscribers) {
+      if (member.ready && socket.readyState === WebSocket.OPEN) ids.add(member.id);
+    }
+    return ids;
+  }
+
   function publish() {
-    const ids = [...new Set(Array.from(subscribers.values()).filter(s => s.ready).map(s => s.id))].sort();
+    const ids = [...readyManagers()].sort();
     if (ids.length === published.length && ids.every((id, index) => id === published[index])) return;
     published = ids;
     const frame = JSON.stringify({ type: 'draft.ready', draftReady: ids });
@@ -108,5 +116,5 @@ export function createDraftCheckIns() {
     end();
     ended = !lobby;
   }
-  return { watch, leave, transition, end };
+  return { watch, leave, transition, end, readyManagers };
 }

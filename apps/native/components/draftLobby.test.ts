@@ -1,7 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
-import { initialSchedule, localDay, localDraftTime, pickLabel, readSchedule, reviewUndo, undoCommand } from './draftLobby.ts';
+import { initialSchedule, lobbyStart, localDay, localDraftTime, pickLabel, readSchedule, reviewUndo, undoCommand } from './draftLobby.ts';
+
+test('all lobby check-ins unlock an immediate commissioner start before the scheduled meeting', () => {
+  const context = { actorId: 'alex', now: 10 };
+  for (const managerCount of [2, 4, 8, 16] as const) {
+    const state = createFixtureLeague({ managerCount, now: 0 });
+    state.rules.draftAt = 10_000;
+    const ids = state.managers.map(m => m.id);
+    const read = (ready?: string[]) => lobbyStart(state, context.actorId, ready, context.now)!;
+    for (const missing of [undefined, ids.slice(1), ids.slice(0, -1), [...ids.slice(1), ids[1]]]) {
+      assert.equal(read(missing).allReady, false);
+      assert.deepEqual(read(missing).command, { type: 'draft.start' });
+    }
+    const all = read(ids);
+    assert.equal(all.allReady, true);
+    assert.deepEqual(all.command, { type: 'draft.start', requireReady: true });
+    assert.equal(lobbyStart(state, ids[1], ids, context.now)?.command, null);
+    const running = applyCommand(state, all.command!, { ...context, draftReady: new Set(ids) });
+    assert.equal(running.draft.status, 'running');
+    assert.equal(lobbyStart(running, context.actorId, ids, context.now), null);
+  }
+});
+
+test('unanimous check-ins do not bypass invalid settings, a stale field or kickoff', () => {
+  const state = createFixtureLeague({ now: 0 });
+  const ids = state.managers.map(m => m.id);
+  const read = (now = 0) => lobbyStart(state, 'alex', ids, now)!;
+  state.rules.benchSpots = 100;
+  assert.equal(read().command, null);
+  state.rules.benchSpots = 0;
+  const last = state.draft.order.pop()!;
+  assert.equal(read().command, null);
+  state.draft.order.push(last);
+  state.fixture = false;
+  state.nfl = { season: 2026, asOf: 0, source: 'test', projected: true, teams: [] };
+  state.draftField = state.nfl;
+  assert.equal(read().command, null);
+  delete state.draftField;
+  const kickoff = state.roundFirstKickoffAt!['1'];
+  assert.equal(read(kickoff - 1).command?.requireReady, true);
+  assert.equal(read(kickoff).command, null);
+});
 
 test('a draft time is optional, local to each device and survives other rule edits', () => {
   const now = new Date(2026, 11, 31, 20, 0).getTime();

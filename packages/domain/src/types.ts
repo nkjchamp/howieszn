@@ -116,14 +116,19 @@ export interface LeagueState {
   nfl?: Omit<NflField, 'players'>;
   draftField?: Omit<NflField, 'players'>;
 }
-export interface CommandContext { actorId: string; now: number }
+export interface CommandContext {
+  actorId: string;
+  now: number;
+  /** Live, authenticated lobby check-ins. Never part of a saved league or client command. */
+  draftReady?: ReadonlySet<string>;
+}
 export type Command =
   | { type: 'league.configure'; name: string; managerCount: ManagerCount; rules: LeagueRules; seconds: DraftClockSeconds; draftOrder?: string[] }
   | { type: 'league.rename'; name: string }
   | { type: 'rules.update'; rules: LeagueRules }
   | { type: 'bracket.set'; teamIds: string[] }
   | { type: 'draft.clock'; seconds: DraftClockSeconds }
-  | { type: 'draft.start' }
+  | { type: 'draft.start'; requireReady?: true }
   | { type: 'draft.reset' }
   | { type: 'draft.pick'; teamId: string; playerId: string; expectedPickIndex: number }
   | { type: 'draft.queue'; teamId: string; playerIds: string[] }

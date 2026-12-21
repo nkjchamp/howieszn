@@ -26,7 +26,7 @@ export function DraftCheckIn({ managers, viewerId, draftReady, setDraftReady }: 
           <b>{ready.has(manager.id) ? 'Ready' : 'Waiting'}</b>
         </li>)}
       </ul>
-      <p>Check in when you’re ready to draft. Reloading or disconnecting clears your check-in. The commissioner starts the draft.</p>
+      <p>Once everyone checks in, the commissioner can start right away. Tap Ready again to withdraw. Check in again if you reload or reconnect.</p>
     </details>
     <Button aria-pressed={checked} aria-label="I’m ready" onClick={() => setDraftReady(!checked)}>
       {checked ? <><Check aria-hidden size={16} />Ready</> : 'I’m ready'}

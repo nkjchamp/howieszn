@@ -51,6 +51,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C43 | Let commissioners [reset drafts](16-nfl-leagues.md#reset-draft) before real kickoff and restart rehearsals at any time. | Keep managers, access, configuration and pairings. Confirm against the current draft and offer a picks export before clearing play. |
 | C44 | Allow an explicit [field refresh](16-nfl-leagues.md#refresh-playoff-teams) in NFL and rehearsal lobbies. | Refresh from the provider and keep still-eligible queue entries. Lock the pool at draft start to protect picks. |
 | C45 | Allow commissioners to [edit Wild Card matchups](16-nfl-leagues.md#edit-matchups) before drafting. | Start with the opponent-balanced draw. Swaps preserve all 16 team spots, prohibit opening games between the same manager's teams and leave draft order independent. |
+| C46 | Let the commissioner [start in one tap](16-nfl-leagues.md#draft-night) as soon as every manager checks in, even before the scheduled time. | Keep the commissioner in control of the first pick. Verify live check-ins under the league lock. When anyone is missing, keep the separate review and confirmation. |
 
 ## Private NFL pilot · December 15, 2026
 

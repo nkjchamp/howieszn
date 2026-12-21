@@ -379,7 +379,8 @@ export class LeagueStore {
     return !!this.db.prepare('SELECT 1 FROM command_receipts WHERE league_id = ? AND command_id = ?')
       .get(this.leagueId, receiptKey(actorId, commandId));
   }
-  command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string, checkSchedule?: () => void): CommandResult {
+  command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string,
+    checkSchedule?: () => void, readDraftReady?: () => ReadonlySet<string>): CommandResult {
     const hash = commandHash(request.command);
     const key = receiptKey(actorId, request.commandId);
     return this.write(current => {
@@ -398,7 +399,7 @@ export class LeagueStore {
       verifyCommandRevision(current, request, actorId);
       checkSchedule?.();
       const commandTime = this.now();
-      const next = applyCommand(current, request.command, { actorId, now: commandTime });
+      const next = applyCommand(current, request.command, { actorId, now: commandTime, draftReady: readDraftReady?.() });
       // Invitations and sessions can change without advancing the league revision.
       // Check them within the same BEGIN IMMEDIATE as the proposed seat change.
       if (next.managers.length !== current.managers.length) {
