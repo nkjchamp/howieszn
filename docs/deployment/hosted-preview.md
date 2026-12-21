@@ -38,6 +38,13 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-17.9 | `4cec8eef6dd4` | [League-scored FPPG](../product/16-nfl-leagues.md#sorting-draft-players), [scoring setup](https://howieszn-preview.onrender.com/setup/scoring) and [draft walkthrough](../product/CHANGELOG.md) |
 | 2026-12-20.1 | `66abf1419a10` | [Draft research](../product/16-nfl-leagues.md#draft-research), [draft room](https://howieszn-preview.onrender.com/draft) and [test log](https://howieszn-preview.onrender.com/updates) |
 | 2026-12-20.2 | `bb3244eac4e1` | [Multiplayer rehearsal](../product/16-nfl-leagues.md#multiplayer-rehearsal), [create a league](https://howieszn-preview.onrender.com/) and [test log](https://howieszn-preview.onrender.com/updates) |
+| 2026-12-21.1 | `4b6b4de89bee` | [Commissioner tools](../product/16-nfl-leagues.md#commissioner-tools), [bracket](https://howieszn-preview.onrender.com/matchups) and [test log](https://howieszn-preview.onrender.com/updates) |
+
+For 2026-12-21.1 both health routes reported commit `4b6b4de89bee` and a healthy service. The three NFL feeds refreshed successfully. The projected field had 14 teams and 258 draft options, including 243 with dated game logs and win results. The regular schedule reported 16 games in Week 15. No postseason games were scheduled yet.
+
+All 33 protected entry points returned the expected sign-in forms and return paths. The invitation route without a token showed recovery guidance. Fresh phone and desktop Chromium sessions verified sign-in and return links. No hosted leagues were edited.
+
+All 423 automated checks passed, including PostgreSQL, with zero skips. A clean install passed type checks and reproduced the web build. The [four-manager test](../product/13-build-status-and-decisions.md#commissioner-tools) ran on an isolated local league with a fresh provider pull. Phone and desktop checklist testing covered nine screenshots, three links, the saved checkmark and downloaded Markdown.
 
 For 2026-12-20.2 both health routes reported commit `bb3244eac4e1` and a healthy service. The three NFL feeds reported success. The projected field had 14 teams and 250 draft options, including 237 with dated game logs and win results. Week 15 had 16 games. The postseason schedule had no published games.
 
