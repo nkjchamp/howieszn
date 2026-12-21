@@ -14,6 +14,7 @@ function readReady(data: RawData, binary: boolean): boolean | undefined {
 export function createDraftCheckIns() {
   const subscribers = new Map<WebSocket, { id: string; ready: boolean; alive: boolean; detach: () => void }>();
   let ended = false;
+  let lastTransition = -1;
   let heartbeat: NodeJS.Timeout | undefined;
   let published: string[] = [];
 
@@ -43,6 +44,7 @@ export function createDraftCheckIns() {
 
   function watch(client: WebSocket, id: string) {
     if (ended) return;
+    if (subscribers.has(client)) return published;
     const member = { id, ready: false, alive: true, detach };
     subscribers.set(client, member);
     const onClose = () => leave(client);
@@ -93,9 +95,18 @@ export function createDraftCheckIns() {
   function end() {
     ended = true;
     clearInterval(heartbeat);
+    heartbeat = undefined;
     for (const member of subscribers.values()) member.detach();
     subscribers.clear();
     published = [];
   }
-  return { watch, leave, end };
+  // A delayed response from the previous draft must never tear down the
+  // reopened lobby. No ready votes carry over from the earlier draft.
+  function transition(revision: number, lobby: boolean) {
+    if (revision <= lastTransition) return;
+    lastTransition = revision;
+    end();
+    ended = !lobby;
+  }
+  return { watch, leave, transition, end };
 }

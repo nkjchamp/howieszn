@@ -198,6 +198,12 @@ test('a four-round rehearsal reseeds, scores two halves, transfers rosters and a
   assert.equal(new Set(s.teams.find(t => !t.eliminatedRound)!.playerIds).size, 128);
   assert.deepEqual(s.rehearsalReady, []);
   assert.throws(() => send(s, halftime), { code: 'NOT_ACTIVE' });
+  const reset = send(s, { type: 'draft.reset' });
+  assert.equal(reset.phase, 'setup');
+  assert.deepEqual(reset.teams, league('pool', 16).teams);
+  assert.equal(reset.matchups.length, 8);
+  assert.equal(reset.games.length, 0);
+  assert.equal(reset.stats.length, 0);
 });
 
 test('a batch confirms only decided results, preserves custom scoring and leaves tied matchups for manual resolution', () => {
@@ -224,4 +230,48 @@ test('a batch confirms only decided results, preserves custom scoring and leaves
   assert.throws(() => send(s, settle), { code: 'NO_READY_RESULTS' });
   assert.throws(() => send(s, advance), { code: 'ROUND_UNSETTLED' });
   assert.throws(() => send(s, { type: 'matchup.settle', matchupId: tie.id, reason: 'Missing decision' }), { code: 'NEEDS_RESOLUTION' });
+});
+
+test('a rehearsal can refresh its NFL snapshot in the lobby without accepting live scores', () => {
+  const s = league();
+  const fresh = field();
+  fresh.asOf++;
+  [fresh.teams[0].seed, fresh.teams[1].seed] = [2, 1];
+  const command = { type: 'nfl.refresh', field: fresh } as const;
+  const updated = send(s, command);
+  assert.equal(updated.rehearsal, true);
+  assert.deepEqual(updated.byeTeams?.['1'], ['A2', 'N1']);
+  assert.deepEqual(updated.games, []);
+  assert.throws(() => send(updated, { type: 'nfl.sync', games: [], stats: [] }), { code: 'REHEARSAL_FROZEN' });
+  const complete = drafted(updated);
+  assert.throws(() => send(complete, command), { code: 'RULES_LOCKED' });
+  const live = send(complete, halftime);
+  assert.deepEqual(live.games[0].nflTeams, ['A7', 'A1']);
+  assert.deepEqual(send(live, { type: 'draft.reset' }).nfl, updated.nfl);
+});
+
+test('a reset clears transfers, pool splits and readiness and keeps the custom path through the bracket', () => {
+  for (const mode of ['pool', 'team', 'shared'] as const) {
+    const s = league(mode);
+    const custom = send(s, { type: 'bracket.set', teamIds: s.teams.map(t => t.id).reverse() });
+    const lobby = send(custom, { type: 'draft.clock', seconds: mode === 'shared' ? 0 : 60 });
+    const first = send(send(drafted(lobby), ready), halftime);
+    let played = send(send(first, final), settle);
+    for (const match of played.matchups.filter(m => m.status === 'tied')) {
+      played = send(played, { type: 'matchup.settle', matchupId: match.id, winnerTeamId: match.teamIds[0], reason: 'Draw' });
+    }
+    const advanced = send(played, advance);
+    assert.deepEqual(advanced.matchups.slice(8).flatMap(m => m.teamIds), played.matchups.map(m => m.winnerTeamId));
+    for (const state of [first, advanced]) {
+      const restored = send(state, { type: 'draft.reset' });
+      for (const key of ['id', 'name', 'phase', 'round', 'rules', 'nfl', 'rehearsal', 'teams', 'managers', 'rehearsalReady',
+        'games', 'stats', 'roundFirstKickoffAt', 'byeTeams', 'matchups', 'customBracket'] as const) {
+        assert.deepEqual(restored[key], lobby[key], key);
+      }
+      assert.deepEqual(restored.draft, { ...lobby.draft, resetRevision: restored.revision });
+      const again = send(drafted(restored), halftime);
+      assert.notDeepEqual(again.stats, first.stats);
+      assert.deepEqual(send(again, final), send(JSON.parse(JSON.stringify(again)), final));
+    }
+  }
 });

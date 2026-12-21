@@ -111,7 +111,7 @@ export function createServer(options: ServerOptions): ServerApplication {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   let closing = false;
   let closePromise: Promise<void> | undefined;
-  const socketViews = new WeakMap<WebSocket, { room: Room; viewer: Viewer; ready: boolean; latestRevision: number }>();
+  const socketViews = new WeakMap<WebSocket, { room: Room; viewer: Viewer; ready: boolean; latestRevision: number; watchDraft: boolean }>();
   const pendingSnapshots = new Set<Promise<void>>();
   function endSessions(room: Room, managerId: string, sessionHash?: string) {
     for (const client of sockets.clients) {
@@ -131,9 +131,14 @@ export function createServer(options: ServerOptions): ServerApplication {
     }
     client.send(JSON.stringify({ type: 'changed', revision }), error => { if (error) client.terminate(); });
   }
-  function broadcast(id: string, revision: number) {
+  function broadcast(id: string, revision: number, reset = false) {
     for (const socket of sockets.clients) {
-      if (socketViews.get(socket)?.room.id === id) notifyChanged(socket, revision);
+      const view = socketViews.get(socket);
+      if (view?.room.id !== id) continue;
+      notifyChanged(socket, revision);
+      // Check-in subscriptions are tied to a lobby. Re-establish them with
+      // a personalized snapshot so connected managers needn't reload.
+      if (reset && view.watchDraft && view.ready) sendSnapshot(socket, revision);
     }
   }
   // Private invitations, session changes and link rotation don't advance the
@@ -145,7 +150,14 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (view?.room === room && view.viewer.id === VIEWER_ID) notifyChanged(socket, 0);
     }
   }
-  async function initializeSocket(client: WebSocket, since: number, viewer: Viewer, room: Room, watchDraft: boolean): Promise<void> {
+  function sendSnapshot(client: WebSocket, since: number) {
+    const pending = initializeSocket(client, since);
+    pendingSnapshots.add(pending);
+    void pending.finally(() => pendingSnapshots.delete(pending));
+  }
+  async function initializeSocket(client: WebSocket, since: number): Promise<void> {
+    const view = socketViews.get(client)!;
+    const { room, viewer, watchDraft } = view;
     const { store, access } = room;
     try {
       // A change committed while these reads are pending is retained separately
@@ -169,16 +181,20 @@ export function createServer(options: ServerOptions): ServerApplication {
           }
           else expiry = setTimeout(expire, Math.min(remaining, 2_000_000_000)).unref();
         }
-        expire();
-        client.once('close', () => clearTimeout(expiry));
+        if (!view.ready) {
+          expire();
+          client.once('close', () => clearTimeout(expiry));
+        }
       }
       if (closing || client.readyState !== WebSocket.OPEN) return;
       if (since < envelope.state.revision) client.send(JSON.stringify({ type: 'events', ...events }));
       const draftReady = watchDraft && envelope.state.phase === 'setup' ? room.checkIns.watch(client, viewer.id) : undefined;
       client.send(JSON.stringify({ type: 'snapshot', ...envelope, ...rooms.feed(room), ...sessionInfo(viewer), draftReady }));
-      const view = socketViews.get(client)!;
       view.ready = true;
-      if (view.latestRevision > envelope.state.revision) notifyChanged(client, view.latestRevision);
+      if (view.latestRevision > envelope.state.revision) {
+        notifyChanged(client, view.latestRevision);
+        if (watchDraft && envelope.state.phase !== 'setup') sendSnapshot(client, view.latestRevision);
+      }
     } catch {
       // Database errors are deliberately not serialized into transport frames.
       if (client.readyState === WebSocket.OPEN) client.close(1011, 'The league snapshot is temporarily unavailable.');
@@ -321,15 +337,21 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (request.method === 'GET' && pathname === '/api/events') { json(response, 200, await store.events(cursor(url.searchParams.get('since')))); return; }
       if (request.method === 'POST' && pathname === '/api/commands') {
         const input = validateCommandRequest(await readJson(request));
+        const managing = input.command.type === 'draft.reset' || input.command.type === 'bracket.set' || input.command.type === 'nfl.refresh';
+        if (managing && viewer.id !== VIEWER_ID) throw new RequestError(403, 'FORBIDDEN', 'Only the commissioner can manage the draft and matchups.');
+        if (managing && viewer.sessionHash && !origin) throw new RequestError(403, 'ORIGIN_REQUIRED', 'Open your league in the browser to make this change.');
+        if (input.command.type === 'nfl.refresh') await rooms.prepareRefresh(room, input);
         // Preserve retries of confirmed saves even if kickoff happens before the reply arrives.
-        const beforeKickoff = input.command.type === 'draft.start' || input.command.type === 'draft.assign' ||
+        const beforeKickoff = managing || input.command.type === 'draft.start' || input.command.type === 'draft.assign' ||
           input.command.type === 'draft.undo';
-        const checkSchedule = beforeKickoff && room !== rooms.home && !room.rehearsal ? rooms.checkSchedule : undefined;
+        const checkSchedule = beforeKickoff && room !== rooms.home && !room.rehearsal
+          ? () => rooms.checkSchedule(managing ? 409 : 503) : undefined;
         const result = await store.command(input, viewer.id, viewer.sessionHash, checkSchedule);
         if (result.changed) {
-          if (input.command.type === 'draft.start') room.checkIns.end();
+          const reset = input.command.type === 'draft.reset';
+          if (reset || input.command.type === 'draft.start') room.checkIns.transition(result.envelope.state.revision, reset);
           clock.schedule(result.envelope.state);
-          broadcast(room.id, result.envelope.state.revision);
+          broadcast(room.id, result.envelope.state.revision, reset);
         }
         json(response, 200, { ...result.envelope, ...rooms.feed(room), ...sessionInfo(viewer) });
         return;
@@ -386,10 +408,8 @@ export function createServer(options: ServerOptions): ServerApplication {
       const since = cursor(url.searchParams.get('since'));
       sockets.handleUpgrade(request, socket, head, client => {
         client.on('error', () => { /* Transport errors trigger client snapshot recovery. */ });
-        socketViews.set(client, { room, viewer, ready: false, latestRevision: 0 });
-        const pending = initializeSocket(client, since, viewer, room, url.searchParams.get('draftReady') === '1');
-        pendingSnapshots.add(pending);
-        void pending.finally(() => pendingSnapshots.delete(pending));
+        socketViews.set(client, { room, viewer, ready: false, latestRevision: 0, watchDraft: url.searchParams.get('draftReady') === '1' });
+        sendSnapshot(client, since);
         sockets.emit('connection', client, request);
       });
     } catch (error) { rejectUpgrade(socket, error instanceof RequestError && (error.status === 401 || error.status === 403) ? error.status : 400); }

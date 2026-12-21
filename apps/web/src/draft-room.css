@@ -533,3 +533,5 @@ button.dr-shared-player:hover { background: var(--paper); }
 @media (min-width: 901px) and (min-height: 820px) {
   .dr-roster:has(.dr-bench-title) { flex-basis: clamp(310px, calc(100dvh - 488px), 380px); }
 }
+
+.dr-field-summary .button.dr-refresh { padding: 0; font-size: 13px; color: var(--green); min-height: 44px; }

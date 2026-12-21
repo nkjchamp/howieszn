@@ -4,6 +4,18 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-21.1 · Commissioner tools for draft day
+
+Refresh the NFL field, choose your Wild Card matchups or reset a draft without inviting everyone again. Open Commissioner tools from Home or your profile.
+
+**Try it** In a multiplayer rehearsal, refresh playoff teams and check the seeds. Choose Edit matchups, tap two teams to swap them and save. Verify the bracket with a friend. Draft a few players, download the picks from Reset draft and return to the lobby together. Check that your custom matchups are still there.
+
+**Good to know** Matchups and the draft pool lock when drafting starts. Every team gets one spot and managers can’t face themselves in the first round. Resetting clears picks, queues, rosters, lineups, check-ins and simulated results. Live drafts can only be reset before the first NFL playoff kickoff. Rehearsals can restart anytime.
+
+[League home](https://howieszn-preview.onrender.com/) · [Open bracket](https://howieszn-preview.onrender.com/matchups) · [Open draft](https://howieszn-preview.onrender.com/draft)
+
+[Find the tools](../validation/commissioner-tools/home.png) · [Commissioner menu](../validation/commissioner-tools/tools.png) · [Saved seeds](../validation/commissioner-tools/field.png) · [Updated seeds](../validation/commissioner-tools/fresh.png) · [Edit matchups](../validation/commissioner-tools/editor.png) · [Choose a swap](../validation/commissioner-tools/selected.png) · [Custom bracket](../validation/commissioner-tools/custom.png) · [Review the reset](../validation/commissioner-tools/reset-season.png) · [Reopened lobby](../validation/commissioner-tools/redraft.png)
+
 ## 2026-12-20.2 · Rehearse the playoffs with friends
 
 Invite friends with one link, draft real players and play through the Super Bowl together. The commissioner controls the pace. Everyone can follow the same simulated games, player stats and bracket.

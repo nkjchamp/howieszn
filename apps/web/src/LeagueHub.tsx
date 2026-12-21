@@ -43,7 +43,7 @@ function PlayoffField({ field, playerCount, rehearsal }: Pick<Directory, 'field'
       <p>{field.source}</p>
     </details>
     <p className="league-hint">{rehearsal
-      ? 'Creating a rehearsal saves the current field and player pool for all four rounds.'
+      ? 'You can refresh the field until the draft starts. It then stays fixed for all four rounds.'
       : 'The pool locks at draft start.' + (field.projected ? ' Players who miss the playoffs score zero.' : '')}</p>
   </div>;
 }

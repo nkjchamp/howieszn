@@ -1,7 +1,42 @@
 import { isBenchRound } from './bench.ts';
+import { setBracket } from './bracket.ts';
+import { fixtureSchedule } from './fixtures.ts';
 import { fitRoster } from './roster.ts';
 import { check, player } from './shared.ts';
 import type { Command, Draft, LeagueState, Team } from './types.ts';
+
+/** Rebuild the lobby around the original seats and matchups. This also
+ * clears every player transfer, including multiple rounds of captures. */
+export function resetDraft(state: LeagueState, now: number) {
+  const { draft } = state;
+  check(draft.status !== 'lobby', 'DRAFT_NOT_STARTED', 'The draft is already in the lobby.');
+  // Older completed drafts did not record a clock setting.
+  const seconds = draft.status === 'complete' ? draft.completedClockSeconds ?? (state.fixture ? 0 : 90)
+    : draft.clock?.seconds ?? 0;
+  state.phase = 'setup';
+  state.round = 1;
+  state.draft = {
+    status: 'lobby', resetRevision: state.revision + 1, order: draft.order, picks: [],
+    queues: Object.fromEntries(state.teams.map(t => [t.id, []])),
+    ...(seconds && { clock: { seconds, deadlineAt: null, remainingMs: null } }),
+  };
+  for (const manager of state.managers) manager.benchPlayerIds = [];
+  for (const team of state.teams) {
+    team.playerIds = [];
+    team.lineup = {};
+    team.lineups = { '1': {} };
+    team.eliminatedRound = null;
+  }
+  setBracket(state, state.matchups.filter(m => m.round === 1).flatMap(m => m.teamIds));
+  if (state.rehearsal) {
+    state.games = [];
+    state.stats = [];
+    state.rehearsalReady = [];
+    state.roundFirstKickoffAt = {};
+  } else if (state.fixture) {
+    Object.assign(state, fixtureSchedule(now));
+  }
+}
 
 // Save only the positions touched by this pick. Earlier removals work in
 // reverse pick order, even if several teams queued the same players.

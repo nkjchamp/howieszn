@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommand, createFixtureLeague, upgradeLobbyBracket, type LeagueState } from '../src/index.ts';
+import { applyCommand, bracketOrderIssue, createFixtureLeague, defaultBracketOrder, playoffBracket, upgradeLobbyBracket, type LeagueState } from '../src/index.ts';
 
 const counts = [2, 4, 8, 16] as const;
 const actor = { actorId: 'alex', now: 1 };
@@ -74,5 +74,52 @@ test('upgrades leave started drafts, custom brackets and results untouched', () 
     const before = structuredClone(state);
     assert.equal(upgradeLobbyBracket(state), false);
     assert.deepEqual(state, before);
+  }
+});
+
+test('custom first-round matchups are separate from seat order, survive upgrades and restore the balanced draw', () => {
+  for (const managerCount of counts) {
+    const seed = createFixtureLeague({ managerCount });
+    seed.draft.order.reverse();
+    const lobby = applyCommand(seed, { type: 'draft.queue', teamId: 'alex-1', playerIds: ['player-1'] }, actor);
+    const balanced = defaultBracketOrder(lobby);
+    assert.deepEqual(balanced, lobby.matchups.flatMap(m => m.teamIds));
+    const teamIds = managerCount === 4 || managerCount === 8 ? lobby.teams.map(t => t.id) : balanced.slice().reverse();
+    const action = { type: 'bracket.set', teamIds } as const;
+    const saved = applyCommand(lobby, action, actor);
+    assert.equal(saved.customBracket, true);
+    assert.equal(saved.revision, lobby.revision + 1);
+    assert.equal(saved.audit.at(-1)?.type, 'bracket.set');
+    assert.deepEqual(saved.draft, lobby.draft);
+    assert.deepEqual(saved.teams, lobby.teams);
+    assert.deepEqual(playoffBracket(saved)[0].flatMap(game => game.teams.map(t => t?.id)), teamIds);
+    assert.equal(upgradeLobbyBracket(saved), false);
+    assert.equal(applyCommand(saved, action, actor), saved);
+    const updated = applyCommand(saved, {
+      type: 'league.configure', managerCount, rules: saved.rules, name: 'New name', seconds: 30,
+    }, actor);
+    assert.deepEqual(updated.matchups, saved.matchups);
+    const restored = applyCommand(updated, { type: 'bracket.set', teamIds: balanced }, actor);
+    assert.equal(restored.customBracket, undefined);
+    assert.deepEqual(restored.matchups, lobby.matchups);
+  }
+});
+
+test('bracket edits require all sixteen teams exactly once, different owners in each game and a commissioner in the lobby', () => {
+  const lobby = createFixtureLeague();
+  const order = defaultBracketOrder(lobby);
+  const self = order.slice();
+  [self[1], self[4]] = [self[4], self[1]];
+  for (const teamIds of [order.slice(1), [...order, order[0]], [...order.slice(1), order[1]], [...order.slice(1), 'outside'],
+    Array<string>(16), self]) {
+    assert.ok(bracketOrderIssue(lobby, teamIds));
+    assert.throws(() => applyCommand(lobby, { type: 'bracket.set', teamIds }, actor), { code: 'INVALID_BRACKET' });
+  }
+  const action = { type: 'bracket.set', teamIds: order.reverse() } as const;
+  assert.throws(() => applyCommand(lobby, action, { actorId: 'jordan', now: 1 }), { code: 'FORBIDDEN' });
+  const running = applyCommand(lobby, { type: 'draft.start' }, actor);
+  for (const state of [running, applyCommand(running, { type: 'draft.pause' }, actor),
+    applyCommand(running, { type: 'fixture.draftRemaining' }, actor)]) {
+    assert.throws(() => applyCommand(state, action, actor), { code: 'RULES_LOCKED' });
   }
 });

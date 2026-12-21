@@ -336,3 +336,79 @@ test('frozen logs gain matching week labels exactly once without replacing known
   assert.deepEqual(updated.draft, started.draft);
   assert.equal(sync(updated, [], [], fresh), updated);
 });
+
+test('only a commissioner can re-pull a current NFL field, retaining valid queue priorities and the live schedule', () => {
+  const original = pool();
+  const queued = send(league(original), { type: 'draft.queue', teamId: 'jordan-1', playerIds: ['TE2', 'TE0', 'TE1'] }, 5, 'jordan');
+  const lobby = sync(queued, schedule(1, ['A2', 'A7']));
+  const field = { ...pool(), asOf: 100 };
+  const action = { type: 'nfl.refresh', field } as const;
+  assert.throws(() => send(lobby, action, 100, 'jordan'), { code: 'FORBIDDEN' });
+  assert.throws(() => send(lobby, { type: 'nfl.refresh' }), { code: 'INVALID_FIELD' });
+  assert.throws(() => send(createFixtureLeague(), action), { code: 'NOT_NFL' });
+  const verified = send(lobby, action);
+  assert.equal(verified.nfl?.asOf, 100);
+  assert.equal(verified.audit.at(-1)?.actorId, 'alex');
+  assert.equal(verified.audit.at(-1)?.type, 'nfl.refresh');
+  assert.deepEqual(verified.players, lobby.players);
+  assert.deepEqual(verified.draft, lobby.draft);
+  [field.teams[0].seed, field.teams[2].seed] = [3, 1];
+  field.players[0].id = 'new-player';
+  field.asOf = 200;
+  field.projected = false;
+  const updated = send(verified, action, 200);
+  assert.deepEqual(updated.byeTeams?.['1'], ['A3', 'N1']);
+  assert.deepEqual(updated.draft.queues['jordan-1'], ['TE2', 'TE1']);
+  assert.deepEqual(updated.games, lobby.games);
+  assert.deepEqual(updated.roundFirstKickoffAt, lobby.roundFirstKickoffAt);
+  assert.deepEqual(updated.players, field.players);
+  const before = structuredClone(updated);
+  for (const change of [{ asOf: 1 }, { season: 2027 }, { projected: true }]) {
+    assert.throws(() => send(updated, { type: 'nfl.refresh', field: { ...field, ...change } }), { code: 'STALE_FIELD' });
+  }
+  field.teams.pop();
+  assert.throws(() => send(updated, action), { code: 'INVALID_FIELD' });
+  assert.deepEqual(updated, before);
+});
+
+test('a live reset preserves kickoff protections and never restarts with players from a stale projection', () => {
+  const reset = { type: 'draft.reset' } as const;
+  const games = schedule(1, ['A2', 'A7']);
+  const lobby = sync(league(), games);
+  const kickoff = games[0].startsAt;
+  const confirmed = { ...pool(), projected: false, asOf: 300 };
+  confirmed.players[0].id = 'replacement';
+  const refresh = { type: 'nfl.refresh', field: confirmed } as const;
+  const started = send(lobby, { type: 'draft.start' });
+  const complete = fullDraft(lobby);
+  for (const state of [started, send(started, { type: 'draft.pause' }), complete]) {
+    assert.throws(() => send(state, refresh), { code: 'RULES_LOCKED' });
+    assert.throws(() => send(state, reset, kickoff), { code: 'DRAFT_CLOSED' });
+    const early = sync(state, [{ ...games[0], status: 'live', sourceRevision: 2 }]);
+    assert.throws(() => send(early, reset), { code: 'DRAFT_CLOSED' });
+    const restored = send(state, reset, kickoff - 1);
+    assert.deepEqual(restored.games, games);
+    assert.deepEqual(restored.roundFirstKickoffAt, lobby.roundFirstKickoffAt);
+    assert.deepEqual(restored.draft.clock, lobby.draft.clock);
+    assert.throws(() => send(restored, refresh, kickoff), { code: 'DRAFT_CLOSED' });
+    assert.throws(() => send(restored, { type: 'draft.start' }, kickoff), { code: 'DRAFT_CLOSED' });
+  }
+  const finalized = sync(complete, [], [], confirmed);
+  const restored = send(finalized, reset, kickoff - 10);
+  assert.equal(restored.nfl?.projected, false);
+  assert.throws(() => send(restored, { type: 'draft.start' }, kickoff - 5), { code: 'STALE_FIELD' });
+  for (const updated of [send(restored, refresh, kickoff - 8), sync(restored, [], [], confirmed, kickoff - 8)]) {
+    assert.equal(updated.draftField, undefined);
+    assert.equal(updated.players[0].id, 'replacement');
+    assert.equal(send(updated, { type: 'draft.start' }, kickoff - 5).draft.status, 'running');
+  }
+});
+
+test('an otherwise valid field with too few reserves leaves the lobby unchanged under manual or automatic refresh', () => {
+  const field = pool();
+  const enough = { ...field, players: [...field.players, ...field.players.slice(0, 32).map(p => ({ ...p, id: p.id + '-extra' }))] };
+  const s = league(enough);
+  assert.equal(s.rules.benchSpots, 2);
+  assert.throws(() => send(s, { type: 'nfl.refresh', field }), { code: 'POOL_TOO_SMALL' });
+  assert.equal(sync(s, [], [], field), s);
+});

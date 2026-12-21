@@ -55,6 +55,8 @@ export interface DraftClock {
   remainingMs: number | null;
 }
 export interface Draft {
+  /** Survives re-drafting so connected managers can discard stale local selections. */
+  resetRevision?: number;
   /** Frozen at start. Older drafts have one pick per team. */
   roundSize?: number;
   status: 'lobby' | 'running' | 'paused' | 'complete';
@@ -67,6 +69,8 @@ export interface Draft {
   assignments?: Record<string, string[]>;
   arrangedBy?: string[];
   clock?: DraftClock;
+  /** Retain only the setting after the last pick. A reset starts a fresh clock. */
+  completedClockSeconds?: DraftClockSeconds;
 }
 export interface Game { boxScoreComplete?: boolean; scores?: [number, number]; detail?: string; id: string; round: number; nflTeams: [string, string]; startsAt: number; completedAt?: number; status: 'scheduled' | 'live' | 'final'; winner: string | null; sourceRevision: number }
 export interface StatFact { gameId: string; playerId: string; sourceRevision: number; stats: Partial<Record<StatKey, number>>; winBonusEligible: boolean | null }
@@ -100,10 +104,12 @@ export interface LeagueState {
   id: string; name: string; revision: number; phase: 'setup' | 'draft' | 'active' | 'archived'; round: number;
   managers: Manager[]; teams: Team[]; players: Player[]; rules: LeagueRules; draft: Draft;
   games: Game[]; stats: StatFact[]; matchups: Matchup[]; audit: AuditEvent[];
+  /** Distinguish deliberate pairings from the original adjacent-seat bracket. */
+  customBracket?: true;
   byeTeams?: Record<string, string[]>;
   roundFirstKickoffAt?: Record<string, number>;
   fixture: boolean;
-  /** Independent multiplayer league with a frozen NFL field and simulated playoffs. */
+  /** Independent multiplayer league with a commissioner-selected NFL snapshot and simulated playoffs. */
   rehearsal?: true;
   /** Managers who have reviewed their lineups for this rehearsal round. */
   rehearsalReady?: string[];
@@ -115,8 +121,10 @@ export type Command =
   | { type: 'league.configure'; name: string; managerCount: ManagerCount; rules: LeagueRules; seconds: DraftClockSeconds; draftOrder?: string[] }
   | { type: 'league.rename'; name: string }
   | { type: 'rules.update'; rules: LeagueRules }
+  | { type: 'bracket.set'; teamIds: string[] }
   | { type: 'draft.clock'; seconds: DraftClockSeconds }
   | { type: 'draft.start' }
+  | { type: 'draft.reset' }
   | { type: 'draft.pick'; teamId: string; playerId: string; expectedPickIndex: number }
   | { type: 'draft.queue'; teamId: string; playerIds: string[] }
   | { type: 'draft.assign'; rosters: Record<string, string[]> }
@@ -132,6 +140,7 @@ export type Command =
   | { type: 'rehearsal.settle' }
   | { type: 'fixture.draftRemaining' }
   | { type: 'lineup.set'; teamId: string; lineup: Partial<Record<Slot, string>> }
+  | { type: 'nfl.refresh'; field?: NflField } // Only the server can supply the field.
   | { type: 'nfl.sync'; games: Game[]; stats: StatFact[]; field?: NflField } // Internal server command only.
   | { type: 'feed.game'; game: Game }
   | { type: 'feed.stats'; fact: StatFact }

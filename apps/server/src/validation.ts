@@ -120,6 +120,13 @@ export function validateCommandRequest(value: unknown): CommandRequest {
       keys(command, ['type', 'seconds']);
       pickClock(command.seconds);
       break;
+    // The server alone supplies the provider field after checking access.
+    case 'nfl.refresh': case 'draft.reset': keys(command, ['type']); break;
+    case 'bracket.set':
+      keys(command, ['type', 'teamIds']);
+      strings(command.teamIds, 'Bracket teams', 16);
+      if (command.teamIds.length !== 16 || new Set(command.teamIds).size !== 16) invalid('Include each of the 16 teams exactly once.');
+      break;
     case 'draft.start': case 'draft.pause': case 'draft.resume': case 'draft.autopick': case 'fixture.draftRemaining': case 'fixture.playRound': case 'round.advance': keys(command, ['type']); break;
     case 'rehearsal.draft':
       keys(command, ['type', 'through']);

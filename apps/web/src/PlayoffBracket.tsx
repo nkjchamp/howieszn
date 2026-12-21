@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Trophy } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, PencilLine, Trophy } from 'lucide-react';
 import {
   benchSpots, draftLayout, draftSeat, bracketCodes, bracketSections, draftNote, gameLabel, gameTitle, matchLabel,
   sectionGames, sourceLabel, teamMarker, type BracketSection, type BracketGame, type LeagueState,
@@ -167,7 +167,7 @@ function useZoom(section?: BracketSection) {
   return field;
 }
 
-export function PlayoffBracket({ rounds, viewerId, open, section, zoom }: Props & { section?: BracketSection; zoom: Zoom }) {
+export function PlayoffBracket({ rounds, viewerId, open, section, zoom, edit }: Props & { edit?: () => void; section?: BracketSection; zoom: Zoom }) {
   const field = useZoom(section);
   const draw = { codes: bracketCodes(rounds), viewerId };
   const mine = rounds[0].filter(game => game.teams.some(team => team?.managerId === viewerId));
@@ -189,7 +189,9 @@ export function PlayoffBracket({ rounds, viewerId, open, section, zoom }: Props 
             <MatchupCard key={game.round + '-' + game.number} game={game} draw={draw} open={open} />)}
         </div>}
       </div>
-      <div className="bt-legend"><span><i />{legend}</span><span>{section ? 'Choose a matchup' : 'Tap a section to zoom'}</span></div>
+      <div className="bt-legend"><span><i />{legend}</span>{edit && !section ?
+        <button type="button" className="bt-edit" onClick={edit}><PencilLine size={14} aria-hidden />Edit matchups</button>
+        : <span>{section ? 'Choose a matchup' : 'Tap a section to zoom'}</span>}</div>
     </section>
   </>;
 }

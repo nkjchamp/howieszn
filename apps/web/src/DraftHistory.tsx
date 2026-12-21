@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { LeagueState } from '@howieszn/domain';
 import { Button, Modal, PositionBadge } from './controls';
-import { pickRows, picksCsv } from './draftLog';
+import { downloadPicks, pickRows } from './draftLog';
 
 export function DraftHistory({ state, viewerId, close }: { state: LeagueState; viewerId: string; close: () => void }) {
   const [filter, setFilter] = useState('');
@@ -12,15 +12,7 @@ export function DraftHistory({ state, viewerId, close }: { state: LeagueState; v
   const visible = rows.filter(row => (!filter || row.managerId === filter) &&
     [row.name, row.destination, row.manager, row.label, row.player?.nflTeam, row.player?.position, row.source]
       .some(field => field?.toLowerCase().includes(needle))).reverse();
-  const changes = state.audit.filter(event => event.type === 'draft.undo').reverse();
-  function download() {
-    const href = URL.createObjectURL(new Blob([picksCsv(rows)], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.download = 'howieszn-draft-' + rows.length + '-picks.csv';
-    link.href = href;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(href), 30_000);
-  }
+  const changes = state.audit.filter(event => event.type === 'draft.undo' && event.revision > (state.draft.resetRevision ?? 0)).reverse();
   return <Modal title="Draft history" className="dr-history" onClose={close}>
     <div className="dr-log-search">
       <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search picks" aria-label="Search picks" />
@@ -47,7 +39,7 @@ export function DraftHistory({ state, viewerId, close }: { state: LeagueState; v
     </div>
     <div className="modal-actions">
       <span className="small">{visible.length} of {rows.length} picks</span>
-      <Button disabled={!rows.length} onClick={download}><Download size={15} aria-hidden />All picks CSV</Button>
+      <Button disabled={!rows.length} onClick={() => downloadPicks(rows)}><Download size={15} aria-hidden />All picks CSV</Button>
     </div>
   </Modal>;
 }

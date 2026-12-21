@@ -86,6 +86,13 @@ export function receiptKey(actorId: string, commandId: string): string {
   return actorId === VIEWER_ID ? commandId : JSON.stringify([actorId, commandId]).padStart(MAX_COMMAND_ID_LENGTH + 1, '#');
 }
 
+// The fetched field is an input from the provider. A retry only carries the
+// original commissioner request and must work even if that provider is down.
+export function commandHash(command: CommandRequest['command']): string {
+  const payload = command.type === 'nfl.refresh' ? { type: command.type } : command;
+  return createHash('sha256').update(canonical(payload)).digest('hex');
+}
+
 function eligibleManagers(state: LeagueState) {
   return state.managers.filter(manager => !manager.commissioner && manager.id !== VIEWER_ID
     && state.teams.some(team => team.managerId === manager.id));
@@ -368,8 +375,12 @@ export class LeagueStore {
     this.db.prepare('INSERT INTO events (league_id, revision, type, summary, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination), now);
   }
+  hasReceipt(actorId: string, commandId: string) {
+    return !!this.db.prepare('SELECT 1 FROM command_receipts WHERE league_id = ? AND command_id = ?')
+      .get(this.leagueId, receiptKey(actorId, commandId));
+  }
   command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string, checkSchedule?: () => void): CommandResult {
-    const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
+    const hash = commandHash(request.command);
     const key = receiptKey(actorId, request.commandId);
     return this.write(current => {
       if (actorId === VIEWER_ID) {
@@ -424,12 +435,14 @@ export function publicSummary(type: string, destination?: LeagueState['rules']['
   const summaries: Record<string, string> = {
     'manager.join': 'A manager joined the league.',
     'bracket.updated': 'Wild Card matchups updated so each manager faces more opponents.',
+    'bracket.set': 'The commissioner updated the Wild Card matchups.',
     'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
     'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.', 'draft.undo': 'Latest draft pick undone.',
     'draft.queue': destination === 'pool' ? 'A private draft pool queue was updated.' : 'A private team queue was updated.',
     'draft.assign': 'A manager assigned drafted players to their teams.',
     'draft.clock': 'Pick clock updated.', 'draft.expire': 'Time expired. The server resolved the pick.',
     'draft.close': 'Remaining picks completed at playoff kickoff.',
+    'draft.reset': 'The commissioner reset the draft and reopened the lobby.',
     'draft.pause': 'Draft paused.', 'draft.resume': 'Draft resumed.', 'draft.autopick': 'Draft autopick confirmed.',
     'fixture.draftRemaining': 'Remaining fixture picks simulated.', 'lineup.set': 'Team lineup updated.',
     'rehearsal.draft': 'Rehearsal picks completed from queues and draft ranks.',
@@ -437,6 +450,7 @@ export function publicSummary(type: string, destination?: LeagueState['rules']['
     'rehearsal.play': 'Rehearsal scores and player stats published.',
     'rehearsal.settle': 'Rehearsal results confirmed and rosters transferred.',
     'nfl.sync': 'NFL field, games or player stats updated.',
+    'nfl.refresh': 'The commissioner refreshed the NFL playoff teams and draft pool.',
     'feed.game': 'Game fact revised.', 'feed.stats': 'Player statistics revised.', 'fixture.playRound': 'Fixture round replayed.',
     'matchup.settle': 'Matchup settled with an explicit reason.', 'matchup.keepPublished': 'Commissioner reviewed a correction and retained the published outcome.',
     'round.advance': 'League advanced to the next round.',

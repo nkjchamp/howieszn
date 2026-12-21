@@ -38,3 +38,12 @@ export function picksCsv(rows: ReturnType<typeof pickRows>) {
   ];
   return '\uFEFF' + cells.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
+
+export function downloadPicks(rows: ReturnType<typeof pickRows>) {
+  const href = URL.createObjectURL(new Blob([picksCsv(rows)], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.download = 'howieszn-draft-' + rows.length + '-picks.csv';
+  link.href = href;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 30_000);
+}

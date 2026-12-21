@@ -364,3 +364,11 @@
 .bt-bar:has(.share-scores-open) .team-select { margin-left: auto; }
 .bt-bar:has(.share-scores-open) > button { flex-shrink: 0; }
 .bt-bar:has(.share-scores-open) select { width: 100%; text-overflow: ellipsis; }
+
+.bt-legend:has(.bt-edit) { padding-block: 0; }
+.bt-edit {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  min-height: 44px; background: none; color: var(--green); border: 0;
+  font-size: max(12px, 1em); font-weight: 660; padding: 0;
+}
+.bt-edit:hover { text-decoration: underline; }

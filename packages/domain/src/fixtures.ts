@@ -27,8 +27,15 @@ function wildCardOrder(group: Team[], teamNumber: number): Team[] {
   return group;
 }
 
-function wildCardMatchups(ordered: Team[]) {
-  return Array.from({ length: 8 }, (_, i) => newMatchup(1, i, [ordered[i * 2].id, ordered[i * 2 + 1].id]));
+export function defaultBracketOrder({ teams, managers }: Pick<LeagueState, 'teams' | 'managers'>): string[] {
+  const count = managers.length;
+  if (!isManagerCount(count) || teams.length !== 16) return [];
+  return Array.from({ length: 16 / count }, (_, i) =>
+    wildCardOrder(teams.slice(i * count, (i + 1) * count), i + 1)).flat().map(t => t.id);
+}
+
+export function wildCardMatchups(order: readonly string[]) {
+  return Array.from({ length: 8 }, (_, i) => newMatchup(1, i, [order[i * 2], order[i * 2 + 1]]));
 }
 
 export function fixtureSeats(count: ManagerCount): Pick<LeagueState, 'managers' | 'teams' | 'matchups' | 'draft'> {
@@ -47,7 +54,7 @@ export function fixtureSeats(count: ManagerCount): Pick<LeagueState, 'managers' 
       status: 'lobby', order: teams.map(team => team.id), picks: [],
       queues: Object.fromEntries(teams.map(team => [team.id, []])),
     },
-    matchups: wildCardMatchups(groups.flatMap((group, i) => wildCardOrder(group, i + 1))),
+    matchups: wildCardMatchups(defaultBracketOrder({ teams, managers })),
   };
 }
 
@@ -55,10 +62,10 @@ export function fixtureSeats(count: ManagerCount): Pick<LeagueState, 'managers' 
  * Display names, draft order and private queues may already be customized. */
 export function upgradeLobbyBracket(state: LeagueState): boolean {
   const count = state.managers.length;
-  if ((count !== 4 && count !== 8) || state.phase !== 'setup' || state.round !== 1 ||
+  if (state.customBracket || (count !== 4 && count !== 8) || state.phase !== 'setup' || state.round !== 1 ||
     state.draft.status !== 'lobby' || state.draft.picks.length || state.draft.assignments) return false;
   const defaults = fixtureSeats(count);
-  if (!sameData(state.matchups, wildCardMatchups(defaults.teams))) return false;
+  if (!sameData(state.matchups, wildCardMatchups(defaults.teams.map(t => t.id)))) return false;
   const sameSeats = <T extends { name: string }>(actual: T[], expected: T[]) =>
     actual.length === expected.length && expected.every((seat, i) => sameData(actual[i], { ...seat, name: actual[i]?.name }));
   if (!sameSeats(state.managers, defaults.managers) || !sameSeats(state.teams, defaults.teams)) return false;
@@ -66,9 +73,17 @@ export function upgradeLobbyBracket(state: LeagueState): boolean {
   return true;
 }
 
+export function fixtureSchedule(now: number) {
+  return {
+    games: fixtureGames(1, CODES, now), stats: [],
+    byeTeams: { '1': ['BUF', 'KC'], '2': [], '3': [], '4': [] },
+    roundFirstKickoffAt: Object.fromEntries([1, 2, 3, 4].map(r => [String(r), now + 3_600_000 + (r - 1) * 7 * 86_400_000])),
+  };
+}
+
 export function createFixtureLeague(options:{id?:string;name?:string;managerCount?:ManagerCount;now?:number}={}):LeagueState {
   const seats = fixtureSeats(options.managerCount ?? 4);
   const players:Player[]=named.map(([name,position,nflTeam],rank)=>({id:`player-${rank+1}`,name,position,nflTeam,rank:rank+1,fixture:true}));
   for(const [position,target] of [['QB',14],['RB',48],['WR',48],['TE',48],['K',14],['DEF',14]] as [Position,number][]){let n=players.filter(p=>p.position===position).length;while(n<target){const nflTeam=CODES[n%CODES.length];n++;players.push({id:`player-${players.length+1}`,name:position==='DEF'?`${nflTeam} Defense`:`Sample ${position} ${String(n).padStart(2,'0')}`,position,nflTeam,rank:players.length+1,fixture:true});}}
-  return {id:options.id??'fourth-and-friends',name:options.name??'Fourth & Friends',revision:0,phase:'setup',round:1,...seats,players,rules:{ownership:'team',benchAllocation:'team',assignmentLock:'round-start',fractionalYardage:true,correctionWindowHours:48,scoring:{base:baseScoring(),positions:{}}},games:fixtureGames(1,CODES,options.now??Date.now()),byeTeams:{'1':['BUF','KC'],'2':[],'3':[],'4':[]},roundFirstKickoffAt:Object.fromEntries([1,2,3,4].map(r=>[String(r),(options.now??Date.now())+3600000+(r-1)*7*86400000])),stats:[],audit:[],fixture:true};
+  return {id:options.id??'fourth-and-friends',name:options.name??'Fourth & Friends',revision:0,phase:'setup',round:1,...seats,players,rules:{ownership:'team',benchAllocation:'team',assignmentLock:'round-start',fractionalYardage:true,correctionWindowHours:48,scoring:{base:baseScoring(),positions:{}}},...fixtureSchedule(options.now ?? Date.now()),audit:[],fixture:true};
 }

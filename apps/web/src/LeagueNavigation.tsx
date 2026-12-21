@@ -25,11 +25,11 @@ function Destinations({ mobile = false, commissioner, view, navigate }: NavProps
 }
 
 interface HeaderProps extends NavProps {
-  status: string; pending: boolean; name?: string; identity: string; signOut?: () => void;
+  openTools: () => void; status: string; pending: boolean; name?: string; identity: string; signOut?: () => void;
   leagueName?: string; demo?: boolean; showRehearsal?: () => void;
 }
 
-export function LeagueNavigation({ status, pending, identity, name, leagueName, demo, showRehearsal, signOut, ...nav }: HeaderProps) {
+export function LeagueNavigation({ openTools, status, pending, identity, name, leagueName, demo, showRehearsal, signOut, ...nav }: HeaderProps) {
   const menu = useRef<HTMLDivElement>(null);
   const statusLabel = status === 'connected' ? pending ? 'Saving…' : 'Connected'
     : status === 'connecting' ? 'Connecting…' : status === 'reconnecting' ? 'Reconnecting…' : 'Offline';
@@ -61,6 +61,9 @@ export function LeagueNavigation({ status, pending, identity, name, leagueName, 
             </button>
             <div className="profile-menu" id="league-account" popover="auto" ref={menu}>
               <div><strong>{identity}</strong><span>{leagueName}</span></div>
+              {nav.commissioner && <button type="button" aria-haspopup="dialog" onClick={() => { menu.current?.hidePopover(); openTools(); }}>
+                <SlidersHorizontal size={17} aria-hidden />Commissioner tools
+              </button>}
               <button onClick={openLog} type="button"><Newspaper size={17} aria-hidden="true" />What’s new</button>
               {signOut && <button onClick={() => { menu.current?.hidePopover(); signOut(); }} type="button" disabled={pending}>
                 <LogOut size={17} aria-hidden="true" />Sign out

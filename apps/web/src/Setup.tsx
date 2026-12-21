@@ -19,6 +19,7 @@ interface Props {
   active: boolean;
   setupPage?: 'setup/rosters' | 'setup/order' | 'setup/timing' | 'setup/scoring';
   serverOffsetMs: number;
+  openTools: () => void;
   onInvite: () => void;
   onPractice: (plan: ProposedPractice) => void;
   send: (command: Configuration, revision: number) => Promise<void>;
@@ -45,7 +46,7 @@ function fingerprint(config: Configuration) {
 const last = STEPS.length - 1;
 const shortTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export function Setup({ state, commissioner, writable, pending, active, setupPage, serverOffsetMs = 0, onInvite, onPractice, send, onDirty, navigate }: Props) {
+export function Setup({ state, openTools, commissioner, writable, pending, active, setupPage, serverOffsetMs = 0, onInvite, onPractice, send, onDirty, navigate }: Props) {
   const saved = useMemo(() => readConfiguration(state), [state]);
   const [base, setBase] = useState(saved);
   const [draft, setDraft] = useState(saved);
@@ -226,6 +227,7 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
     <h1>League rules</h1>
     {commissioner && <div className="su-info">
       <p>The draft has started, so these settings are locked. You can try a different setup without changing the league.</p>
+      <Button onClick={openTools}>Commissioner tools</Button>{' '}
       <Button onClick={() => { reset(saved); setTrial(true); setStep(0); top(); }}>Try setup privately</Button>
     </div>}
     <Review rehearsal={state.rehearsal} value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} layout={draftLayout(state)} complete={state.draft.status === 'complete'} />
@@ -282,7 +284,8 @@ export function Setup({ state, commissioner, writable, pending, active, setupPag
           {step !== 1 && <button type="button" className="link-button" onClick={() => go(1)}>Edit bench size</button>}
         </p>}
         {confirmed && step === last && <div className="su-info" role="status">
-          <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open the draft lobby.
+          <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open{' '}
+          <button className="link-button" onClick={openTools}>Commissioner tools</button> to {state.nfl ? 'refresh playoff teams and ' : ''}edit matchups.
         </div>}
         <fieldset className="su-content" disabled={blocked}>
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>

@@ -48,6 +48,9 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C40 | Calculate [FPPG](16-nfl-leagues.md#sorting-draft-players) only under the league’s saved scoring rules, including win bonuses, whole yardage points and position overrides. | Use individual games for rules that require them. Leave insufficient averages blank for just those players. This replaces the C39 reference fallback. |
 | C41 | Use [draft research](16-nfl-leagues.md#draft-research) to compare players, check opening opponents and review depth. | Separate projected matchups from published games. Score the last three recorded games with league rules. Warn before drafting a player with a bye and keep personal rankings independent of autopick. |
 | C42 | Offer a separate [multiplayer rehearsal](16-nfl-leagues.md#multiplayer-rehearsal) with a saved NFL field, normal invitations, draft, lineups and scoring. The commissioner can finish picks and simulate each half. | A group can finish a season in one sitting. Check-ins signal readiness. The commissioner can continue with absent managers’ saved lineups. Rehearsal commands stay unavailable in live leagues. |
+| C43 | Let commissioners [reset drafts](16-nfl-leagues.md#reset-draft) before real kickoff and restart rehearsals at any time. | Keep managers, access, configuration and pairings. Confirm against the current draft and offer a picks export before clearing play. |
+| C44 | Allow an explicit [field refresh](16-nfl-leagues.md#refresh-playoff-teams) in NFL and rehearsal lobbies. | Refresh from the provider and keep still-eligible queue entries. Lock the pool at draft start to protect picks. |
+| C45 | Allow commissioners to [edit Wild Card matchups](16-nfl-leagues.md#edit-matchups) before drafting. | Start with the opponent-balanced draw. Swaps preserve all 16 team spots, prohibit opening games between the same manager's teams and leave draft order independent. |
 
 ## Private NFL pilot · December 15, 2026
 

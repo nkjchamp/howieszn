@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { applyCommand, createNflLeague, type LeagueState } from '@howieszn/domain';
+import { applyCommand, createNflLeague, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
 import { browserAccess, managerLeague } from './access.ts';
 import { createDraftClock } from './draft-clock.ts';
 import { createDraftCheckIns } from './draft-check-ins.ts';
 import { nflService, type NflSource } from './nfl-service.ts';
 import type { preparePreview } from './preview.ts';
-import { DEFAULT_LEAGUE_ID, VIEWER_ID } from './store.ts';
+import { DEFAULT_LEAGUE_ID, verifyCommandRevision, VIEWER_ID } from './store.ts';
 import type { LeagueStorage } from './storage.ts';
-import { RequestError, validateCreation } from './validation.ts';
+import { type CommandRequest, RequestError, validateCreation } from './validation.ts';
 
 export interface Room {
   id: string;
@@ -76,7 +76,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
       }
     }
   }
-  function checkSchedule() {
+  function checkSchedule(pendingStatus: 409 | 503 = 503) {
     if (!nfl) return;
     // 2026 season Wild Card weekend opens January 16 in Eastern time.
     // A cold start or provider outage cannot reopen an already closed draft.
@@ -86,11 +86,33 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     }
     if (nfl.field().season === 2026 && now() >= Date.UTC(2027, 0, 16, 5) &&
         (games.filter(g => g.round === 1).length !== 6 || !nfl.status().lastSuccess || nfl.status().unavailable)) {
-      throw new RequestError(503, 'SCHEDULE_PENDING', 'Waiting for the confirmed playoff schedule. Check back before kickoff.');
+      throw new RequestError(pendingStatus, 'SCHEDULE_PENDING', 'Waiting for the confirmed playoff schedule. Check back before kickoff.');
     }
   }
   return {
     home, feed, nfl, checkSchedule,
+    async prepareRefresh(room: Room, input: CommandRequest) {
+      // Never hold a league lock across an upstream request. The write still
+      // checks the session, receipt, revision, lobby and kickoff atomically.
+      const state = await room.store.load();
+      if (await room.store.hasReceipt?.(VIEWER_ID, input.commandId)) return;
+      verifyCommandRevision(state, input, VIEWER_ID);
+      if (!state.nfl || state.fixture) throw new RequestError(400, 'NOT_NFL', 'The demo uses sample teams. Open an NFL league to refresh the field.');
+      if (state.phase !== 'setup' || state.draft.status !== 'lobby') {
+        throw new RequestError(400, 'RULES_LOCKED', 'Refresh playoff teams before starting the draft.');
+      }
+      if (!room.rehearsal) {
+        checkSchedule(409);
+        if (now() >= (draftScheduleCutoff(state) ?? Infinity)) {
+          throw new RequestError(409, 'DRAFT_CLOSED', 'Playoff teams are locked after the first kickoff.');
+        }
+      }
+      const unavailable = () => new RequestError(409, 'FIELD_UNAVAILABLE',
+        'Couldn’t get the latest playoff teams. Your saved field is unchanged. Try again in a few minutes.');
+      if (!nfl || state.nfl.season !== nfl.field().season) throw unavailable();
+      const field = await nfl.freshField().catch(() => { throw unavailable(); });
+      input.command = { type: 'nfl.refresh', field };
+    },
     async restore() {
       const states = new Map<Room, LeagueState>([[home, await root.load()]]);
       for (const { id } of await root.listLeagues?.() ?? []) {
@@ -127,7 +149,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
       if (!options.rehearsal) checkSchedule();
       const id = randomUUID();
       const state = createNflLeague({ ...options, id, field: nfl.field(), now: now() });
-      // Rehearsals share the player pool at creation only. All later scores,
+      // Rehearsals can request a new player pool before drafting. All scores,
       // kickoffs and eliminations belong to that room's simulated postseason.
       const seeded = state.rehearsal ? state : applyCommand(state, syncCommand(state), { actorId: VIEWER_ID, now: now() });
       const room = register(id, await root.createLeague(seeded), seeded.rehearsal);

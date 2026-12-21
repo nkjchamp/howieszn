@@ -106,3 +106,32 @@ for (const mode of ['team', 'manager', 'pool']) {
     assert.deepEqual(send(state, { type: 'draft.resume' }).draft, started.draft);
   });
 }
+
+test('resetting a running or paused draft clears every pick and private queue and refills the timer only on restart', () => {
+  const reset = { type: 'draft.reset' } as const;
+  const seed = createFixtureLeague({ now: 0 });
+  seed.rules.draftStyle = 'linear';
+  seed.rules.draftAt = 8_000;
+  seed.draft.order.reverse();
+  const lobby = send(seed, { type: 'draft.clock', seconds: 30 });
+  assert.throws(() => send(lobby, reset), { code: 'DRAFT_NOT_STARTED' });
+  const queued = send(lobby, { type: 'draft.queue', teamId: 'jordan-1', playerIds: ['player-1', 'player-2'] }, 500, 'jordan');
+  const started = send(queued, { type: 'draft.start' });
+  const running = send(started, { type: 'draft.expire' }, 31_000);
+  assert.ok(running.draft.queueRemovals);
+  for (const state of [started, running, send(running, { type: 'draft.pause' }, 45_000)]) {
+    assert.throws(() => send(state, reset, 50_000, 'jordan'), { code: 'FORBIDDEN' });
+    const restored = send(state, reset, 50_000);
+    assert.equal(restored.revision, state.revision + 1);
+    assert.equal(restored.audit.at(-1)?.type, reset.type);
+    assert.deepEqual(restored.audit.slice(0, -1), state.audit);
+    assert.deepEqual(restored.teams, lobby.teams);
+    assert.deepEqual(restored.draft, { ...lobby.draft, resetRevision: restored.revision });
+    assert.deepEqual(restored.rules, lobby.rules);
+    assert.deepEqual(restored.games, createFixtureLeague({ now: 50_000 }).games);
+    const reopened = send(restored, { type: 'draft.start' }, 99_000);
+    assert.equal(reopened.draft.clock?.deadlineAt, 129_000);
+    assert.equal(getCurrentDraftTeam(reopened)!.id, seed.draft.order[0]);
+    assert.equal(reopened.draft.resetRevision, restored.revision);
+  }
+});

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Armchair, ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, UsersRound } from 'lucide-react';
+import { Armchair, ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
 import { benchSpots, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
 import { DraftTime } from './DraftTime';
@@ -20,7 +20,7 @@ const GameDayHome = lazy(() => import('./GameDayHome').catch(() => ({
 
 export type HomeProps = {
   state: LeagueState; viewerId: string; feed?: FeedStatus; commissioner: boolean; serverOffsetMs: number;
-  inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
+  openTools: () => void; inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
   navigate: (view: View) => void; onTeam: (id: string) => void; onTiming: () => void;
   onGame: (game: { round: number; number: number }) => void; onScores: () => void;
 };
@@ -119,7 +119,12 @@ export function Home(props: HomeProps) {
   const mine = state.teams.filter(team => team.managerId === viewerId);
   const picks = homePicks(state, viewerId);
   const viewer = state.managers.find(manager => manager.id === viewerId);
-  const managers = commissioner && <Managers autoOpen={inviting} state={state} />;
+  const managers = commissioner && <>
+    <Panel className="managers"><button type="button" className="managers-toggle" onClick={props.openTools} aria-haspopup="dialog">
+      <SlidersHorizontal size={18} aria-hidden />Commissioner tools<span /><ChevronRight size={17} aria-hidden />
+    </button></Panel>
+    <Managers autoOpen={inviting} state={state} />
+  </>;
   const sidebar = <>
     <Details {...props} />
     {state.audit.length > 0 && <Panel title="League activity">

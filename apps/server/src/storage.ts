@@ -38,6 +38,8 @@ export interface LeagueStorage {
   openLeague?(id: string): Awaitable<LeagueStorage | null>;
   load(): Awaitable<LeagueState>;
   envelope(state?: LeagueState, actorId?: string): Awaitable<LeagueEnvelope>;
+  /** Avoid a second upstream fetch on retry. command still verifies the receipt under the write lock. */
+  hasReceipt?(actorId: string, commandId: string): Awaitable<boolean>;
   /** Check the latest NFL schedule only for new writes, after the receipt lookup. */
   command(request: CommandRequest, actorId?: string, sessionHash?: string, checkSchedule?: () => void): Awaitable<CommandResult>;
   createCommissionerSession?(sessionHash: string, expiresAt: number): Awaitable<void>;

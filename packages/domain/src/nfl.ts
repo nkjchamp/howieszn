@@ -1,5 +1,5 @@
 import { validSeason } from './draftRates.ts';
-import { DEFAULT_BENCH_SPOTS, isBenchRound, maxBenchSpots } from './bench.ts';
+import { benchSpots, DEFAULT_BENCH_SPOTS, isBenchRound, maxBenchSpots } from './bench.ts';
 import { draftPool } from './pool.ts';
 import { fixtureSeats, isManagerCount } from './fixtures.ts';
 import { baseScoring, copy } from './scoring.ts';
@@ -113,11 +113,20 @@ function completeHistory(players: Player[], source: Player[]) {
 
 // The pool follows the field until the draft starts. Afterwards, teams missing
 // the playoffs score zero, but no incumbent or queued pick is ever replaced.
-export function refreshNflField(state: LeagueState, field: NflField): boolean {
+export function refreshNflField(state: LeagueState, field: NflField, manual = false): boolean {
   const current = state.nfl!;
   const lobby = state.draft.status === 'lobby';
-  if (field.season !== current.season || field.asOf < current.asOf || (field.projected && !current.projected)) return false;
+  if (field.season !== current.season || field.asOf < current.asOf || (field.projected && !current.projected)) {
+    check(!manual, 'STALE_FIELD', 'The NFL feed returned an older field. Your saved field is unchanged.');
+    return false;
+  }
   validField(field);
+  // A smaller pool cannot silently take bench spots away. Keep processing
+  // scheduled games in the background even when we cannot replace the field.
+  if (lobby && benchSpots(state.rules) > maxBenchSpots(field.players)) {
+    check(!manual, 'POOL_TOO_SMALL', 'The new field cannot fill your bench spots. Reduce them in Set Up and try again.');
+    return false;
+  }
   const { players: incoming, ...nfl } = field;
   let enriched = false;
   if (!lobby) {
@@ -128,7 +137,7 @@ export function refreshNflField(state: LeagueState, field: NflField): boolean {
   }
   const players = lobby ? completeHistory(incoming, state.players) : incoming;
   const poolChanged = lobby && !sameData(players, state.players);
-  if (!poolChanged && sameData({ ...current, asOf: nfl.asOf }, nfl)) return enriched;
+  if (!manual && !(lobby && state.draftField) && !poolChanged && sameData({ ...current, asOf: nfl.asOf }, nfl)) return enriched;
   if (poolChanged) {
     state.players = copy(players);
     const eligible = new Set(players.map(p => p.id));
@@ -137,7 +146,8 @@ export function refreshNflField(state: LeagueState, field: NflField): boolean {
     }
   }
   // Practice and the original board continue to use the pool at draft time.
-  if (!lobby) state.draftField ??= current;
+  if (lobby) delete state.draftField;
+  else state.draftField ??= current;
   state.nfl = copy(nfl);
   state.byeTeams = byes(nfl);
   return true;

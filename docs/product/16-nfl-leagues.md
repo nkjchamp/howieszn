@@ -4,6 +4,33 @@
 
 The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. Use **Multiplayer rehearsal** to play a separate season with friends today. **Practice draft** is a solo draft against simulated opponents. The example league under **My leagues** uses sample data.
 
+## Commissioner tools
+
+Choose a league on [Home](https://howieszn-preview.onrender.com/). Open **Commissioner tools** on the league page or under your profile picture. Only the commissioner can make these changes. All managers see the saved updates.
+
+### Refresh playoff teams
+
+Before the draft, select **Refresh playoff teams → Refresh teams**. The draft lobby has the same shortcut. Review the AFC and NFC seeds, byes, source, date and pool size. The [updated field](../validation/commissioner-tools/fresh.png) highlights seed changes. The top seed in each conference sits out Wild Card weekend.
+
+A refresh requests current standings, rosters and statistics for this season. It preserves the order of players still eligible in each queue, removes players who have left the field and leaves the fantasy bracket alone. An older or unavailable feed cannot replace the league's saved field. If the new pool cannot fill the bench, reduce the number of bench spots in Set Up before refreshing again. The demo uses sample data.
+
+Live NFL leagues also update in the background. Rehearsals keep the field saved at creation or last refreshed by the commissioner. A new pull requires an open lobby. The player pool locks when the draft starts.
+
+### Edit matchups
+
+Open **Edit matchups** here or at the bottom of the [bracket](https://howieszn-preview.onrender.com/matchups) before the draft. Select a team, then select another team to swap them. [Dimmed choices](../validation/commissioner-tools/selected.png) would match a manager against themselves. Each of the 16 teams has exactly one spot. You can swap between sections, choose **Undo**, or **Reset to balanced**. Tap **Save matchups** to publish the new draw.
+
+The eight Wild Card winners advance along the bracket. Winners in the same section meet in the Divisional round. The draft order is independent. A custom draw can repeat opponents more often or bring two of your own teams together sooner in later rounds.
+
+### Reset draft
+
+Use **Reset draft** after a draft starts, even after the final pick. A live league locks at the first NFL playoff kickoff. The demo and multiplayer rehearsals can restart at any point, including after the championship. Use **Pause draft → Undo last pick** if you only need to correct one selection.
+
+1. Review the league name and pick count. Download the current picks as a CSV if you want a record.
+2. A reset permanently clears picks, queues, check-ins, rosters and lineups. It also clears simulated games, results and the champion. It keeps the league, managers and their access, rules, draft order, scheduled meeting and opening matchups. League activity records the reset.
+3. Check the acknowledgment and choose **Reset draft**. If another pick or change arrived, review the latest draft and confirm again. The clock keeps running unless you pause it.
+4. Everyone returns to the lobby. Change the field, bracket, clock or setup as needed, then check in again. Review the time if the old meeting has passed. A completed draft from an earlier release without a saved clock reopens at the NFL default of 90 seconds. The demo defaults to no clock.
+
 ## Multiplayer rehearsal
 
 1. On [Home](https://howieszn-preview.onrender.com/), choose **Create league → Multiplayer rehearsal**. Name your league and choose the number of managers including you. Each rehearsal saves the NFL field available at creation. It has its own draft, scores and champion. Live NFL results cannot change it.
@@ -13,7 +40,7 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 5. In [Teams](https://howieszn-preview.onrender.com/teams), use **Arrange teams** to preview swaps. Save the split and check each team’s starters. A bye means zero points. Bench players only score once you start them. Tap **I’m ready** when all your teams are set. Select **Not ready** to withdraw. Saving a lineup or a new split also clears your check-in.
 6. The commissioner opens **Rehearsal** to watch check-ins. **Play to halftime** locks all saved lineups together, including those of absent managers, and closes Wild Card team swaps. In **Matchups**, open **Scores** for head-to-head totals or **NFL** for simulated games and player stats. Only the commissioner can move play forward. Halftime lasts as long as you need.
 7. Choose **Finish games → Review results** and confirm the winners. For a tie, use **Review tie** and record a winner and reason. Each winning team inherits its opponent’s roster, bench included. Open the next round and let the remaining managers choose starters and check in again.
-8. Repeat through Divisional, Conference and the Super Bowl. Select **Crown champion** after confirming the last result. Everyone can return to the bracket and scores. Create another rehearsal for a fresh draft.
+8. Repeat through Divisional, Conference and the Super Bowl. Select **Crown champion** after confirming the last result. Everyone can return to the bracket and scores. Reset to play again with this group, or create another rehearsal to preserve the finished season.
 
 The NFL simulation uses 14 clubs, first-round byes and conference reseeding. Its 13 games generate two sets of stats per game, at halftime and final. League rules convert those stats to fantasy points across 15 bracket matchups. These scores are simulated and have no predictive value. See the [illustrated test checklist](https://howieszn-preview.onrender.com/updates).
 
@@ -105,6 +132,8 @@ N1 means Neil’s Team 1. The number stays with the team regardless of draft sea
 1. Tap anywhere in [a section](../validation/bracket-zoom/zoom.png) to see names and scores for two Wild Card games and their Divisional matchup. The arrows move between sections. Tap [Final four](../validation/bracket-zoom/champion-final-four.png) in the center of the full draw to see both Conference games and the Super Bowl.
 2. Choose a [matchup](../validation/bracket-zoom/matchup.png) to see draft seats, picks or pool progress. After drafting, check starting lineups and open a starter for their scoring breakdown. Future matchups show the games that decide who advances.
 3. Use the section name to return to those three games, then **Full bracket** to zoom out. Browser Back also returns one level at a time.
+
+The balanced draw is the default. [Custom matchups](#edit-matchups) can change the opponent mix.
 
 | Managers | Teams each | Wild Card opponents per manager | Earliest two of your teams could meet |
 | --- | --- | --- | --- |

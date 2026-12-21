@@ -30,6 +30,21 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
   let closed = false;
   const timers = new Set<NodeJS.Timeout>();
   let writer = Promise.resolve();
+  let pendingField: Promise<NflField> | undefined;
+
+  // Share only an in-flight read, never the last result or the offline seed.
+  // Only a scheduled poll may publish to every live league.
+  async function freshField() {
+    if (closed) throw new Error('NFL feed closed');
+    pendingField ??= source.fetchField(season).then(data => {
+      if (closed || data.season !== season || data.teams.length !== 14 || !data.players.length ||
+          !Number.isFinite(data.asOf) || data.asOf < field.asOf || (!field.projected && data.projected)) {
+        throw new Error('Invalid playoff field');
+      }
+      return data;
+    }).finally(() => { pendingField = undefined; });
+    return pendingField;
+  }
   function trigger() {
     writer = writer.then(async () => {
       if (!closed) await publish();
@@ -59,9 +74,7 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
   }
   return {
     start() {
-      poll(fieldStatus, () => source.fetchField(season), data => {
-        if (data.season !== season || data.teams.length !== 14 || !data.players.length ||
-            data.asOf < field.asOf || (!field.projected && data.projected)) throw new Error('Invalid playoff field');
+      poll(fieldStatus, freshField, data => {
         field = data;
         return field.projected ? 60 * minute : 180 * minute;
       }, true);
@@ -80,6 +93,7 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
       }, false);
     },
     field: () => field,
+    freshField,
     playoffs: () => playoffs,
     status: () => ({ ...playoffStatus }),
     week: () => ({ ...week, feed: { ...weekStatus } }),

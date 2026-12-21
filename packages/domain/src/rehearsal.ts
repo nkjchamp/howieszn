@@ -102,7 +102,9 @@ function playHalf(offense: Side, opponent: Side, roll: ReturnType<typeof dice>) 
 function publishGame(state: LeagueState, nflTeams: Pair, index: number, now: number, halftime?: Game) {
   const id = `rehearsal-r${state.round}-g${index + 1}`;
   const sourceRevision = halftime ? 2 : 1;
-  const roll = dice(`${state.id}/${id}/${sourceRevision}`);
+  // A reset gets different outcomes while every saved run remains replayable.
+  const run = state.draft.resetRevision ? `${state.id}/${state.draft.resetRevision}` : state.id;
+  const roll = dice(`${run}/${id}/${sourceRevision}`);
   const players = state.players.filter(p => nflTeams.includes(p.nflTeam));
   const lines = new Map<string, Stats>(players.map(p => [p.id, {}]));
   if (halftime) {

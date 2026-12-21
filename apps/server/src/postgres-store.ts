@@ -1,13 +1,12 @@
-import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, verifyCommandRevision, VIEWER_ID } from './store.ts';
+import { accessSummary, addCorrectionDefault, commandHash, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, verifyCommandRevision, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
-import { canonical, RequestError } from './validation.ts';
+import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
 const SCHEMA_VERSION = 5;
@@ -350,8 +349,14 @@ export class PostgresLeagueStore {
       [this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination), now]);
   }
 
+  async hasReceipt(actorId: string, commandId: string) {
+    const result = await this.pool.query(`SELECT 1 FROM ${this.namespace}.command_receipts WHERE league_id = $1 AND command_id = $2`,
+      [this.leagueId, receiptKey(actorId, commandId)]);
+    return !!result.rowCount;
+  }
+
   async command(request: CommandRequest, actorId = VIEWER_ID, sessionHash?: string, checkSchedule?: () => void): Promise<CommandResult> {
-    const hash = createHash('sha256').update(canonical(request.command)).digest('hex');
+    const hash = commandHash(request.command);
     const key = receiptKey(actorId, request.commandId);
     return this.write(async (client, current) => {
       if (actorId === VIEWER_ID) {

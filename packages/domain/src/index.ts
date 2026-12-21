@@ -1,4 +1,5 @@
-export { playoffBracket, type BracketGame } from './bracket.ts';
+export { bracketOrderIssue, playoffBracket, type BracketGame } from './bracket.ts';
+import { setBracket } from './bracket.ts';
 export * from './types.ts';
 export * from './scoring.ts';
 export * from './bench.ts';
@@ -11,12 +12,12 @@ export { draftPool, draftQueueKey, remainingPoolSlots, canFitDraftPlayer, canArr
 import { eligibleSlots, fitRoster } from './roster.ts';
 import { assignPool, canFitDraftPlayer, draftQueueKey, splitDraftPools, configureDraftQueues } from './pool.ts';
 export { createNflLeague, draftPositionLimits } from './nfl.ts';
-import { draftPositionLimits } from './nfl.ts';
-import { removeFromQueues, undoLatestPick } from './draftRecovery.ts';
+import { draftPositionLimits, refreshNflField } from './nfl.ts';
+import { removeFromQueues, resetDraft, undoLatestPick } from './draftRecovery.ts';
 import { validGame, validFact, setGame, setFact, syncNfl } from './feed.ts';
 import { clearRehearsalReady, playRehearsal } from './rehearsal.ts';
 import { check, fail, leagueName, player, POSITIONS, sameData } from './shared.ts';
-export { createFixtureLeague, fixtureSeats, upgradeLobbyBracket, SLOTS } from './fixtures.ts';
+export { createFixtureLeague, defaultBracketOrder, fixtureSeats, upgradeLobbyBracket, SLOTS } from './fixtures.ts';
 import { DRAFT_CLOCK_SECONDS, DomainError } from './types.ts';
 import type { Command, CommandContext, CorrectionMetadata, Draft, DraftClockSeconds, LeagueRules, LeagueState, Manager, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, hasPublishedResult, nflAlive, playerGame, roundLineup, scoreTeam, settledLineup, STAT_DEFINITIONS } from './scoring.ts';
@@ -247,7 +248,7 @@ function configureLeague(state: LeagueState, command: Extract<Command, { type: '
   if (countChanged) {
     // Only replace pristine seats. The store separately checks invitations and active sessions.
     const { managers, teams, matchups, draft } = state;
-    const { clock: _clock, ...lobby } = draft;
+    const { clock: _clock, resetRevision, ...lobby } = draft;
     check(state.fixture && isManagerCount(managers.length), 'MANAGER_COUNT_LOCKED', 'Manager count is locked.');
     const original = fixtureSeats(managers.length);
     // Older clients do not send an order. A resize must never silently erase
@@ -259,6 +260,7 @@ function configureLeague(state: LeagueState, command: Extract<Command, { type: '
     check(sameData({ managers, teams, matchups, draft: lobby }, original),
       'MANAGER_COUNT_LOCKED', 'Manager count can only change with unmodified seats and empty queues.');
     Object.assign(state, fixtureSeats(command.managerCount));
+    if (resetRevision) state.draft.resetRevision = resetRevision;
   }
   const order = explicitOrder ? command.draftOrder ?? [] : state.draft.order;
   assertDraftOrder(state, order);
@@ -339,6 +341,7 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
   const round = Math.floor(index / draftLayout(state).width) + 1;
   state.draft.picks.push({ index, round, teamId, playerId, source });
   if (state.draft.picks.length === draftPickCount(state)) {
+    state.draft.completedClockSeconds = state.draft.clock?.seconds ?? 0;
     delete state.draft.clock;
     delete state.draft.queueRemovals;
     state.draft.status = 'complete';
@@ -412,6 +415,30 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   }
   const next=copy(state);let changed=true,summary=command.type as string;
   switch(command.type){
+    case 'bracket.set':
+    case 'nfl.refresh':
+      assertCommissioner(next, context.actorId);
+      check(next.phase === 'setup' && next.round === 1 && next.draft.status === 'lobby' && !next.draft.picks.length,
+        'RULES_LOCKED', 'Reset the draft before changing the matchups or NFL field.');
+      check(next.fixture || next.rehearsal || context.now < firstKickoff(next),
+        'DRAFT_CLOSED', 'The playoff field and matchups locked at kickoff.');
+      if (command.type === 'bracket.set') {
+        changed = setBracket(next, command.teamIds);
+        summary = next.customBracket ? 'Commissioner set the Wild Card matchups.' : 'Balanced Wild Card matchups restored.';
+      } else {
+        check(!next.fixture && next.nfl, 'NOT_NFL', 'Choose an NFL league or rehearsal to refresh the playoff field.');
+        check(command.field, 'INVALID_FIELD', 'A fresh NFL field is required.');
+        changed = refreshNflField(next, command.field, true);
+        summary = 'Commissioner refreshed the NFL playoff field and draft pool.';
+      }
+      break;
+    case 'draft.reset':
+      assertCommissioner(next, context.actorId);
+      check(next.fixture || next.rehearsal || (next.round === 1 && next.phase !== 'archived' && context.now < firstKickoff(next)),
+        'DRAFT_CLOSED', 'The draft cannot be reset after the first NFL playoff kickoff.');
+      resetDraft(next, context.now);
+      summary = 'Commissioner reset the draft. Picks and private queues were cleared.';
+      break;
     case 'league.configure':
       assertCommissioner(next, context.actorId);
       changed = configureLeague(next, command, context.now);
@@ -438,6 +465,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       if (!next.fixture) {
         check(context.now < firstKickoff(next),
           'DRAFT_CLOSED', 'The draft must begin before the first NFL playoff kickoff.');
+        check(!next.draftField, 'STALE_FIELD', 'Refresh the NFL playoff field before starting another draft.');
       }
       validatedRules(next, next.rules, context.now);
       assertDraftOrder(next, next.draft.order);

@@ -1,0 +1,91 @@
+.modal.bracket-editor {
+  --inset: 22px;
+  max-width: 820px;
+  max-height: 94dvh;
+}
+.bracket-editor[open] { display: flex; flex-direction: column; }
+.bracket-editor > :not(.be-grid) { flex-shrink: 0; }
+.bracket-editor .modal-heading { padding: 12px var(--inset); }
+.bracket-editor .icon-button { height: 44px; width: 44px; }
+.bracket-editor .modal-actions { padding: 12px var(--inset); }
+.bracket-editor .button { min-height: 44px; }
+.be-tools, .be-hint, .be-warning {
+  display: flex; align-items: center; gap: 16px;
+  padding-inline: var(--inset); font-size: 13px;
+}
+.be-tools strong { color: var(--green); margin-right: auto; font-weight: 680; }
+.be-tools .button, .be-hint .button { gap: 4px; }
+.be-hint {
+  background: var(--paper); color: var(--muted); min-height: 64px;
+  gap: 10px; padding-block: 7px;
+}
+.be-hint[data-picking=true] { background: var(--soft); }
+.be-hint svg { flex-shrink: 0; color: var(--green); }
+.be-hint strong { display: block; color: var(--ink); }
+.be-hint .button { margin-left: auto; }
+.be-grid {
+  display: grid; grid-template: auto auto / repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column; gap: 20px 28px;
+  padding: 16px var(--inset) 20px;
+  overflow: auto; overscroll-behavior: contain;
+}
+.be-grid h3 {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 13px; color: var(--green); margin-bottom: 6px;
+}
+.be-grid h3 span { font-size: 12px; color: var(--muted); font-weight: 500; }
+.be-pair { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; }
+.be-pair + .be-pair { margin-top: 6px; }
+.be-pair > span { text-align: center; font-size: 12px; color: var(--muted); font-weight: 550; }
+.be-pair button {
+  min-width: 0; min-height: 48px; padding: 5px 8px 5px 6px; display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--outline); border-radius: var(--radius-sm);
+  background: var(--white); font-size: 13px; font-weight: 620;
+}
+.be-pair button b {
+  display: grid; place-items: center; flex: 0 0 36px; min-height: 32px;
+  font: 700 15px/1 var(--display); font-variant-numeric: tabular-nums;
+  border-radius: 5px; color: var(--forest); background: var(--paper);
+}
+.be-pair button span { overflow-wrap: anywhere; text-align: left; line-height: 1.25; }
+.be-pair button[data-moved=true] b { color: var(--lime); background: var(--forest); }
+.be-grid[data-picking=true] button:enabled { border-color: var(--green); }
+.be-pair button[aria-pressed=true]:enabled { background: var(--forest); color: var(--white); }
+.be-pair button[aria-pressed=true] b { background: var(--lime); color: var(--forest); }
+.be-warning { background: #fff4dc; color: var(--warning); padding-block: 10px; flex-wrap: wrap; gap: 6px; }
+.be-warning span { flex: 1 1 240px; }
+.be-discard h3 { padding: var(--inset); font-size: 16px; }
+.modal.bracket-editor:has(.be-discard) { max-width: 430px; margin-inline: auto; }
+@media (hover: hover) {
+  .be-pair button:enabled:hover { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+  .be-pair button[aria-pressed=false]:enabled:hover { background: var(--soft); }
+}
+@media (max-width: 680px) {
+  .modal.bracket-editor {
+    --inset: 16px; max-height: 97dvh; width: 100%; margin: auto 0 0;
+    border: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .bracket-editor .modal-heading { padding-block: 8px; }
+  .bracket-editor .modal-heading h2 { font-size: 23px; }
+  .be-hint { min-height: 70px; gap: 8px; font-size: 12px; }
+  .be-hint strong { font-size: 13px; }
+  .be-grid {
+    grid-template: auto / minmax(0, 1fr); grid-auto-flow: row; gap: 12px;
+    padding-block: 12px 16px;
+  }
+  .be-pair button { min-height: 44px; }
+  .be-pair button b { min-height: 30px; }
+  .be-grid h3 { margin-bottom: 4px; }
+  .bracket-editor .modal-actions .button:last-child { flex: 1; }
+}
+@media (max-width: 370px) {
+  .modal.bracket-editor { --inset: 12px; }
+  .be-tools { gap: 12px; }
+  .be-tools, .be-tools .button { font-size: 12px; }
+  .be-hint svg { display: none; }
+  .be-pair button { gap: 5px; }
+}
+@media (max-height: 480px) {
+  .modal.bracket-editor[open] { display: block; }
+}

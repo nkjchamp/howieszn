@@ -1,8 +1,16 @@
 # Implementation and next decisions
 
-## Current web release · December 20, 2026
+## Current web release · December 21, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 405 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 423 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Commissioner tools](16-nfl-leagues.md#commissioner-tools)
+
+Commissioners can refresh the NFL field before drafting, swap Wild Card matchups or reset a draft before the first NFL playoff kickoff. A multiplayer rehearsal can restart after the championship. Reset keeps manager access, draft order, league rules and the saved Wild Card draw. The [confirmation](../validation/commissioner-tools/reset-season.png) offers a picks CSV and lists what the league will lose.
+
+Four isolated Chromium sessions on local PostgreSQL used the group link and a [custom bracket](../validation/commissioner-tools/custom.png). A fresh pull from ESPN and nflverse changed the dated sample from 254 to 258 draft options. Jacksonville and Cincinnati switched seeds. During the draft a remote pick forced a new reset review. All four managers came back to an empty lobby, checked in and drafted again. The group reached the championship, exported 128 picks, reopened the same league and restored balanced matchups. Phone and desktop layouts were checked from 320 to 1366 CSS pixels. Tests used browser emulation and disposable leagues, with no changes to private hosted data.
+
+The [server tests](../../apps/server/test/commissioner-tools.test.ts) cover manager permissions, interrupted saves, stale or unavailable feeds, simultaneous draft start, check-ins, restart persistence and kickoff restrictions. The new controls are on the web. Type checks and headless exports passed for both native platforms.
 
 ### [Multiplayer rehearsal](16-nfl-leagues.md#multiplayer-rehearsal)
 

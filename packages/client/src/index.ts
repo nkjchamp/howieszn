@@ -40,11 +40,11 @@ function isEnvelope(value: unknown): value is LeagueEnvelope {
 }
 export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?: number; leagueId?: string } = {}) {
   const leagueQuery = options.leagueId ? '?league=' + encodeURIComponent(options.leagueId) : '';
-  async function request(path: string, options?: RequestInit): Promise<LeagueEnvelope> {
+  async function request(path: string, options?: RequestInit, timeoutMs = requestTimeoutMs): Promise<LeagueEnvelope> {
     let response: Response;
     let body: unknown;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       response = await fetch(apiUrl(baseUrl, path + leagueQuery), { ...options, signal: controller.signal });
       try { body = await response.json(); }
@@ -65,9 +65,11 @@ export function createLeagueClient(baseUrl: string, options: { requestTimeoutMs?
     return body;
   }
   const requestTimeoutMs = Math.max(1, options.requestTimeoutMs ?? 10_000);
+  // A commissioner refresh waits on the upstream roster and game logs, which can take 12s.
+  const fieldTimeoutMs = Math.max(1, options.requestTimeoutMs ?? 25_000);
   return {
     load: () => request('/api/league'),
-    send: (command: Command, expectedRevision: number, commandId = createCommandId()) => request('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId, expectedRevision, command }) }),
+    send: (command: Command, expectedRevision: number, commandId = createCommandId()) => request('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId, expectedRevision, command }) }, command.type === 'nfl.refresh' ? fieldTimeoutMs : requestTimeoutMs),
     subscribe(
       onSnapshot: (envelope: LeagueEnvelope) => void,
       onStatus: (status: ConnectionStatus) => void,

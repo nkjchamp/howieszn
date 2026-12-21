@@ -69,10 +69,10 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
           : 'There’s no timer. You can make an automatic pick for an absent manager.'}</p>
         {pooled && state.managers.length < 16 && <p>We’ll suggest a split for each manager’s pool. Managers can move players between teams until {state.rehearsal ? 'you start the Wild Card games' : 'the first playoff kickoff'}.</p>}
         {state.rehearsal ? <>
-          <p>Starting closes group signups and locks rules and seats. The player pool is already set.</p>
+          <p>Starting closes group signups and locks the rules, seats, Wild Card matchups and {state.players.length} draft options.</p>
           <p>You can use autopick to finish a round or the entire draft. You start each round of simulated playoff games.</p>
         </> : <>
-          <p>Starting closes group signups and locks the rules, seats and {state.players.length} draft options. {field.projected &&
+          <p>Starting closes group signups and locks the rules, seats, Wild Card matchups and {state.players.length} draft options. {field.projected &&
             'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
           <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>
         </>}

@@ -47,6 +47,8 @@ The web app loads font files locally. The production build collects the fonts, i
 
 ### Draft and matchup interactions
 
+The [commissioner tools](16-nfl-leagues.md#commissioner-tools) menu names the active league and explains unavailable actions. Mirror field refresh in the draft lobby and matchup editing in the bracket legend. Use the same section labels and team codes in the editor. Highlight moved seeds on refresh. A draft reset needs a named league, current pick count, explicit losses and a fresh confirmation after any change.
+
 Keep [multiplayer rehearsals](16-nfl-leagues.md#multiplayer-rehearsal) labeled from the join form through shared results. Use one **Rehearsal** menu for the next action. Show managers the current stage and the commissioner’s next step. Keep the [ready list](../validation/rehearsal/lineups.png) live while the commissioner waits. Show the saved-lineup warning before kickoff and ask for a new review if a pick or result changes.
 
 [Player research](../validation/draft-intel/research.png) opens in a sheet on phones or beside the list on desktop. Keep the pick and queue actions reachable while the stats scroll. [Compare](../validation/draft-intel/live-compare.png) keeps the two players in stable columns with a common scale for recent points. Update the clock and drafted labels in place. Keep any [bye warning](../validation/draft-intel/confirm-bye.png) visible again when the manager confirms a pick.
