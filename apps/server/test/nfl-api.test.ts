@@ -896,6 +896,7 @@ test('a manager can move their seat once with a backup code, including after sig
   const returns = await Promise.all([1, 2].map(() => restarted.post('/api/return', '', restore)));
   assert.deepEqual(returns.map(r => r.status).sort(), [200, 401]);
   const success = returns.find(r => r.ok)!;
+  assert.equal(success.headers.has('X-Howieszn-Welcome'), false);
   const moved = cookie(success);
   assert.deepEqual(await success.json(), { leagueId: id });
   const after = await restarted.read(moved, id);

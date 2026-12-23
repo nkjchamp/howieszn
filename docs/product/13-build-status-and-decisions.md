@@ -2,11 +2,17 @@
 
 ## Current web release · December 23, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 453 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 457 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [How to play](16-nfl-leagues.md#how-to-play)
+
+New invitees get a three-slide introduction to their draft, lineup and playoff bracket. The [guide](https://howieszn-preview.onrender.com/how-to-play) is also available from the profile menu. The [test log](https://howieszn-preview.onrender.com/updates) includes five checks and four example screens.
+
+In an isolated four-manager rehearsal, one friend skipped the guide, another finished it and a third kept it open until the commissioner started the draft. The automatic guide closed at draft start. Touch, keyboard and replay checks covered widths from 320 to 1366 CSS pixels.
 
 ### [Manager accounts and the playoff rehearsal](16-nfl-leagues.md#manager-accounts)
 
-Manager sign-in, live draft improvements, draft and round recaps, score changes and a shared timeline are available on web. The [test log](https://howieszn-preview.onrender.com/updates) tracks seven checks independently and exports progress with 11 screenshots.
+Manager sign-in, live draft improvements, draft and round recaps, score changes and a shared timeline are available on web. The account release in the [test log](https://howieszn-preview.onrender.com/updates) tracks seven checks independently and exports progress with 11 screenshots.
 
 A virtual WebAuthn authenticator in Chromium completed registration and passwordless return. A second browser recovered the same spot from the draft link, ended the old session and cleared its check-in. Reusing the code or retired passkey failed. SQLite and PostgreSQL checks covered concurrent recovery, session replacement and revocation.
 

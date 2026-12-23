@@ -4,6 +4,23 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-23.2 · How to play in three slides
+
+New managers see their first pick, how to set a scoring lineup and who joins their roster after a win. The guide uses the league’s saved draft order, roster mode and bench size.
+
+**Try it** Tap Preview tutorial to see your own league’s rules. To test a first visit, send a rehearsal invitation to a friend or open it in a separate browser.
+- [ ] Join through the group link. Check your team count, draft format, total picks and first pick against the draft room.
+- [ ] Swipe to the lineup and bracket slides. Try Back and Next, then Enter league. Check that you can set up sign-in and still need to mark yourself ready.
+- [ ] Join a different open spot with a private invite. Tap Skip, reload and open How to play under your initial. Check that Done returns to the same screen.
+- [ ] Switch a rehearsal to Shared manager bench and save. Replay the guide. Check the combined bench count and that winners inherit only starters.
+- [ ] Start the rehearsal draft while a new manager is reading the automatic guide. Check that the guide closes as the draft begins.
+
+**Good to know** Your spot is saved before the guide opens. It stays closed when you return or recover your account. If the draft has started, open How to play under your initial whenever you have time.
+
+[Preview tutorial](https://howieszn-preview.onrender.com/how-to-play) · [League home](https://howieszn-preview.onrender.com/) · [Draft room](https://howieszn-preview.onrender.com/draft)
+
+[Draft your teams](../validation/how-to-play/draft.png) · [Set your starters](../validation/how-to-play/lineup.png) · [Win and inherit](../validation/how-to-play/inherit.png) · [Desktop tutorial](../validation/how-to-play/desktop.png)
+
 ## 2026-12-23.1 · Manager accounts and a full playoff rehearsal
 
 Join once and return with a passkey or backup code. Follow the draft, arrange your teams, watch the scores change and see who you inherit after a win.

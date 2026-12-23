@@ -130,7 +130,7 @@ export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof p
       const { name, managerCount, openCount, draftAt } = (await store.groupMembership(nonce)).group;
       return { name, managerCount, openCount, draftAt };
     },
-    async join(body: unknown): Promise<{ managerId: string; cookie: string; revision?: number }> {
+    async join(body: unknown): Promise<{ managerId: string; cookie: string; revision?: number; firstJoin: boolean }> {
       const credential = secret();
       const days = prefix ? 90 : 7;
       const expiresAt = now() + days * DAY;
@@ -142,12 +142,12 @@ export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof p
           throw new RequestError(400, 'INVALID_NAME', 'Enter only your display name to join.');
         }
         const joined = await store.redeemGroupInvite(nonce, displayName(rest.name), hash(credential), expiresAt);
-        return { ...joined, cookie: cookie(prefix + credential, days * DAY / 1000) };
+        return { ...joined, firstJoin: true, cookie: cookie(prefix + credential, days * DAY / 1000) };
       }
       const token = field(body, 'token');
-      if (!validToken.test(token) || !store.redeemInvite) throw new RequestError(400, 'INVALID_INVITE', 'Invalid invitation.');
-      const managerId = await store.redeemInvite(hash(token), hash(credential), expiresAt);
-      return { managerId, cookie: cookie(prefix + credential, days * DAY / 1000) };
+      if (!validToken.test(token) || !store.redeemInviteWithStatus) throw new RequestError(400, 'INVALID_INVITE', 'Invalid invitation.');
+      const joined = await store.redeemInviteWithStatus(hash(token), hash(credential), expiresAt);
+      return { ...joined, cookie: cookie(prefix + credential, days * DAY / 1000) };
     },
     async returnManager(managerId: string, proof: import('./manager-account.ts').AccountLogin) {
       if (!prefix || !store.resumeAccount) throw new RequestError(403, 'MANAGER_ONLY', 'Open your NFL league.');

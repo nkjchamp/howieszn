@@ -6,12 +6,13 @@ import changelog from '../../../docs/product/CHANGELOG.md?raw';
 import { changeCheck, checkedMarkdown, checkKey, readChecks, releaseTasks } from './releaseChecks';
 import './release-log.css';
 
-type Destination = '/' | '/setup/timing' | '/draft' | '/teams' | '/matchups/scores' | '/setup/rosters' | '/setup/scoring' | '/setup/order' | '/setup' | '/practice' | '/matchups' | '/updates';
+type Destination = '/how-to-play' | '/' | '/setup/timing' | '/draft' | '/teams' | '/matchups/scores' | '/setup/rosters' | '/setup/scoring' | '/setup/order' | '/setup' | '/practice' | '/matchups' | '/updates';
 type Props = { storageKey: string; onGo: (path: Destination) => void };
 
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/how-to-play/{draft,lineup,inherit,desktop}.png',
   '../../../docs/validation/manager-accounts/{join,welcome,saved,return,queue,latest,recap,changes,inherit,activity,champion}.png',
   '../../../docs/validation/draft-ready/{waiting,ready,desk,guest,queue,home,review,first}.png',
   '../../../docs/validation/commissioner-tools/{home,tools,field,fresh,editor,selected,custom,reset-season,redraft}.png',
@@ -58,7 +59,7 @@ const releases = changelog.split(/^## /m).slice(1).flatMap(entry => {
       if (url) screenshots.push({ url, caption: label });
     } else {
       const path = href.replace('https://howieszn-preview.onrender.com', '');
-      if (path === '/setup/timing' || path === '/draft' || path === '/teams' || path === '/matchups/scores' || path === '/setup/rosters' || path === '/setup/scoring' || path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/matchups' || path === '/') actions.push({ path, label });
+      if (path === '/how-to-play' || path === '/setup/timing' || path === '/draft' || path === '/teams' || path === '/matchups/scores' || path === '/setup/rosters' || path === '/setup/scoring' || path === '/setup/order' || path === '/setup' || path === '/practice' || path === '/matchups' || path === '/') actions.push({ path, label });
     }
   }
   return {

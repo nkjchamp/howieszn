@@ -31,7 +31,11 @@ export function Panel({ title, accessory, children, className = '' }: PanelProps
 }
 
 export const RecoveryContext = createContext({ uncertain: false, pending: false, confirmed: 0, confirm: () => {} });
-export function Modal({ title, children, onClose, className = '' }: { title: string; children: ReactNode; onClose: () => void; className?: string }) {
+interface ModalProps {
+  title: string; children: ReactNode; onClose: () => void; className?: string;
+  closeLabel?: string; onKeyDown?: ComponentPropsWithRef<'dialog'>['onKeyDown'];
+}
+export function Modal({ title, children, onClose, className = '', closeLabel, onKeyDown }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose); closeRef.current = onClose;
   const recovery = useContext(RecoveryContext), initialConfirmation = useRef(recovery.confirmed);
@@ -59,11 +63,11 @@ export function Modal({ title, children, onClose, className = '' }: { title: str
       element.close();
     };
   }, []);
-  return <dialog ref={ref} className={`modal ${className}`} aria-label={title}>
+  return <dialog ref={ref} className={`modal ${className}`} aria-label={title} onKeyDown={onKeyDown}>
     <div className="modal-heading">
       <h2>{title}</h2>
-      <button type="button" className="icon-button" aria-label={`Close ${title}`} onClick={onClose}>
-        <X size={19} aria-hidden="true" />
+      <button type="button" className="icon-button" aria-label={closeLabel ?? `Close ${title}`} onClick={onClose}>
+        {closeLabel ?? <X size={19} aria-hidden="true" />}
       </button>
     </div>
     {recovery.uncertain ? <div className="modal-recovery" role="alert">

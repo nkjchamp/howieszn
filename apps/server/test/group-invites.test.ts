@@ -26,6 +26,7 @@ async function body<T>(response: Response, status = 200): Promise<T> {
 }
 async function denied(response: Response, status: number, code?: string) {
   assert.equal(response.headers.has('set-cookie'), false);
+  assert.equal(response.headers.has('X-Howieszn-Welcome'), false);
   const result = await body<{ error: { code: string } }>(response, status);
   assert.deepEqual(Object.keys(result), ['error']);
   if (code) assert.equal(result.error.code, code);
@@ -105,6 +106,7 @@ test('only the commissioner can open, replace and close a group link, and previe
   for (let i = 0; i < 2; i++) {
     const response = await a.post(preview, { token });
     assert.equal(response.headers.has('set-cookie'), false);
+    assert.equal(response.headers.has('X-Howieszn-Welcome'), false);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await body(response), { name, openCount: 3, managerCount: 4 });
   }
@@ -148,6 +150,25 @@ test('an active group link previews the current upcoming draft time without gran
   advance(day);
   assert.deepEqual(await body(await a.post(preview, { token })), details);
   assert.equal((await a.status()).group.claimedCount, 1);
+});
+
+test('only a first group or private claim welcomes the manager, even after sign-out and a fresh link', async t => {
+  const { league } = await fixture(t);
+  const a = await league();
+  const group = { token: (await a.issue()).token, name: 'Lee' };
+  const reserved = { token: (await a.invite('jordan')).token };
+  for (const link of [group, reserved]) {
+    const joined = await a.post(claim, link);
+    assert.deepEqual(await body(joined), { ok: true });
+    assert.equal(joined.headers.get('X-Howieszn-Welcome'), '1');
+    const cookie = session(joined);
+    const { viewerId } = await a.read(cookie);
+    await body(await a.post('/api/sign-out', {}, cookie));
+    const returned = await a.post(claim, { token: (await a.invite(viewerId)).token });
+    assert.deepEqual(await body(returned), { ok: true });
+    assert.equal(returned.headers.has('X-Howieszn-Welcome'), false);
+    assert.equal((await a.read(session(returned))).viewerId, viewerId);
+  }
 });
 
 test('group signup assigns a manager, keeps custom seats, updates the lobby and protects private reservations', async t => {

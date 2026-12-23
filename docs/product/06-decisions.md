@@ -55,6 +55,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C47 | Offer optional [passkeys and a one-use backup code](16-nfl-leagues.md#manager-accounts) after signup. | Keep group signup to a display name. Link each account to one permanent spot. Moving access closes the old session. Recovery and revocation retire the previous credentials. |
 | C48 | Show the next pick, draft recap, lineup actions and [round summaries](16-nfl-leagues.md#following-a-season) to each manager. | Managers can trace their own players across teams and rounds. Queue promotion and suggested swaps require an explicit action. |
 | C49 | Separate public league history from score changes observed while watching. | Everyone can inspect published results. A browser cannot reconstruct a full play history from score snapshots. Keep private queue activity out of the timeline. |
+| C50 | Welcome invitees after a first successful claim with three skippable slides using the saved league rules. | Keep signup short, distinguish shared and team benches, and leave readiness to the manager. Suppress the automatic guide when the draft begins. Keep replay under the manager’s initial. |
 
 ## Private NFL pilot · December 15, 2026
 

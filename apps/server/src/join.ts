@@ -157,7 +157,8 @@ export function serveJoin(response: ServerResponse): void {
           });
           const result = await response.json();
           if (response.ok && !preview && result?.ok === true) {
-            location.replace('/' + query);
+            const welcome = response.headers.get('X-Howieszn-Welcome') === '1';
+            location.replace('/' + query + (welcome ? '#welcome' : ''));
             return;
           }
           button.disabled = false;

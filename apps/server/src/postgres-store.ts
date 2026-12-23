@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, getPublicView } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { accessSummary, addCorrectionDefault, commandHash, DEFAULT_LEAGUE_ID, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, verifyCommandRevision, VIEWER_ID } from './store.ts';
+import { accessSummary, addCorrectionDefault, commandHash, DEFAULT_LEAGUE_ID, hasMembership, invalidInvite, invalidSession, leagueExists, leagueSummary, managerAccessActive, newDemoLeague, publicSummary, receiptKey, requireGrant, requireManager, updateLobbyBracket, verifyCommandRevision, VIEWER_ID } from './store.ts';
 import type { AccessRow, LeagueEnvelope, LeagueSummaryRow, PublicEvent } from './store.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
@@ -247,18 +247,25 @@ export class PostgresLeagueStore {
   }
 
   async redeemInvite(inviteHash: string, sessionHash: string, expiresAt: number): Promise<string> {
+    return (await this.redeemInviteWithStatus(inviteHash, sessionHash, expiresAt)).managerId;
+  }
+
+  async redeemInviteWithStatus(inviteHash: string, sessionHash: string, expiresAt: number) {
     return this.write(async (client, state) => {
       const now = this.now();
       requireGrant(sessionHash, expiresAt, now);
-      const result = await client.query<{ manager_id: string }>(`UPDATE ${this.namespace}.manager_access
+      const result = await client.query<Omit<AccessRow, 'invite_expires_at'>>(`SELECT manager_id, claimed, session_expires_at
+        FROM ${this.namespace}.manager_access WHERE league_id = $1 AND invite_hash = $2 AND invite_expires_at > $3 FOR UPDATE`,
+        [this.leagueId, inviteHash, now]);
+      const row = result.rows[0];
+      if (!row) throw invalidInvite();
+      const managerId = row.manager_id;
+      requireManager(state, managerId);
+      await client.query(`UPDATE ${this.namespace}.manager_access
         SET claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL,
         passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, session_hash = $1, session_expires_at = $2
-        WHERE league_id = $3 AND invite_hash = $4 AND invite_expires_at > $5 RETURNING manager_id`,
-        [sessionHash, expiresAt, this.leagueId, inviteHash, now]);
-      if (!result.rows[0]) throw invalidInvite();
-      const managerId = result.rows[0].manager_id;
-      requireManager(state, managerId);
-      return managerId;
+        WHERE league_id = $3 AND manager_id = $4`, [sessionHash, expiresAt, this.leagueId, managerId]);
+      return { managerId, firstJoin: !hasMembership(state, managerId, row) };
     });
   }
 

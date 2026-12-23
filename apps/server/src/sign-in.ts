@@ -16,6 +16,7 @@ export const APP_PAGES = [
   { path: '/setup/timing', action: '/sign-in?next=setup/timing' },
   { path: '/matchups', action: '/sign-in?next=matchups' },
   { path: '/practice', action: '/sign-in?next=practice' },
+  { path: '/how-to-play', action: '/sign-in?next=how-to-play' },
   { path: '/setup', action: '/sign-in?next=setup' },
   { path: '/setup/rosters', action: '/sign-in?next=setup/rosters' },
   { path: '/setup/order', action: '/sign-in?next=setup/order' },

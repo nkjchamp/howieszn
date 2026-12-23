@@ -4,6 +4,16 @@
 
 The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. Use **Multiplayer rehearsal** to play a separate season with friends today. **Practice draft** is a solo draft against simulated opponents. The example league under **My leagues** uses sample data.
 
+## How to play
+
+A new manager who takes a spot before the draft sees a three-slide guide. **Skip** opens Home immediately. Swipe or use **Next** and **Back** to read it. On a keyboard, use the arrow keys and Escape. Tap your initial → [How to play](https://howieszn-preview.onrender.com/how-to-play) to see the current rules again.
+
+1. [Draft](../validation/how-to-play/draft.png) shows your team count, draft format, total picks and first pick. Pick #3 means the third pick overall, labeled 1.03 in the draft room.
+2. [Lineups](../validation/how-to-play/lineup.png) shows starters and initial bench spots. Only starters score. Check for byes and eliminated NFL teams each round.
+3. [Advancement](../validation/how-to-play/inherit.png) shows what you gain after a win. A shared manager bench stays with the losing manager. The winner takes the starters. With a separate bench per team, the winner takes the entire roster.
+
+**Enter league** opens Home. Joining saves your spot. Checking in for the draft is a separate action. The automatic guide closes when the commissioner starts the draft. Signing in again or recovering a spot takes you straight back to the league.
+
 ## Manager accounts
 
 1. Open the league invitation and join with your display name. Your spot is yours as soon as you join. A friend can still play without setting up a passkey.

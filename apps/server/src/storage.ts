@@ -50,6 +50,7 @@ export interface LeagueStorage {
   endCommissionerSession?(sessionHash: string): Awaitable<void>;
   issueInvite?(managerId: string, inviteHash: string, expiresAt: number, expectedClaimed?: boolean): Awaitable<void>;
   redeemInvite?(inviteHash: string, sessionHash: string, expiresAt: number): Awaitable<string>;
+  redeemInviteWithStatus?(inviteHash: string, sessionHash: string, expiresAt: number): Awaitable<{ managerId: string; firstJoin: boolean }>;
   groupMembership?(hash?: string): Awaitable<{ group: GroupInfo; access: ManagerAccess[] }>;
   groupInviteHash?(): Awaitable<string | null>;
   issueGroupInvite?(hash: string, expiresAt: number): Awaitable<void>;

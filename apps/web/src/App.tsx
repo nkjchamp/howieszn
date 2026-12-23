@@ -58,6 +58,11 @@ import type { Command, LeagueState, Matchup, Player, Position, Slot, Team } from
 
 import type { CommissionerView } from './commissionerModel';
 
+const HowToPlay = lazy(() => import('./HowToPlay').catch(() => ({
+  default: ({ close }: { close: () => void }) => <Modal title="How to play" onClose={close}>
+    <p className="modal-body">Reconnect and reload, then choose How to play from your profile.</p></Modal>,
+})));
+
 const ManagerAccount = lazy(() => import('./ManagerAccount').then(m => ({ default: m.ManagerAccount })).catch(() => ({
   default: ({ account }: { account: ReturnType<typeof useManagerAccount> }) => <Modal title="Manager account" onClose={() => account.show(false)}>
     <div className="modal-body">Reconnect and reload to manage your sign-in methods.</div>
@@ -169,6 +174,18 @@ export function App() {
   const openAccount = managerKey ? () => account.show(true) : undefined;
   const identity = viewer ? `${viewer.name} · ${commissioner ? 'Commissioner' : 'Manager'}` : '';
   const state = league.state;
+  const [guide, setGuide] = useState<'join' | 'replay' | null>(() =>
+    location.pathname === '/how-to-play' ? 'replay' : location.pathname === '/' && location.hash === '#welcome' ? 'join' : null);
+  // Consume the invitation marker once the league loads. Never cover a live
+  // pick with the automatic introduction, even if the draft starts mid-slide.
+  useEffect(() => {
+    if (!viewer || !guide) return;
+    if (location.pathname === '/how-to-play' || location.hash === '#welcome') {
+      history.replaceState(history.state, '', '/' + leagueQuery);
+    }
+    if (guide === 'join' && (commissioner || state?.phase !== 'setup')) setGuide(null);
+  }, [guide, state?.phase, viewer, commissioner]);
+  const showGuide = () => setGuide('replay');
   const writable = league.status === 'connected' && !league.pending && !league.uncertainCommand;
   const pendingCorrections = state?.matchups.filter(matchup => matchup.correction?.status === 'pending') ?? [];
   const changedCaptures = state?.matchups.filter(matchup => matchup.correction?.status === 'applied' && matchup.correction.requiresLineupReview) ?? [];
@@ -220,6 +237,8 @@ export function App() {
     </>}
   </main>;
   return <>
+  {viewer && state && (guide === 'replay' || (guide === 'join' && !commissioner && state.phase === 'setup')) &&
+    <Suspense fallback={null}><HowToPlay state={state} viewerId={viewer.id} welcome={guide === 'join'} close={() => setGuide(null)} /></Suspense>}
   {practicing && <Suspense fallback={<main className="loading-screen" role="status">Opening practice…</main>}><Practice key={practice.storageKey} storageKey={practice.storageKey}
     league={state} proposal={proposal}
     leagueOrder={practiceOrder({ teams: state.teams, managers: state.managers, order: state.draft.order }, league.viewerId)}
@@ -227,13 +246,13 @@ export function App() {
     onDraft={() => navigate('draft')}
     renderRoom={props => <DraftRoom {...props} practice rateRules={state.rules} rankScope={{ leagueId: state.id, viewerId: league.viewerId }} commissioner={false} serverOffsetMs={0} pending={false} writable />} /></Suspense>}
   {updates && <Suspense fallback={<main className="loading-screen" role="status">Opening the release log…</main>}>
-    <ReleaseLog storageKey={JSON.stringify([state.id, league.viewerId])} onGo={path => navigate(({
+    <ReleaseLog storageKey={JSON.stringify([state.id, league.viewerId])} onGo={path => path === '/how-to-play' ? showGuide() : navigate(({
     '/': 'home', '/setup/timing': 'setup/timing', '/draft': 'draft', '/teams': 'teams', '/matchups/scores': 'matchups/scores',
     '/practice': 'practice', '/matchups': 'matchups', '/setup': 'setup', '/setup/rosters': 'setup/rosters', '/setup/order': 'setup/order', '/setup/scoring': 'setup/scoring', '/updates': 'updates',
   } as const)[path])} /></Suspense>}
   <div hidden={practicing || updates}>
   <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
-    <LeagueNavigation openAccount={openAccount} openTools={() => setTool('tools')} navigate={navigate} view={view} commissioner={commissioner}
+    <LeagueNavigation showGuide={showGuide} openAccount={openAccount} openTools={() => setTool('tools')} navigate={navigate} view={view} commissioner={commissioner}
       name={viewer?.name} identity={identity} leagueName={state?.name} demo={state?.fixture} showRehearsal={state?.rehearsal ? () => setRehearsing(true) : undefined}
       status={league.status} pending={league.pending} signOut={canSignOut ? () => setLeaving(true) : undefined} />
     {state && !practicing && !updates && <TurnBanner state={state} viewerId={league.viewerId} serverOffsetMs={league.serverOffsetMs}

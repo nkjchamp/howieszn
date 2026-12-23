@@ -47,6 +47,8 @@ The web app loads font files locally. The production build collects the fonts, i
 
 ### Manager onboarding
 
+Show [How to play](../validation/how-to-play/draft.png) once after a first successful invitation claim in the lobby. Keep the three illustrated steps short enough to read on a phone. Use actual picks, lineup counts and inheritance rules. Keep **Skip** visible, show progress in text, support swipes and keyboard controls, and honor reduced motion. A manager can replay the guide from their profile. A live draft takes priority over the automatic welcome.
+
 Keep joining to a display name. Give returning managers a direct sign-in path even when a group link is full. The [manager account](../validation/manager-accounts/saved.png) opens under the manager’s initial and from Home until they save a method. Explain device replacement before sign-in and require confirmation before replacing saved credentials. Never include a backup code in a screenshot or test log.
 
 ### Draft and matchup interactions

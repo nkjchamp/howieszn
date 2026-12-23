@@ -136,6 +136,7 @@ test('practice links retain their destination through sign-in and serve the prot
   const invite = await post('/api/managers/invite', Cookie, { managerId: 'jordan' });
   const { token } = await invite.json() as { token: string };
   const joined = await post('/api/join', '', { token });
+  assert.equal(joined.headers.get('X-Howieszn-Welcome'), '1');
   const manager = { Cookie: joined.headers.get('set-cookie')!.split(';')[0] };
   assert.equal(await (await get('/practice', manager)).text(), appShell);
   assert.equal((await (await get('/api/league', manager)).json() as LeagueEnvelope).viewerId, 'jordan');
@@ -157,7 +158,7 @@ test('practice sign-in requires the preview origin and accepts only the fixed pr
   }
 });
 
-for (const path of ['/matchups/1/8', '/matchups/4/1', '/matchups/scores/3', '/draft', '/teams', '/matchups', '/matchups/scores', '/matchups/nfl', '/setup/timing', '/setup', '/setup/rosters', '/setup/order', '/setup/scoring', '/updates']) {
+for (const path of ['/matchups/1/8', '/matchups/4/1', '/matchups/scores/3', '/draft', '/teams', '/matchups', '/matchups/scores', '/matchups/nfl', '/setup/timing', '/setup', '/setup/rosters', '/setup/order', '/setup/scoring', '/updates', '/how-to-play']) {
   test(path + ' is protected and returns to the right page after sign-in', async t => {
     const { get, submit, password } = await fixture(t);
     const action = '/sign-in?next=' + path.slice(1);
@@ -174,6 +175,7 @@ for (const path of ['/matchups/1/8', '/matchups/4/1', '/matchups/scores/3', '/dr
     }
     const accepted = await submit(Origin, password, { action });
     assert.equal(accepted.status, 303);
+    assert.equal(accepted.headers.has('X-Howieszn-Welcome'), false);
     assert.equal(accepted.headers.get('location'), path);
     const Cookie = accepted.headers.get('set-cookie')!.split(';')[0];
     assert.equal(await (await get(path, { Cookie })).text(), appShell);

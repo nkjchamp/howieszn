@@ -127,18 +127,20 @@ export interface AccessRow {
   invite_expires_at: number | string | null;
   session_expires_at: number | string | null;
 }
+// Older revocations deleted the row, but a manager with draft history
+// (including private queues) still owns that spot. Demo actions can be simulated.
+export function hasMembership(state: LeagueState, id: string, row?: Pick<AccessRow, 'claimed' | 'session_expires_at'>) {
+  if (row?.claimed || row?.session_expires_at) return true;
+  return !state.fixture && (state.audit.some(event => event.actorId === id)
+    || state.teams.some(team => team.managerId === id && state.draft.queues[team.id]?.length));
+}
 export function accessSummary(state: LeagueState, rows: AccessRow[], now: number): ManagerAccess[] {
   function active(value: number | string | null | undefined) {
     return value != null && Number(value) > now ? Number(value) : null;
   }
   return eligibleManagers(state).map(({ id }) => {
     const row = rows.find(entry => entry.manager_id === id);
-    // Older revocations deleted the row, but a manager with draft history
-    // (including private queues) still owns that spot.
-    const membership = state.fixture ? {} : {
-      claimed: Boolean(row?.claimed || row?.session_expires_at || state.audit.some(event => event.actorId === id)
-        || state.teams.some(team => team.managerId === id && state.draft.queues[team.id]?.length)),
-    };
+    const membership = state.fixture ? {} : { claimed: hasMembership(state, id, row) };
     return { managerId: id, ...(row?.has_login && { hasLogin: true as const }), inviteExpiresAt: active(row?.invite_expires_at), sessionExpiresAt: active(row?.session_expires_at), ...membership };
   });
 }
@@ -297,17 +299,23 @@ export class LeagueStore {
     });
   }
   redeemInvite(inviteHash: string, sessionHash: string, expiresAt: number): string {
+    return this.redeemInviteWithStatus(inviteHash, sessionHash, expiresAt).managerId;
+  }
+  redeemInviteWithStatus(inviteHash: string, sessionHash: string, expiresAt: number) {
     return this.write(state => {
       const now = this.now();
       requireGrant(sessionHash, expiresAt, now);
-      const row = this.db.prepare(`UPDATE manager_access SET claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
-        session_hash = ?, session_expires_at = ? WHERE league_id = ? AND invite_hash = ? AND invite_expires_at > ?
-        RETURNING manager_id`).get(sessionHash, expiresAt, this.leagueId, inviteHash, now);
+      const row = this.db.prepare(`SELECT manager_id, claimed, session_expires_at FROM manager_access
+        WHERE league_id = ? AND invite_hash = ? AND invite_expires_at > ?`)
+        .get(this.leagueId, inviteHash, now) as unknown as Omit<AccessRow, 'invite_expires_at'> | undefined;
       if (!row) throw invalidInvite();
-      const managerId = row.manager_id as string;
+      const managerId = row.manager_id;
       requireManager(state, managerId);
-      return managerId;
+      this.db.prepare(`UPDATE manager_access SET claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
+        session_hash = ?, session_expires_at = ? WHERE league_id = ? AND manager_id = ?`)
+        .run(sessionHash, expiresAt, this.leagueId, managerId);
+      return { managerId, firstJoin: !hasMembership(state, managerId, row) };
     });
   }
   lookupAccount(key: AccountLookup): ManagerAccount | null {

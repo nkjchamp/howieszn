@@ -26,7 +26,8 @@ async function exercise(open: (now: () => number) => Promise<Store>, restoreV4: 
     const league = await legacy.createLeague(state);
     for (const id of ['jordan', 'sam', 'casey', 'morgan']) {
       await league.issueInvite(id, 'invite-' + id, end);
-      await league.redeemInvite('invite-' + id, 'session-' + id, id === 'sam' ? start + 1 : end);
+      const joined = await league.redeemInviteWithStatus('invite-' + id, 'session-' + id, id === 'sam' ? start + 1 : end);
+      assert.deepEqual(joined, { managerId: id, firstJoin: true });
     }
     await league.endSession('session-casey');
     await league.command({
@@ -86,7 +87,9 @@ async function exercise(open: (now: () => number) => Promise<Store>, restoreV4: 
       assert.equal((await b.redeemGroupInvite('group', 'Last', 'last', end)).managerId, 'riley');
       await assert.rejects(async () => a.redeemInvite('reservation', 'late', end), { code: 'INVALID_INVITE' });
       await a.issueInvite('cameron', 'recovery', end, true);
-      assert.equal(await b.redeemInvite('recovery', 'new-browser', end), 'cameron');
+      assert.deepEqual(await b.redeemInviteWithStatus('recovery', 'new-browser', end), { managerId: 'cameron', firstJoin: false });
+      await a.issueInvite('morgan', 'legacy', end, true);
+      assert.deepEqual(await b.redeemInviteWithStatus('legacy', 'legacy-browser', end), { managerId: 'morgan', firstJoin: false });
       time = end;
       assert.equal((await b.groupMembership()).group.claimedCount, 8);
       assert.equal(await a.groupInviteHash(), null);

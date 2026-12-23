@@ -1,0 +1,97 @@
+.modal.how-to-play {
+  --inset: clamp(18px, 5.8vw, 26px);
+  max-width: 446px;
+  border: 0;
+  max-height: 94dvh;
+}
+.how-to-play .modal-heading {
+  background: var(--forest);
+  color: white;
+  padding: 7px calc(var(--inset) - 10px) 0 var(--inset);
+  border: 0;
+}
+.how-to-play .modal-heading h2 {
+  font: 720 12px/1.3 var(--font);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--lime);
+}
+.how-to-play .icon-button {
+  background: transparent;
+  border: none;
+  height: 44px;
+  width: auto;
+  padding-inline: 10px;
+  font-size: 14px;
+  font-weight: 610;
+}
+.how-to-play .icon-button:hover { background: #ffffff16; }
+.how-to-play .icon-button:focus-visible { outline-color: var(--lime); outline-offset: -3px; }
+.guide-content { touch-action: pan-y pinch-zoom; }
+.guide-art {
+  overflow: hidden;
+  background:
+    linear-gradient(var(--forest), transparent 55%),
+    repeating-linear-gradient(115deg, transparent 0 69px, #c5eec512 69px 71px),
+    radial-gradient(ellipse at bottom, #117453, var(--forest) 90%);
+}
+.guide-art svg {
+  display: block;
+  height: min(23dvh, 42vw, 190px);
+  width: 100%;
+  font-family: var(--display);
+}
+.guide-page { padding: 21px var(--inset) 0; }
+.guide-page:focus { outline: none; }
+.guide-progress { display: flex; align-items: center; gap: 5px; color: var(--green); font-size: 12px; font-weight: 700; }
+.guide-progress span { margin-right: 5px; }
+.guide-progress i { width: 26px; height: 4px; border-radius: 4px; background: var(--line); }
+.guide-progress i[data-active="true"] { background: var(--green); }
+.guide-text { margin-block: 10px 18px; }
+.guide-text h3 { font: 750 clamp(30px, 8vw, 36px)/1.12 var(--display); letter-spacing: -.018em; }
+.guide-text p { margin-top: 10px; color: #435750; line-height: 1.5; font-size: 15px; min-height: 6em; }
+.guide-facts {
+  background: var(--soft);
+  color: var(--green);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 660;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.guide-facts svg { flex: none; }
+.guide-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 12px;
+  padding: 20px var(--inset) var(--inset);
+  background: white;
+}
+.guide-actions .button { min-height: 46px; font-size: 14px; }
+.guide-actions .primary { flex: 1; }
+@media (min-width: 450px) {
+  .guide-text p { font-size: 16px; }
+  .guide-facts { font-size: 13px; }
+}
+@media (max-height: 650px), (max-width: 360px) {
+  .modal.how-to-play { --inset: 16px; }
+  .guide-art svg { height: min(20dvh, 130px); }
+  .guide-page { padding-top: 14px; }
+  .guide-text { margin-block: 6px 12px; }
+  .guide-text p { font-size: 14px; margin-top: 6px; }
+  .guide-actions { padding-block: 14px; }
+  .guide-facts { padding: 10px 8px; gap: 6px; font-size: 11.5px; }
+}
+@media (max-height: 440px) {
+  .guide-art { display: none; }
+  .guide-text p { min-height: 4.5em; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-art svg, .guide-text { animation: guide-in .18s ease-out; }
+  @keyframes guide-in { from { transform: translateY(5px); opacity: .3; } }
+}

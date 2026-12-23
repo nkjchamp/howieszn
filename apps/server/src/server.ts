@@ -288,11 +288,12 @@ export function createServer(options: ServerOptions): ServerApplication {
           json(response, 200, { ...details, ...(room.rehearsal && { rehearsal: true }) });
           return;
         }
-        const { managerId, cookie, revision } = await access.join(body);
+        const { managerId, cookie, revision, firstJoin } = await access.join(body);
         endSessions(room, managerId);
         if (revision !== undefined) broadcast(room.id, revision);
         else refreshAccess(room);
         response.setHeader('Set-Cookie', cookie);
+        if (firstJoin) response.setHeader('X-Howieszn-Welcome', '1');
         json(response, 200, { ok: true });
         return;
       }
