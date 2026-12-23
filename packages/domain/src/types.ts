@@ -109,6 +109,8 @@ export interface LeagueState {
   byeTeams?: Record<string, string[]>;
   roundFirstKickoffAt?: Record<string, number>;
   fixture: boolean;
+  /** One live regular-season exhibition with the projected playoff draft pool. */
+  liveWeek?: 16;
   /** Independent multiplayer league with a commissioner-selected NFL snapshot and simulated playoffs. */
   rehearsal?: true;
   /** Managers who have reviewed their lineups for this rehearsal round. */
@@ -146,7 +148,7 @@ export type Command =
   | { type: 'fixture.draftRemaining' }
   | { type: 'lineup.set'; teamId: string; lineup: Partial<Record<Slot, string>> }
   | { type: 'nfl.refresh'; field?: NflField } // Only the server can supply the field.
-  | { type: 'nfl.sync'; games: Game[]; stats: StatFact[]; field?: NflField } // Internal server command only.
+  | { type: 'nfl.sync'; liveWeek?: 16; games: Game[]; stats: StatFact[]; field?: NflField } // Internal server command only.
   | { type: 'feed.game'; game: Game }
   | { type: 'feed.stats'; fact: StatFact }
   | { type: 'fixture.playRound' }

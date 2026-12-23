@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createScoreFeed } from '../src/nfl-feed.ts';
+import { fallbackField } from '../src/nfl-field.ts';
+import { nflService, type NflUpdate } from '../src/nfl-service.ts';
 
 const now = Date.parse('2026-02-10T00:00:00Z');
 // Compact ESPN-shaped records. Columns are intentionally shuffled and the
@@ -140,4 +142,150 @@ test('current regular week is isolated, updates running play, and ends when post
   assert.deepEqual((await feed.fetchWeek(2025, now + 30_000)).games[0].scores, [29, 16]);
   match.season.type = 3;
   assert.deepEqual(await feed.fetchWeek(2025, now + 60_000), { week: 0, games: [], stats: [] });
+});
+
+const week16Path = 'scoreboard?dates=2026&seasontype=2&week=16';
+const kickoff = Date.parse('2026-12-25T01:15Z');
+
+function rehearsalSlate() {
+  const teams = 'NE SEA HOU PHI GB CHI BUF DEN LAR WSH MIN TB ATL LAC MIA ARI NO NYJ CAR PIT CLE BAL TEN LV SF KC JAX DAL NYG DET CIN IND'.split(' ');
+  const season = { year: 2026, type: 2 }, week = { number: 16 };
+  const events = Array.from({ length: 16 }, (_, i) => {
+    const game = event(String(50 + i), 16, 'pre', 'Regular', 2);
+    game.competitions[0].competitors.forEach((c, j) => c.team.abbreviation = teams[2 * i + j]);
+    return { ...game, season, week, date: new Date(kickoff + i * 3600_000).toISOString() };
+  });
+  return { events, season, week };
+}
+
+test('live rehearsal stays on a complete Week 16 schedule after the default board advances', async () => {
+  let slate = rehearsalSlate();
+  const feed = createScoreFeed(async path => {
+    if (path === 'scoreboard') return { season: slate.season, week: { number: 17 }, events: [] };
+    assert.equal(path, week16Path);
+    return slate;
+  });
+  assert.equal((await feed.fetchWeek(2026, kickoff)).week, 17);
+  const pinned = await feed.fetchLiveWeek(2026, kickoff);
+  assert.equal(pinned.week, 16);
+  assert.equal(pinned.games.length, 16);
+  assert.equal(pinned.games[0].startsAt, kickoff);
+  assert.ok(pinned.games.every(g => g.round === 1 && g.status === 'scheduled'));
+  await assert.rejects(feed.fetchLiveWeek(2025, kickoff));
+  for (const corrupt of [
+    () => { slate.week = { number: 17 }; },
+    () => { slate.season = { year: 2026, type: 3 }; },
+    () => { slate.events.pop(); },
+    () => { slate.events[1].week = { number: 15 }; },
+    () => { slate.events[1].competitions[0].timeValid = false; },
+    () => { slate.events[1].competitions[0].competitors[0].team.abbreviation = 'NE'; },
+    () => { slate.events[1].competitions[0].competitors[0].team.abbreviation = 'BAD'; },
+    () => { slate.events[1].id = slate.events[1].competitions[0].id = slate.events[0].id; },
+  ]) {
+    slate = rehearsalSlate();
+    corrupt();
+    await assert.rejects(feed.fetchLiveWeek(2026, kickoff));
+  }
+});
+
+test('Week 16 coalesces simultaneous live look-ins, accepts ties and updates corrected boxes', async () => {
+  const slate = rehearsalSlate();
+  const game = slate.events[0];
+  const live = game.competitions[0];
+  live.status.type.state = 'in';
+  let reads = 0, yards = '90';
+  const feed = createScoreFeed(async path => {
+    if (path === 'scoreboard' || path === week16Path) return slate;
+    assert.equal(path, 'summary?event=50');
+    reads++;
+    const box = summary(game);
+    box.boxscore.players[0].statistics[0].athletes[0].stats[1] = yards;
+    return box;
+  });
+  const [look, first] = await Promise.all([feed.fetchWeek(2026, kickoff), feed.fetchLiveWeek(2026, kickoff)]);
+  assert.equal(reads, 1);
+  assert.deepEqual(look.stats, first.stats);
+  assert.equal(first.stats[0].stats.passingYards, 90);
+  yards = '95';
+  const next = await feed.fetchLiveWeek(2026, kickoff + 30_000);
+  assert.equal(next.stats[0].stats.passingYards, 95);
+  assert.equal(reads, 2);
+  live.status.type = { name: 'STATUS_FINAL', shortDetail: 'Final/OT', completed: true, state: 'post' };
+  live.competitors[0].score = live.competitors[1].score;
+  const tied = await feed.fetchLiveWeek(2026, kickoff + 31_000);
+  assert.equal(tied.games[0].winner, null);
+  assert.equal(tied.games[0].boxScoreComplete, true);
+  assert.equal(reads, 3);
+  yards = '93';
+  const correction = await feed.fetchLiveWeek(2026, kickoff + 632_000);
+  assert.equal(correction.stats[0].stats.passingYards, 93);
+  assert.equal(reads, 4);
+});
+
+test('a shared Week 16 poll wakes at kickoff, retains missing boxes and reports delayed updates independently', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: kickoff - 5_000 });
+  const slate = rehearsalSlate();
+  const game = slate.events[0];
+  const changes: NflUpdate[] = [];
+  let outage = false;
+  const feed = createScoreFeed(async path => {
+    if (path === week16Path) return slate;
+    if (path === 'summary?event=50' && !outage) return summary(game);
+    throw new Error('Summary unavailable');
+  });
+  const service = nflService({
+    fallbackField, fetchField: async () => fallbackField(),
+    fetchWeek: async () => ({ games: [], stats: [], week: 17 }),
+    fetchScores: async () => ({ games: [], stats: [] }),
+    fetchLiveWeek: feed.fetchLiveWeek,
+  }, Date.now, async update => { changes.push(update); });
+  t.after(() => service.close());
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+  service.start();
+  await flush();
+  assert.equal(service.week().week, 17);
+  assert.equal(service.liveWeek().feed.unavailable, false);
+  assert.equal(service.liveWeek().firstKickoffAt, kickoff);
+  assert.equal(service.liveWeek().stats.length, 0);
+  assert.deepEqual(changes.sort(), ['field', 'liveWeek', 'playoffs']);
+  changes.length = 0;
+  game.competitions[0].status.type.state = 'in';
+  t.mock.timers.tick(5_000);
+  await flush();
+  assert.deepEqual(changes, ['liveWeek']);
+  const live = service.liveWeek();
+  assert.equal(live.games[0].status, 'live');
+  assert.equal(live.stats.length, 10);
+  assert.equal(live.feed.lastSuccess, kickoff);
+
+  outage = true;
+  t.mock.timers.tick(30_000);
+  await flush();
+  assert.equal(service.liveWeek().games[0].boxScoreComplete, false);
+  assert.deepEqual(service.liveWeek().stats, live.stats);
+  assert.deepEqual(service.health().liveWeek, {
+    week: 16, games: 16, rows: 10, firstKickoffAt: kickoff,
+    lastAttempt: kickoff + 30_000, lastSuccess: kickoff, unavailable: true,
+  });
+  assert.equal(service.status().unavailable, false);
+  assert.equal(service.week().feed.unavailable, false);
+
+  outage = false;
+  t.mock.timers.tick(30_000);
+  await flush();
+  assert.equal(service.liveWeek().feed.unavailable, false);
+  assert.equal(service.liveWeek().stats.length, 10);
+  assert.equal(service.liveWeek().feed.lastSuccess, kickoff + 60_000);
+
+  // A changed event ID must not overwrite the game a manager drafted for.
+  game.id = game.competitions[0].id = '999';
+  t.mock.timers.tick(30_000);
+  await flush();
+  assert.equal(service.liveWeek().feed.unavailable, true);
+  assert.equal(service.liveWeek().games[0].id, 'espn-game-50');
+  assert.deepEqual(changes, ['liveWeek', 'liveWeek', 'liveWeek', 'liveWeek']);
+  await service.close();
+  t.mock.timers.tick(180_000);
+  await flush();
+  assert.equal(changes.length, 4);
 });

@@ -56,6 +56,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C48 | Show the next pick, draft recap, lineup actions and [round summaries](16-nfl-leagues.md#following-a-season) to each manager. | Managers can trace their own players across teams and rounds. Queue promotion and suggested swaps require an explicit action. |
 | C49 | Separate public league history from score changes observed while watching. | Everyone can inspect published results. A browser cannot reconstruct a full play history from score snapshots. Keep private queue activity out of the timeline. |
 | C50 | Welcome invitees after a first successful claim with three skippable slides using the saved league rules. | Keep signup short, distinguish shared and team benches, and leave readiness to the manager. Suppress the automatic guide when the draft begins. Keep replay under the manager’s initial. |
+| C51 | Offer a separate [Week 16 live rehearsal](16-nfl-leagues.md#week-16-live-rehearsal) with the projected playoff pool and league scoring. | Managers play eight matchups in one week. Total starting points rank managers. Ties stand and complete NFL results update automatically. The postseason bracket stays independent. |
 
 ## Private NFL pilot · December 15, 2026
 

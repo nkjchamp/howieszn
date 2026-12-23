@@ -19,7 +19,7 @@ export function DraftDepth({ state, viewerId, teamId, onPosition, onClose, turnD
   const depth = draftDepth(state, viewerId, selected);
   if (!depth) return null;
   const { team, teams, pooled, shared, openings, openStarters, capacity, reservesLeft, benchRound, rows } = depth;
-  const wildCard = state.nfl?.projected && !state.rehearsal ? 'Projected Wild Card' : 'Wild Card';
+  const opener = state.liveWeek ? 'Week 16' : state.nfl?.projected && !state.rehearsal ? 'Projected Wild Card' : 'Wild Card';
   return <Modal title="Position depth" className="draft-depth" onClose={onClose}>
     {turnDisplay}
     <div className="modal-body">
@@ -38,11 +38,11 @@ export function DraftDepth({ state, viewerId, teamId, onPosition, onClose, turnD
 
       <div className="depth-positions" data-nfl={!!state.nfl}>
         <div className="depth-header"><span>Position</span><span>Left</span>
-          {state.nfl && <span>{wildCard}</span>}<span>Fits</span>
+          {state.nfl && <span>{opener}</span>}<span>Fits</span>
         </div>
         {rows.map(({ position, left, games, fit }) => <button type="button" key={position}
           disabled={!left} onClick={() => onPosition(position)}
-          aria-label={`Show ${left} available ${position}${state.nfl ? ', ' + games + ' with a ' + wildCard + ' game' : ''}, ` +
+          aria-label={`Show ${left} available ${position}${state.nfl ? ', ' + games + ' with a ' + opener + ' game' : ''}, ` +
             (fit === 'Reserved' ? 'reserved for other teams' : fit ? 'fits ' + fit : 'no open slot')}>
           <PositionBadge position={position} />
           <strong>{left}</strong>
@@ -54,7 +54,7 @@ export function DraftDepth({ state, viewerId, teamId, onPosition, onClose, turnD
 
       <div className="depth-notes">
         <p>Choose a position to see who’s left.</p>
-        {state.nfl && <p>{wildCard} counts players left whose teams {state.nfl.projected && !state.rehearsal ? 'would play' : 'play'} in the first round.</p>}
+        {state.liveWeek ? <p>Week 16 counts players left with a scheduled game.</p> : state.nfl && <p>{opener} counts players left whose teams {state.nfl.projected && !state.rehearsal ? 'would play' : 'play'} in the first round.</p>}
         {!benchRound && <p>Fits shows one possible slot. Several positions can fill the same opening.</p>}
         {rows.some(row => row.fit === 'Reserved') && <p>Reserved players must stay available for other teams’ required starters.</p>}
       </div>

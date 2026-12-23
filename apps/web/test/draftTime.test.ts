@@ -70,3 +70,12 @@ test('calendar and copied details link directly to the signed-in room without in
   assert.ok(lines.includes('SUMMARY:Playoffs\\, January\\; Coast\\\\Coast ATTENDEE:fake' + '🏈'.repeat(30) + ' · Howieszn draft'));
   assert.doesNotMatch(raw, /secret|\nATTENDEE:/);
 });
+
+test('the live rehearsal uses the first Week 16 game as its exclusive draft deadline', () => {
+  const kickoff = Date.UTC(2026, 11, 25, 1, 15);
+  const before = kickoff - 60_000;
+  assert.equal(readDraftTime(draftFields(before), null, 0, kickoff, 16).at, before);
+  assert.match(readDraftTime(draftFields(kickoff), null, 0, kickoff, 16).issue!, /before the first Week 16 kickoff/);
+  assert.match(readDraftTime(draftFields(kickoff + 60_000), null, kickoff, kickoff, 16).issue!, /Week 16 game has started/);
+  assert.match(readDraftTime(draftFields(kickoff), null, 0, kickoff).issue!, /playoff kickoff/);
+});

@@ -4,6 +4,12 @@
 
 [Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 460 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
 
+### [Week 16 live rehearsal](16-nfl-leagues.md#week-16-live-rehearsal)
+
+The live rehearsal is available on web for the 2026 Week 16 slate. The December 23 feed check returned 16 scheduled games, 32 clubs and 246 draft options across 14 projected playoff teams. The [release checklist](https://howieszn-preview.onrender.com/updates) covers setup through the final standings.
+
+Four independent Chromium sessions on local HTTPS and PostgreSQL joined a group, blocked a fifth manager, checked in, drafted eight picks manually, completed 128 unique picks and saved four pool splits. Injected scoring updates reached all four sessions. The outage test retained the prior scores, the next update changed them and finals survived a reload. These tests use illustrative game states with the real schedule and player pool. A separate offline league scored all 16 completed ESPN Week 15 games from 425 provider lines and settled all eight matchups. Live provider latency remains to be checked during the games.
+
 ### [How to play](16-nfl-leagues.md#how-to-play)
 
 New invitees see [confirmation of the league they joined](../validation/how-to-play/joined.png) and a three-slide introduction to their draft, lineup and playoff bracket. The [guide](https://howieszn-preview.onrender.com/how-to-play) is also available from the profile menu. The [test log](https://howieszn-preview.onrender.com/updates) includes five checks and four example screens.

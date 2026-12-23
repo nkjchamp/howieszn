@@ -124,7 +124,7 @@ function NewRoster({ state, winner, captured }: { state: LeagueState; winner: Te
   </>;
 }
 
-export function SetupRound({ rules, managerCount, draftOrder }: { rules: LeagueRules; managerCount: ManagerCount; draftOrder: string[] }) {
+export function SetupRound({ liveWeek, rules, managerCount, draftOrder }: { liveWeek?: 16; rules: LeagueRules; managerCount: ManagerCount; draftOrder: string[] }) {
   const [side, setSide] = useState(0);
   const [roster, setRoster] = useState(false);
   const preview = useMemo(() => {
@@ -134,24 +134,28 @@ export function SetupRound({ rules, managerCount, draftOrder }: { rules: LeagueR
   if (!preview) return <p role="alert" className="inline-error">
     This example needs valid scoring values. Check Scoring &amp; Ties and try again.
   </p>;
-  const { state, teams, result, winner, captured } = preview;
-  const full = roster && !!winner;
+  const { state, teams, result, captured } = preview;
   const shared = rules.benchAllocation === 'manager';
   const tied = result.scores[0] === result.scores[1];
+  const winner = liveWeek && tied ? undefined : preview.winner;
+  const full = !liveWeek && roster && !!winner;
   return <div className="round-example">
     <div className="round-example-board">
-      <div className="round-example-caption">Wild Card · Sample matchup</div>
+      <div className="round-example-caption">{liveWeek ? 'Week 16' : 'Wild Card'} · Sample matchup</div>
       <div className="round-example-scores" role="group" aria-label="Select a starting lineup">
         {teams.map((team, index) => <button key={team.id} type="button"
           aria-pressed={!full && side === index} onClick={() => { setSide(index); setRoster(false); }}>
           <span>{team.name}{winner?.id === team.id && <BadgeCheck aria-label="Winner" role="img" size={16} />}</span>
           <strong>{points(result.scores[index])}</strong>
-          <small>{result.survivingStarters[index]} starters left</small>
+          {!liveWeek && <small>{result.survivingStarters[index]} starters left</small>}
         </button>)}
       </div>
     </div>
     <div className="round-example-outcome">
-      {winner ? <>
+      {liveWeek ? <div>
+        <h3>{winner ? winner.name + ' wins' : 'Tie game'}</h3>
+        <p>Six starters count toward each team’s score. The rehearsal ends after this matchup.</p>
+      </div> : winner ? <>
         <div>
           <h3>{winner.name} advances{tied && ' on surviving starters'}</h3>
           <p>{shared

@@ -45,3 +45,14 @@ test('rehearsals have fixed byes while real projections may change before the fi
   state.nfl.projected = false;
   assert.equal(openingAbsence(state, outside), 'Missed playoffs');
 });
+
+test('Week 16 split previews count top seeds and disregard subsequent playoff elimination', () => {
+  const state = createFixtureLeague();
+  state.liveWeek = 16;
+  state.nfl = { projected: false, asOf: 0, season: 2026, source: 'test',
+    teams: [{ code: 'BUF', name: 'Buffalo', conference: 'AFC', seed: 1 }] };
+  const [topSeed, outside] = state.players;
+  assert.deepEqual(openingSummary(state, [
+    { player: topSeed, slot: 'SFLEX' }, { player: { ...outside, inactive: true }, slot: 'TE' },
+  ]), { inPlay: 2, inactive: 1 });
+});

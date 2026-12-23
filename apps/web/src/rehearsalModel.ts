@@ -3,6 +3,7 @@ import { draftLayout, draftPickCount, nflAlive, SLOTS, type LeagueState } from '
 export const rounds = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
 
 export function rehearsalStage(state: LeagueState) {
+  if (state.liveWeek && state.phase === 'draft' && state.draft.status !== 'complete') return state.draft.status;
   if (!state.rehearsal) return null;
   if (state.phase === 'archived') return 'champion';
   if (state.draft.status !== 'complete') return state.draft.status;

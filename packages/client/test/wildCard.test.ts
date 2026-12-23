@@ -61,3 +61,20 @@ test('a multiplayer rehearsal locks the projection in its own league without cha
   assert.deepEqual(games.get('CIN'), { kind: 'game', home: false, opponent: 'DEN', projected: false });
   assert.equal(wildCardMatchups({ nfl, games: [], players: [] }).get('BUF')?.projected, true);
 });
+
+test('Week 16 uses the regular-season schedule for top seeds and clubs outside the draft pool', () => {
+  const east = scheduled('DAL', 'BUF');
+  const south = scheduled('PHI', 'JAX');
+  const games = [east, south, scheduled('DEN', 'CIN', 2)];
+  const players: Player[] = [{ id: 'p', name: 'Player', nflTeam: 'TEN', position: 'QB', rank: 1, fixture: false }];
+  for (const projected of [true, false]) {
+    const matches = wildCardMatchups({ nfl: field(projected), players, games, liveWeek: 16 });
+    assert.deepEqual(matches.get('BUF'), { kind: 'game', liveWeek: 16, opponent: 'DAL', home: true, projected: false, game: east });
+    assert.deepEqual(matches.get('PHI'), { kind: 'game', liveWeek: 16, opponent: 'JAX', home: false, projected: false, game: south });
+    assert.equal(matches.get('DAL')?.opponent, 'BUF');
+    for (const code of ['DEN', 'CIN', 'TEN']) {
+      assert.deepEqual(matches.get(code), { kind: 'unknown', liveWeek: 16, projected: false });
+    }
+    assert.ok([...matches.values()].every(m => m.kind !== 'bye' && m.kind !== 'out'));
+  }
+});

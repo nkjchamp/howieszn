@@ -19,7 +19,7 @@ export function localDraftTime(at: number) {
 
 // Preserve the original instant when editing other settings, including the
 // second occurrence of a local time when daylight saving ends.
-export function readDraftTime(fields: DraftFields, saved: number | null | undefined, now: number, cutoff: number | null) {
+export function readDraftTime(fields: DraftFields, saved: number | null | undefined, now: number, cutoff: number | null, liveWeek?: 16) {
   const { date, time } = fields;
   if (!date && !time) return { at: null };
   const previous = draftFields(saved);
@@ -33,9 +33,10 @@ export function readDraftTime(fields: DraftFields, saved: number | null | undefi
   const local = draftFields(at);
   if (local.date !== date || local.time !== time) return { at: null, issue: 'That time doesn’t exist in your time zone. Choose another time.' };
   if (at <= now) return { at: null, issue: 'Choose a future date and time.' };
+  const round = liveWeek ? 'Week 16' : 'playoff';
   if (cutoff !== null && at >= cutoff) return {
-    at: null, issue: cutoff <= now ? 'The first playoff game has started. Clear the draft time.'
-      : 'Choose a time before the first playoff kickoff on ' + localDraftTime(cutoff) + '.',
+    at: null, issue: cutoff <= now ? 'The first ' + round + ' game has started. Clear the draft time.'
+      : 'Choose a time before the first ' + round + ' kickoff on ' + localDraftTime(cutoff) + '.',
   };
   return { at };
 }

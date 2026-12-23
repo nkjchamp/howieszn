@@ -4,6 +4,24 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-23.4 · Week 16 live rehearsal
+
+Draft with friends from the projected NFL playoff field. Play eight head-to-head matchups using real Week 16 stats and your league’s scoring rules. Your postseason league stays separate.
+
+**Try it** Finish the draft and split any shared pools before Houston at Philadelphia on Thursday, Dec 24 at 8:15 p.m. ET. The lobby shows times in your time zone.
+- [ ] On Home, tap Create league and choose Week 16 live rehearsal. Check the manager count, draft order, bench and scoring. Save setup.
+- [ ] Open Invite managers and create a group link. Send it to your friends. Have everyone join and check that one more person sees League full.
+- [ ] In Draft, queue a player and tap I’m ready. Once everyone is ready, start the draft. Check that picks appear on another phone. Try Fast forward to finish a round or the draft.
+- [ ] Open Teams and review every lineup. Save your pool split if you drafted together. Swap a starter with an eligible reserve and check that only the starter scores.
+- [ ] During a game, open Matchups and compare Scores on two devices. Tap a matchup, expand a starter and check the points against the NFL tab. Reload and compare totals again.
+- [ ] After all 16 NFL games are final, open Standings. Compare your record and total points across all your teams. Ties stand.
+
+**Good to know** Any draft in progress finishes automatically at the first kickoff. Each player then locks at their own kickoff. Check First game in pool in the lobby to see when your league can start scoring. The screenshots use sample scores.
+
+[League home](https://howieszn-preview.onrender.com/) · [Draft room](https://howieszn-preview.onrender.com/draft) · [My teams](https://howieszn-preview.onrender.com/teams) · [League scores](https://howieszn-preview.onrender.com/matchups/scores)
+
+[Choose Week 16](../validation/week-16/create.png) · [Ready to draft](../validation/week-16/lobby.png) · [Sample scores](../validation/week-16/scores.png) · [Player breakdown](../validation/week-16/detail.png) · [Sample results](../validation/week-16/final.png)
+
 ## 2026-12-23.3 · Join first, then learn to play
 
 The first slide confirms “You joined” with the league name. Your spot is already saved. Finish the tutorial to open League home, or skip it and start playing.

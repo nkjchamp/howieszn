@@ -15,7 +15,7 @@ export function usesScoreFeed(state: LeagueState) {
 }
 
 export function regularSeasonLeagueId(state: LeagueState, round: number) {
-  if (!usesScoreFeed(state) || !state.nfl || round !== 1) return;
+  if (state.liveWeek || !usesScoreFeed(state) || !state.nfl || round !== 1) return;
   if (state.games.some(game => game.round === 1 && game.status !== 'scheduled')) return;
   return state.id;
 }
@@ -51,7 +51,7 @@ export interface PlayerLine {
 export function playerLines(state: LeagueState, round: number, week?: NflWeek): PlayerLine[] {
   // A regular-season look-in reuses league rules, but its games and facts
   // never mix with the real playoff schedule, byes, lineups or scores.
-  if (state.rehearsal) week = undefined;
+  if (state.rehearsal || state.liveWeek) week = undefined;
   const view = week ? { ...state, games: week.games, stats: week.stats, byeTeams: {}, nfl: undefined } : state;
   const scoringRound = week ? 1 : round;
   const alive = nflAlive(view, scoringRound - 1);

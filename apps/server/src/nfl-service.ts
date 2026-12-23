@@ -1,32 +1,46 @@
+import { checkWeek16 } from './nfl-box.ts';
 import type { Game, NflField, StatFact } from '@howieszn/domain';
 
 export interface Board { games: Game[]; stats: StatFact[]; partial?: boolean }
+type Week = Board & { week: number };
+export type NflUpdate = 'field' | 'playoffs' | 'liveWeek';
 export interface NflSource {
   fallbackField(): NflField;
   fetchField(season: number): Promise<NflField>;
   fetchScores(season: number, now: number): Promise<Board>;
-  fetchWeek(season: number, now: number): Promise<Board & { week: number }>;
+  fetchWeek(season: number, now: number): Promise<Week>;
+  fetchLiveWeek?(season: number, now: number): Promise<Week>;
 }
 interface FeedStatus { lastAttempt: number | null; lastSuccess: number | null; unavailable: boolean }
 const initial = (): FeedStatus => ({ lastAttempt: null, lastSuccess: null, unavailable: false });
 const minute = 60_000;
 function delay(board: Board, now: number) {
-  if (board.games.some(g => g.status === 'live' ||
-    (g.status === 'scheduled' && g.startsAt <= now + minute))) return 30_000;
-  const next = Math.min(...board.games.filter(g => g.status === 'scheduled').map(g => g.startsAt));
-  if (next - now < 60 * minute) return Math.min(5 * minute, next - now);
-  return 15 * minute;
+  const next = Math.min(...board.games.filter(g => g.status === 'scheduled').map(g => g.startsAt)) - now;
+  if (next <= 0) return 30_000;
+  if (next <= minute || board.games.some(g => g.status === 'live')) return Math.min(30_000, next);
+  return next < 60 * minute ? Math.min(5 * minute, next) : 15 * minute;
 }
 
-/** One upstream request cycle per feed for the entire private installation.
- * Regular season data is intentionally confined to the read-only week endpoint.
- * Only the playoff board can enter the durable scoring pipeline. */
-export function nflService(source: NflSource, now: () => number, publish: () => Promise<void>) {
+// A failed summary cannot clear points already earned. Don't mutate the
+// provider snapshot, which may be shared by multiple readers.
+function retainLines(previous: Week, data: Week): Week {
+  if (!data.partial || previous.week !== data.week) return data;
+  const missing = new Set(data.games.filter(g => g.boxScoreComplete === false).map(g => g.id));
+  const saved = previous.stats.filter(row => missing.has(row.gameId));
+  return { ...data, stats: [...data.stats.filter(row => !missing.has(row.gameId)), ...saved] };
+}
+
+/** One upstream cycle per feed. The moving regular-season view is read-only.
+ * A separately validated Week 16 board drives only live rehearsal rooms. */
+export function nflService(source: NflSource, now: () => number, publish: (update: NflUpdate) => Promise<void>) {
   let field = source.fallbackField();
   const season = field.season;
   const fieldStatus = initial(), playoffStatus = initial(), weekStatus = initial();
   let playoffs: Board = { games: [], stats: [] };
-  let week: Board & { week: number } = { week: 0, games: [], stats: [] };
+  let week: Week = { week: 0, games: [], stats: [] };
+  let exhibition: Week = { week: 16, games: [], stats: [] };
+  const liveStatus = initial();
+  const firstKickoffAt = () => exhibition.games.length ? Math.min(...exhibition.games.map(g => g.startsAt)) : null;
   let closed = false;
   const timers = new Set<NodeJS.Timeout>();
   let writer = Promise.resolve();
@@ -45,12 +59,12 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
     }).finally(() => { pendingField = undefined; });
     return pendingField;
   }
-  function trigger() {
+  function trigger(update: NflUpdate) {
     writer = writer.then(async () => {
-      if (!closed) await publish();
+      if (!closed) await publish(update);
     }).catch(() => console.error('NFL league updates will retry on the next poll.'));
   }
-  function poll<T extends Board | NflField>(status: FeedStatus, read: () => Promise<T>, apply: (data: T) => number, broadcast: boolean) {
+  function poll<T extends Board | NflField>(status: FeedStatus, read: () => Promise<T>, apply: (data: T) => number, broadcast?: NflUpdate) {
     async function run() {
       status.lastAttempt = now();
       let wait = minute;
@@ -64,9 +78,10 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
       } catch {
         // Keep the last complete snapshot across timeouts and malformed upstream replies.
         status.unavailable = true;
+        if (broadcast === 'liveWeek') wait = Math.min(minute, delay(exhibition, now()));
       }
       if (closed) return;
-      if (broadcast) trigger();
+      if (broadcast) trigger(broadcast);
       const timer = setTimeout(() => { timers.delete(timer); void run(); }, wait).unref();
       timers.add(timer);
     }
@@ -77,26 +92,31 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
       poll(fieldStatus, freshField, data => {
         field = data;
         return field.projected ? 60 * minute : 180 * minute;
-      }, true);
+      }, 'field');
       poll(playoffStatus, () => source.fetchScores(season, now()), data => {
         if (playoffs.games.length && !data.games.length) throw new Error('Missing postseason schedule');
         playoffs = data;
         return delay(data, now());
-      }, true);
+      }, 'playoffs');
       poll(weekStatus, () => source.fetchWeek(season, now()), data => {
-        if (data.partial && week.week === data.week) {
-          const missing = new Set(data.games.filter(g => g.boxScoreComplete === false).map(g => g.id));
-          data.stats.push(...week.stats.filter(row => missing.has(row.gameId)));
-        }
-        week = data;
+        week = retainLines(week, data);
         return delay(data, now());
-      }, false);
+      });
+      if (season === 2026) {
+        poll(liveStatus, () => source.fetchLiveWeek?.(season, now()) ?? source.fetchWeek(season, now()), data => {
+          if (data.week !== 16) throw new Error('Missing Week 16 schedule');
+          checkWeek16(data.games, exhibition.games);
+          exhibition = retainLines(exhibition, data);
+          return delay(data, now());
+        }, 'liveWeek');
+      }
     },
     field: () => field,
     freshField,
     playoffs: () => playoffs,
     status: () => ({ ...playoffStatus }),
     week: () => ({ ...week, feed: { ...weekStatus } }),
+    liveWeek: () => ({ ...exhibition, week: 16 as const, feed: { ...liveStatus }, firstKickoffAt: firstKickoffAt() }),
     health: () => ({
       season, field: {
         ...fieldStatus, asOf: field.asOf, projected: field.projected, teams: field.teams.length, players: field.players.length,
@@ -110,6 +130,7 @@ export function nflService(source: NflSource, now: () => number, publish: () => 
       },
       playoffs: { ...playoffStatus, games: playoffs.games.length },
       regular: { ...weekStatus, week: week.week, games: week.games.length, rows: week.stats.length },
+      liveWeek: { ...liveStatus, week: 16, firstKickoffAt: firstKickoffAt(), games: exhibition.games.length, rows: exhibition.stats.length },
     }),
     async close() {
       closed = true;

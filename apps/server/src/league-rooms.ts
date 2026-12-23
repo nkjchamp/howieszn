@@ -13,6 +13,7 @@ import { type CommandRequest, RequestError, validateCreation } from './validatio
 export interface Room {
   id: string;
   readonly rehearsal: boolean;
+  readonly liveWeek?: 16;
   store: LeagueStorage;
   clock: ReturnType<typeof createDraftClock>;
   checkIns: ReturnType<typeof createDraftCheckIns>;
@@ -25,9 +26,9 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
   broadcast: (id: string, revision: number) => void) {
   const rooms = new Map<string, Room>();
   const nfl = source && nflService(source, now, publish);
-  function register(id: string, store: LeagueStorage, rehearsal = false) {
+  function register(id: string, store: LeagueStorage, rehearsal = false, liveWeek?: 16): Room {
     const room = {
-      id, store, rehearsal, access: browserAccess(store, preview, secure, now, id), feedIssue: false,
+      id, store, rehearsal, liveWeek, access: browserAccess(store, preview, secure, now, id), feedIssue: false,
       clock: createDraftClock(store, now, revision => broadcast(id, revision)),
       checkIns: createDraftCheckIns(),
     };
@@ -37,11 +38,16 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
   const home = register(DEFAULT_LEAGUE_ID, root);
   function feed(room: Room) {
     if (!nfl || room === home || room.rehearsal) return {};
-    const status = nfl.status();
+    const status = room.liveWeek ? nfl.liveWeek().feed : nfl.status();
     return { feed: { ...status, unavailable: status.unavailable || room.feedIssue } };
   }
   function syncCommand(state: LeagueState) {
     const field = nfl!.field();
+    if (state.liveWeek) {
+      const { games, stats } = nfl!.liveWeek();
+      return { type: 'nfl.sync' as const, games, stats, liveWeek: state.liveWeek,
+        ...(state.phase === 'setup' && field.asOf >= (state.nfl?.asOf ?? 0) && { field }) };
+    }
     const { games, stats } = nfl!.playoffs();
     return { type: 'nfl.sync' as const, games, stats,
       ...(field.asOf >= (state.nfl?.asOf ?? 0) && { field }) };
@@ -65,9 +71,16 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     }
     throw new Error('League is busy');
   }
-  async function publish() {
+  async function publish(source: 'field' | 'liveWeek' | 'playoffs') {
     for (const room of rooms.values()) {
       if (room === home || room.rehearsal) continue;
+      if (source !== 'field' && (source === 'liveWeek') !== !!room.liveWeek) continue;
+      // A cold server may get its roster before its first verified week.
+      if (room.liveWeek && !nfl!.liveWeek().games.length) {
+        room.feedIssue = true;
+        broadcast(room.id, 0);
+        continue;
+      }
       try { await sync(room); }
       catch {
         room.feedIssue = true;
@@ -76,8 +89,20 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
       }
     }
   }
-  function checkSchedule(pendingStatus: 409 | 503 = 503) {
+  function weekWindow() {
+    const { week, games, feed, firstKickoffAt } = nfl!.liveWeek();
+    const closed = firstKickoffAt !== null && (firstKickoffAt <= now() || games.some(g => g.status !== 'scheduled'));
+    const available = !closed && firstKickoffAt !== null && games.length === 16 && feed.lastSuccess !== null && !feed.unavailable;
+    return { week, firstKickoffAt, closed, available };
+  }
+  function checkSchedule(pendingStatus: 409 | 503 = 503, liveWeek?: 16) {
     if (!nfl) return;
+    if (liveWeek) {
+      const window = weekWindow();
+      if (window.closed) throw new RequestError(409, 'SEASON_STARTED', 'Week 16 drafts closed at the first NFL kickoff.');
+      if (!window.available) throw new RequestError(pendingStatus, 'SCHEDULE_PENDING', 'Waiting for the complete Week 16 schedule. Try again shortly.');
+      return;
+    }
     // 2026 season Wild Card weekend opens January 16 in Eastern time.
     // A cold start or provider outage cannot reopen an already closed draft.
     const games = nfl.playoffs().games;
@@ -102,7 +127,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
         throw new RequestError(400, 'RULES_LOCKED', 'Refresh playoff teams before starting the draft.');
       }
       if (!room.rehearsal) {
-        checkSchedule(409);
+        checkSchedule(409, room.liveWeek);
         if (now() >= (draftScheduleCutoff(state) ?? Infinity)) {
           throw new RequestError(409, 'DRAFT_CLOSED', 'Playoff teams are locked after the first kickoff.');
         }
@@ -120,7 +145,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
         const store = await root.openLeague?.(id);
         if (!store) throw new Error('A saved league could not be opened.');
         const state = await store.load();
-        states.set(register(id, store, state.rehearsal), state);
+        states.set(register(id, store, state.rehearsal, state.liveWeek), state);
       }
       return () => {
         for (const [room, state] of states) room.clock.schedule(state);
@@ -141,18 +166,18 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     async list() {
       if (!nfl || !root.listLeagues) throw new RequestError(503, 'UNAVAILABLE', 'League creation is unavailable.');
       const { players, ...field } = nfl.field();
-      return { leagues: await root.listLeagues(), field, playerCount: players.length };
+      return { leagues: await root.listLeagues(), field, playerCount: players.length, liveWeek: weekWindow() };
     },
     async create(input: unknown) {
       if (!nfl || !root.createLeague) throw new RequestError(503, 'UNAVAILABLE', 'League creation is unavailable.');
       const options = validateCreation(input);
-      if (!options.rehearsal) checkSchedule();
+      if (!options.rehearsal) checkSchedule(503, options.liveWeek);
       const id = randomUUID();
       const state = createNflLeague({ ...options, id, field: nfl.field(), now: now() });
       // Rehearsals can request a new player pool before drafting. All scores,
       // kickoffs and eliminations belong to that room's simulated postseason.
       const seeded = state.rehearsal ? state : applyCommand(state, syncCommand(state), { actorId: VIEWER_ID, now: now() });
-      const room = register(id, await root.createLeague(seeded), seeded.rehearsal);
+      const room = register(id, await root.createLeague(seeded), seeded.rehearsal, seeded.liveWeek);
       room.clock.schedule(seeded);
       return { id };
     },

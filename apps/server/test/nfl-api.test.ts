@@ -8,6 +8,7 @@ import test, { type TestContext } from 'node:test';
 import { WebSocket } from 'ws';
 import { computeMatchup, scorePlayer, type Game, type NflField, type Player, type Position } from '@howieszn/domain';
 import { createServer } from '../src/server.ts';
+import { fallbackField } from '../src/nfl-field.ts';
 import type { NflSource, Board } from '../src/nfl-service.ts';
 import { DEFAULT_LEAGUE_ID, type LeagueEnvelope } from '../src/store.ts';
 
@@ -47,18 +48,19 @@ function cookie(response: Response) {
   return value.split(';')[0];
 }
 
-async function fixture(t: TestContext, clock = () => now) {
+async function fixture(t: TestContext, clock = () => now, initialField = field, fetchLiveWeek?: NflSource['fetchLiveWeek']) {
   const dir = await mkdtemp(join(tmpdir(), 'howieszn-nfl-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const staticDir = join(dir, 'web');
   await mkdir(staticDir);
   await writeFile(join(staticDir, 'index.html'), '<title>Protected app</title>');
   const username = 'preview', password = randomBytes(32).toString('base64url');
-  async function start(nextField: NflField = field) {
+  async function start(nextField: NflField = initialField) {
     let release!: (board: Board) => void;
     const nextScores = new Promise<Board>(resolve => { release = resolve; });
     const nfl: NflSource = {
-      fallbackField: () => field,
+      fallbackField: () => initialField,
+      fetchLiveWeek,
       fetchField: async () => nextField,
       fetchWeek: async () => week,
       fetchScores: () => nextScores,
@@ -937,4 +939,157 @@ test('passkey requests are single-use, origin-bound, time-limited and tied to th
   const moved = cookie(await f.redeem(id, await f.invite(admin, id)));
   assert.equal(await error(f.post(path, moved, { ...save, flow: a.flow })), 'PROMPT_EXPIRED');
   assert.deepEqual(await (await f.post(path, moved, { action: 'status' })).json(), { backup: false, passkey: false });
+});
+
+const firstKickoffAt = Date.UTC(2026, 11, 25, 1, 15);
+const exhibition = { ...registration, name: 'Holiday games', liveWeek: 16 };
+function week16Games(): Game[] {
+  const clubs = 'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WSH'.split(' ');
+  return Array.from({ length: 16 }, (_, i) => ({
+    id: 'week16-' + i, nflTeams: [clubs[i * 2], clubs[i * 2 + 1]], round: 1, sourceRevision: 1,
+    startsAt: firstKickoffAt + i * 60_000, status: 'scheduled', winner: null,
+  }));
+}
+
+test('only a verified 16-game slate opens Week 16 creation, independently of other leagues', async t => {
+  const f = await fixture(t, () => firstKickoffAt - 60_000, fallbackField(),
+    async () => ({ week: 16, games: week16Games().slice(1), stats: [] }));
+  const admin = await f.signIn();
+  const list = await (await f.get('/api/leagues', admin)).json() as { liveWeek: unknown };
+  assert.deepEqual(list.liveWeek, { week: 16, available: false, closed: false, firstKickoffAt: null });
+  const create = (options: object) => f.post('/api/leagues', admin, { ...exhibition, ...options });
+  for (const invalid of [{ liveWeek: 15 }, { liveWeek: '16' }, { rehearsal: true }, { games: week16Games() }]) {
+    assert.equal((await create(invalid)).status, 400);
+  }
+  const blocked = await create({});
+  assert.equal(blocked.status, 503);
+  assert.equal((await blocked.json() as { error: { code: string } }).error.code, 'SCHEDULE_PENDING');
+  await f.create(admin);
+  await f.create(admin, 'Practice', true);
+});
+
+test('Week 16 group members draft together and receive live score changes after a server restart', async t => {
+  const field = fallbackField();
+  const games = week16Games();
+  let time = firstKickoffAt - 60_000;
+  let provider = Promise.resolve<Board & { week: number }>({ week: 16, games, stats: [] });
+  const f = await fixture(t, () => time, field, () => provider);
+  const admin = await f.signIn();
+  const playoffs = await f.create(admin);
+  const practice = await f.create(admin, 'Practice', true);
+  const response = await f.post('/api/leagues', admin, exhibition);
+  assert.equal(response.status, 201);
+  const { id } = await response.json() as { id: string };
+  const suffix = query(id);
+  const list = await (await f.get('/api/leagues', admin)).json() as { leagues: { id: string; liveWeek?: number }[]; liveWeek: unknown };
+  assert.deepEqual(list.liveWeek, { week: 16, available: true, closed: false, firstKickoffAt });
+  assert.deepEqual(list.leagues.filter(league => league.liveWeek === 16).map(league => league.id), [id]);
+  const health = await (await f.get('/api/health' + suffix, admin)).json() as { mode: string; liveProvider: boolean };
+  assert.equal(health.mode, 'live-week');
+  assert.equal(health.liveProvider, true);
+  const { token } = await (await f.post('/api/managers/group' + suffix, admin, {})).json() as { token: string };
+  const preview = await f.post('/api/join/preview' + suffix, '', { token });
+  assert.deepEqual(await preview.json(), { name: exhibition.name, managerCount: 2, openCount: 1, liveWeek: 16 });
+  const join = (name: string) => f.post('/api/join' + suffix, '', { token, name });
+  const manager = cookie(await join('Zoe'));
+  assert.equal((await join('Extra')).status, 409);
+  const lobby = await f.read(manager);
+  assert.equal(lobby.state.liveWeek, 16);
+  assert.deepEqual(lobby.state.games, games);
+  assert.deepEqual(lobby.state.byeTeams?.[1], []);
+  assert.equal(lobby.feed?.unavailable, false);
+  assert.equal((await f.get('/api/nfl/week' + query(playoffs), manager)).status, 403);
+  const passer = field.players.find(p => p.position === 'QB')!;
+  const receiver = field.players.find(p => p.position === 'WR')!;
+  const finish = { type: 'rehearsal.draft', through: 'end' };
+  let revision = lobby.state.revision;
+  const send = (auth: string, command: unknown) => f.command(id, auth, revision, command);
+  for (const command of [
+    { type: 'nfl.sync', liveWeek: 16, games, stats: [] }, { type: 'rehearsal.play', stage: 'final' },
+    { type: 'rehearsal.settle' }, { type: 'rehearsal.ready', ready: true }, { type: 'round.advance' },
+  ]) assert.equal((await send(admin, command)).status, 400);
+  assert.equal((await send(manager, { type: 'draft.start' })).status, 403);
+  assert.equal((await send(admin, { type: 'draft.start' })).status, 200);
+  revision++;
+  assert.equal((await send(manager, finish)).status, 403);
+  for (const [auth, teamId, playerId, expectedPickIndex] of [
+    [admin, 'alex-1', passer.id, 0], [manager, 'jordan-1', receiver.id, 1],
+  ] as const) {
+    assert.equal((await send(auth, { type: 'draft.pick', teamId, playerId, expectedPickIndex })).status, 200);
+    revision++;
+  }
+  assert.equal((await send(admin, finish)).status, 200);
+  revision++;
+  const drafted = (await f.read(manager)).state;
+  assert.equal(drafted.phase, 'active');
+  assert.equal(drafted.draft.picks.length, 128);
+  assert.ok(Object.values(drafted.teams[0].lineup).includes(passer.id));
+  await f.close();
+
+  // Reconnect the manager while the new server is still waiting on its feed.
+  let publish!: (board: Board & { week: number }) => void;
+  provider = new Promise(resolve => { publish = resolve; });
+  time = firstKickoffAt + 20 * 60_000;
+  const restored = await f.start();
+  const { ws, snapshot } = await restored.connect(id, manager, revision);
+  assert.deepEqual(snapshot.state, drafted);
+  const update = nextFrame(ws);
+  const playing = games.map((game): Game => ({ ...game, sourceRevision: 2, status: 'live', scores: [14, 7] }));
+  const gameId = playing.find(game => game.nflTeams.includes(passer.nflTeam))!.id;
+  const line = { ...fact, gameId, playerId: passer.id, sourceRevision: 2 };
+  publish({ week: 16, games: playing, stats: [line] });
+  assert.deepEqual(await update, { type: 'changed', revision: ++revision });
+  ws.close();
+  const { state, feed } = await restored.read(manager);
+  assert.equal(feed?.lastSuccess, time);
+  assert.deepEqual(state.stats, [line]);
+  assert.deepEqual(computeMatchup(state, state.matchups[0].id).scores, [18, 0]);
+  const live = await (await restored.get('/api/nfl/week' + suffix, manager)).json() as Board;
+  assert.deepEqual(live.stats, [line]);
+  const regular = await (await restored.get('/api/nfl/week' + query(playoffs), admin)).json() as Board;
+  assert.deepEqual(regular.stats, week.stats);
+  for (const other of [playoffs, practice]) {
+    const { state } = await restored.read(admin, other);
+    assert.deepEqual(state.games, []);
+    assert.deepEqual(state.stats, []);
+  }
+  const closed = await (await restored.get('/api/leagues', admin)).json() as { liveWeek: unknown };
+  assert.deepEqual(closed.liveWeek, { week: 16, available: false, closed: true, firstKickoffAt });
+  assert.equal((await restored.post('/api/leagues', admin, exhibition)).status, 409);
+  assert.equal((await restored.command(id, admin, revision, { type: 'draft.reset' })).status, 409);
+  assert.equal((await restored.command(playoffs, admin, 0, { type: 'draft.start' })).status, 200);
+});
+
+test('Week 16 group signup closes at kickoff even in an idle lobby, preserving private links and recovery', async t => {
+  let time = firstKickoffAt - 60_000;
+  const f = await fixture(t, () => time, fallbackField(),
+    async () => ({ week: 16, games: week16Games(), stats: [] }));
+  const admin = await f.signIn();
+  const created = await f.post('/api/leagues', admin, { ...exhibition, managerNames: ['Alba', 'Noor', 'Jai', 'Paz'] });
+  const { id } = await created.json() as { id: string };
+  const suffix = query(id);
+  const privateLink = await f.invite(admin, id);
+  const group = '/api/managers/group' + suffix;
+  const { token } = await (await f.post(group, admin, {})).json() as { token: string };
+  const member = cookie(await f.post('/api/join' + suffix, '', { token, name: 'Zoe' }));
+  const backup = await f.post('/api/account' + suffix, member, { action: 'backup' });
+  const { code } = await backup.json() as { code: string };
+  const preview = '/api/join/preview' + suffix;
+  time = firstKickoffAt - 1;
+  assert.equal((await f.post(preview, '', { token })).status, 200);
+  time = firstKickoffAt;
+  for (const response of [
+    await f.post(preview, '', { token }),
+    await f.post('/api/join' + suffix, '', { token, name: 'Too late' }),
+    await f.post(group, admin, {}),
+    await f.post('/api/managers/group/show' + suffix, admin, {}),
+  ]) {
+    assert.equal(response.status, 409);
+    assert.equal((await response.json() as { error: { code: string } }).error.code, 'GROUP_CLOSED');
+  }
+  const status = await (await f.get('/api/managers' + suffix, admin)).json() as { group: { closed: boolean; openCount: number } };
+  assert.equal(status.group.closed, true);
+  assert.equal(status.group.openCount, 0);
+  assert.equal((await f.redeem(id, privateLink)).status, 200);
+  assert.equal((await f.post('/api/return', '', { action: 'recover', code })).status, 200);
 });

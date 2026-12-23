@@ -214,7 +214,7 @@ export function canArrangePool(state: LeagueState, managerId: string, now: numbe
  * empty or double-owned slots may be visible to a second client. */
 export function assignPool(state: LeagueState, managerId: string, now: number, rosters: Record<string, string[]>) {
   check(canArrangePool(state, managerId, now), 'ASSIGNMENT_LOCKED',
-    'Arrange teams after the pool draft and before the first playoff kickoff.');
+    'Arrange teams after the pool draft and before the first kickoff.');
   const teams = state.teams.filter(t => t.managerId === managerId);
   check(rosters && typeof rosters === 'object' && !Array.isArray(rosters), 'INVALID_ROSTER', 'Provide your team rosters.');
   check(Object.keys(rosters).every(id => teams.some(t => t.id === id)), 'FORBIDDEN', 'Only arrange teams you own.');

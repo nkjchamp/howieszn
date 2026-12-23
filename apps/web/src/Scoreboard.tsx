@@ -38,6 +38,7 @@ function roundNote(state: LeagueState, round: number, games: BracketGame[], dela
     ? 'Waiting for ' + matchLabel(round - 1) + ' results'
     : 'Waiting for the commissioner to open ' + matchLabel(round);
   if (state.draft.status !== 'complete') return state.rehearsal ? 'Simulation starts after the draft' : 'Scoring starts at kickoff';
+  if (state.liveWeek && games.every(game => game.matchup?.status === 'settled')) return 'Week 16 final';
   if (games.every(game => game.winnerId)) {
     if (state.rehearsal) return state.phase === 'archived' && round === 4 ? 'Rehearsal complete' : 'Simulated scores · Settled';
     return games.some(game => game.matchup?.status === 'review') ? 'Published scores · Under review'
@@ -65,21 +66,21 @@ export function ScoreGame({ game: original, state, viewerId, codes, open, inProg
     ? { ...original, teams: [right, left], scores: original.scores && [original.scores[1], original.scores[0]] }
     : original;
   const key = game.round + '-' + game.number;
-  const status = scoreStatus(game, state.rehearsal);
+  const status = scoreStatus(game, state.rehearsal, state.liveWeek);
   const sides = game.teams.map((team, i) => {
     if (!team) return { team, name: sourceLabel(game, i) };
     const { live, scheduled } = inProgress && !game.winnerId ? startersLeft(state, team, game.round) : { live: 0, scheduled: 0 };
     const progress = [live ? live + ' live' : '', scheduled ? scheduled + ' to play' : ''].filter(Boolean).join(' · ');
     return { team, name: home ? team.name : teamMarker(team).name, progress };
   });
-  const lead = game.scores && !game.winnerId && !home
+  const lead = game.scores && !game.winnerId && game.matchup?.status !== 'settled' && !home
     ? margin(game.scores, game.teams.map(team => codes.get(team!.id)!)) : null;
   const details = sides.map(side => side.progress && side.name + ', ' + side.progress).filter(Boolean);
   return <button type="button" className="sb-game" data-score-game={home ? undefined : key} data-home-game={home ? key : undefined}
-    aria-label={[...(state.rehearsal ? ['Simulated scores'] : []), gameLabel(game, viewerId), ...(status === 'Under review' ? [] : [status]), ...details, ...(lead ? [lead] : [])].join('. ')}
+    aria-label={[...(state.rehearsal ? ['Simulated scores'] : []), state.liveWeek ? 'Week 16 matchup ' + game.number + ', ' + sides.map((side, i) => side.name + ' ' + (game.scores?.[i].toFixed(2) ?? '')).join(' vs ') : gameLabel(game, viewerId), ...(status === 'Under review' ? [] : [status]), ...details, ...(lead ? [lead] : [])].join('. ')}
     onClick={() => open({ round: game.round, number: game.number })}>
     <span className="sb-label">
-      <span>{home ? gameTitle(game) : game.round === 4 ? 'Championship' : 'Matchup ' + game.number}</span>
+      <span>{home && !state.liveWeek ? gameTitle(game) : game.round === 4 ? 'Championship' : 'Matchup ' + game.number}</span>
       <b data-state={game.matchup?.status}>{status}</b>
       <ChevronRight aria-hidden size={15} />
     </span>
@@ -105,13 +106,13 @@ function Standings({ state, rounds, viewerId, codes }: Pick<Props, 'state' | 'vi
   return <>
     <table className="sb-table">
       <caption className={!state.rehearsal && state.round === 1 && !provisional ? 'sr-only' : undefined}>
-        All rounds{state.rehearsal && ' · Simulated scores'}{provisional && ' · Points include provisional scores'}
+        {state.liveWeek ? 'Week 16' : 'All rounds'}{state.rehearsal && ' · Simulated scores'}{provisional && ' · Points include provisional scores'}
       </caption>
       <thead><tr>
         <th scope="col" aria-label="Rank">#</th>
         <th scope="col">Manager</th>
-        <th scope="col" aria-label="Teams still alive">Alive</th>
-        <th scope="col" aria-label="Wins and losses">W–L</th>
+        {!state.liveWeek && <th scope="col" aria-label="Teams still alive">Alive</th>}
+        <th scope="col" aria-label={state.liveWeek ? 'Wins, losses and ties' : 'Wins and losses'}>{state.liveWeek ? 'W–L–T' : 'W–L'}</th>
         <th scope="col">Points</th>
       </tr></thead>
       <tbody>{standings.map(row => {
@@ -125,16 +126,17 @@ function Standings({ state, rounds, viewerId, codes }: Pick<Props, 'state' | 'vi
             {row.name}{initials && ' (' + initials + ')'}{mine && <em> · You</em>}
             <small>{row.stage > 4 && <Trophy aria-hidden size={12} />}{row.reached}</small>
           </th>
-          <td>{row.alive}</td>
-          <td>{row.wins}–{row.losses}</td>
+          {!state.liveWeek && <td>{row.alive}</td>}
+          <td>{row.wins}–{row.losses}{state.liveWeek && '–' + row.ties}</td>
           <td>{row.points?.toFixed(2) ?? '—'}</td>
         </tr>;
       })}</tbody>
     </table>
     <details className="sb-rules">
       <summary>How standings work</summary>
+      {state.liveWeek ? <p>Managers rank by total points from all their starters this week. Equal totals share a rank. Wins, losses and ties appear when all 16 NFL box scores are final.</p> : <>
       <p>Managers rank by furthest round reached, then teams still alive, wins and total points across all teams and rounds. Exact ties share a rank.</p>
-      <p>Only starters score. Wins and losses count once published. If two of your teams meet, you earn one win and one loss. The bracket decides the champion.</p>
+      <p>Only starters score. Wins and losses count once published. If two of your teams meet, you earn one win and one loss. The bracket decides the champion.</p></>}
     </details>
   </>;
 }
@@ -148,7 +150,7 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, change
   const [now, setNow] = useState(Date.now);
   const standings = useRef<HTMLSpanElement>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const round = selected !== undefined && rounds[selected - 1] ? selected : state.round;
+  const round = state.liveWeek ? 1 : selected !== undefined && rounds[selected - 1] ? selected : state.round;
   const games = rounds[round - 1];
   const owned = games.filter(game => game.teams.some(team => team?.managerId === viewerId));
   const shown = mine ? owned : games;
@@ -167,7 +169,7 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, change
     <Panel className="sb-scores">
       <h2 className="sr-only">Fantasy scores</h2>
       <div className="sb-controls" ref={controls} tabIndex={-1} role="group" aria-label="Score filters">
-        <label>
+        {state.liveWeek ? <h2>Week 16</h2> : <label>
           <select value={round} aria-label="Fantasy round" onChange={event => {
             const value = Number(event.target.value);
             if (onRoundChange) onRoundChange(value);
@@ -176,7 +178,7 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, change
             {rounds.map((_, i) => <option key={i} value={i + 1}>{matchLabel(i + 1)}</option>)}
           </select>
           <ChevronDown aria-hidden size={17} />
-        </label>
+        </label>}
         <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)}>
           {mine && <Check aria-hidden size={15} />}My games · {owned.length}
         </button>
@@ -188,6 +190,10 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, change
           Standings <ArrowDown aria-hidden size={15} />
         </Button>
       </div>
+      {state.liveWeek && <div className="week-feed">
+        <span>ESPN · {state.games.filter(g => g.status === 'final').length} of {state.games.length} final</span>
+        <span>{feed?.lastSuccess == null ? 'Waiting for updates' : 'Last checked ' + new Date(feed.lastSuccess).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>
+      </div>}
       <ScoreChanges changes={changes.filter(change => shown.some(game => game.matchup?.id === change.matchId))} open={open} />
       <div className="sb-list">
         {shown.map(game => <ScoreGame key={game.number} game={game} state={state} viewerId={viewerId}

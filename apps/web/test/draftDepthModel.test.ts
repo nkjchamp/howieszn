@@ -96,3 +96,15 @@ test('reserve counts follow the actual destination in team, shared and pooled dr
     assert.equal(draftDepth(state, target.managerId, sibling.id)?.reservesLeft, mode === 'team' ? 2 : 7);
   }
 });
+
+test('Week 16 counts the full scheduled pool with no postseason byes', () => {
+  const state = nflLeague();
+  state.liveWeek = 16;
+  state.games = state.nfl!.teams.map(({ code }, index) => ({
+    id: 'week16-' + index, startsAt: 10, status: 'scheduled', winner: null, round: 1, sourceRevision: 1,
+    nflTeams: [code, 'outside-' + index],
+  }));
+  const depth = draftDepth(state, 'alex', 'alex-1')!;
+  assert.equal(depth.rows.find(row => row.position === 'DEF')?.games, 14);
+  assert.ok(depth.rows.every(row => row.left === row.games));
+});

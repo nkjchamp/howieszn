@@ -72,7 +72,7 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
     })();
     return () => { ignore = true; clearTimeout(timeout); controller.abort(); };
   }, [open, closed, allReady, state.id, state.managers]);
-  if (closed) return <p className="field-warning" role="status">The first playoff game has started. Drafting is closed.</p>;
+  if (closed) return <p className="field-warning" role="status">The first {state.liveWeek ? 'Week 16' : 'playoff'} game has started. Drafting is closed.</p>;
   const missing = status && (status.waiting.length > 0 || status.signedOut.length > 0);
   const waiting = draftReady && state.managers.filter(manager => !draftReady.includes(manager.id));
   const unchecked = waiting?.filter(m => !status?.waiting.includes(m.name) && !status?.signedOut.includes(m.name));
@@ -99,15 +99,13 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
         <p><strong>{first?.name}</strong> picks first. {state.draft.clock
           ? 'After ' + state.draft.clock.seconds + ' seconds, autopick uses the ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
           : 'There’s no timer. You can make an automatic pick for an absent manager.'}</p>
-        {pooled && state.managers.length < 16 && <p>We’ll suggest a split for each manager’s pool. Managers can move players between teams until {state.rehearsal ? 'you start the Wild Card games' : 'the first playoff kickoff'}.</p>}
-        {state.rehearsal ? <>
-          <p>Starting closes group signups and locks the rules, seats, Wild Card matchups and {state.players.length} draft options.</p>
-          <p>You can use autopick to finish a round or the entire draft. You start each round of simulated playoff games.</p>
-        </> : <>
-          <p>Starting closes group signups and locks the rules, seats, Wild Card matchups and {state.players.length} draft options. {field.projected &&
-            'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
-          <p>At the first playoff kickoff{state.roundFirstKickoffAt?.['1'] ? ' on ' + new Date(state.roundFirstKickoffAt['1']).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}, any remaining picks use queues and draft rank, even if paused.</p>
-        </>}
+        {pooled && state.managers.length < 16 && <p>We’ll suggest a split for each manager’s pool. Managers can move players between teams until {state.liveWeek ? 'the first Week 16 kickoff' : state.rehearsal ? 'you start the Wild Card games' : 'the first playoff kickoff'}.</p>}
+        <p>Starting closes group signups and locks the rules, seats, {state.liveWeek ? 'Week 16' : 'Wild Card'} matchups and {state.players.length} draft options. {field.projected && !state.rehearsal && !state.liveWeek &&
+          'The field is still projected. Players whose NFL teams miss the playoffs will score zero.'}</p>
+        {state.liveWeek && <p>All 14 clubs in the draft pool play in Week 16. Live stats decide eight matchups. Ties stand.</p>}
+        {state.rehearsal ?
+          <p>You can use autopick to finish a round or the entire draft. You start each round of simulated playoff games.</p> :
+          <p>At the first {state.liveWeek ? 'Week 16' : 'playoff'} kickoff{cutoff ? ' on ' + localDraftTime(cutoff) : ''}, any remaining picks use queues and draft rank, even if paused.</p>}
         {allReady ? null : status === undefined ? <p role="status">Checking invitations…</p> :
           status === null ? <p role="alert">Couldn’t check who has joined. Confirm with your friends before starting.</p> :
           missing ? <div className="callout">

@@ -85,6 +85,24 @@ export function schedule(board: Board, season: number, week: number, postseason:
   return games;
 }
 
+// The Week 16 rehearsal needs every club's kickoff to lock starters safely.
+// Don't accept a rollover, an omitted game, or a replacement event ID that
+// would disconnect an existing box score from its saved fantasy players.
+const clubs = new Set('ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WSH'.split(' '));
+
+export function checkWeek16(games: Game[], previous: Game[] = []) {
+  const teams = games.flatMap(g => g.nflTeams);
+  verify(games.length === 16 && new Set(games.map(g => g.id)).size === 16
+    && teams.length === 32 && new Set(teams).size === 32 && teams.every(code => clubs.has(code)));
+  for (const game of games) {
+    verify(game.id && game.round === 1 && game.nflTeams.length === 2 && Number.isFinite(game.startsAt));
+    if (previous.length) {
+      const prior = previous.find(g => g.id === game.id);
+      verify(prior && prior.nflTeams.every((code, i) => game.nflTeams[i] === code));
+    }
+  }
+}
+
 // Bind by the provider's keys, not column offsets. Game-level passing yards
 // are net of sacks. The individual passing lines are the fantasy inputs.
 const columns: Record<string, StatKey[]> = {

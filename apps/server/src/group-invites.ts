@@ -24,7 +24,10 @@ export function groupStatus(state: LeagueState, access: ManagerAccess[], invite:
     throw new RequestError(410, 'INVALID_INVITE', 'This group link has expired or been replaced. Ask for a new link.');
   }
   if (state.fixture || !state.nfl) throw new RequestError(409, 'GROUP_CLOSED', 'Group links are available for NFL leagues.');
-  const closed = state.phase !== 'setup' || state.draft.status !== 'lobby';
+  // A Week 16 lobby can miss kickoff without starting a draft. Check
+  // inside the signup lock even if the friend opened the link beforehand.
+  const cutoff = draftScheduleCutoff(state) ?? Infinity;
+  const closed = state.phase !== 'setup' || state.draft.status !== 'lobby' || (state.liveWeek === 16 && now >= cutoff);
   const info: GroupInfo = {
     name: state.name, managerCount: state.managers.length, closed,
     claimedCount: 1 + access.filter(row => row.claimed).length,
@@ -34,13 +37,13 @@ export function groupStatus(state: LeagueState, access: ManagerAccess[], invite:
   if (hash !== undefined) {
     requireOpening(info);
     const at = state.rules.draftAt;
-    if (at && at > now && at < (draftScheduleCutoff(state) ?? Infinity)) info.draftAt = at;
+    if (at && at > now && at < cutoff) info.draftAt = at;
   }
   return info;
 }
 
 export function requireOpening(info: GroupInfo) {
-  if (info.closed) throw new RequestError(409, 'GROUP_CLOSED', 'The draft has started and group signup has closed.');
+  if (info.closed) throw new RequestError(409, 'GROUP_CLOSED', 'Group signup has closed for this league.');
   if (!info.openCount) {
     const reserved = info.claimedCount < info.managerCount;
     throw new RequestError(409, 'LEAGUE_FULL', reserved ? 'All remaining spots are reserved.' : 'All manager spots are taken.', { reserved });

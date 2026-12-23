@@ -57,12 +57,13 @@ export interface LeagueSummaryRow {
   phase: LeagueState['phase'];
   fixture: number | boolean;
   rehearsal: number | boolean | null;
+  live_week: number | null;
   season: number | null;
 }
 
 export function leagueSummary(row: LeagueSummaryRow): LeagueSummary {
   const { id, name, phase, fixture, rehearsal, season } = row;
-  return { id, name, phase, fixture: Boolean(fixture), ...(rehearsal && { rehearsal: true }), ...(season == null ? {} : { season }) };
+  return { id, name, phase, fixture: Boolean(fixture), ...(rehearsal && { rehearsal: true }), ...(row.live_week === 16 && { liveWeek: 16 }), ...(season == null ? {} : { season }) };
 }
 
 export function leagueExists(): RequestError {
@@ -75,7 +76,7 @@ export function updateLobbyBracket(state: LeagueState, now: number): PublicEvent
   if (!upgradeLobbyBracket(state)) return null;
   const revision = ++state.revision;
   const type = 'bracket.updated';
-  const event = { revision, type, at: now, summary: publicSummary(type) };
+  const event = { revision, type, at: now, summary: publicSummary(type, state.rules.draftDestination, state.liveWeek) };
   state.audit.push({ ...event, id: state.id + '-event-' + revision, actorId: 'system' });
   return event;
 }
@@ -238,7 +239,7 @@ export class LeagueStore {
   listLeagues(): LeagueSummary[] {
     const rows = this.db.prepare(`SELECT id, json_extract(state_json, '$.name') AS name,
       json_extract(state_json, '$.fixture') AS fixture, json_extract(state_json, '$.phase') AS phase,
-      json_extract(state_json, '$.rehearsal') AS rehearsal,
+      json_extract(state_json, '$.rehearsal') AS rehearsal, json_extract(state_json, '$.liveWeek') AS live_week,
       json_extract(state_json, '$.nfl.season') AS season FROM leagues ORDER BY fixture, name, id`).all();
     return (rows as unknown as LeagueSummaryRow[]).map(leagueSummary);
   }
@@ -428,7 +429,7 @@ export class LeagueStore {
       .run(state.revision, JSON.stringify(state), this.leagueId, state.revision - 1);
     if (update.changes !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
     this.db.prepare('INSERT INTO events (league_id, revision, type, summary, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination), now);
+      .run(this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination, state.liveWeek), now);
   }
   hasReceipt(actorId: string, commandId: string) {
     return !!this.db.prepare('SELECT 1 FROM command_receipts WHERE league_id = ? AND command_id = ?')
@@ -487,17 +488,18 @@ export function addCorrectionDefault(state: LeagueState): boolean {
   return true;
 }
 
-export function publicSummary(type: string, destination?: LeagueState['rules']['draftDestination']): string {
+export function publicSummary(type: string, destination?: LeagueState['rules']['draftDestination'], liveWeek?: 16): string {
+  const opening = liveWeek ? 'Week 16' : 'Wild Card';
   const summaries: Record<string, string> = {
     'manager.join': 'A manager joined the league.',
-    'bracket.updated': 'Wild Card matchups updated so each manager faces more opponents.',
-    'bracket.set': 'The commissioner updated the Wild Card matchups.',
+    'bracket.updated': opening + ' matchups updated so each manager faces more opponents.',
+    'bracket.set': 'The commissioner updated the ' + opening + ' matchups.',
     'league.configure': 'League setup saved.', 'league.rename': 'League name updated.', 'rules.update': 'League rules updated.',
     'draft.start': 'Draft started.', 'draft.pick': 'Draft pick confirmed.', 'draft.undo': 'Latest draft pick undone.',
     'draft.queue': destination === 'pool' ? 'A private draft pool queue was updated.' : 'A private team queue was updated.',
     'draft.assign': 'A manager assigned drafted players to their teams.',
     'draft.clock': 'Pick clock updated.', 'draft.expire': 'Time expired. The server resolved the pick.',
-    'draft.close': 'Remaining picks completed at playoff kickoff.',
+    'draft.close': liveWeek ? 'Remaining picks completed at Week 16 kickoff.' : 'Remaining picks completed at playoff kickoff.',
     'draft.reset': 'The commissioner reset the draft and reopened the lobby.',
     'draft.pause': 'Draft paused.', 'draft.resume': 'Draft resumed.', 'draft.autopick': 'Draft autopick confirmed.',
     'fixture.draftRemaining': 'Remaining fixture picks simulated.', 'lineup.set': 'Team lineup updated.',

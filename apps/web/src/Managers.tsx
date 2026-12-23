@@ -44,8 +44,8 @@ async function request<T>(change?: Change): Promise<T> {
   return result;
 }
 
-function ShareLink({ name, invite, dismiss, draftAt, rehearsal }: {
-  name: string; invite: Invite; dismiss: () => void; draftAt?: number | null; rehearsal?: boolean;
+function ShareLink({ name, invite, dismiss, draftAt, rehearsal, liveWeek }: {
+  name: string; invite: Invite; dismiss: () => void; draftAt?: number | null; rehearsal?: boolean; liveWeek?: 16;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState('');
@@ -54,6 +54,7 @@ function ShareLink({ name, invite, dismiss, draftAt, rehearsal }: {
   async function share() {
     const invitation = invite.managerId ? 'Your private league invitation, ' + name : 'Join ' + name + ' on Howieszn';
     const text = [invitation, rehearsal && 'Multiplayer rehearsal with simulated playoff scores.',
+      liveWeek && 'Live rehearsal with real Week 16 NFL scores.',
       draftAt && draftAt > Date.now() && 'Draft · ' + localDraftTime(draftAt)].filter(Boolean).join('\n');
     try { await navigator.share({ title: 'Howieszn', text, url }); }
     catch (error) {
@@ -110,9 +111,9 @@ function ConfirmChange({ change, cancel, confirm }: { change: Change; cancel: ()
   </Modal>;
 }
 
-function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt, rehearsal }: {
+function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt, rehearsal, liveWeek }: {
   group: Group; busy: boolean; link: Invite | null; dismiss: () => void; draftAt?: number | null;
-  rehearsal?: boolean;
+  rehearsal?: boolean; liveWeek?: 16;
   change: (action: Change) => void; confirm: (action: Change) => void;
 }) {
   const { managerCount, claimedCount, openCount, expiresAt } = group;
@@ -132,14 +133,14 @@ function GroupLink({ group, busy, link, dismiss, change, confirm, draftAt, rehea
         'Private links hold the remaining spots until they expire or you revoke them.'}</p>
       {!full && (expiresAt || openCount > 0) && <p className="managers-expiry">
         <Clock3 aria-hidden="true" size={14} />
-        {expiresAt ? (openCount ? 'Expires ' : 'Group link expires ') + expiry.format(expiresAt) + ' or at draft start.' : 'Valid for 7 days or until draft start.'}
+        {liveWeek ? 'Join before the draft starts or Week 16 kicks off, whichever comes first.' : expiresAt ? (openCount ? 'Expires ' : 'Group link expires ') + expiry.format(expiresAt) + ' or at draft start.' : 'Valid for 7 days or until draft start.'}
       </p>}
     </div>
     {openCount > 0 && !visible && <Button variant="primary" className="managers-create"
       disabled={busy} onClick={() => change({ action: expiresAt ? 'group/show' : 'group' })}>
       <Link2 aria-hidden="true" size={18} />{expiresAt ? 'Show group link' : 'Create group link'}
     </Button>}
-    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} draftAt={draftAt} rehearsal={rehearsal} dismiss={dismiss} />}
+    {visible && <ShareLink key={link.expiresAt} name={group.name} invite={link} draftAt={draftAt} rehearsal={rehearsal} liveWeek={liveWeek} dismiss={dismiss} />}
     {!full && expiresAt && <div className="managers-group-actions">
       {openCount > 0 && <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group' })}>Replace group link</Button>}
       <Button variant="quiet" disabled={busy} onClick={() => confirm({ action: 'group/revoke' })}>Close group link</Button>
@@ -264,9 +265,10 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
       </button>
     </h2>
     <div hidden={!open} id={panel} className="managers-body">
+      {state.liveWeek && <p className="managers-rehearsal"><strong>Week 16 live rehearsal</strong> · Invite friends to draft in a separate league and follow real NFL scores for one week.</p>}
       {state.rehearsal && <p className="managers-rehearsal"><strong>Multiplayer rehearsal</strong> · These links invite friends to a separate league with simulated playoff scores.</p>}
       {group && <GroupLink group={group} busy={busy} link={link} draftAt={draftAt} dismiss={() => setLink(null)}
-        rehearsal={state.rehearsal} change={change} confirm={setConfirming} />}
+        rehearsal={state.rehearsal} liveWeek={state.liveWeek} change={change} confirm={setConfirming} />}
       {error && <div role="alert" className="inline-error">{error}</div>}
       <div role="status" className="managers-notice">{changing || (loading && !status) ? 'Updating access…' : notice}</div>
       <div className="managers-intro">
@@ -319,7 +321,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
                 aria-label={`Revoke access for ${manager.name}`} onClick={() => setConfirming({ action: 'revoke', manager, expectedClaimed })}>Revoke access</Button>}
             </div>}
             {open && invite && link?.managerId === manager.id && link.expiresAt === invite &&
-              <ShareLink key={link.expiresAt} name={manager.name} invite={link} draftAt={draftAt} rehearsal={state.rehearsal} dismiss={() => setLink(null)} />}
+              <ShareLink key={link.expiresAt} name={manager.name} invite={link} draftAt={draftAt} rehearsal={state.rehearsal} liveWeek={state.liveWeek} dismiss={() => setLink(null)} />}
           </li>;
         })}
       </ul>

@@ -52,7 +52,7 @@ export function playoffBracket(state: LeagueState): BracketGame[][] {
   const rounds: BracketGame[][] = [];
   for (let round = 1; round <= 4; round++) {
     const games = state.matchups.filter(m => m.round === round);
-    const previous = rounds[round - 2];
+    const previous = state.liveWeek ? undefined : rounds[round - 2];
     const started = state.draft.status === 'complete' &&
       state.games.some(game => game.round === round && game.status !== 'scheduled');
     rounds.push(Array.from({ length: 16 >> round }, (_, index): BracketGame => {

@@ -93,6 +93,11 @@
 .su-format .eyebrow { color: var(--lime); margin: 0 0 6px; }
 .su-format h2 { font: 700 clamp(26px, 3vw, 34px)/1.1 var(--display); letter-spacing: -.02em; }
 .su-format p { font-size: 14px; margin-top: 8px; color: #d5e3dd; max-width: 38ch; }
+.su-week::before {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background: url('./field.svg') right center / 66% auto no-repeat;
+}
+.su-week > p { max-width: none; padding-top: 12px; margin-top: 16px; border-top: 1px solid #ffffff35; color: var(--lime); }
 .su-trophy { position: absolute; width: min(34%, 180px); right: 5%; top: 8px; z-index: -1; }
 .su-format ol {
   list-style: none; padding: 14px 0 0; margin: 20px 0 0; border-top: 1px solid #ffffff35;

@@ -11,6 +11,7 @@ A manager should be able to answer “Which of my teams needs me, how much time 
 | Moment | First thing to show | Where detail belongs |
 | --- | --- | --- |
 | Joining | League, open spots and teams per manager | Show recovery for an existing member and explain full, reserved and closed states |
+| [Live rehearsal](../validation/week-16/lobby.png) | Draft deadline and first game in the pool, in local time | Open Matchups on [Scores](../validation/week-16/scores.png). Keep starter math behind each matchup and distinguish delayed data from a live score. |
 | Setup | Current step, saved state and Continue | Keep custom seats, overrides and review errors next to the relevant control |
 | League home | First or next pick across all owned teams, then each team’s turn | Use the same schedule as My picks, including custom seats and reversed rounds |
 | Draft order | Who picks first in each round | Show the [first two rounds](../validation/manager-rounds/shared-order.png) beside the choice of format. Use one [board column](../validation/manager-rounds/shared-board.png) per seat. Keep columns fixed and show direction with arrows and pick numbers. |

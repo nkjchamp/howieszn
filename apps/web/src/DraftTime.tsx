@@ -24,7 +24,8 @@ export function useDraftNow(at: number | null, serverOffsetMs: number, cutoff?: 
   return now;
 }
 
-export function ScheduleEditor({ fields, at, cutoff, now, issue, onChange }: {
+export function ScheduleEditor({ fields, at, cutoff, now, issue, liveWeek, onChange }: {
+  liveWeek?: 16;
   fields: DraftFields; at: number | null; cutoff: number | null; now: number; issue?: string;
   onChange: (fields: DraftFields) => void;
 }) {
@@ -51,10 +52,10 @@ export function ScheduleEditor({ fields, at, cutoff, now, issue, onChange }: {
     </div>
     <p id="draft-time-note" role="status" className={issue ? 'schedule-warning' : undefined}>{issue ||
       (at ? localDraftTime(at) + (started ? ' · Time passed' : '') : zone && 'Your time zone · ' + zone)}</p>
-    {closed ? <p className="schedule-warning">The first playoff game has started. The draft is closed.</p>
+    {closed ? <p className="schedule-warning">The first {liveWeek ? 'Week 16' : 'playoff'} game has started. The draft is closed.</p>
       : <>
         <p>Managers see their local time. You start the draft manually.</p>
-        {cutoff && !issue && <p>First playoff kickoff · {localDraftTime(cutoff)}</p>}
+        {cutoff && !issue && <p>First {liveWeek ? 'Week 16' : 'playoff'} kickoff · {localDraftTime(cutoff)}</p>}
       </>}
   </div>;
 }
@@ -68,7 +69,7 @@ export function DraftTime({ state, serverOffsetMs, commissioner, onEdit }: Props
   if (state.phase !== 'setup') return null;
   if (cutoff !== null && cutoff <= now) return <section className="draft-time panel" aria-label="Draft schedule">
     <div className="draft-when"><CalendarClock aria-hidden="true" size={19} /><h2>Draft closed</h2></div>
-    <p className="schedule-warning">The first playoff game has started.</p>
+    <p className="schedule-warning">The first {state.liveWeek ? 'Week 16' : 'playoff'} game has started.</p>
   </section>;
   if (!at) return commissioner ? <button type="button" className="draft-time panel draft-time-empty" onClick={onEdit}>
     <CalendarClock aria-hidden="true" size={19} />Set draft time<ChevronRight aria-hidden="true" size={17} />
@@ -83,7 +84,7 @@ function ScheduledTime({ state, at, now, commissioner, onEdit, cutoff }: Omit<Pr
   const [notice, setNotice] = useState<'copied' | 'manual' | 'calendar'>();
   const invalid = cutoff !== null && at >= cutoff;
   const upcoming = at > now && !invalid;
-  const event = { id: state.id, name: state.name, revision: state.revision, at, origin: window.location.origin };
+  const event = { id: state.id, name: state.liveWeek ? state.name + ' · Week 16' : state.name, revision: state.revision, at, origin: window.location.origin };
   const text = draftMessage(event);
 
   useEffect(() => {
@@ -129,7 +130,7 @@ function ScheduledTime({ state, at, now, commissioner, onEdit, cutoff }: Omit<Pr
         <PencilLine aria-hidden="true" size={15} />Edit</Button>}
     </div>}
     <div className="draft-time-note" role="status">
-      {invalid ? <p className="schedule-warning">{commissioner ? 'Reschedule' : 'The commissioner needs to reschedule'} before playoff kickoff on {localDraftTime(cutoff)}.</p>
+      {invalid ? <p className="schedule-warning">{commissioner ? 'Reschedule' : 'The commissioner needs to reschedule'} before {state.liveWeek ? 'Week 16' : 'playoff'} kickoff on {localDraftTime(cutoff)}.</p>
         : !upcoming ? <p>{commissioner ? 'Start the draft in the lobby when everyone is ready.' : 'The commissioner will start the draft in the lobby.'}</p>
         : notice === 'copied' ? <p>Copied the time and room link. New managers still need an invitation.</p>
         : notice === 'calendar' ? <p>The calendar file reserves one hour. If the time changes, update your calendar.</p>

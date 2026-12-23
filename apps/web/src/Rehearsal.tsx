@@ -140,12 +140,12 @@ function Controls({ state, viewerId, commissioner, dirty, writable, pending, sen
   return <Modal title={isDraft ? 'Rehearsal draft' : stage === 'champion' ? 'Rehearsal complete' : current + ' rehearsal'}
     onClose={() => { if (!submitting) close(); }} className="rh-dialog">
     <div className="modal-body">
-      <div className="rh-stepper" aria-hidden>
+      {review.liveWeek ? <p className="eyebrow">Week 16 · Real NFL scores</p> : <div className="rh-stepper" aria-hidden>
         {['Draft', 'Wild Card', 'Divisional', 'Conf.', 'Final'].map((item, i) => {
           const index = isDraft ? 0 : review.round;
           return <span key={item} data-status={i < index || stage === 'champion' ? 'done' : i === index ? 'current' : 'next'}>{item}</span>;
         })}
-      </div>
+      </div>}
       {stage === 'lobby' && <>
         <h3>Play a whole season together</h3>
         <p>Invite friends from Home, check in and draft from a fixed NFL player pool. The commissioner can finish picks and simulate each round. This league is separate from the live playoffs.</p>

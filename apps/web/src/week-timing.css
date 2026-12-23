@@ -1,0 +1,18 @@
+.week-timing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  padding: 0 16px;
+  column-gap: 20px;
+  background: var(--soft);
+  color: var(--forest);
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+}
+.week-timing > div { display: flex; align-items: flex-start; gap: 10px; padding: 13px 0; }
+.week-timing svg { flex-shrink: 0; margin-top: 1px; color: var(--green); }
+.week-timing strong { font-size: 13px; letter-spacing: -.01em; }
+.week-timing span { font-size: 11px; font-weight: 620; margin-left: 9px; white-space: nowrap; color: var(--green); }
+.week-timing time { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 650px) {
+  .week-timing > div + div { border-top: 1px solid #00664e26; }
+}

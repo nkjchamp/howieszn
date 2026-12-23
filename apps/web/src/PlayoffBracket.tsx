@@ -230,7 +230,7 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
   return <div className="bt-preview">
     <Panel className="matchup-detail">
       <div className="gd-board">
-        <div className="matchup-header"><p>{gameTitle(game)}</p>
+        <div className="matchup-header"><p>{state.liveWeek ? 'Week 16 · Matchup ' + game.number : gameTitle(game)}</p>
           <span>{beforeDraft ? lobby ? 'Before the draft' : state.draft.status === 'paused' ? 'Draft paused' : 'Draft in progress' :
             game.teams.every(Boolean) ? 'Awaiting round start' : 'Teams to be decided'}</span></div>
         <div className="matchup-score">
@@ -254,6 +254,6 @@ export function MatchupPreview({ state, rounds, game, open, viewerId }: Props & 
       </div> : sources.slice(first, first + 2).map(source =>
         <Source game={source} key={source.number} open={open} />)}
     </Panel>
-    <NextMatchup game={game} rounds={rounds} open={open} />
+    {!state.liveWeek && <NextMatchup game={game} rounds={rounds} open={open} />}
   </div>;
 }

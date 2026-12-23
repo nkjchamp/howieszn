@@ -222,9 +222,13 @@ export function canonical(value: unknown): string {
 export function validateCreation(input: unknown) {
   rejectUnsafe(input);
   const value = object(input, 'League');
-  keys(value, ['name', 'managerNames'], ['rehearsal']);
+  keys(value, ['name', 'managerNames'], ['rehearsal', 'liveWeek']);
+  if (Object.hasOwn(value, 'liveWeek') && (value.liveWeek !== 16 || value.rehearsal === true)) {
+    invalid('Choose either Week 16 live scoring or a simulated rehearsal.');
+  }
   if (Object.hasOwn(value, 'rehearsal')) boolean(value.rehearsal, 'Rehearsal');
   string(value.name, 'League name', 80);
   strings(value.managerNames, 'Manager names', 16);
-  return { name: value.name, managerNames: value.managerNames, rehearsal: value.rehearsal === true };
+  return { name: value.name, managerNames: value.managerNames, rehearsal: value.rehearsal === true,
+    ...(value.liveWeek === 16 && { liveWeek: 16 as const }) };
 }

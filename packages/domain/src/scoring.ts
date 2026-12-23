@@ -132,6 +132,7 @@ export function nflAlive(state:LeagueState,afterRound:number):Set<string>{
   // After the field is confirmed, projected teams that missed the
   // playoffs are already out before Wild Card weekend.
   const alive = new Set(state.nfl?.teams.map(t => t.code) ?? state.players.map(p => p.nflTeam));
+  if (state.liveWeek) return alive;
   for(const game of state.games)if(game.round<=afterRound&&game.status==='final')for(const team of game.nflTeams)if(team!==game.winner)alive.delete(team);
   return alive;
 }
@@ -140,7 +141,8 @@ export function roundLineup(team:Team,roundNumber:number):Partial<Team['lineup']
 
 function publishedMatchup(state: LeagueState, teamId: string, round: number) {
   // A pending correction puts the matchup in review but leaves its winner published.
-  return state.matchups.find(m => m.round === round && m.winnerTeamId && m.teamIds.includes(teamId));
+  return state.matchups.find(m => m.round === round && m.teamIds.includes(teamId)
+    && (m.winnerTeamId || (state.liveWeek && m.status === 'settled')));
 }
 export function hasPublishedResult(state: LeagueState, teamId: string, round: number): boolean {
   return Boolean(publishedMatchup(state, teamId, round));

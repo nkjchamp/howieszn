@@ -101,7 +101,7 @@ export function ReservePanel({ state, team, lineup, bench, captured, reserved, s
             : <small className="reserve-blocked">No open slot</small>)}
         </div>;
       })}
-      <p className="gd-empty">{bench.length ? 'Only starters count toward your score.' : shared ? 'All shared reserves are in this preview.' : 'No reserves yet. A win can add inherited players.'}</p>
+      <p className="gd-empty">{bench.length ? 'Only starters count toward your score.' : shared ? 'All shared reserves are in this preview.' : state.liveWeek ? 'No reserves on this team.' : 'No reserves yet. A win can add inherited players.'}</p>
     </div>
     {review && <Modal title={'Start ' + review.player.name + '?'} onClose={() => setReview(null)}>
       <div className="modal-body reserve-review">

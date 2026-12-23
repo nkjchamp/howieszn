@@ -101,7 +101,7 @@ function NextLineups({ state, viewerId, results, now, onSwaps, onArrange, onTeam
   const pool = results.teams.length > 1 && canArrangePool(state, viewerId, now);
   return <>
     <div className="mr-heading">
-      <h3>{matchLabel(state.round)} lineups</h3>
+      <h3>{state.liveWeek ? 'Week 16' : matchLabel(state.round)} lineups</h3>
       {pool && onArrange && !dirty && <Button variant="quiet" onClick={onArrange}>
         <ArrowLeftRight size={15} aria-hidden />Arrange teams
       </Button>}

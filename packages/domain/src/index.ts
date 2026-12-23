@@ -60,7 +60,7 @@ function validatedRules(state: LeagueState, rules: LeagueRules, now: number): Le
       'INVALID_DRAFT_TIME', 'Choose a future date and time for the draft.');
     const cutoff = draftScheduleCutoff(state);
     check(cutoff === null || rules.draftAt < cutoff,
-      'INVALID_DRAFT_TIME', 'Schedule the draft before the first NFL playoff kickoff.');
+      'INVALID_DRAFT_TIME', 'Schedule the draft before the first NFL kickoff.');
   }
   // Older clients can edit another setting without resetting a saved bench.
   if (rules.benchSpots === undefined && state.rules.benchSpots !== undefined) {
@@ -94,11 +94,11 @@ export function computeMatchup(state:LeagueState,matchupId:string):MatchupComput
     const lineup = settledLineup(state, id, m.round) ?? roundLineup(team(state, id), m.round);
     return Object.values(lineup).filter(pid => alive.has(player(state, pid).nflTeam)).length;
   }) as [number, number];
-  const scheduleComplete = games.length === [0, 6, 4, 2, 1][m.round];
+  const scheduleComplete = state.liveWeek ? games.length === 16 : games.length === [0, 6, 4, 2, 1][m.round];
   const awaitingBox = !state.fixture && games.some(g => g.status === 'final' && !g.boxScoreComplete);
-  const provisional = awaitingBox || !scheduleComplete || games.some(g => g.status !== 'final') || scores.some(s => s.provisional);
+  const provisional = (state.liveWeek && state.phase !== 'active') || awaitingBox || !scheduleComplete || games.some(g => g.status !== 'final') || scores.some(s => s.provisional);
   const totals = scores.map(s => s.total) as [number, number];
-  let winner:string|null=null;if(!provisional){if(totals[0]!==totals[1])winner=m.teamIds[totals[0]>totals[1]?0:1];else if(counts[0]!==counts[1])winner=m.teamIds[counts[0]>counts[1]?0:1];}
+  let winner:string|null=null;if(!provisional){if(totals[0]!==totals[1])winner=m.teamIds[totals[0]>totals[1]?0:1];else if(!state.liveWeek&&counts[0]!==counts[1])winner=m.teamIds[counts[0]>counts[1]?0:1];}
   const issues = new Set(scores.flatMap(score => score.issues));
   if (!scheduleComplete) issues.add('NFL round schedule is incomplete');
   if (awaitingBox) issues.add('Awaiting the complete NFL box score');
@@ -151,6 +151,18 @@ function reverseAndCapture(state:LeagueState,m:Matchup,result:MatchupComputation
 function refreshMatchups(state:LeagueState,now=0){
   for(const m of state.matchups.slice().sort((a,b)=>a.round-b.round)){
     const c=computeMatchup(state,m.id);
+    if (state.liveWeek) {
+      // Publish the latest complete Week 16 box scores automatically. There
+      // is no advancement or roster transfer to undo on a later correction.
+      if (c.status !== 'provisional') {
+        m.status = 'settled';
+        m.winnerTeamId = c.winnerTeamId;
+        m.scoreAtSettlement = c.scores;
+        m.settledAt ??= now;
+        m.settlementReason = 'Week 16 final scores';
+      }
+      continue;
+    }
     if(!m.winnerTeamId||!m.scoreAtSettlement){m.status=c.status;continue;}
     const changed=m.scoreAtSettlement.some((s,i)=>s!==c.scores[i])||c.status==='provisional'||(!m.manualResolution&&c.winnerTeamId!==m.winnerTeamId);
     if(!changed){if(m.status==='review')m.status='settled';if(m.correction?.status==='pending')m.correction=null;continue;}
@@ -347,7 +359,7 @@ function draftPick(state:LeagueState,teamId:string,playerId:string|null,source:'
     state.draft.status = 'complete';
     if (state.rules.draftDestination === 'pool') splitDraftPools(state);
     state.phase = 'active';
-    refreshMatchups(state);
+    refreshMatchups(state, now);
   } else {
     startPickClock(state.draft, now);
   }
@@ -402,16 +414,21 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
   if (!state.fixture && (command.type.startsWith('fixture.') || command.type.startsWith('feed.'))) {
     fail('FIXTURE_ONLY', 'NFL leagues use the NFL schedule and scoring feed.');
   }
+  if (state.liveWeek && (command.type.startsWith('matchup.') || command.type === 'round.advance')) {
+    fail('EXHIBITION_ONLY', 'Week 16 results update automatically. There is no next round.');
+  }
   if (command.type.startsWith('rehearsal.')) {
     if (command.type !== 'rehearsal.ready') assertCommissioner(state, context.actorId);
-    check(state.rehearsal === true && !state.fixture && state.nfl, 'REHEARSAL_ONLY',
+    const fastForward = state.liveWeek && command.type === 'rehearsal.draft';
+    check((state.rehearsal === true || fastForward) && !state.fixture && state.nfl, 'REHEARSAL_ONLY',
       'Simulated play is only available in a multiplayer rehearsal.');
   }
   // The authoritative write can beat the timer callback. Freeze the queues
   // and all draft controls at the same instant as the scheduled close.
   const cutoff = draftCutoff(state);
-  if (command.type.startsWith('draft.') && command.type !== 'draft.close' && cutoff !== null && context.now >= cutoff) {
-    fail('DRAFT_CLOSED', 'The playoffs have started. Remaining picks are being completed automatically.');
+  if ((command.type.startsWith('draft.') || command.type === 'rehearsal.draft')
+      && command.type !== 'draft.close' && cutoff !== null && context.now >= cutoff) {
+    fail('DRAFT_CLOSED', 'Kickoff has passed. Remaining picks are being completed automatically.');
   }
   const next=copy(state);let changed=true,summary=command.type as string;
   switch(command.type){
@@ -424,7 +441,8 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
         'DRAFT_CLOSED', 'The playoff field and matchups locked at kickoff.');
       if (command.type === 'bracket.set') {
         changed = setBracket(next, command.teamIds);
-        summary = next.customBracket ? 'Commissioner set the Wild Card matchups.' : 'Balanced Wild Card matchups restored.';
+        const label = next.liveWeek ? 'Week 16' : 'Wild Card';
+        summary = next.customBracket ? `Commissioner set the ${label} matchups.` : `Balanced ${label} matchups restored.`;
       } else {
         check(!next.fixture && next.nfl, 'NOT_NFL', 'Choose an NFL league or rehearsal to refresh the playoff field.');
         check(command.field, 'INVALID_FIELD', 'A fresh NFL field is required.');
@@ -435,7 +453,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     case 'draft.reset':
       assertCommissioner(next, context.actorId);
       check(next.fixture || next.rehearsal || (next.round === 1 && next.phase !== 'archived' && context.now < firstKickoff(next)),
-        'DRAFT_CLOSED', 'The draft cannot be reset after the first NFL playoff kickoff.');
+        'DRAFT_CLOSED', 'The draft cannot be reset after the first NFL kickoff.');
       resetDraft(next, context.now);
       summary = 'Commissioner reset the draft. Picks and private queues were cleared.';
       break;
@@ -463,8 +481,13 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
       assertCommissioner(next, context.actorId);
       check(next.draft.status === 'lobby' && next.phase === 'setup', 'DRAFT_ALREADY_STARTED', 'Draft has already started');
       if (!next.fixture) {
+        if (next.liveWeek) {
+          const clubs = new Set(next.games.flatMap(game => game.nflTeams));
+          check(clubs.size === 32 && next.nfl?.teams.every(team => clubs.has(team.code)),
+            'SCHEDULE_PENDING', 'Wait for the complete Week 16 schedule before drafting.');
+        }
         check(context.now < firstKickoff(next),
-          'DRAFT_CLOSED', 'The draft must begin before the first NFL playoff kickoff.');
+          'DRAFT_CLOSED', 'The draft must begin before the first NFL kickoff.');
         check(!next.draftField, 'STALE_FIELD', 'Refresh the NFL playoff field before starting another draft.');
       }
       if (command.requireReady) {
@@ -548,12 +571,12 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     }
     case 'draft.close': {
       assertCommissioner(next, context.actorId);
-      check(cutoff !== null && context.now >= cutoff, 'DRAFT_NOT_DUE', 'Only a started NFL draft can close at playoff kickoff.');
+      check(cutoff !== null && context.now >= cutoff, 'DRAFT_NOT_DUE', 'Only a started NFL draft can close at kickoff.');
       const remaining = draftPickCount(next) - next.draft.picks.length;
       // Resolve every remaining seat under one write lock. Each choice uses
       // the current team's queue, then the same ranking as a timed pick.
       for (let i = 0; i < remaining; i++) autopick(next, 'autopick', context.now);
-      summary = `Playoff kickoff. Completed ${remaining} remaining ${remaining === 1 ? 'pick' : 'picks'} automatically.`;
+      summary = `${next.liveWeek ? 'Week 16' : 'Playoff'} kickoff. Completed ${remaining} remaining ${remaining === 1 ? 'pick' : 'picks'} automatically.`;
       break;
     }
     case 'draft.autopick':

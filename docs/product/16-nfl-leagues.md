@@ -4,6 +4,18 @@
 
 The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. Use **Multiplayer rehearsal** to play a separate season with friends today. **Practice draft** is a solo draft against simulated opponents. The example league under **My leagues** uses sample data.
 
+## Week 16 live rehearsal
+
+On Home, select [Create league → Week 16 live rehearsal](../validation/week-16/create.png). Pick the manager count and save the setup. Invite friends with one group link. The three-slide guide ends with weekly scoring. Save a passkey or backup code to return from another device.
+
+- **Draft together.** Everyone can queue players and tap **I’m ready**. The commissioner can start immediately once everyone checks in. **Fast forward** uses queues and draft ranks to finish the current round or all remaining picks. The 14 projected playoff clubs freeze at draft start. Use each player's actual Week 16 opponent, including for the top two seeds.
+- **Plan for two different times.** The [draft lobby](../validation/week-16/lobby.png) shows local times for the first NFL kickoff and the first game involving a club in the draft pool. As of December 23, Houston at Philadelphia on Thursday, December 24 at 8:15 p.m. ET closes group signup, new drafts and pool splits. The first game in the current pool is Green Bay at Chicago on Friday, December 25 at 1 p.m. ET. A changed projection or schedule can change that time.
+- **Set starters.** Start the draft before the opening kickoff. Any draft underway, even paused, finishes automatically at kickoff. A suggested split applies if you leave a pool unassigned. Within a team, starters and reserves lock individually at their own NFL kickoff. Reserves score zero for the team.
+- **Follow the games.** Matchups opens eight head-to-head scores. Tap a matchup to see [each starter](../validation/week-16/detail.png) and expand a position to check the points. The NFL tab shows all 16 games. Standings rank managers by their combined starting points. Equal totals share a rank.
+- **Review the results.** Complete final box scores publish results automatically. Wins, losses and ties update if the feed corrects a score later. This one-week league has no advancement or player transfers. Sample screens in the release log use illustrative scores.
+
+The server reads ESPN’s 2026 regular-season Week 16 scoreboard and individual game summaries separately from both the rolling current week and the postseason. During play it targets a check about every 30 seconds, then sends changes to connected devices. ESPN reporting and network delays add time. If coverage is incomplete the league keeps confirmed stats, flags a delay and waits for complete data. Week 16 remains selected when the NFL moves to Week 17. The postseason and simulated rehearsal continue to use their own feeds.
+
 ## How to play
 
 Once a group or private invitation succeeds, the first slide [confirms the league name](../validation/how-to-play/joined.png). The commissioner can already see the new manager on the list. Opening a link or submitting a name that is already taken leaves the guide closed. **Skip** opens Home immediately. Swipe or use **Next** and **Back** to read it. On a keyboard, use the arrow keys and Escape. Tap your initial → [How to play](https://howieszn-preview.onrender.com/how-to-play) to see the current rules again.

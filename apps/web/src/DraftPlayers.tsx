@@ -94,7 +94,7 @@ export function DraftPlayers({ players, picks, queue, queueLabel, queueWritable,
             <button type="button" className="player-name" onClick={() => selectPlayer(player.id)}>{player.name}</button>
             <span className="dr-form-line">
               {rank && <span aria-label={'My rank ' + rank} className="pr-favorite"><Star size={11} fill="currentColor" aria-hidden />{rank}</span>}
-              {opener && <span title={openerCaution(opener) ?? 'Wild Card opponent'} className={openerCaution(opener) ? 'pr-caution' : ''}>{openerLabel(opener)}</span>}
+              {opener && <span title={openerCaution(opener) ?? (opener.liveWeek ? 'Week 16 opponent' : 'Wild Card opponent')} className={openerCaution(opener) ? 'pr-caution' : ''}>{openerLabel(opener)}</span>}
               {player.inactive && <span>{rehearsal ? 'Inactive' : 'Last game inactive'}</span>}
               {pick != null && !poolHistory && <span className="taken">Drafted</span>}
             </span>

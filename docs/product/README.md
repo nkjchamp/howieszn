@@ -2,6 +2,8 @@
 
 The [private NFL pilot](16-nfl-leagues.md) is live on mobile and desktop web. These documents guide implementation and future product decisions. The first tournament is the January 2027 postseason. A broader release is targeted before the 2027 NFL season. See the [repository README](../../README.md) to run the working local app.
 
+[Play the Week 16 live rehearsal](16-nfl-leagues.md#week-16-live-rehearsal) · [Open the device checklist](https://howieszn-preview.onrender.com/updates)
+
 The first audience is established friends leagues with unusual rules. Mobile web is available today. A native daily experience remains a goal. Desktop web is a first-class experience for commissioner league setup, draft day for every member, and game-day power use. Its draft client must be designed specifically for desktop. League history is a migration requirement.
 
 | Artifact | Purpose |

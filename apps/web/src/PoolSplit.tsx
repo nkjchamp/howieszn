@@ -55,7 +55,7 @@ function PoolControl(props: PoolSplitProps & { teams: Team[] }) {
   const saved = state.draft.arrangedBy?.includes(viewerId);
   const timing = practice ? 'Changes stay in this tab.' :
     state.rehearsal ? 'Teams lock when the commissioner starts Wild Card games.' :
-    deadline === null ? 'Teams lock at the first Wild Card kickoff.' : 'Teams lock ' + date.format(deadline) + '.';
+    deadline === null ? 'Teams lock at the first ' + (state.liveWeek ? 'Week 16' : 'Wild Card') + ' kickoff.' : 'Teams lock ' + date.format(deadline) + '.';
   return <>
     <section className="pool-banner">
       <div role="status">
@@ -241,14 +241,14 @@ function Arrange({ state, teams, viewerId, selectedTeamId, writable, send, pendi
               <h3>{label(team)}{!selected &&
                 <span><Check size={14} aria-hidden="true" /> {plan[team.id].length} players</span>}</h3>
               <p className="pool-opening" data-risk={inPlay < 6 || inactive > 0} data-inactive={inactive}>
-                Wild Card · {inPlay}/6 starters in play{inactive > 0 && <span>{inactive} inactive last game</span>}
+                {state.liveWeek ? 'Week 16' : 'Wild Card'} · {inPlay}/6 starters in play{inactive > 0 && <span>{inactive} inactive last game</span>}
               </p>
               {rows.some(Boolean) ? rows : <p className="pool-none">No eligible swaps</p>}
             </section>;
           })}
         </div>
       </div>
-      {locked ? <p className="pool-warning" role="alert">Wild Card play has started. Your saved teams are locked.</p>
+      {locked ? <p className="pool-warning" role="alert">{state.liveWeek ? 'Week 16' : 'Wild Card play'} has started. Your saved teams are locked.</p>
         : stale ? <div className="pool-warning" role="alert">
           Your teams changed on another device. Reload to replace unsaved edits with the latest lineups.
           <Button variant="quiet" onClick={reload}>Reload teams</Button>

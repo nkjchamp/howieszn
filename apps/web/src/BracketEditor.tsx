@@ -18,6 +18,7 @@ interface Props {
 }
 
 export function BracketEditor({ state, writable, pending, send, notify, close }: Props) {
+  const title = state.liveWeek ? 'Week 16 matchups' : 'Wild Card matchups';
   const recovery = useContext(RecoveryContext);
   const [baseline, setBaseline] = useState(state);
   const [history, setHistory] = useState(() => [openingOrder(state)]);
@@ -65,7 +66,7 @@ export function BracketEditor({ state, writable, pending, send, notify, close }:
     setError('');
     try {
       await send({ type: 'bracket.set', teamIds: order }, state.revision);
-      notify('Wild Card matchups saved for everyone.');
+      notify(title + ' saved for everyone.');
       close();
     } catch (e) {
       setSaving(false);
@@ -83,7 +84,7 @@ export function BracketEditor({ state, writable, pending, send, notify, close }:
     </button>;
   }
 
-  return <Modal title="Wild Card matchups" className="bracket-editor" onClose={dismiss}>
+  return <Modal title={title} className="bracket-editor" onClose={dismiss}>
     {discard ? <div className="be-discard">
       <h3>Discard your matchup changes?</h3>
       <div className="modal-actions">
@@ -106,7 +107,7 @@ export function BracketEditor({ state, writable, pending, send, notify, close }:
           {selected !== null ? <><strong>Swap {codes.get(order[selected])} with another team.</strong>
             <span>{options?.some(o => o.issue) ? 'Dimmed swaps would pair teams with the same manager.' : 'Choose any other spot in the bracket.'}</span></>
             : <><strong>{notice || 'Select two teams to swap their spots.'}</strong>
-              <span>Winners in each section meet in the next round.</span></>}
+              <span>{state.liveWeek ? 'Each team plays one Week 16 matchup.' : 'Winners in each section meet in the next round.'}</span></>}
         </div>
         {selected !== null && <Button variant="quiet" onClick={() => setSelected(null)}>Clear</Button>}
       </div>

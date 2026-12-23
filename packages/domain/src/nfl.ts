@@ -38,12 +38,13 @@ function validField(field: NflField) {
     'POOL_TOO_SMALL', 'This player pool cannot fill all 16 starting lineups.');
 }
 
-function byes(field: Omit<NflField, 'players'>) {
+function byes(field: Omit<NflField, 'players'>, liveWeek?: 16): Record<string, string[]> {
+  if (liveWeek) return { '1': [] };
   return { '1': field.teams.filter(t => t.seed === 1).map(t => t.code), '2': [], '3': [], '4': [] };
 }
 
 export function createNflLeague(options: {
-  id: string; name: string; managerNames: string[]; field: NflField; now: number; rehearsal?: boolean;
+  id: string; name: string; managerNames: string[]; field: NflField; now: number; rehearsal?: boolean; liveWeek?: 16;
 }): LeagueState {
   const { id, managerNames, field } = options;
   const name = leagueName(options.name);
@@ -57,6 +58,9 @@ export function createNflLeague(options: {
   check(new Set(names.map(n => n.normalize().toLowerCase())).size === names.length,
     'DUPLICATE_MANAGER', 'Choose a different display name for each manager.');
   validField(field);
+  const { liveWeek } = options;
+  check(liveWeek === undefined || (liveWeek === 16 && field.season === 2026 && !options.rehearsal),
+    'INVALID_WEEK', 'Choose Week 16 of the 2026 NFL season or a simulated postseason.');
   const { players, ...nfl } = copy(field);
   // Keep seat IDs stable and independent of the display names in invitations.
   const seats = fixtureSeats(managerNames.length);
@@ -69,8 +73,9 @@ export function createNflLeague(options: {
   seats.draft.clock = { seconds: 90, deadlineAt: null, remainingMs: null };
   return {
     id, name, fixture: false, revision: 0, phase: 'setup', round: 1, ...seats, players, nfl,
+    ...(liveWeek && { liveWeek }),
     ...(options.rehearsal === true && { rehearsal: true, rehearsalReady: [] }),
-    games: [], stats: [], audit: [], byeTeams: byes(nfl), roundFirstKickoffAt: {},
+    games: [], stats: [], audit: [], byeTeams: byes(nfl, liveWeek), roundFirstKickoffAt: {},
     rules: {
       benchSpots: Math.min(DEFAULT_BENCH_SPOTS, maxBenchSpots(players)),
       ownership: 'team', benchAllocation: 'team', assignmentLock: 'round-start',
@@ -116,6 +121,8 @@ function completeHistory(players: Player[], source: Player[]) {
 export function refreshNflField(state: LeagueState, field: NflField, manual = false): boolean {
   const current = state.nfl!;
   const lobby = state.draft.status === 'lobby';
+  // A change in playoff qualification has no bearing on Week 16 scores.
+  if (state.liveWeek && !lobby) return false;
   if (field.season !== current.season || field.asOf < current.asOf || (field.projected && !current.projected)) {
     check(!manual, 'STALE_FIELD', 'The NFL feed returned an older field. Your saved field is unchanged.');
     return false;
@@ -149,7 +156,7 @@ export function refreshNflField(state: LeagueState, field: NflField, manual = fa
   if (lobby) delete state.draftField;
   else state.draftField ??= current;
   state.nfl = copy(nfl);
-  state.byeTeams = byes(nfl);
+  state.byeTeams = byes(nfl, state.liveWeek);
   return true;
 }
 

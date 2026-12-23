@@ -230,7 +230,7 @@ function PlayerStats({ state, round, games, week, initialGame, feed, delayed, st
   const visible = lines.filter(({ player, game }) => (!selected || game?.id === selected.id)
     && (!mine || starters.get(player.id)?.managerId === viewerId)
     && [player.name, player.nflTeam, player.position].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  const label = week ? 'Week ' + week.week : rounds[round];
+  const label = state.liveWeek ? 'Week 16' : week ? 'Week ' + week.week : rounds[round];
   return <Modal title={label + ' player stats'} onClose={close} className="nfl-modal">
     <div className="nfl-toolbar">
       <div className="nfl-filter">
@@ -298,7 +298,7 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, [live]);
-  const heading = current ? 'NFL Week ' + current.week : rounds[round] + ' scores';
+  const heading = state.liveWeek ? 'NFL Week 16' : current ? 'NFL Week ' + current.week : rounds[round] + ' scores';
   if (!state.nfl) return null;
   const tabs = week && <div className="nfl-tabs">
     <button type="button" aria-pressed={!current} onClick={() => setScreen('playoffs')}>Playoffs</button>
@@ -329,7 +329,7 @@ export function NflScores({ state, viewerId, feed, round = state.round }: Props)
         })}
       </div>
       <div className="nfl-foot">
-        <p>{current ? 'Regular season · Only the playoffs count in your bracket.'
+        <p>{state.liveWeek ? 'Week 16 · Tap a game for stats from your draft pool.' : current ? 'Regular season · Only the playoffs count in your bracket.'
           : state.byeTeams?.[String(round)]?.length ? 'Bye · ' + state.byeTeams[String(round)].join(' and ') : 'Choose a game for player stats.'}</p>
         {games.length > 1 && <GameArrows key={heading + games.length} rail={rail} />}
       </div>

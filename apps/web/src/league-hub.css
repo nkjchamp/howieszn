@@ -33,7 +33,19 @@
 .league-title { font-weight: 650; display: grid; gap: 8px; }
 .league-hint { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .league-body .league-type > div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.league-body .league-type label { font: 650 13px/1.25 var(--font); min-height: 46px; padding: 6px; }
+.league-body .league-type label { font: 650 13px/1.25 var(--font); min-height: 46px; padding: 8px 4px; gap: 3px; }
+.league-body .league-type .league-week {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 10px;
+  align-items: center;
+  padding: 12px;
+  text-align: left;
+}
+.league-week svg { grid-row: 1 / 3; color: var(--green); }
+.league-type small { font-size: 12px; line-height: 1.4; font-weight: 500; color: var(--muted); }
+.league-week:has(:checked) svg { color: var(--lime); }
+.league-type label:has(:checked) small { color: #dcf0e7; }
 .league-type .league-hint { margin-top: 8px; }
 .league-split {
   display: flex; gap: 7px; align-items: center;

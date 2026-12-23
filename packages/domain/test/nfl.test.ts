@@ -429,3 +429,120 @@ test('an otherwise valid field with too few reserves leaves the lobby unchanged 
   assert.throws(() => send(s, { type: 'nfl.refresh', field }), { code: 'POOL_TOO_SMALL' });
   assert.equal(sync(s, [], [], field), s);
 });
+
+function week16() {
+  const field = pool();
+  const state = createNflLeague({ id: 'live-16', name: 'Week 16', field, managerNames: ['Kai', 'River', 'B', 'C'], now: 2, liveWeek: 16 });
+  const games = schedule(1, [
+    ...field.teams.flatMap((t, i) => [t.code, 'opponent-' + i]), 'other-a', 'other-b', 'other-c', 'other-d',
+  ]);
+  return { state, games, kickoff: games[0].startsAt };
+}
+
+function sync16(state: LeagueState, games: Game[], stats: StatFact[] = [], now = 1000, field?: NflField) {
+  return send(state, { type: 'nfl.sync', liveWeek: 16, games, stats, field }, now);
+}
+
+test('Week 16 isolates the regular-season feed, gives both top seeds games and freezes the draft pool', () => {
+  const { state, games } = week16();
+  const options = { id: 'invalid', name: 'Invalid week', field: pool(), managerNames: ['Kai', 'River'], now: 2, liveWeek: 16 } as const;
+  assert.throws(() => createNflLeague({ ...options, managerNames: [...options.managerNames], rehearsal: true }), { code: 'INVALID_WEEK' });
+  assert.throws(() => createNflLeague({ ...options, managerNames: [...options.managerNames], field: { ...pool(), season: 2027 } }), { code: 'INVALID_WEEK' });
+  assert.equal(state.liveWeek, 16);
+  assert.equal(state.rehearsal, undefined);
+  assert.deepEqual(state.byeTeams?.['1'], []);
+  assert.throws(() => sync(state, games), { code: 'INVALID_FEED' });
+  assert.throws(() => sync16(league(), games), { code: 'INVALID_FEED' });
+  assert.throws(() => sync16(state, [{ ...games[0], round: 2 }]), { code: 'INVALID_FEED' });
+  const incomplete = sync16(state, games.slice(1));
+  assert.throws(() => send(incomplete, { type: 'draft.start' }), { code: 'SCHEDULE_PENDING' });
+  const ready = sync16(incomplete, [games[0]]);
+  assert.throws(() => sync16(ready, [{ ...games[0], nflTeams: ['X', 'Y'], sourceRevision: 2 }]), { code: 'INVALID_FEED' });
+  const fresh = { ...pool(), asOf: 200 };
+  fresh.players[0].id = 'fresh';
+  const updated = send(ready, { type: 'nfl.refresh', field: fresh });
+  assert.equal(updated.players[0].id, 'fresh');
+  assert.deepEqual(updated.byeTeams?.['1'], []);
+  const draft = send(updated, { type: 'draft.start' });
+  assert.equal(sync16(draft, games, [], 1000, { ...pool(), projected: false, asOf: 300 }), draft);
+  const reset = send(draft, { type: 'draft.reset' });
+  assert.deepEqual(reset.games, ready.games);
+  assert.deepEqual(reset.byeTeams?.['1'], []);
+  assert.equal(reset.liveWeek, 16);
+});
+
+test('Week 16 fast-forward honors commissioner permissions, deadlines and clocked, paused and pooled drafts', () => {
+  const { state, games, kickoff } = week16();
+  const lobby = sync16(state, games);
+  assert.equal(draftScheduleCutoff(lobby), kickoff);
+  assert.throws(() => send(lobby, { type: 'draft.start' }, kickoff), { code: 'DRAFT_CLOSED' });
+  const configured = send(lobby, { type: 'rules.update', rules: { ...lobby.rules, draftDestination: 'pool' } });
+  const draft = send(configured, { type: 'draft.start' });
+  const through = { type: 'rehearsal.draft', through: 'round' } as const;
+  assert.throws(() => send(draft, through, 200, 'jordan'), { code: 'FORBIDDEN' });
+  assert.throws(() => send(draft, through, draft.draft.clock!.deadlineAt!), { code: 'PICK_EXPIRED' });
+  const partial = send(draft, through, 200);
+  assert.equal(partial.draft.picks.length, 4);
+  assert.throws(() => send(partial, through, kickoff), { code: 'DRAFT_CLOSED' });
+  const paused = send(partial, { type: 'draft.pause' }, 300);
+  assert.throws(() => send(paused, through, 400), { code: 'DRAFT_NOT_RUNNING' });
+  const closed = send(paused, { type: 'draft.close' }, kickoff);
+  assert.equal(closed.phase, 'active');
+  assert.equal(new Set(closed.draft.picks.map(p => p.playerId)).size, 96);
+  assert.ok(closed.teams.every(t => Object.keys(t.lineup).length === 6));
+  assert.throws(() => send(closed, { type: 'draft.reset' }, kickoff), { code: 'DRAFT_CLOSED' });
+  assert.throws(() => send(closed, { type: 'draft.assign', rosters: {} }, kickoff), { code: 'ASSIGNMENT_LOCKED' });
+  for (const action of [
+    { type: 'rehearsal.play', stage: 'halftime' }, { type: 'rehearsal.settle' }, { type: 'rehearsal.ready', ready: true },
+  ] as const) assert.throws(() => send(closed, action, kickoff), { code: 'REHEARSAL_ONLY' });
+});
+
+test('Week 16 scores each starter at their own kickoff, survives feed gaps and corrects winners without transfers', () => {
+  const { state, games, kickoff } = week16();
+  state.rules.scoring.positions.TE = { receptions: { enabled: true, mode: 'points', value: 2 } };
+  const started = send(sync16(state, games), { type: 'draft.start' });
+  const drafted = send(started, { type: 'rehearsal.draft', through: 'end' });
+  const [home, away] = drafted.teams;
+  assert.equal(home.lineup.TE, 'TE0');
+  const swap = { ...home.lineup };
+  delete swap.TE;
+  assert.equal(canAssignLineup(drafted, home.id, swap, kickoff - 1).ok, true);
+  assert.equal(canAssignLineup(drafted, home.id, swap, kickoff).code, 'PLAYER_LOCKED');
+  const later = { ...away.lineup };
+  delete later.TE;
+  assert.equal(canAssignLineup(drafted, away.id, later, kickoff).ok, true);
+
+  const first: Game = { ...games[0], status: 'live', scores: [7, 0], sourceRevision: 2 };
+  const fact: StatFact = { playerId: 'TE0', gameId: first.id, sourceRevision: 2, winBonusEligible: true, stats: { receptions: 3, receivingYards: 50 } };
+  const live = sync16(drafted, [first], [fact], kickoff);
+  const game = live.matchups[0];
+  assert.deepEqual(computeMatchup(live, game.id).scores, [11, 0]);
+  assert.equal(game.status, 'provisional');
+  assert.equal(sync16(live, [first], [fact], kickoff + 10), live);
+  assert.equal(sync16(live, [{ ...games[0], sourceRevision: 3 }], [], kickoff + 10), live);
+
+  const finals = games.map((g): Game => ({ ...g, status: 'final', scores: [10, 10], winner: null, boxScoreComplete: true, sourceRevision: 4 }));
+  const time = kickoff + 5000;
+  const pending = sync16(live, [{ ...finals[0], boxScoreComplete: false }, ...finals.slice(1)], finals.slice(1).flatMap(defenseStats), time);
+  assert.ok(pending.matchups.every(m => m.status === 'provisional'));
+  assert.equal(scorePlayer(pending, fact.playerId).total, 11);
+  assert.throws(() => sync16(pending, [{ ...finals[0], scores: [7, 3] }], [], time), { code: 'INVALID_FEED' });
+  const complete = { ...finals[0], sourceRevision: 5 };
+  const final = sync16(pending, [complete], [...defenseStats(complete), { ...fact, sourceRevision: 5 }], time + 1);
+  assert.equal(final.phase, 'active');
+  assert.equal(final.matchups.length, 8);
+  assert.ok(final.matchups.every(m => m.status === 'settled' && m.settledAt === time + 1 && !m.capturedPlayerIds.length));
+  assert.equal(final.matchups[0].winnerTeamId, home.id);
+  assert.equal(final.matchups[1].winnerTeamId, null);
+  assert.deepEqual(final.teams, drafted.teams);
+  assert.equal(canAssignLineup(final, final.teams[2].id, {}, time + 2).code, 'LINEUP_SETTLED');
+  assert.throws(() => send(final, { type: 'matchup.settle', matchupId: game.id, reason: 'Override' }, time + 3), { code: 'EXHIBITION_ONLY' });
+  assert.throws(() => send(final, { type: 'round.advance' }, time + 3), { code: 'EXHIBITION_ONLY' });
+  const updated = { ...finals[1], sourceRevision: 6 };
+  const correction = { ...fact, playerId: away.lineup.TE!, gameId: updated.id, stats: { receptions: 6 }, sourceRevision: 6 };
+  const corrected = sync16(final, [updated], [...defenseStats(updated), correction], time + 4);
+  assert.deepEqual(corrected.matchups[0].scoreAtSettlement, [11, 12]);
+  assert.equal(corrected.matchups[0].winnerTeamId, away.id);
+  assert.deepEqual(corrected.teams, drafted.teams);
+  assert.equal(corrected.round, 1);
+});

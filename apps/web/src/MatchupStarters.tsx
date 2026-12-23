@@ -4,7 +4,7 @@ import { SLOTS, matchLabel, type LeagueState, type Matchup, type MatchupComputat
 import type { FeedStatus } from '@howieszn/client';
 import { matchupStarters, type Starter } from './matchupStartersModel';
 import { ScoreChanges } from './ScoreChanges';
-import { advancement, topStarter, type ScoreChange } from './scoreChangesModel';
+import { advancement, margin, topStarter, type ScoreChange } from './scoreChangesModel';
 import './matchup-starters.css';
 
 const local = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -104,7 +104,7 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
   }, [winnerTeamId, next, now, live, state.rehearsal]);
   const final = matchup.status === 'settled';
   const reviewing = matchup.status === 'review';
-  const status = final ? 'Result settled' : reviewing ? 'Correction needs review' : stale ? 'Updates delayed'
+  const status = final ? state.liveWeek ? winnerTeamId ? 'Final' : 'Final · Tie' : 'Result settled' : reviewing ? 'Correction needs review' : stale ? 'Updates delayed'
     : state.rehearsal && !scores ? 'Before simulation'
     : state.rehearsal && live ? 'Halftime'
     : !scores ? waiting ? 'Awaiting update' : 'Before kickoff'
@@ -116,19 +116,20 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
   return <>
     <div className="gd-board">
       <div className="matchup-header">
-        <p>{state.rehearsal && 'Rehearsal · '}{matchLabel(round)} · Matchup {number}</p>
+        <p>{state.rehearsal && 'Rehearsal · '}{state.liveWeek ? 'Week 16' : matchLabel(round)} · Matchup {number}</p>
         <span role="status" data-alert={reviewing || stale}>{status}</span>
       </div>
       <div className="matchup-score">
         {sides.map(({ team, progress }, index) => <div key={team.id} className={team.id === winnerTeamId ? 'winner' : ''}>
           <h2>{team.name}{team.managerId === viewerId && <em> · You</em>}</h2>
           <b>{scores ? scores[index].toFixed(2) : '—'}</b>
-          <span>{winnerTeamId ? winnerTeamId === team.id ? win : 'Eliminated'
+          <span>{state.liveWeek && final ? winnerTeamId ? winnerTeamId === team.id ? 'Won' : 'Lost' : 'Tied'
+            : winnerTeamId ? winnerTeamId === team.id ? win : 'Eliminated'
             : computation.status !== 'provisional' ? computation.survivingStarters[index] + (state.rehearsal ? ' still in play' : ' still in NFL playoffs')
             : progress || (scores ? 'None left to play' : 'No scheduled starters')}</span>
         </div>)}
       </div>
-      {scores && !winnerTeamId && !stale && <p className="mc-gap">{advancement(scores, teams, round, computation)}</p>}
+      {scores && !final && !winnerTeamId && !stale && <p className="mc-gap">{state.liveWeek ? margin(scores, teams.map(team => team.name)) : advancement(scores, teams, round, computation)}</p>}
       {stale && <p className="mc-stale">{feed?.lastSuccess != null
         ? 'Last update · ' + local.format(feed.lastSuccess) : 'Waiting for NFL updates'}</p>}
     </div>

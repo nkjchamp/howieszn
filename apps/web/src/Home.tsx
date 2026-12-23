@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Armchair, ArrowRight, ChevronRight, Clock3, Fingerprint, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
 import { benchSpots, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
+import { WeekTiming } from './WeekTiming';
 import { DraftTime } from './DraftTime';
 import { PoolOverview } from './PoolOverview';
 import { LeagueHub } from './LeagueHub';
@@ -22,7 +23,7 @@ const GameDayHome = lazy(() => import('./GameDayHome').catch(() => ({
 export type HomeProps = {
   state: LeagueState; viewerId: string; feed?: FeedStatus; commissioner: boolean; serverOffsetMs: number;
   setupAccount?: () => void; launch: ReactNode; openTools: () => void; inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
-  navigate: (view: View) => void; onTeam: (id: string) => void; onTiming: () => void;
+  navigate: (view: View | 'matchups/nfl') => void; onTeam: (id: string) => void; onTiming: () => void;
   onGame: (game: { round: number; number: number }) => void; onScores: () => void;
 };
 const rounds = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
@@ -97,7 +98,7 @@ function YourTeams({ state, mine, navigate, onTeam, picks }: PersonalHome) {
 function Details({ state, navigate, commissioner }: HomeProps) {
   const { draft, managers } = state;
   const before = state.phase === 'setup' || state.phase === 'draft';
-  return <Panel className="league-details" title={before ? 'Draft details' : 'Playoff bracket'} accessory={
+  return <Panel className="league-details" title={before ? 'Draft details' : state.liveWeek ? 'Week 16' : 'Playoff bracket'} accessory={
     <Button variant="quiet" onClick={() => navigate('setup')}>{state.phase === 'setup' && commissioner ? 'Edit settings' : 'View rules'} <ArrowRight size={15} aria-hidden="true" /></Button>}>
     {before ? <dl>
       <div><dt><UsersRound />Managers</dt><dd>{managers.length}</dd></div>
@@ -105,6 +106,10 @@ function Details({ state, navigate, commissioner }: HomeProps) {
       <div><dt><Flag />Player pool</dt><dd>{state.players.length} options</dd></div>
       <div><dt><Clock3 />Pick clock</dt><dd>{draft.clock ? draft.clock.seconds + ' seconds' : 'Off'}</dd></div>
       <div><dt><ListOrdered />Draft order</dt><dd><button type="button" onClick={() => navigate('draft')}>{state.phase === 'setup' ? 'View seats' : 'Draft room'} <ChevronRight size={14} /></button></dd></div>
+    </dl> : state.liveWeek ? <dl>
+      <div><dt><UsersRound />Format</dt><dd>8 matchups</dd></div>
+      <div><dt><Radio />Scoring</dt><dd>Week 16 only</dd></div>
+      <div><dt><Flag />Results</dt><dd>Ties stand</dd></div>
     </dl> : <ol>{rounds.map((name, index) =>
       <li key={name} aria-current={state.round === index + 1 ? 'step' : undefined}>
         <span>{name}</span><strong>{16 / 2 ** index} teams</strong>
@@ -133,13 +138,13 @@ export function Home(props: HomeProps) {
   return <div className="league-home">
     <div className="league-heading">
       <div>
-        <div className="eyebrow">{state.rehearsal ? 'Rehearsal' : state.nfl ? state.nfl.season + ' NFL playoffs' : 'Demo league'}
-          <span>{state.rehearsal ? 'Simulated scores' : state.nfl ? state.nfl.projected ? 'Projected field' : 'Playoff field' : 'Sample data'}</span>
+        <div className="eyebrow">{state.liveWeek ? 'Week 16' : state.rehearsal ? 'Rehearsal' : state.nfl ? state.nfl.season + ' NFL playoffs' : 'Demo league'}
+          <span>{state.liveWeek ? 'Live rehearsal' : state.rehearsal ? 'Simulated scores' : state.nfl ? state.nfl.projected ? 'Projected field' : 'Playoff field' : 'Sample data'}</span>
         </div>
         <h1>{state.name}</h1>
         {!commissioner && <p>Signed in as {viewer?.name}</p>}
       </div>
-      {commissioner && <LeagueHub state={state} setupDirty={setupDirty} />}
+      {commissioner && <LeagueHub state={state} serverOffsetMs={props.serverOffsetMs} setupDirty={setupDirty} />}
     </div>
     {props.setupAccount && state.phase !== 'draft' && <Panel className="ma-welcome">
       <Fingerprint size={24} aria-hidden />
@@ -148,6 +153,7 @@ export function Home(props: HomeProps) {
     </Panel>}
     {state.phase === 'setup' || state.phase === 'draft' ? <>
       <DraftMoment {...props} mine={mine} picks={picks} />
+      {state.liveWeek && <WeekTiming state={state} now={Date.now() + props.serverOffsetMs} />}
       {props.launch && <div className="panel dr-checkin">{props.launch}</div>}
       {state.phase === 'setup' && <DraftTime state={state} serverOffsetMs={props.serverOffsetMs}
         commissioner={commissioner} onEdit={props.onTiming} />}

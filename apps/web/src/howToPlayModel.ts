@@ -15,7 +15,7 @@ export function howToPlay(state: LeagueState, viewerId: string) {
     : shared && mine.size > 1 ? starters + ' each · ' + reserves + ' shared bench spots'
     : starters + ' + ' + spots + perTeam;
   const draft = mine.size === 1
-    ? 'Take turns picking NFL players. Look for players whose teams can go deep in the playoffs.'
+    ? state.liveWeek ? 'Pick from projected playoff teams. Check each player’s Week 16 matchup before you draft.' : 'Take turns picking NFL players. Look for players whose teams can go deep in the playoffs.'
     : rules.draftDestination === 'pool'
       ? 'Pick NFL players for one pool. After the draft, split them across your teams.'
       : shared
@@ -33,10 +33,14 @@ export function howToPlay(state: LeagueState, viewerId: string) {
     },
     {
       title: 'Set your starters',
-      body: scoring + ' Players on a bye or out of the playoffs score zero.',
+      body: state.liveWeek ? 'Set your lineup in Teams. Only starters score. Each player locks when their NFL game kicks off.' : scoring + ' Players on a bye or out of the playoffs score zero.',
       facts: lineup,
     },
-    {
+    state.liveWeek ? {
+      title: 'Follow Week 16',
+      body: 'Each team plays one matchup. Open Matchups for real NFL stats and fantasy scores. The rehearsal ends this week. Ties stand.',
+      facts: '16 teams · 8 matchups · 1 week',
+    } : {
       title: 'Win and inherit',
       body: 'Outscore your opponent to advance and inherit ' + (shared ? 'their starters. Their bench stays with them.' : 'their entire roster, bench included.')
         + ' Track the bracket in Matchups.',

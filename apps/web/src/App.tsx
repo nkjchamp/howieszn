@@ -18,6 +18,7 @@ import './gameday.css';
 import { MatchupStarters } from './MatchupStarters';
 import { useScoreChanges } from './ScoreChanges';
 import { DraftCheckIn, type CheckInProps } from './DraftCheckIn';
+import { WeekTiming } from './WeekTiming';
 import { DraftTime } from './DraftTime';
 import { ReadyStart, StartDraft } from './StartDraft';
 import type { FeedStatus } from '@howieszn/client';
@@ -267,8 +268,8 @@ export function App() {
       {tool && commissioner && <Suspense fallback={null}>
         <CommissionerTools {...shared!} view={tool} open={setTool} close={() => setTool(null)} serverOffsetMs={league.serverOffsetMs} />
       </Suspense>}
-      {state.rehearsal && <Suspense fallback={null}><Rehearsal {...shared!} dirty={lineupDirty} navigate={navigate} openGame={openGame}
-        visible={(view === 'home' && (state.phase === 'draft' || state.phase === 'active')) || (view === 'matchups' && !game && !section && state.phase === 'active' && commissioner && matchupsView !== 'bracket')}
+      {(state.rehearsal || (state.liveWeek && state.phase === 'draft')) && <Suspense fallback={null}><Rehearsal {...shared!} dirty={lineupDirty} navigate={navigate} openGame={openGame}
+        visible={!state.liveWeek && (view === 'home' && (state.phase === 'draft' || state.phase === 'active')) || (view === 'matchups' && !game && !section && state.phase === 'active' && commissioner && matchupsView !== 'bracket')}
         open={rehearsing} onOpen={() => setRehearsing(true)} close={() => setRehearsing(false)} /></Suspense>}
       <div hidden={view !== 'home'}><Home {...shared!} setupAccount={account.saved || (!account.methods && !account.failed) ? undefined : openAccount} launch={launch} openTools={() => setTool('tools')} feed={league.feed} serverOffsetMs={league.serverOffsetMs} setupDirty={setupDirty} inviting={inviting} active={view === 'home'}
         onGame={game => { homeOrigin.current = '[data-home-game="' + game.round + '-' + game.number + '"]'; openGame(game); }}
@@ -341,7 +342,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   // when another manager is picking or I'm looking through their pool.
   const scopeId = pooled && target ? mySeatId : target?.id;
   const limits = useMemo(() => scopeId ? draftPositionLimits(state, scopeId) : new Set<Position>(), [state, scopeId]);
-  const openers = useMemo(() => wildCardMatchups(state), [state.nfl, state.games, state.players, state.rehearsal]);
+  const openers = useMemo(() => wildCardMatchups(state), [state.nfl, state.games, state.players, state.rehearsal, state.liveWeek]);
   const [hideByes, setHideByes] = useState(false);
   const [tool, setTool] = useState<'compare' | 'depth' | 'ranks' | null>(null);
   const ranks = useShortlist(rankScope?.leagueId ?? state.id, rankScope?.viewerId ?? viewerId);
@@ -684,7 +685,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         {lobby && (state.nfl || pooled) && <Button variant={browsing ? 'primary' : 'secondary'} onClick={() => { setBrowsing(!browsing); setMobileTab('players'); }}>{browsing ? 'Back to lobby' : 'View players & queue'}</Button>}
         {complete && !practice && onTeams && <Button variant="primary" onClick={onTeams}>Review teams</Button>}
         {(practice || lobby || (complete && !pooled)) && practiceAction}
-        {commissioner && state.rehearsal && !paused && target && onForward &&
+        {commissioner && (state.rehearsal || state.liveWeek) && !paused && target && onForward &&
           <Button className="rh-forward" aria-label="Fast forward" title="Fast forward" onClick={onForward} aria-haspopup="dialog">
             <FastForward size={16} aria-hidden /><span>Fast forward</span>
           </Button>}
@@ -699,6 +700,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         </Button>}</div>
     </header>}
 
+    {lobby && !browsing && state.liveWeek && <WeekTiming state={state} now={Date.now() + serverOffsetMs} />}
     {lobby && onTiming && <div className="panel dr-checkin">
       {!browsing && <DraftTime state={state} serverOffsetMs={serverOffsetMs} commissioner={commissioner} onEdit={onTiming} />}
       <DraftCheckIn managers={state.managers} viewerId={viewerId} draftReady={draftReady} setDraftReady={setDraftReady} />
@@ -715,7 +717,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
           {managerRounds && <div className="dr-shared-guide">
             <h3>One pick per manager each round</h3>
             {pooled ? <p>All {picksPerManager} picks use one private queue. {ownTeams.length > 1
-              ? `Split your pool across ${ownTeams.length} teams after the draft. You can make changes until the first playoff kickoff.`
+              ? `Split your pool across ${ownTeams.length} teams after the draft. You can make changes until the first ${state.liveWeek ? 'Week 16' : 'playoff'} kickoff.`
               : 'After the draft, your picks form your roster.'}</p> :
               <p>{ownTeams.length > 1 && `Each turn moves to the next of your ${ownTeams.length} teams. `}
                 Each team has its own queue.{reserves > 0 && ` Your last ${rounds - starterRounds} ${rounds - starterRounds === 1 ? 'pick goes' : 'picks go'} to your shared bench.`}</p>}
@@ -728,7 +730,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
               {state.nfl!.teams.filter(t => t.conference === conference).sort((a,b) => a.seed - b.seed).map(t =>
                 <span key={t.code} title={t.name + ' · Seed ' + t.seed}>{t.code}</span>)}
             </div>)}
-            <p>{state.rehearsal ? 'Seeds and players lock at draft start. The top seeds have a Wild Card bye.' : state.nfl.projected ? 'The pool locks at draft start. Players who miss the playoffs score zero.' : 'The top seed in each conference has a Wild Card bye.'}</p>
+            <p>{state.liveWeek ? 'The player pool locks at draft start. All seeds play. Only real Week 16 stats count.' : state.rehearsal ? 'Seeds and players lock at draft start. The top seeds have a Wild Card bye.' : state.nfl.projected ? 'The pool locks at draft start. Players who miss the playoffs score zero.' : 'The top seed in each conference has a Wild Card bye.'}</p>
             {commissioner && onField && <Button variant="quiet" className="dr-refresh" onClick={onField}>Refresh playoff teams</Button>}
           </div>}
           <div className="dr-lobby-slots">
@@ -757,7 +759,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         serverOffsetMs={serverOffsetMs} send={send} notify={notify} />}
       {paused && commissioner && clockSettings}
       {paused && commissioner && onResetDraft && <Button variant="quiet" onClick={onResetDraft}>Reset draft</Button>}
-      {paused && state.nfl && !state.rehearsal && <div className="callout">The draft will finish automatically at the first playoff kickoff, even if paused. Update your {pooled ? 'queue' : 'queues'} before then.</div>}
+      {paused && state.nfl && !state.rehearsal && <div className="callout">The draft will finish automatically at the first {state.liveWeek ? 'Week 16' : 'playoff'} kickoff, even if paused. Update your {pooled ? 'queue' : 'queues'} before then.</div>}
       {lobby ? <p className="dr-lobby-guide">
         {pooled ? 'Build one private queue for all your picks.' : 'Ranked by regular-season production. Each team has its own private queue.'}
         {state.nfl && !state.rehearsal && ' Players who leave the projected field drop out of your queue.'}
@@ -821,7 +823,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             {!poolHistory && <div className="dr-filters">
               <label className="checkbox-label"><input type="checkbox" checked={availableOnly} onChange={event => setAvailableOnly(event.target.checked)} />Available only</label>
               {eligibleIds && !benchRound && <label className="checkbox-label"><input type="checkbox" checked={fitsOnly} onChange={event => setFitsOnly(event.target.checked)} />{fitsLabel}</label>}
-              {state.nfl && <label className="checkbox-label"><input type="checkbox" checked={hideByes}
+              {state.nfl && !state.liveWeek && <label className="checkbox-label"><input type="checkbox" checked={hideByes}
                 onChange={event => setHideByes(event.target.checked)} />Hide byes</label>}
               <span className="dr-shown">{available.length} shown</span>
             </div>}
@@ -1140,7 +1142,7 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
   return <div className="gd-teams">
     <div className="page-title gd-title">
       <div>
-        <div className="eyebrow">{drafting ? 'Draft roster' : 'Round ' + state.round + ' · ' + ROUNDS[state.round - 1]}</div>
+        <div className="eyebrow">{drafting ? 'Draft roster' : state.liveWeek ? 'Week 16 · Live rehearsal' : 'Round ' + state.round + ' · ' + ROUNDS[state.round - 1]}</div>
         <h1>{isOwn(team, viewerId) ? 'Your teams' : 'League teams'}</h1>
       </div>
       <TeamSelect state={state} value={team.id} viewerId={viewerId} onChange={setTeamId} />
@@ -1164,7 +1166,7 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
     {team.eliminatedRound && <div className="callout">This team was eliminated in round {team.eliminatedRound}. Its historical results stay with the team.</div>}
     {!isOwn(team, viewerId) && <div className="callout">You’re viewing another manager’s public roster. Only that manager can change its lineup.</div>}
     {published && state.phase === 'active' && !team.eliminatedRound && <div className="callout" role="status">
-      This round’s lineup is locked.{state.round < ROUNDS.length && ' You can set starters once the next round opens.'}
+      This round’s lineup is locked.{!state.liveWeek && state.round < ROUNDS.length && ' You can set starters once the next round opens.'}
     </div>}
     {started && draft.dirty && draft.round === state.round && <div className="inline-error" role="alert">The games started before you saved. Your last saved lineup is playing.<Button variant="quiet" onClick={discard}>Dismiss edits</Button></div>}
     {!started && published && draft.dirty && <div className="inline-error" role="alert">The result was published before your edits were saved. The lineup below is final.</div>}
@@ -1253,10 +1255,14 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
   const recovery = useContext(RecoveryContext);
   useEffect(() => { setDialogError(''); }, [recovery.confirmed]);
   const nfl = tab === 'nfl' && !!state.nfl && !position;
-  const scores = tab === 'scores';
+  const scores = tab === 'scores' || (!!state.liveWeek && tab === 'bracket');
   const [nflRound, setNflRound] = useState(state.round);
   useEffect(() => { setNflRound(state.round); }, [state.round]);
-  const rounds = useMemo(() => active ? playoffBracket(state) : [], [state, active]);
+  const rounds = useMemo(() => {
+    if (!active) return [];
+    const bracket = playoffBracket(state);
+    return state.liveWeek ? bracket.slice(0, 1) : bracket;
+  }, [state, active]);
   const changes = useScoreChanges(state, rounds);
   const game = position && rounds[position.round - 1]?.[position.number - 1];
   const round = game?.round ?? state.round;
@@ -1318,7 +1324,7 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
   return <>
     {game ? <div className="bt-bar" data-final={round === 4}>
       <Button variant="secondary" ref={back} onClick={closeMatchup}><ArrowLeft size={16} aria-hidden />{section ? sectionTitle(section) : fromHome ? 'Home' : scores ? 'Scores' : tab === 'nfl' ? 'NFL' : 'Bracket'}</Button>
-      <h1 className="sr-only">{ROUNDS[round - 1]} · Matchup {game.number}</h1>
+      <h1 className="sr-only">{state.liveWeek ? "Week 16" : ROUNDS[round - 1]} · Matchup {game.number}</h1>
       {rounds[round - 1].length > 1 && <label className="team-select">
         <select aria-label="Choose matchup" value={game.number}
           onChange={event => open(rounds[round - 1][Number(event.target.value) - 1])}>
@@ -1330,12 +1336,12 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
       <ShareScores state={state} games={[game]} />
     </div> : !section && <div className="bt-heading">
       <div>
-        <div className="eyebrow">{state.rehearsal ? 'Rehearsal' : state.fixture ? 'Demo' : state.nfl?.season} · {nfl ? 'Game day' : scores ? 'League scores' : preview ? state.rehearsal ? 'Preview' : 'Bracket preview'
+        <div className="eyebrow">{state.liveWeek ? 'Week 16' : state.rehearsal ? 'Rehearsal' : state.fixture ? 'Demo' : state.nfl?.season} · {nfl ? 'Game day' : scores ? 'League scores' : preview ? state.rehearsal ? 'Preview' : 'Bracket preview'
           : state.phase === 'archived' ? 'Final bracket' : ROUNDS[round - 1]}</div>
         <h1>Matchups</h1>
       </div>
       <div className="bt-tabs" role="group" aria-label="Matchups view">
-        <button type="button" aria-pressed={!nfl && !scores} onClick={() => navigate('matchups')}>Bracket</button>
+        {!state.liveWeek && <button type="button" aria-pressed={!nfl && !scores} onClick={() => navigate('matchups')}>Bracket</button>}
         <button type="button" aria-pressed={scores} onClick={() => navigate('matchups/scores')}>Scores</button>
         {state.nfl && <button type="button" aria-label="NFL scores" aria-pressed={nfl} onClick={() => navigate('matchups/nfl')}>NFL<span> scores</span></button>}
       </div>
@@ -1356,7 +1362,7 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
       </Suspense>
     </div>}
     {!game && !scores && (!nfl || section) && <PlayoffBracket edit={commissioner && state.draft.status === 'lobby' ? editBracket : undefined} rounds={rounds} viewerId={viewerId} open={open} section={section} zoom={zoom} />}
-    {!nfl && state.nfl && (!state.rehearsal || !scores || game) && commissioner && roundReady && <div className="callout">
+    {!state.liveWeek && !nfl && state.nfl && (!state.rehearsal || !scores || game) && commissioner && roundReady && <div className="callout">
       <strong>All {ROUNDS[round - 1]} results are settled. </strong>
       <Button variant="primary" disabled={!writable} onClick={() => {
         void send({ type: 'round.advance' }, state.revision).then(() => {
@@ -1398,8 +1404,8 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
           {matchup.status === 'review' && !matchup.correction && game.scores && <div className="inline-error">A correction needs commissioner review. The published result and captured roster remain unchanged. Corrected facts currently score {money(computation.scores[0])}–{money(computation.scores[1])}; the published score is {money(game.scores[0])}–{money(game.scores[1])}.</div>}
         </MatchupStarters>
       </Panel>
-      {(matchup.status === 'settled' || matchup.status === 'review') && matchup.winnerTeamId ? <PostWinReceipt state={state} matchup={matchup} onRoster={onRoster} /> : !commissioner ? <Panel title="Result"><div className="panel-body">{computation.status === 'provisional' ? 'Waiting for final scores.' : 'Waiting for the commissioner to settle this result.'}</div></Panel> : <Panel title="Matchup result"><div className="panel-body"><p className="muted">{computation.status === 'tied' ? 'Still tied after tiebreakers. Choose the winner and record the reason.' : computation.status === 'provisional' ? state.rehearsal ? 'Finish the simulated games to confirm these scores.' : 'Results stay provisional until the round’s games and stats are final.' : 'Confirm the result to advance the winner and transfer the defeated roster.'}</p>{computation.issues.length > 0 && <details><summary>What is still pending?</summary>{computation.issues.slice(0, 8).map((issue, index) => <p className="hint" key={index}>{issue}</p>)}</details>}<div className="save-row">{!state.rehearsal && <p className="hint">The correction window is {state.rules.correctionWindowHours ?? 48} hours after NFL round completion and ends at the next round’s kickoff.</p>}<Button variant="primary" disabled={!writable || !complete || computation.status === 'provisional' || matchup.status === 'review'} onClick={openSettlement}>{state.fixture ? 'Settle sample matchup' : 'Settle matchup'}</Button></div></div></Panel>}
-      <NextMatchup game={game} rounds={rounds} open={open} />
+      {state.liveWeek ? null : (matchup.status === 'settled' || matchup.status === 'review') && matchup.winnerTeamId ? <PostWinReceipt state={state} matchup={matchup} onRoster={onRoster} /> : !commissioner ? <Panel title="Result"><div className="panel-body">{computation.status === 'provisional' ? 'Waiting for final scores.' : 'Waiting for the commissioner to settle this result.'}</div></Panel> : <Panel title="Matchup result"><div className="panel-body"><p className="muted">{computation.status === 'tied' ? 'Still tied after tiebreakers. Choose the winner and record the reason.' : computation.status === 'provisional' ? state.rehearsal ? 'Finish the simulated games to confirm these scores.' : 'Results stay provisional until the round’s games and stats are final.' : 'Confirm the result to advance the winner and transfer the defeated roster.'}</p>{computation.issues.length > 0 && <details><summary>What is still pending?</summary>{computation.issues.slice(0, 8).map((issue, index) => <p className="hint" key={index}>{issue}</p>)}</details>}<div className="save-row">{!state.rehearsal && <p className="hint">The correction window is {state.rules.correctionWindowHours ?? 48} hours after NFL round completion and ends at the next round’s kickoff.</p>}<Button variant="primary" disabled={!writable || !complete || computation.status === 'provisional' || matchup.status === 'review'} onClick={openSettlement}>{state.fixture ? 'Settle sample matchup' : 'Settle matchup'}</Button></div></div></Panel>}
+      {!state.liveWeek && <NextMatchup game={game} rounds={rounds} open={open} />}
     </div></div>}
     {settlement && <Modal title="Confirm matchup result" onClose={() => setSettlement(null)}><div className="modal-body"><p className="muted">Confirming advances the winner and transfers players. Your decision will appear in league activity.</p>{settlement.tied ? <label className="field-label">Advancing team<select value={settlement.winnerTeamId} onChange={event => setSettlement(previous => previous ? { ...previous, winnerTeamId: event.target.value } : null)}><option value="">Select the advancing team</option>{state.matchups.find(value => value.id === settlement.matchupId)?.teamIds.map(id => <option key={id} value={id}>{teamById(state, id)?.name}</option>)}</select></label> : <div className="destination-card"><span>Advancing team</span><b>{teamById(state, settlement.winnerTeamId)?.name}</b></div>}<label className="field-label" htmlFor="settlement-reason">Reason for this decision</label><textarea id="settlement-reason" value={reason} maxLength={500} placeholder="Explain the result being accepted." onChange={event => setReason(event.target.value)} />{dialogError && <p className="inline-error" role="alert">{dialogError}</p>}</div><div className="modal-actions"><Button disabled={pending} onClick={() => setSettlement(null)}>Keep reviewing</Button><Button variant="primary" disabled={!writable || !reason.trim() || !settlement.winnerTeamId} onClick={() => { void settle(); }}>{pending ? 'Settling…' : 'Confirm result & transfer'}</Button></div></Modal>}
   </>;

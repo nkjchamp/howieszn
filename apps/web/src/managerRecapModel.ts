@@ -14,7 +14,8 @@ export function managerResults(state: LeagueState, viewerId: string) {
   const teams = state.teams.filter(t => t.managerId === viewerId);
   const ids = new Set(teams.map(t => t.id));
   // A head-to-head between two of my teams has one outcome and one transfer.
-  const matches = state.matchups.filter(m => m.winnerTeamId && m.teamIds.some(id => ids.has(id)));
+  // The one-week standings live on Scores. Keep the draft recap available.
+  const matches = state.liveWeek ? [] : state.matchups.filter(m => m.winnerTeamId && m.teamIds.some(id => ids.has(id)));
   const rounds = [...new Set([0, ...matches.map(m => m.round)])].sort((a, b) => a - b);
   const latest = rounds[rounds.length - 1];
   const wins = matches.filter(m => m.round === latest && ids.has(m.winnerTeamId!));

@@ -37,6 +37,7 @@ export function splitRows(team: Team, ids: string[], players: ReadonlyMap<string
 }
 
 export function openingAbsence(state: LeagueState, p: Player) {
+  if (state.liveWeek) return;
   if (state.nfl && !state.nfl.projected && !state.nfl.teams.some(t => t.code === p.nflTeam)) return 'Missed playoffs';
   if (state.byeTeams?.[1]?.includes(p.nflTeam)) return state.nfl?.projected && !state.rehearsal ? 'Projected bye' : 'Bye';
   if (state.rehearsal && p.inactive) return 'Inactive in rehearsal';

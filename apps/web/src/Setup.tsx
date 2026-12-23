@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Eye, RotateCcw
 import { benchSpots, draftLayout, draftOrderIssue, draftScheduleCutoff, fixtureSeats, maxBenchSpots, type LeagueState, type ManagerCount } from '@howieszn/domain';
 import { Button, Modal, RecoveryContext } from './controls';
 import { ScheduleEditor, useDraftNow } from './DraftTime';
-import { draftFields, readDraftTime } from './draftTimeModel';
+import { draftFields, localDraftTime, readDraftTime } from './draftTimeModel';
 import type { ProposedPractice } from './practiceOrder';
 import { SetupRound } from './SetupRound';
 import { withoutDuplicateOffRules } from './scoringOverrides';
@@ -53,7 +53,8 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
   const [fields, setFields] = useState(() => draftFields(saved.rules.draftAt));
   const cutoff = state.phase === 'setup' ? draftScheduleCutoff(state) : null;
   const now = useDraftNow(active ? Date.parse(fields.date + 'T' + fields.time) || null : null, serverOffsetMs, active ? cutoff : null);
-  const timing = readDraftTime(fields, base.rules.draftAt, now, cutoff);
+  const deadline = cutoff === null ? undefined : now >= cutoff ? 'Draft closed at kickoff' : 'Draft before ' + localDraftTime(cutoff);
+  const timing = readDraftTime(fields, base.rules.draftAt, now, cutoff, state.liveWeek);
   // Keep intentional opt-outs in the draft if the commissioner briefly toggles
   // Base off and back on. Review and save only the effective settings.
   const value = useMemo(() => {
@@ -119,7 +120,7 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
     (layout.style === 'linear' ? 'Linear' : 'Snake') + ' · ' + value.managerCount + ' managers',
     timing.issue ? 'Check draft time' : timing.at ? shortTime.format(timing.at) : clockText(value.seconds),
     (value.rules.scoring.base.receptions.enabled ? value.rules.scoring.base.receptions.value + ' PPR' : 'Non-PPR')
-      + ' · ' + value.rules.correctionWindowHours + 'h corrections',
+      + (state.liveWeek ? ' · Ties stand' : ' · ' + value.rules.correctionWindowHours + 'h corrections'),
     'Sample matchup',
     changes.length ? changes.length + (changes.length === 1 ? ' change' : ' changes') : 'League summary',
   ];
@@ -204,7 +205,7 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
   }
   async function save() {
     if (saving.current || isPrivate || !live || !dirty || !writable || conflict || invalidName || invalidBench || orderError || scoreError) return;
-    if (readDraftTime(fields, base.rules.draftAt, Date.now() + serverOffsetMs, cutoff).issue) return go(3);
+    if (readDraftTime(fields, base.rules.draftAt, Date.now() + serverOffsetMs, cutoff, state.liveWeek).issue) return go(3);
     const command = { ...value, name: value.name.trim() };
     saving.current = true;
     awaitingReceipt.current = false;
@@ -230,7 +231,7 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
       <Button onClick={openTools}>Commissioner tools</Button>{' '}
       <Button onClick={() => { reset(saved); setTrial(true); setStep(0); top(); }}>Try setup privately</Button>
     </div>}
-    <Review rehearsal={state.rehearsal} value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} layout={draftLayout(state)} complete={state.draft.status === 'complete'} />
+    <Review liveWeek={state.liveWeek} rehearsal={state.rehearsal} value={saved} seating={{ teams: state.teams, managers: state.managers, order: state.draft.order }} layout={draftLayout(state)} complete={state.draft.status === 'complete'} />
   </section>;
 
   return <div className="su-layout">
@@ -289,38 +290,38 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
         </div>}
         <fieldset className="su-content" disabled={blocked}>
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>
-            <LeagueIdentity name={value.name} shared={draft.rules.benchAllocation === 'manager'} onChange={name => change({ name })}>
+            <LeagueIdentity liveWeek={state.liveWeek} deadline={deadline} name={value.name} shared={draft.rules.benchAllocation === 'manager'} onChange={name => change({ name })}>
               {!state.fixture && !isPrivate && !dirty && <div className="su-invite">
                 <div><b>{value.managerCount} managers</b><span>{value.seconds ? value.seconds + 's per pick' : 'No pick clock'}</span></div>
                 <Button onClick={onInvite}><UserRoundPlus size={16} aria-hidden="true" />Invite managers</Button>
               </div>}
             </LeagueIdentity>
           </form>}
-          {step === 1 && <RosterStep count={value.managerCount} rules={draft.rules} layout={layout} limit={limit} onChange={rules => change({ rules })} />}
+          {step === 1 && <RosterStep liveWeek={state.liveWeek} count={value.managerCount} rules={draft.rules} layout={layout} limit={limit} onChange={rules => change({ rules })} />}
           {step === 2 && <ManagersStep rules={value.rules} layout={layout} fixed={!state.fixture && !isPrivate} onPractice={onPractice} editorRevision={editorRevision} count={value.managerCount}
             onStyle={draftStyle => change({ rules: { ...draft.rules, draftStyle } })}
             savedCount={saved.managerCount} active={active} privateRun={isPrivate} onChange={changeCount}
             seating={seating} onOrder={draftOrder => change({ draftOrder })} />}
           {step === 3 && <>
-            <ScheduleEditor fields={fields} at={timing.at} issue={timing.issue} cutoff={cutoff} now={now}
+            <ScheduleEditor liveWeek={state.liveWeek} fields={fields} at={timing.at} issue={timing.issue} cutoff={cutoff} now={now}
               onChange={next => { setFields(next); setError(''); setConfirmed(false); }} />
-            <TimingStep rehearsal={state.rehearsal} value={draft} change={change} />
+            <TimingStep liveWeek={state.liveWeek} rehearsal={state.rehearsal} value={draft} change={change} />
           </>}
-          {step === 4 && <SetupScoring rules={value.rules} draftRules={draft.rules} onChange={rules => change({ rules })} numeric={numeric}
+          {step === 4 && <SetupScoring liveWeek={state.liveWeek} rules={value.rules} draftRules={draft.rules} onChange={rules => change({ rules })} numeric={numeric}
             setNumeric={update => { setNumeric(update); setError(''); }} disabled={blocked} />}
-          {step === 5 && <SetupRound draftOrder={value.draftOrder} managerCount={value.managerCount} rules={value.rules} />}
+          {step === 5 && <SetupRound liveWeek={state.liveWeek} draftOrder={value.draftOrder} managerCount={value.managerCount} rules={value.rules} />}
           {step === last && <>
             {changes.length > 0 && <p className="su-diff">Changed settings · {changes.join(', ')}</p>}
             {queueChange && !isPrivate && <p className="su-note">{pooled
               ? 'Saving combines each manager’s queues in team number order and removes duplicates.'
               : 'Saving copies each manager’s draft queue to each of their teams.'}</p>}
-            <Review rehearsal={state.rehearsal} value={value} seating={seating} layout={layout} edit={go} />
+            <Review liveWeek={state.liveWeek} rehearsal={state.rehearsal} value={value} seating={seating} layout={layout} edit={go} />
             {!isPrivate && dirty && <p className="su-note">Saving updates the league for everyone. Invitations and the draft start are separate actions.</p>}
           </>}
         </fieldset>
       </div>
       <div className="su-actions">
-        {step ? <Button disabled={blocked} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</Button> : <span>16 teams · 4 rounds</span>}
+        {step ? <Button disabled={blocked} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</Button> : <span>16 teams · {state.liveWeek ? '1 round' : '4 rounds'}</span>}
         {(step === 1 || step === 2 || step === 3) && dirty && <button type="button" className="link-button" disabled={blocked} onClick={() => go(last)}>Review</button>}
         {step < last ? <Button variant="primary" disabled={blocked} onClick={() => go(step + 1)}>Continue <ArrowRight size={16} aria-hidden="true" /></Button>
           : isPrivate ? <Button variant="primary" onClick={endTrial}>Finish preview</Button>

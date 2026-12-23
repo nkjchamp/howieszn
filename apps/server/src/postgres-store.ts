@@ -160,7 +160,7 @@ export class PostgresLeagueStore {
   async listLeagues(): Promise<LeagueSummary[]> {
     const result = await this.pool.query<LeagueSummaryRow>(`SELECT id, state_json->>'name' AS name,
       (state_json->>'fixture')::boolean AS fixture, state_json->>'phase' AS phase,
-      (state_json->>'rehearsal')::boolean AS rehearsal,
+      (state_json->>'rehearsal')::boolean AS rehearsal, (state_json->>'liveWeek')::integer AS live_week,
       (state_json#>>'{nfl,season}')::integer AS season FROM ${this.namespace}.leagues ORDER BY fixture, name, id`);
     return result.rows.map(leagueSummary);
   }
@@ -402,7 +402,7 @@ export class PostgresLeagueStore {
       [state.revision, JSON.stringify(state), this.leagueId, state.revision - 1]);
     if (update.rowCount !== 1) throw new Error('The locked league snapshot changed unexpectedly.');
     await client.query(`INSERT INTO ${this.namespace}.events (league_id, revision, type, summary, created_at) VALUES ($1, $2, $3, $4, $5)`,
-      [this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination), now]);
+      [this.leagueId, state.revision, type, publicSummary(type, state.rules.draftDestination, state.liveWeek), now]);
   }
 
   async hasReceipt(actorId: string, commandId: string) {

@@ -285,7 +285,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         }
         if (previewingGroup) {
           const details = await access.previewGroup(body);
-          json(response, 200, { ...details, ...(room.rehearsal && { rehearsal: true }) });
+          json(response, 200, { ...details, ...(room.rehearsal && { rehearsal: true }), ...(room.liveWeek && { liveWeek: room.liveWeek }) });
           return;
         }
         const { managerId, cookie, revision, firstJoin } = await access.join(body);
@@ -324,7 +324,7 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (request.method === 'POST') { json(response, 201, await rooms.create(await readJson(request))); return; }
       }
       if (pathname === '/api/nfl/week' && request.method === 'GET' && rooms.nfl && room !== rooms.home && !room.rehearsal) {
-        json(response, 200, rooms.nfl.week());
+        json(response, 200, room.liveWeek ? rooms.nfl.liveWeek() : rooms.nfl.week());
         return;
       }
       if (pathname === '/api/managers' || pathname.startsWith('/api/managers/')) {
@@ -360,8 +360,8 @@ export function createServer(options: ServerOptions): ServerApplication {
       }
       if (request.method === 'GET' && pathname === '/api/health') {
         const authentication = viewer.id !== VIEWER_ID ? 'manager-session' : viewer.sessionHash ? 'commissioner-session' : preview ? 'commissioner-preview-gate' : 'fixed-local-preview-identity';
-        const mode = room.rehearsal ? 'rehearsal' : room !== rooms.home ? 'nfl' : preview ? 'protected-fixture-preview' : 'local-fixture';
-        json(response, 200, { ok: true, mode, viewerId: viewer.id, authentication, liveProvider: mode === 'nfl' && !!rooms.nfl });
+        const mode = room.liveWeek ? 'live-week' : room.rehearsal ? 'rehearsal' : room !== rooms.home ? 'nfl' : preview ? 'protected-fixture-preview' : 'local-fixture';
+        json(response, 200, { ok: true, mode, viewerId: viewer.id, authentication, liveProvider: (mode === 'nfl' || mode === 'live-week') && !!rooms.nfl });
         return;
       }
       if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, { ...await store.envelope(undefined, viewer.id), ...rooms.feed(room), ...sessionInfo(viewer) }); return; }
@@ -374,9 +374,9 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (input.command.type === 'nfl.refresh') await rooms.prepareRefresh(room, input);
         // Preserve retries of confirmed saves even if kickoff happens before the reply arrives.
         const beforeKickoff = managing || input.command.type === 'draft.start' || input.command.type === 'draft.assign' ||
-          input.command.type === 'draft.undo';
+          input.command.type === 'draft.undo' || (room.liveWeek && input.command.type === 'rehearsal.draft');
         const checkSchedule = beforeKickoff && room !== rooms.home && !room.rehearsal
-          ? () => rooms.checkSchedule(managing ? 409 : 503) : undefined;
+          ? () => rooms.checkSchedule(managing ? 409 : 503, room.liveWeek) : undefined;
         // A manager can opt out while the request is waiting for the league lock.
         const readDraftReady = input.command.type === 'draft.start' && input.command.requireReady
           ? room.checkIns.readyManagers : undefined;

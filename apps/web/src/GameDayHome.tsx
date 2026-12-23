@@ -24,7 +24,7 @@ function teamNumber(team: Team) {
 function focusForRound({ state, commissioner, onTeam, onGame, navigate }: Props, data: HomeGames) {
   const { waiting, posted, available, pool, poolDeadline, mine, alive, champion, final } = data;
   const round = matchLabel(state.round);
-  const kicker = 'Round ' + state.round + ' · ' + round;
+  const kicker = state.liveWeek ? 'Week 16 · Live rehearsal' : 'Round ' + state.round + ' · ' + round;
   if (state.phase === 'archived' && champion) return {
     kicker: state.rehearsal ? 'Rehearsal champion' : 'League champion', title: champion.name, caption: 'Super Bowl · ' + scoreStatus(final),
     label: state.rehearsal ? 'View bracket' : 'Super Bowl', action: () => state.rehearsal ? navigate('matchups') : onGame(final),
@@ -41,6 +41,24 @@ function focusForRound({ state, commissioner, onTeam, onGame, navigate }: Props,
       kicker, title: available.length === 1 ? 'Check your lineup' : 'Check ' + available.length + ' lineups',
       caption: teamNumber(team) + ' has a replacement on the bench.',
       clock: 'Swap locks', at: swapDeadline, label: 'Open ' + teamNumber(team), action: () => onTeam(team.id),
+    };
+  }
+  if (state.liveWeek) {
+    const games = state.games;
+    const playing = games.filter(game => game.status === 'live').length;
+    const started = games.some(game => game.status !== 'scheduled');
+    const starters = new Set(mine.flatMap(team => Object.values(team.lineup)));
+    const clubs = new Set(state.players.filter(p => starters.has(p.id)).map(p => p.nflTeam));
+    const next = Math.min(...games.filter(game => game.status === 'scheduled' && game.startsAt >= data.next &&
+      game.nflTeams.some(club => clubs.has(club))).map(game => game.startsAt));
+    return {
+      kicker,
+      title: posted ? 'Final scores' : started ? 'Your matchups' : 'Set your starters',
+      caption: posted ? 'All eight matchups are final. Review your scores and standings.'
+        : playing ? playing + (playing === 1 ? ' NFL game in progress.' : ' NFL games in progress.')
+        : started ? 'Your scores update as NFL stats arrive.' : 'Only starters score. Each player locks at kickoff.',
+      clock: 'Your next game', at: next, label: started ? 'NFL scores' : 'My teams',
+      action: () => navigate(started ? 'matchups/nfl' : 'teams'), scoresFirst: started,
     };
   }
   if (commissioner && waiting.length) return {

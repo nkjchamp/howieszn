@@ -11,6 +11,7 @@ export interface LeagueSummary {
   name: string;
   fixture: boolean;
   rehearsal?: true;
+  liveWeek?: 16;
   phase: LeagueState['phase'];
   season?: number;
 }

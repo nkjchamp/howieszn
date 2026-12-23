@@ -50,7 +50,8 @@ function Trophy() {
   </svg>;
 }
 
-export function LeagueIdentity({ name, shared, onChange, children }: {
+export function LeagueIdentity({ name, shared, liveWeek, deadline, onChange, children }: {
+  liveWeek?: 16; deadline?: string;
   name: string; shared: boolean; onChange: (name: string) => void; children?: ReactNode;
 }) {
   return <div className="su-identity">
@@ -58,7 +59,14 @@ export function LeagueIdentity({ name, shared, onChange, children }: {
     <input id="league-name" className="hz-input" value={name} maxLength={80} placeholder="Name your league" autoComplete="off"
       onChange={event => onChange(event.target.value)} aria-invalid={!name.trim()} />
     {children}
-    <div className="su-format">
+    {liveWeek ? <div className="su-format su-week">
+      <div>
+        <div className="eyebrow">Week 16 · Live rehearsal</div>
+        <h2>16 teams · 8 matchups</h2>
+        <p>Draft from the projected playoff field. Each team plays once using live Week 16 stats.</p>
+      </div>
+      {deadline && <p>{deadline}</p>}
+    </div> : <div className="su-format">
       <div>
         <div className="eyebrow">NFL playoffs</div>
         <h2>Playoff absorption</h2>
@@ -68,7 +76,7 @@ export function LeagueIdentity({ name, shared, onChange, children }: {
       <Trophy />
       <ol aria-label="Teams remaining by round">{['Wild Card', 'Divisional', 'Conference', 'Super Bowl', 'Champion'].map((label, i) =>
         <li key={label}><strong>{16 >> i}</strong><span>{label}</span>{i < 4 && <ChevronRight size={14} aria-hidden="true" />}</li>)}</ol>
-    </div>
+    </div>}
   </div>;
 }
 
@@ -83,7 +91,8 @@ export function rosterMode(rules: LeagueRules) {
   return modes.find(mode => mode.id === selected)!;
 }
 
-export function RosterStep({ rules, count, layout, limit, onChange }: {
+export function RosterStep({ rules, count, layout, limit, liveWeek, onChange }: {
+  liveWeek?: 16;
   rules: LeagueRules; count: ManagerCount; layout: OrderLayout; limit: number; onChange: (value: LeagueRules) => void;
 }) {
   const selected = rosterMode(rules).id;
@@ -91,10 +100,10 @@ export function RosterStep({ rules, count, layout, limit, onChange }: {
   const rounds = draftRounds(rules);
   const shared = spots * (16 / count);
   const descriptions = {
-    team: 'Draft by team. The winner inherits the losing roster, bench included.',
+    team: liveWeek ? 'Draft directly to each team. Each team keeps its own bench.' : 'Draft by team. The winner inherits the losing roster, bench included.',
     manager: count < 16
-      ? `Rotate through your ${16 / count} teams, one pick per round. ${spots ? 'Share ' + shared + ' reserves. ' : ''}Wins add the losing starters to your bench.`
-      : 'Wins add the losing starters to your manager bench.',
+      ? `Rotate through your ${16 / count} teams, one pick per round.${spots ? ' Share ' + shared + ' reserves.' : ''}${liveWeek ? '' : ' Wins add the losing starters to your bench.'}`
+      : liveWeek ? 'Each manager drafts one team with its own bench.' : 'Wins add the losing starters to your manager bench.',
     pool: count === 16
       ? 'With one team per manager, all picks go straight to that team. Each team keeps its own bench.'
       : `Pick once per round until you have ${rounds * 16 / count} players. Then build ${16 / count} teams with separate benches.`,
@@ -130,7 +139,7 @@ export function RosterStep({ rules, count, layout, limit, onChange }: {
     </fieldset>
     {selected === 'pool' && count < 16 && <p className="su-split" role="status">
       <LockKeyhole size={16} aria-hidden="true" />
-      Each manager can adjust their suggested teams until the first playoff kickoff.
+      Each manager can adjust their suggested teams until the first {liveWeek ? 'Week 16' : 'playoff'} kickoff.
     </p>}
     <details className="su-roster">
       <summary>Six starters per team <ChevronDown size={18} aria-hidden="true" /></summary>
@@ -203,7 +212,7 @@ export function ManagersStep({ fixed, count, savedCount, rules, layout, active, 
   </>;
 }
 
-export function TimingStep({ value, change, rehearsal }: { rehearsal?: boolean; value: Configuration; change: (patch: Partial<Configuration>) => void }) {
+export function TimingStep({ value, change, liveWeek, rehearsal }: { liveWeek?: 16; rehearsal?: boolean; value: Configuration; change: (patch: Partial<Configuration>) => void }) {
   const { rules, seconds } = value;
   const pooled = rules.draftDestination === 'pool';
   return <>
@@ -220,8 +229,8 @@ export function TimingStep({ value, change, rehearsal }: { rehearsal?: boolean; 
       : 'Managers pick at their own pace. You can turn on the clock in the draft lobby or while paused.'}</p>
     <div className="su-rule">
       <h2><LockKeyhole aria-hidden="true" size={17} />Lineup locks</h2>
-      {pooled && value.managerCount < 16 && <p><strong>Split the pool before the first playoff kickoff.</strong> Open Teams and choose Arrange teams to adjust the suggested split. After kickoff, each team keeps its roster and bench for the playoffs.</p>}
-      <p>{rehearsal ? 'All teams lock together when the commissioner starts the simulated games.' : 'Players lock at their own NFL kickoff. Publishing a result locks both lineups.'}</p>
+      {pooled && value.managerCount < 16 && <p><strong>Split the pool before the first {liveWeek ? 'Week 16' : 'playoff'} kickoff.</strong> Open Teams and choose Arrange teams to adjust the suggested split. After kickoff, each team keeps its roster and bench{!liveWeek && ' for the playoffs'}.</p>}
+      <p>{liveWeek ? 'Each player locks at their own NFL kickoff.' : rehearsal ? 'All teams lock together when the commissioner starts the simulated games.' : 'Players lock at their own NFL kickoff. Publishing a result locks both lineups.'}</p>
     </div>
     {rehearsal ? null : rules.benchAllocation === 'manager' ? <fieldset className="su-choices">
       <legend>Assign shared reserves until</legend>
@@ -231,11 +240,11 @@ export function TimingStep({ value, change, rehearsal }: { rehearsal?: boolean; 
         <strong>{lock === 'round-start' ? 'First kickoff of the round' : 'Each player’s kickoff'}</strong>
         <span>{lock === 'round-start' ? 'Decide which teams use reserves before the first game starts.' : 'An unstarted reserve can join a team later in the round.'}</span>
       </label>)}</div>
-    </fieldset> : <p className="su-info">Even after Saturday’s kickoff, you can still swap Sunday players on the same team.</p>}
+    </fieldset> : <p className="su-info">You can swap players on the same team until either player’s game starts.</p>}
   </>;
 }
 
-export function Review({ value, edit, complete, seating, layout, rehearsal }: { rehearsal?: boolean; seating: Seating; layout: OrderLayout; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
+export function Review({ value, edit, complete, seating, layout, liveWeek, rehearsal }: { liveWeek?: 16; rehearsal?: boolean; seating: Seating; layout: OrderLayout; value: Configuration; edit?: (step: number) => void; complete?: boolean }) {
   const { name, rules, managerCount, seconds } = value;
   const pooled = rules.draftDestination === 'pool';
   const shared = rules.benchAllocation === 'manager';
@@ -248,14 +257,14 @@ export function Review({ value, edit, complete, seating, layout, rehearsal }: { 
     </section>;
   }
   return <div className="su-review">
-    {row(0, name.trim(), <p>Playoff absorption · 16 teams · 4 playoff rounds</p>)}
+    {row(0, name.trim(), liveWeek ? <p>Week 16 live rehearsal · 16 teams · 8 matchups</p> : <p>Playoff absorption · 16 teams · 4 playoff rounds</p>)}
     {row(1, 'Rosters & Draft', <>
       <p><strong>{rosterMode(rules).label}</strong> · {layout.rounds} rounds · {rounds * 16} picks</p>
       <p>6 starters · SFLEX, WR, RB, TE, DEF/K, FLEX</p>
       <p>{spots} bench {spots === 1 ? 'spot' : 'spots'} per team{spots > 0 && ' · Any position'}. Only starters score.</p>
       {shared && spots > 0 && managerCount < 16 && <p>Each manager starts with {spots * 16 / managerCount} shared reserves.</p>}
       {pooled && managerCount < 16 && <p>One private queue per manager. Split {rounds * 16 / managerCount} picks across {16 / managerCount} teams after the draft.</p>}
-      <p>{shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster, including its bench.'}</p>
+      <p>{liveWeek ? 'Each team plays one game.' : shared ? 'Defeated starters join the winner’s shared manager bench.' : 'The winner inherits the entire losing roster, including its bench.'}</p>
     </>)}
     {row(2, 'Draft order', <>
       <p>{managerCount} managers · {allocation(managerCount, rounds)}</p>
@@ -265,9 +274,9 @@ export function Review({ value, edit, complete, seating, layout, rehearsal }: { 
       {rules.draftAt && <p><strong>Scheduled draft</strong> · <time dateTime={new Date(rules.draftAt).toISOString()}>{localDraftTime(rules.draftAt)}</time></p>}
       {!complete && <p>The commissioner starts the draft manually.</p>}
       <p>{!complete && clockText(seconds) + ' · '}{rehearsal ? 'All lineups lock when the commissioner starts the simulated games.' : 'Players lock at their NFL kickoff.'}</p>
-      {pooled && managerCount < 16 && <p>Managers can adjust their suggested teams until the first playoff kickoff.</p>}
+      {pooled && managerCount < 16 && <p>Managers can adjust their suggested teams until the first {liveWeek ? 'Week 16' : 'playoff'} kickoff.</p>}
       {!rehearsal && shared && <p>Shared bench assignment closes at {rules.assignmentLock === 'round-start' ? 'the round’s first kickoff.' : 'each player’s kickoff.'}</p>}
     </>)}
-    {row(4, 'Scoring & Ties', <ScoringReview rules={rules} />)}
+    {row(4, 'Scoring & Ties', <ScoringReview liveWeek={liveWeek} rules={rules} />)}
   </div>;
 }

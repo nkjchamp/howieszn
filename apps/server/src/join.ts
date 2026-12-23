@@ -99,7 +99,7 @@ export function serveJoin(response: ServerResponse): void {
         input.removeAttribute('aria-invalid');
         error.textContent = '';
       });
-      function showLeague({ name, managerCount, openCount, draftAt, rehearsal }) {
+      function showLeague({ name, managerCount, openCount, draftAt, rehearsal, liveWeek }) {
         const teams = 16 / managerCount;
         title.textContent = name;
         spots.textContent = (openCount === 1 ? '1 spot left' : openCount + ' of ' + managerCount + ' spots open') + ' · ' +
@@ -116,7 +116,8 @@ export function serveJoin(response: ServerResponse): void {
           draft.hidden = false;
         }
         if (rehearsal) document.getElementById('invitation').textContent = 'Rehearsal · Manager invitation';
-        info.textContent = (rehearsal ? 'Draft together with real players and simulated scores. ' : '') +
+        if (liveWeek) document.getElementById('invitation').textContent = 'Week 16 · Live rehearsal';
+        info.textContent = (liveWeek ? 'Draft from projected playoff teams. Real Week 16 NFL stats decide one matchup per team. ' : rehearsal ? 'Draft together with real players and simulated scores. ' : '') +
           'Your league will see this name. After joining, save a passkey to sign in on another device.';
         document.getElementById('identity').hidden = false;
         footer.hidden = false;
@@ -134,7 +135,7 @@ export function serveJoin(response: ServerResponse): void {
             stop('League full', 'All manager spots have been claimed. If you already joined, sign in below.');
           }
         } else if (code === 'GROUP_CLOSED') {
-          stop('Signups closed', 'The draft has started. Sign in below to return to your teams.');
+          stop('Signups closed', 'If you already joined, sign in below to return to your teams.');
         } else if (group && !preview && (code === 'NAME_TAKEN' || code === 'INVALID_NAME')) {
           nameError(message || 'Choose a different name.');
         } else {

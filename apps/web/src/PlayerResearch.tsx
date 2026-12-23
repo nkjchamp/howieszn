@@ -32,10 +32,10 @@ function kickoff(match: WildCardMatchup) {
 export function Opener({ match }: { match?: WildCardMatchup }) {
   const warning = openerCaution(match);
   if (warning) return <p className="pr-warning">{warning}</p>;
-  if (!match || match.kind !== 'game') return <p className="pr-missing">Wild Card opponent pending</p>;
+  if (!match || match.kind !== 'game') return <p className="pr-missing">{match?.liveWeek ? 'Week 16' : 'Wild Card'} opponent pending</p>;
   const when = kickoff(match);
   return <div className="pr-opener">
-    <span>{match.projected ? 'Projected Wild Card' : 'Wild Card'}</span>
+    <span>{match.liveWeek ? 'Week 16' : match.projected ? 'Projected Wild Card' : 'Wild Card'}</span>
     <strong>{match.home ? 'vs' : 'at'} {match.opponent}</strong>
     {when && <small>{when}</small>}
   </div>;
@@ -129,7 +129,7 @@ export function PlayerComparison({ first, state, rules, rates, taken, openers, t
         </div>
         <dl className="pr-metrics">
           {row('FPPG', p => numbers(rates.get(p.id)))}
-          {row('Wild Card', p => {
+          {row(state.liveWeek ? 'Week 16' : 'Wild Card', p => {
             const m = openers.get(p.nflTeam);
             return <span className={openerCaution(m) ? 'pr-caution' : undefined}>{openerLabel(m)}</span>;
           })}
@@ -146,7 +146,7 @@ export function PlayerComparison({ first, state, rules, rates, taken, openers, t
           {forms[i] && <b>{numbers(forms[i]?.average)} FPPG{forms[i]!.games.length < 3 && ' (' + forms[i]!.games.length + ' played)'}</b>}
           <RecentGames form={forms[i]} max={scale} />
         </div>)}</div>
-        <p className="pr-footnote">Regular season · League scoring{state.rehearsal ? ' · Rehearsal' : state.nfl?.projected && ' · Projected seeds'}</p>
+        <p className="pr-footnote">Regular season · League scoring{state.liveWeek ? ' · Week 16' : state.rehearsal ? ' · Rehearsal' : state.nfl?.projected && ' · Projected seeds'}</p>
         {pair.some(p => openers.get(p.nflTeam)?.kind === 'bye') && <p className="pr-warning">A player on a bye scores zero in the Wild Card round.</p>}
         <button className="pr-change" type="button" onClick={() => { setSearch(''); setRivalId(''); }}>
           <ArrowLeftRight size={15} aria-hidden="true" />Change comparison

@@ -74,7 +74,15 @@ export function leagueActivity(state: LeagueState): ActivityItem[] {
   // Use published results only. Later box scores under review cannot change
   // the winner shown here until the correction has actually been applied.
   for (const match of state.matchups) {
-    if (match.settledAt == null || !match.scoreAtSettlement || !match.winnerTeamId) continue;
+    if (match.settledAt == null || !match.scoreAtSettlement) continue;
+    if (state.liveWeek) {
+      const names = match.teamIds.map(id => state.teams.find(team => team.id === id)?.name);
+      items.push({ id: 'result-' + match.id, kind: 'Results', at: match.settledAt,
+        title: names.join(' vs '), detail: 'Week 16 · Final · ' + match.scoreAtSettlement.map(s => s.toFixed(2)).join(' – '),
+        game: { round: 1, number: state.matchups.indexOf(match) + 1 } });
+      continue;
+    }
+    if (!match.winnerTeamId) continue;
     const index = match.teamIds.indexOf(match.winnerTeamId);
     const names = match.teamIds.map(id => state.teams.find(team => team.id === id)?.name);
     const scores = match.scoreAtSettlement.map(score => score.toFixed(2));

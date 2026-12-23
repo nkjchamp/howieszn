@@ -102,7 +102,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
   const backLabel = proposal ? 'Back to setup' : 'Back to league';
   if (!draft) return <main>
     {warning}{alert}
-    <PracticeSetup nfl={field} rehearsal={league?.rehearsal} benchSpots={spots} leagueRules={league?.rules}
+    <PracticeSetup liveWeek={league?.liveWeek} nfl={field} rehearsal={league?.rehearsal} benchSpots={spots} leagueRules={league?.rules}
       onStart={requestStart} onBack={onBack} backLabel={backLabel} proposal={proposal} leagueOrder={leagueOrder} />
     {replacement && <Modal title="Replace your practice draft?" onClose={() => setReplacement(null)}>
       <div className="modal-body">This tab already has a practice draft. Starting a new one clears its picks and queues. Your league stays unchanged.</div>
@@ -113,7 +113,12 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
     </Modal>}
   </main>;
 
-  const { config, state, viewerId } = draft;
+  const { config, viewerId } = draft;
+  // Show real Week 16 opponents during practice without changing the saved
+  // simulator, which runs independently of live-game clocks and scores.
+  const state = league?.liveWeek ? {
+    ...draft.state, liveWeek: league.liveWeek, byeTeams: { 1: [] },
+  } : draft.state;
   const complete = state.draft.status === 'complete';
   const pooled = state.rules.draftDestination === 'pool';
   const actions = <div className="practice-controls">
@@ -146,7 +151,7 @@ export function Practice({ league, storageKey, proposal, leagueOrder, onBack, ti
         onReplay={() => start(config)} onNew={proposal ? onBack : () => update(null)} />}
       <div className="practice-result" role="status">{notice || (!complete && 'Autopick follows your queue, then eligible rank.')}</div>
       <div key={config.seed + '-' + state.draft.picks.length}>
-        {renderRoom({ state, viewerId, send, notify: setNotice, practiceAction: complete ? null : actions })}
+        {renderRoom({ state: league?.liveWeek ? { ...state, games: league.games } : state, viewerId, send, notify: setNotice, practiceAction: complete ? null : actions })}
       </div>
     </main>
     {confirm && <Modal title={confirm === 'finish' ? 'Finish this practice draft?' : 'Start over?'} onClose={() => setConfirm(null)}>

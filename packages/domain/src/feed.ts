@@ -22,7 +22,10 @@ export function validGame(state: LeagueState, g: Game) {
       'INVALID_FEED', 'Game completion must be an explicit valid timestamp after kickoff');
   }
   check(g.winner === null || g.nflTeams.includes(g.winner), 'INVALID_FEED', 'Winner must be a participating NFL team');
-  check(g.status !== 'final' || g.winner !== null, 'INVALID_FEED', 'A final postseason game requires a winner');
+  if (g.status === 'final' && !g.winner) {
+    check(state.liveWeek && g.scores && g.scores[0] === g.scores[1],
+      'INVALID_FEED', 'A final requires a winner or a tied regular-season score.');
+  }
   check(!state.games.some(other => other.id !== g.id && other.round === g.round && other.nflTeams.some(t => g.nflTeams.includes(t))),
     'INVALID_FEED', 'An NFL team cannot appear in multiple games in one playoff round');
 }
@@ -74,12 +77,22 @@ export function setGame(state: LeagueState, game: Game): boolean {
 export function syncNfl(state: LeagueState, batch: Extract<Command, { type: 'nfl.sync' }>, now: number) {
   check(!state.rehearsal, 'REHEARSAL_FROZEN', 'Rehearsals use the saved NFL field and simulated playoff scores.');
   check(!state.fixture && state.nfl, 'NOT_NFL', 'Only an NFL league accepts NFL updates.');
+  check(state.liveWeek === batch.liveWeek, 'INVALID_FEED', 'The schedule does not match this league.');
   check(Array.isArray(batch.games) && Array.isArray(batch.stats), 'INVALID_FEED', 'Supply game and statistic updates.');
   let changed = batch.field ? refreshNflField(state, batch.field) : false;
   const complete = new Map<string, Game>();
   const skipped = new Set<string>();
   for (const incoming of batch.games) {
     const prior = state.games.find(g => g.id === incoming.id);
+    if (state.liveWeek) {
+      check(incoming.round === 1 && (!prior || sameData(incoming.nflTeams, prior.nflTeams)),
+        'INVALID_FEED', 'Week 16 requires one fixed matchup per NFL team.');
+      // A regressed scheduled status must never reopen a live player's slot.
+      if (prior?.status === 'live' && incoming.status === 'scheduled') {
+        skipped.add(incoming.id);
+        continue;
+      }
+    }
     if (prior && (prior.sourceRevision > incoming.sourceRevision ||
       (prior.status === 'final' && (incoming.status !== 'final' ||
         (prior.boxScoreComplete && !incoming.boxScoreComplete))))) {
@@ -94,6 +107,7 @@ export function syncNfl(state: LeagueState, batch: Extract<Command, { type: 'nfl
     validGame(state, game);
     if (setGame(state, game)) changed = true;
   }
+  if (state.liveWeek) check(state.games.length <= 16, 'INVALID_FEED', 'Week 16 has 16 games.');
   if (changed) {
     const first: Record<string, number> = {};
     for (const game of state.games) first[game.round] = Math.min(first[game.round] ?? Infinity, game.startsAt);

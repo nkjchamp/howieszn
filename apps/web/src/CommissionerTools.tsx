@@ -33,7 +33,7 @@ export function CommissionerTools(props: Props) {
   const locked = can.closed ? 'Locked at kickoff' : 'Locked once drafting starts';
   return <Modal title="Commissioner tools" onClose={close} className="cm-dialog">
     <div className="cm-menu">
-      <div className="cm-context"><div className="eyebrow">{state.rehearsal ? 'Rehearsal' : state.fixture ? 'Demo' : 'NFL playoffs'}</div>
+      <div className="cm-context"><div className="eyebrow">{state.liveWeek ? 'Week 16 live rehearsal' : state.rehearsal ? 'Rehearsal' : state.fixture ? 'Demo' : 'NFL playoffs'}</div>
         <h3>{state.name}</h3></div>
       {nfl && <button type="button" onClick={() => open('field')} disabled={!can.field}>
         <RefreshCw aria-hidden /><span>Refresh playoff teams
@@ -42,7 +42,7 @@ export function CommissionerTools(props: Props) {
         {can.field ? <ChevronRight aria-hidden /> : <LockKeyhole aria-hidden />}</button>}
       <button type="button" onClick={() => open('bracket')} disabled={!can.bracket}>
         <GitFork aria-hidden /><span>Edit matchups<small>{can.bracket ?
-          (state.customBracket ? 'Custom' : 'Balanced') + ' · 8 Wild Card matchups' : locked}</small></span>
+          (state.customBracket ? 'Custom' : 'Balanced') + (state.liveWeek ? ' · 8 Week 16 matchups' : ' · 8 Wild Card matchups') : locked}</small></span>
         {can.bracket ? <ChevronRight aria-hidden /> : <LockKeyhole aria-hidden />}</button>
       <button type="button" onClick={() => open('reset')} disabled={!can.reset}>
         <RotateCcw aria-hidden /><span>Reset draft<small>{can.closed ? locked : can.reset ?
@@ -131,7 +131,7 @@ function RefreshField({ state, writable, send, close }: Props) {
       <table className="cm-seeds" aria-label="NFL playoff seeds">
         <thead><tr><th scope="col">Seed</th><th scope="col">AFC</th><th scope="col">NFC</th></tr></thead>
         <tbody>{Array.from({ length: 7 }, (_, index) => <tr key={index}>
-          <th scope="row">{index + 1}{!index && <small>Bye</small>}</th>
+          <th scope="row">{index + 1}{!index && !state.liveWeek && <small>Bye</small>}</th>
           {(['AFC', 'NFC'] as const).map(c => {
             const team = nfl.teams.find(t => t.conference === c && t.seed === index + 1)!;
             const prior = old.teams.find(t => t.conference === c && t.seed === index + 1);
@@ -140,7 +140,8 @@ function RefreshField({ state, writable, send, close }: Props) {
           })}
         </tr>)}</tbody>
       </table>
-      {!done && <p>{state.rehearsal ? 'The field locks when the draft starts. ' : ''}Refreshing updates NFL seeds, byes and players. Players who leave the pool drop out of queues. Your fantasy matchups stay the same.</p>}
+      {!done && <p>{state.rehearsal || state.liveWeek ? 'The field locks when the draft starts. ' : ''}
+        {state.liveWeek ? 'Refreshing updates the player pool. Every NFL team plays in Week 16.' : 'Refreshing updates NFL seeds, byes and players.'} Players who leave the pool drop out of queues. Your fantasy matchups stay the same.</p>}
       {error && <p role="alert" className="inline-error">{error}</p>}
     </div>
     <div className="modal-actions">{done ? <Button variant="primary" onClick={close}>Done</Button> : <>

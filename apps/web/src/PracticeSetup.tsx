@@ -11,6 +11,7 @@ import './practice-setup.css';
 interface PracticeSetupProps {
   nfl?: LeagueState['nfl'];
   rehearsal?: boolean;
+  liveWeek?: 16;
   leagueOrder: PracticeOrder | null;
   leagueRules?: LeagueState['rules'];
   benchSpots: number;
@@ -86,7 +87,7 @@ function PickPreview({ preview, layout }: { preview: ReturnType<typeof practiceP
 const formats = { team: 'By team', manager: 'Shared bench', pool: 'Draft pool' } as const;
 type Format = keyof typeof formats;
 
-export function PracticeSetup({ nfl, rehearsal, onStart, onBack, backLabel, proposal, leagueOrder, leagueRules, benchSpots }: PracticeSetupProps) {
+export function PracticeSetup({ nfl, rehearsal, liveWeek, onStart, onBack, backLabel, proposal, leagueOrder, leagueRules, benchSpots }: PracticeSetupProps) {
   const [mode, setMode] = useState<'league' | 1 | 4>(leagueOrder ? 'league' : 1);
   const [seat, setSeat] = useState(1);
   const [draftStyle, setDraftStyle] = useState(proposal?.order.draftStyle ?? leagueRules?.draftStyle ?? 'snake');
@@ -124,7 +125,7 @@ export function PracticeSetup({ nfl, rehearsal, onStart, onBack, backLabel, prop
           <div>
             <span>{width} picks per round · {rounds} rounds · {draftStyle === 'linear' ? 'Linear' : 'Snake'}</span>
             <h1 id="practice-title">{proposal ? 'Practice as ' + proposal.managerName : 'Practice draft'}</h1>
-            <p>{rehearsal ? 'Try the same player pool against simulated opponents. Your picks here stay out of the multiplayer rehearsal.' : nfl
+            <p>{liveWeek ? 'Try the Week 16 pool against simulated opponents. Picks here stay out of your league.' : rehearsal ? 'Try the same player pool against simulated opponents. Your picks here stay out of the multiplayer rehearsal.' : nfl
               ? `Try the ${nfl.projected ? 'projected ' : ''}NFL playoff field against simulated opponents. No timer.`
               : 'Draft against simulated opponents using sample rankings. No timer.'}</p>
           </div>
