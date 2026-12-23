@@ -42,6 +42,11 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-21.2 | `ef79a71e97b9` | [Start when everyone is ready](../product/16-nfl-leagues.md#draft-night), [draft lobby](https://howieszn-preview.onrender.com/draft) and [test log](https://howieszn-preview.onrender.com/updates) |
 | 2026-12-23.1 | `d57933e7861b` | [Manager accounts](../product/16-nfl-leagues.md#manager-accounts), [draft and playoff recaps](../product/16-nfl-leagues.md#following-a-season) and [seven-step checklist](https://howieszn-preview.onrender.com/updates) |
 | 2026-12-23.2 | `bd7e8ea38594` | [Three-slide invitation guide](https://howieszn-preview.onrender.com/how-to-play), [manager instructions](../product/16-nfl-leagues.md#how-to-play) and [five checks](https://howieszn-preview.onrender.com/updates) |
+| 2026-12-23.3 | `b6773f542261` | [Successful join confirmation](../validation/how-to-play/joined.png) and [first-visit checks](https://howieszn-preview.onrender.com/updates) |
+
+For 2026-12-23.3 both health routes returned `ok` and commit `b6773f542261`. All three NFL feeds refreshed. All 34 protected routes returned HTTP 200 and the expected sign-in forms. The live invitation page included the updated successful join redirect and recovery for incomplete links. Fresh phone and desktop Chromium sessions verified sign-in options and return paths without accessing hosted league data.
+
+The clean archive build matched the tested files. All 460 checks passed with PostgreSQL and SQLite. In disposable leagues, the commissioner saw a new manager before the guide was dismissed. Duplicate names, full leagues, invitation previews and recovery did not trigger the guide. Two managers joined by private invitation after the draft started. The guide waited for one manager’s pick and closed when the other manager came on the clock. The [test log](https://howieszn-preview.onrender.com/updates) passed mobile and desktop checks for five tasks, four screenshots, downloaded progress and tutorial replay. Phone checks used browser emulation.
 
 For 2026-12-23.2 both health routes returned `ok` and the expected release commit `bd7e8ea38594`. All three NFL feeds refreshed. The projected field had 14 teams and 247 draft options. The regular-season feed covered 16 games in Week 15. No postseason games had confirmed pairings.
 
