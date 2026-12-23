@@ -40,6 +40,13 @@ Fresh public health checks via Firecrawl on December 13 and 14, 2026 returned HT
 | 2026-12-20.2 | `bb3244eac4e1` | [Multiplayer rehearsal](../product/16-nfl-leagues.md#multiplayer-rehearsal), [create a league](https://howieszn-preview.onrender.com/) and [test log](https://howieszn-preview.onrender.com/updates) |
 | 2026-12-21.1 | `4b6b4de89bee` | [Commissioner tools](../product/16-nfl-leagues.md#commissioner-tools), [bracket](https://howieszn-preview.onrender.com/matchups) and [test log](https://howieszn-preview.onrender.com/updates) |
 | 2026-12-21.2 | `ef79a71e97b9` | [Start when everyone is ready](../product/16-nfl-leagues.md#draft-night), [draft lobby](https://howieszn-preview.onrender.com/draft) and [test log](https://howieszn-preview.onrender.com/updates) |
+| 2026-12-23.1 | `d57933e7861b` | [Manager accounts](../product/16-nfl-leagues.md#manager-accounts), [draft and playoff recaps](../product/16-nfl-leagues.md#following-a-season) and [seven-step checklist](https://howieszn-preview.onrender.com/updates) |
+
+For 2026-12-23.1 the protected service returned `ok` and commit `d57933e7861b` on both health routes. The refreshed field included 14 projected teams and 247 draft options. Of those, 238 had season totals, dated game logs and win results. The regular feed recorded 425 stat lines across 16 Week 15 games. No postseason games had confirmed pairings.
+
+All 33 protected entry routes returned HTTP 200 with manager and commissioner sign-in and the expected return paths. An incomplete invitation offered recovery. Fresh mobile and desktop Chromium sessions verified both forms, the backup code option and a passkey request for the correct Render hostname with user verification required. No hosted league was used for sign-in or gameplay tests.
+
+The clean archive build matched the tested web output. All 453 checks passed with PostgreSQL and SQLite. The [two local rehearsals](../product/13-build-status-and-decisions.md#manager-accounts-and-the-playoff-rehearsal) included a browser handoff on pick 11.03 and a 128-pick draft with no autopicks. Both screens verified seven independent checks, downloaded progress, 11 screenshots, four destinations and reloads. Physical passkey sync and actual live NFL latency remain outstanding.
 
 For 2026-12-21.2 both health routes returned `ok` and commit `ef79a71e97b9` after the push to `preview/protected-hosting`. All three NFL feeds refreshed. The field contained 14 projected teams and 258 draft options, 243 with dated game logs and win results. The regular schedule returned 16 Week 15 games. The postseason feed had no games yet.
 
