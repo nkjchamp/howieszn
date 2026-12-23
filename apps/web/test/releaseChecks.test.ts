@@ -56,3 +56,18 @@ test('downloaded checks preserve Markdown headings, walkthroughs and screenshot 
   assert.equal(checkedMarkdown(log, new Set([versions[1]])),
     [heading, '- [ ] To test', steps, older, '- [x] Tested', steps].join('\n\n'));
 });
+
+test('a multi-step release exports partial progress, completed and undone items independently of older releases', () => {
+  const latest = '## 2026-12-23.1 · Game night\n\n**Try it** Open the app.\n- [ ] Join\n- [ ] Draft';
+  const older = '## 2026-12-21.2 · Previous';
+  const log = [latest, older].join('\n\n');
+  const checked = new Set(['2026-12-23.1/0', '2026-12-21.2']);
+  const partial = checkedMarkdown(log, checked);
+  assert.ok(partial.includes('- [ ] 1 of 2 tested'));
+  assert.ok(partial.includes('- [x] Join\n- [ ] Draft'));
+  assert.ok(partial.endsWith(older + '\n\n- [x] Tested'));
+  checked.add('2026-12-23.1/1');
+  assert.equal(checkedMarkdown(log, checked).match(/\[x\] Tested/g)?.length, 2);
+  checked.delete('2026-12-23.1/0');
+  assert.ok(checkedMarkdown(log, checked).includes('- [ ] Join\n- [x] Draft'));
+});

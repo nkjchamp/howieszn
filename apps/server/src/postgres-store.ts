@@ -1,3 +1,4 @@
+import { changeAccount, invalidLogin, type AccountLookup, type AccountEdit, type AccountLogin, type ManagerAccount } from './manager-account.ts';
 import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
 import { applyCommand, getPublicView } from '@howieszn/domain';
@@ -9,7 +10,7 @@ import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInvi
 import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -127,6 +128,14 @@ export class PostgresLeagueStore {
         await client.query(`UPDATE ${this.namespace}.manager_access SET claimed = TRUE WHERE session_hash IS NOT NULL OR invite_hash IS NULL`);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [5, this.now()]);
       }
+      if (!applied.has(6)) {
+        await client.query(`ALTER TABLE ${this.namespace}.manager_access
+          ADD COLUMN IF NOT EXISTS passkey_id TEXT, ADD COLUMN IF NOT EXISTS passkey_data TEXT,
+          ADD COLUMN IF NOT EXISTS backup_hash TEXT`);
+        await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS manager_passkey ON ${this.namespace}.manager_access(passkey_id)`);
+        await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS manager_backup ON ${this.namespace}.manager_access(backup_hash)`);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [6, this.now()]);
+      }
       const seed = structuredClone(initial ?? newDemoLeague(this.leagueId, this.now()));
       addCorrectionDefault(seed);
       await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [this.leagueId, seed.revision, JSON.stringify(seed)]);
@@ -242,13 +251,51 @@ export class PostgresLeagueStore {
       const now = this.now();
       requireGrant(sessionHash, expiresAt, now);
       const result = await client.query<{ manager_id: string }>(`UPDATE ${this.namespace}.manager_access
-        SET claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL, session_hash = $1, session_expires_at = $2
+        SET claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, session_hash = $1, session_expires_at = $2
         WHERE league_id = $3 AND invite_hash = $4 AND invite_expires_at > $5 RETURNING manager_id`,
         [sessionHash, expiresAt, this.leagueId, inviteHash, now]);
       if (!result.rows[0]) throw invalidInvite();
       const managerId = result.rows[0].manager_id;
       requireManager(state, managerId);
       return managerId;
+    });
+  }
+
+  async lookupAccount(key: AccountLookup): Promise<ManagerAccount | null> {
+    const [field, value] = 'passkeyId' in key ? ['passkey_id', key.passkeyId] : ['backup_hash', key.backupHash];
+    const result = await this.pool.query<ManagerAccount>(`SELECT league_id, manager_id, passkey_id, passkey_data, backup_hash
+      FROM ${this.namespace}.manager_access WHERE ${field} = $1 AND claimed`, [value]);
+    return result.rows[0] ?? null;
+  }
+
+  async managerAccount(managerId: string, sessionHash: string, edit?: AccountEdit) {
+    return this.write(async (client, state) => {
+      requireManager(state, managerId);
+      const result = await client.query<ManagerAccount>(`SELECT league_id, manager_id, passkey_id, passkey_data, backup_hash
+        FROM ${this.namespace}.manager_access WHERE league_id = $1 AND manager_id = $2 AND claimed
+        AND session_hash = $3 AND session_expires_at > $4`, [this.leagueId, managerId, sessionHash, this.now()]);
+      const row = result.rows[0];
+      if (!row) throw invalidSession();
+      if (!edit) return row;
+      const next = changeAccount(row, edit);
+      await client.query(`UPDATE ${this.namespace}.manager_access SET passkey_id = $1, passkey_data = $2, backup_hash = $3
+        WHERE league_id = $4 AND manager_id = $5`, [next.passkey_id, next.passkey_data, next.backup_hash, this.leagueId, managerId]);
+      return next;
+    });
+  }
+
+  async resumeAccount(managerId: string, proof: AccountLogin, sessionHash: string, expiresAt: number) {
+    await this.write(async (client, state) => {
+      requireManager(state, managerId);
+      requireGrant(sessionHash, expiresAt, this.now());
+      const result = await client.query<ManagerAccount>(`SELECT league_id, manager_id, passkey_id, passkey_data, backup_hash
+        FROM ${this.namespace}.manager_access WHERE league_id = $1 AND manager_id = $2 AND claimed`, [this.leagueId, managerId]);
+      if (!result.rows[0]) throw invalidLogin();
+      const next = changeAccount(result.rows[0], proof);
+      await client.query(`UPDATE ${this.namespace}.manager_access SET passkey_id = $1, passkey_data = $2, backup_hash = $3,
+        session_hash = $4, session_expires_at = $5 WHERE league_id = $6 AND manager_id = $7`,
+        [next.passkey_id, next.passkey_data, next.backup_hash, sessionHash, expiresAt, this.leagueId, managerId]);
     });
   }
 
@@ -275,12 +322,13 @@ export class PostgresLeagueStore {
       requireManager(state, managerId);
       if (expectedClaimed !== undefined) checkMembership(await this.accessRows(client, state, this.now()), managerId, expectedClaimed);
       await client.query(`UPDATE ${this.namespace}.manager_access SET invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
         session_hash = NULL, session_expires_at = NULL WHERE league_id = $1 AND manager_id = $2`, [this.leagueId, managerId]);
     });
   }
 
   private async accessRows(client: Pool | PoolClient, state: LeagueState, now: number): Promise<ManagerAccess[]> {
-    const result = await client.query<AccessRow>(`SELECT manager_id, claimed, invite_expires_at, session_expires_at
+    const result = await client.query<AccessRow>(`SELECT manager_id, claimed, invite_expires_at, session_expires_at, (passkey_id IS NOT NULL OR backup_hash IS NOT NULL) AS has_login
       FROM ${this.namespace}.manager_access WHERE league_id = $1`, [this.leagueId]);
     return accessSummary(state, result.rows, now);
   }
@@ -334,6 +382,7 @@ export class PostgresLeagueStore {
       await client.query(`INSERT INTO ${this.namespace}.manager_access (league_id, manager_id, claimed, session_hash, session_expires_at)
         VALUES ($1, $2, TRUE, $3, $4) ON CONFLICT (league_id, manager_id) DO UPDATE SET
         claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
         session_hash = excluded.session_hash, session_expires_at = excluded.session_expires_at`,
         [this.leagueId, result.managerId, sessionHash, expiresAt]);
       await this.publish(client, state, 'manager.join', now);

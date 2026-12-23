@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Whistle, BookOpen, ChevronDown, House, ListOrdered, LogOut, Newspaper, Shirt, SlidersHorizontal, Swords } from 'lucide-react';
+import { Whistle, Fingerprint, BookOpen, ChevronDown, House, ListOrdered, LogOut, Newspaper, Shirt, SlidersHorizontal, Swords } from 'lucide-react';
 import { Brand } from './Brand';
 import type { View } from './usePages';
 import './navigation.css';
@@ -25,11 +25,11 @@ function Destinations({ mobile = false, commissioner, view, navigate }: NavProps
 }
 
 interface HeaderProps extends NavProps {
-  openTools: () => void; status: string; pending: boolean; name?: string; identity: string; signOut?: () => void;
+  openAccount?: () => void; openTools: () => void; status: string; pending: boolean; name?: string; identity: string; signOut?: () => void;
   leagueName?: string; demo?: boolean; showRehearsal?: () => void;
 }
 
-export function LeagueNavigation({ openTools, status, pending, identity, name, leagueName, demo, showRehearsal, signOut, ...nav }: HeaderProps) {
+export function LeagueNavigation({ openAccount, openTools, status, pending, identity, name, leagueName, demo, showRehearsal, signOut, ...nav }: HeaderProps) {
   const menu = useRef<HTMLDivElement>(null);
   const statusLabel = status === 'connected' ? pending ? 'Saving…' : 'Connected'
     : status === 'connecting' ? 'Connecting…' : status === 'reconnecting' ? 'Reconnecting…' : 'Offline';
@@ -61,6 +61,9 @@ export function LeagueNavigation({ openTools, status, pending, identity, name, l
             </button>
             <div className="profile-menu" id="league-account" popover="auto" ref={menu}>
               <div><strong>{identity}</strong><span>{leagueName}</span></div>
+              {openAccount && <button type="button" aria-haspopup="dialog" onClick={() => { menu.current?.hidePopover(); openAccount(); }}>
+                <Fingerprint size={17} aria-hidden />Manager account
+              </button>}
               {nav.commissioner && <button type="button" aria-haspopup="dialog" onClick={() => { menu.current?.hidePopover(); openTools(); }}>
                 <SlidersHorizontal size={17} aria-hidden />Commissioner tools
               </button>}

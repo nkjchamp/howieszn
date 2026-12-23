@@ -2,7 +2,7 @@ import type { Draft, DraftPick, LeagueRules, Player } from '@howieszn/domain';
 import { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Seating } from './draftOrderModel';
-import { buildPickSchedule } from './pickScheduleModel';
+import { buildPickSchedule, personalTurn } from './pickScheduleModel';
 import './pick-schedule.css';
 
 interface Props {
@@ -52,10 +52,9 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
   const { total, backToBacks, next, rounds, width } = schedule;
   const status = paused ? 'Paused' : resolving ? 'Resolving pick…' : 'Your turn';
   let summary = total + ' picks';
-  if (next) {
-    const wait = next.away === 1 ? '1 pick away' : next.away + ' picks away';
-    summary = '#' + next.overall + ' · ' + (next.away ? wait : status);
-  } else if (picks) summary += ' complete';
+  const cue = personalTurn(schedule, !!paused, !!resolving);
+  if (cue) summary = cue.detail;
+  else if (picks) summary += ' complete';
   else if (backToBacks) summary += ' · ' + backToBacks + (backToBacks === 1 ? ' back-to-back' : ' back-to-backs');
 
   return <details ref={details} className="pick-schedule" onToggle={event => showNextPick(event.currentTarget)}
@@ -65,9 +64,10 @@ export function PickSchedule({ seating, managerId, picks, players, label = 'My p
       event.currentTarget.open = false;
       event.currentTarget.querySelector('summary')?.focus();
     }}
-    data-current={next?.away === 0 && !paused && !resolving}>
+    data-current={next?.away === 0 && !paused && !resolving}
+    data-next={next?.away === 1 && !paused && !resolving}>
     <summary>
-      <strong>{label}</strong>
+      <strong>{cue?.heading ? <><span className="sr-only">{label} · </span>{cue.heading}</> : label}</strong>
       <span>{summary}</span>
       <ChevronDown aria-hidden="true" size={16} />
     </summary>

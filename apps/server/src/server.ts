@@ -6,6 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { type Viewer } from './access.ts';
+import { managerLogin } from './manager-login.ts';
 import { serveJoin } from './join.ts';
 import { APP_PAGES, serveSignIn } from './sign-in.ts';
 import { leagueRooms, type Room } from './league-rooms.ts';
@@ -107,6 +108,7 @@ export function createServer(options: ServerOptions): ServerApplication {
   const store: LeagueStorage = options.store ?? new LeagueStore(options.dbPath!, { now: options.now, seed: options.seed });
   const now = options.now ?? Date.now;
   const secure = Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://')));
+  const accounts = managerLogin(store, now);
   const rooms = leagueRooms(store, preview, secure, now, options.nfl, broadcast);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   let closing = false;
@@ -228,8 +230,16 @@ export function createServer(options: ServerOptions): ServerApplication {
         return;
       }
       const previewingGroup = /^\/api\/join\/preview\?league=[a-f0-9-]{36}$/.test(target);
-      const joining = (joinRoute || previewingGroup) && request.method === 'POST';
-      room = rooms.route(request, joining);
+      const returning = request.method === 'POST' && formAction === '/api/return';
+      const joining = (joinRoute || previewingGroup || returning) && request.method === 'POST';
+      // An expired manager cookie from A must not prevent opening a link to B.
+      // Keep an active browser pinned to A, including during commissioner login.
+      if (preview && destination && (browserPage(request) || signingIn)) {
+        const prior = rooms.sessionRoom(request);
+        if (signingIn) await prior.access.checkJoinSession(request);
+        else if (prior !== rooms.home && prior.id !== leagueSuffix?.[1]) await prior.access.viewer(request);
+      }
+      room = rooms.route(request, joining || !!(signingIn && destination));
       const { store, access, clock } = room;
       if (preview) response.setHeader('Vary', 'Authorization, Cookie, Origin, Accept');
       if (!joining && !signingIn) viewer = await access.viewer(request);
@@ -260,6 +270,19 @@ export function createServer(options: ServerOptions): ServerApplication {
         }
         await access.checkJoinSession(request);
         const body = await readJson(request);
+        if (returning) {
+          const result = await accounts.returning(origin, body, leagueSuffix?.[1]);
+          if (result.prompt) { json(response, 200, result.prompt); return; }
+          const { league_id, manager_id } = result.row;
+          const selected = rooms.byId(league_id);
+          if (!selected || selected === rooms.home) throw new RequestError(401, 'ACCOUNT_UNAVAILABLE', 'Sign in again.');
+          const cookie = await selected.access.returnManager(manager_id, result.proof);
+          endSessions(selected, manager_id);
+          refreshAccess(selected);
+          response.setHeader('Set-Cookie', cookie);
+          json(response, 200, { leagueId: selected.id });
+          return;
+        }
         if (previewingGroup) {
           const details = await access.previewGroup(body);
           json(response, 200, { ...details, ...(room.rehearsal && { rehearsal: true }) });
@@ -277,6 +300,13 @@ export function createServer(options: ServerOptions): ServerApplication {
       if (preview && pathname === '/sign-in' && browserPage(request)) {
         response.writeHead(303, { 'Cache-Control': 'no-store', Location: (page?.path ?? '/') + destination });
         response.end();
+        return;
+      }
+      if (request.method === 'POST' && pathname === '/api/account') {
+        if (!origin || room === rooms.home) throw new RequestError(403, 'MANAGER_ONLY', 'Open your league to manage sign-in.');
+        const result = await accounts.account(room, viewer, origin, await readJson(request));
+        if ('changed' in result && result.changed) refreshAccess(room);
+        json(response, 200, result);
         return;
       }
       if (request.method === 'POST' && pathname === '/api/sign-out') {

@@ -4,6 +4,25 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-23.1 · Manager accounts and a full playoff rehearsal
+
+Join once and return with a passkey or backup code. Follow the draft, arrange your teams, watch the scores change and see who you inherit after a win.
+
+**Try it** Create a four-manager multiplayer rehearsal with Draft pool. Share one group link with three friends.
+- [ ] Join as a friend in another browser. Tap Set up sign-in, save a passkey and copy your backup code somewhere private.
+- [ ] Sign out and return with the passkey. Try the backup code on another device. Check your teams, then save a new sign-in method.
+- [ ] Check in and start the draft. Star players, add them from My ranks in Queue and move a player to first. Watch the last pick and your next turn.
+- [ ] Fast-forward the remaining picks. In Teams, open Your draft recap, review the split, save your teams and check in.
+- [ ] Keep Matchups → Scores open on a friend’s phone. Play to halftime and finish the games. Expand While watching and tap an update.
+- [ ] Confirm results and open the next round. In Teams, open the Wild Card recap. Check inherited players and review any suggested swaps.
+- [ ] Crown a champion. In League activity, filter Draft and Results, then open the winning matchup.
+
+**Good to know** Each manager can use one browser at a time per league. Recovery retires the passkey and consumes the code. My ranks stays in your browser. Your queue follows your team. Score changes cover the current Matchups visit. Rehearsals use simulated scores.
+
+[League home](https://howieszn-preview.onrender.com/) · [Draft room](https://howieszn-preview.onrender.com/draft) · [My teams](https://howieszn-preview.onrender.com/teams) · [League scores](https://howieszn-preview.onrender.com/matchups/scores)
+
+[Join the group](../validation/manager-accounts/join.png) · [First visit](../validation/manager-accounts/welcome.png) · [Passkey saved](../validation/manager-accounts/saved.png) · [Return to your league](../validation/manager-accounts/return.png) · [Queue priority](../validation/manager-accounts/queue.png) · [On the clock](../validation/manager-accounts/latest.png) · [Draft recap](../validation/manager-accounts/recap.png) · [Score changes](../validation/manager-accounts/changes.png) · [Inherited players](../validation/manager-accounts/inherit.png) · [League activity](../validation/manager-accounts/activity.png) · [Champion](../validation/manager-accounts/champion.png)
+
 ## 2026-12-21.2 · Start as soon as everyone’s ready
 
 When everyone checks in, the commissioner can tap Start draft now to open the first pick immediately, even if the draft is scheduled for later.

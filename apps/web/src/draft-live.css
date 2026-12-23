@@ -1,0 +1,98 @@
+.dr-last-pick:not(:empty) {
+  flex: 0 0 20%;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.dr-last-pick:empty { display: none; }
+.dr-last-pick > span { color: var(--muted); font-size: 11px; }
+.dr-last-pick strong { font-size: 13px; font-weight: 650; }
+.dr-last-pick small {
+  display: inline-block;
+  padding: 1px 4px;
+  margin-left: 6px;
+  background: var(--soft);
+  border-radius: 4px;
+  color: var(--green);
+  font-size: 11px;
+}
+.dr-progress .pick-schedule[data-next=true] > summary { background: var(--soft); color: var(--green); }
+.dr-progress .pick-schedule[data-next=true] > summary > span { color: var(--green); }
+.dr-queue-list .queue-row[data-first=true] { background: var(--soft); box-shadow: inset 3px 0 var(--green); }
+.dr-queue-list .queue-row .dr-queue-first { color: var(--green); font-size: 11px; font-weight: 650; }
+.dr-queue-list .queue-row .dr-queue-skip { color: var(--warning); }
+.dr-queue-list .queue-row > .dr-queue-rank {
+  flex: 0 0 28px;
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dr-queue-list .queue-row > button.dr-queue-rank { color: var(--green); line-height: 1; font-weight: 650; }
+.dr-queue-fallback, .dr-picking-queue, .dr-from-ranks { padding: 8px 12px; font-size: 12px; line-height: 1.4; background: var(--paper); }
+.dr-picking-queue, .dr-from-ranks {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  color: var(--green);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.dr-from-ranks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.dr-from-ranks:enabled:hover, .dr-picking-queue:hover { background: var(--soft); }
+.dr-room .dr-queue-list > button:focus-visible { outline-offset: -2px; }
+@media (min-width: 901px) and (max-width: 1180px) {
+  .dr-last-pick:not(:empty) { padding-left: 9px; }
+  .dr-last-pick:not(:empty) + .dr-upcoming > div:nth-child(3) { display: none; }
+}
+@media (max-width: 900px) {
+  .dr-progress:has(.dr-last-pick:not(:empty)) { flex-wrap: wrap; row-gap: 3px; }
+  .dr-last-pick:not(:empty) {
+    order: -1;
+    flex: 0 0 100%;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 2px 0 6px;
+    border-left: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .dr-last-pick strong { font-size: 12px; }
+  .dr-queue-list .queue-row > .dr-queue-rank { flex-basis: 44px; font-size: 12px; }
+  .dr-queue-list .queue-row > button.dr-queue-rank { padding: 4px; }
+  .dr-queue-list .dr-queue-player { min-height: 30px; }
+}
+
+/* The controls stay in reach without using a whole sticky row for two
+   rehearsal actions. Keep the visible labels when there's room. */
+@media (max-width: 660px) {
+  .dr-room .dr-header:has(.rh-forward:first-child:nth-last-child(2)) {
+    column-gap: 8px;
+    & .dr-title { grid-column: 1; }
+    & .dr-header-actions { grid-column: 2; grid-row: 1; }
+    & .button { flex: none; padding-inline: 9px; }
+  }
+}
+@media (max-width: 475px) {
+  .dr-room .dr-header-actions .rh-forward:first-child:nth-last-child(2) { min-width: 44px; }
+  .dr-room .dr-header-actions .rh-forward:first-child:nth-last-child(2) span { display: none; }
+}
+@media (max-width: 359px) {
+  .dr-room .dr-header:has(.rh-forward:first-child:nth-last-child(2)) {
+    & h1 { font-size: 23px; }
+    & .dr-pause-suffix { display: none; }
+  }
+  .dr-last-pick:not(:empty) + .dr-upcoming > div { padding-left: 4px; }
+}
+@media (min-width: 901px) and (max-width: 1030px) {
+  .dr-room[data-status=running] .dr-title h1 { font-size: 26px; }
+}

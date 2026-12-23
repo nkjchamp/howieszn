@@ -45,7 +45,13 @@ Use `Panel` for a named section with an optional accessory. Use a single `Button
 
 The web app loads font files locally. The production build collects the fonts, icon and CSS licenses in `/ui-licenses.txt`. The daisyUI allowlist lives in one file. Global themes and Tailwind preflight are off. TypeUI, Open Design and Liquid Glass informed evaluation. Native clients keep their own component implementation.
 
+### Manager onboarding
+
+Keep joining to a display name. Give returning managers a direct sign-in path even when a group link is full. The [manager account](../validation/manager-accounts/saved.png) opens under the manager’s initial and from Home until they save a method. Explain device replacement before sign-in and require confirmation before replacing saved credentials. Never include a backup code in a screenshot or test log.
+
 ### Draft and matchup interactions
+
+Keep the previous pick, current turn and next personal turn together. Show the exact queued player autopick would take. Group draft and round recaps by team, with the next lineup action next to the gap it fixes. Separate the temporary [score updates](../validation/manager-accounts/changes.png) from shared [league activity](../validation/manager-accounts/activity.png).
 
 The [commissioner tools](16-nfl-leagues.md#commissioner-tools) menu names the active league and explains unavailable actions. Mirror field refresh in the draft lobby and matchup editing in the bracket legend. Use the same section labels and team codes in the editor. Highlight moved seeds on refresh. A draft reset needs a named league, current pick count, explicit losses and a fresh confirmation after any change.
 

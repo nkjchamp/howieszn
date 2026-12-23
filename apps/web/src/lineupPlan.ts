@@ -4,6 +4,13 @@ import {
   type LeagueState, type Player, type Slot, type Team,
 } from '@howieszn/domain';
 
+export function slotAbsence(player: Player | undefined, alive: Set<string>, bye: Set<string>, rehearsal?: boolean) {
+  if (!player) return 'Empty';
+  if (!alive.has(player.nflTeam)) return 'Eliminated';
+  if (bye.has(player.nflTeam)) return 'Bye';
+  return rehearsal && player.inactive ? 'Inactive' : null;
+}
+
 export interface LineupPlan {
   lineup: Team['lineup'];
   changes: { slot: Slot; before?: Player; after?: Player }[];
@@ -42,7 +49,7 @@ export function planLineup(state: LeagueState, teamId: string, now: number, rese
   const players = new Map(state.players.map(p => [p.id, p]));
   const alive = nflAlive(state, state.round - 1);
   const byes = new Set(state.byeTeams?.[state.round] ?? []);
-  const playing = (p: Player) => alive.has(p.nflTeam) && !byes.has(p.nflTeam) && !(state.rehearsal && p.inactive);
+  const playing = (p: Player) => !slotAbsence(p, alive, byes, state.rehearsal);
   const locked = (p: Player) => {
     const game = playerGame(state, p);
     return game && (game.startsAt <= now || game.status !== 'scheduled');

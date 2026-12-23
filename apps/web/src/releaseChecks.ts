@@ -38,7 +38,24 @@ export function changeCheck(scope: string, checks: ReleaseChecks, version: strin
   }
 }
 
+// Older entries use one flag. A rehearsal can define multiple independent
+// checks, ordered as they appear in the published walkthrough.
+export function releaseTasks(version: string, markdown: string) {
+  const tasks = [...markdown.matchAll(/^- \[ \] (.+)$/gm)].map((match, i) => ({
+    id: version + '/' + i, label: match[1],
+  }));
+  return tasks.length ? tasks : [{ id: version, label: 'Mark as tested' }];
+}
+
 export function checkedMarkdown(markdown: string, tested: ReadonlySet<string>) {
-  return markdown.replace(/^## (\d{4}-\d{2}-\d{2}\.\d+) · .+$/gm, (heading, version) =>
-    heading + '\n\n- ' + (tested.has(version) ? '[x] Tested' : '[ ] To test'));
+  return markdown.split(/(?=^## \d{4}-\d{2}-\d{2}\.\d+ · )/m).map(entry => {
+    const header = /^## (\d{4}-\d{2}-\d{2}\.\d+) · .+$/m.exec(entry);
+    if (!header) return entry;
+    const tasks = releaseTasks(header[1], entry);
+    const count = tasks.filter(item => tested.has(item.id)).length;
+    let index = 0;
+    const body = entry.replace(/^- \[ \] /gm, () => tested.has(tasks[index++].id) ? '- [x] ' : '- [ ] ');
+    const status = count === tasks.length ? '[x] Tested' : count ? '[ ] ' + count + ' of ' + tasks.length + ' tested' : '[ ] To test';
+    return body.replace(header[0], () => header[0] + '\n\n- ' + status);
+  }).join('');
 }

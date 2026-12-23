@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Armchair, ArrowRight, ChevronRight, Clock3, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
+import { Armchair, ArrowRight, ChevronRight, Clock3, Fingerprint, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
 import { benchSpots, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
 import { DraftTime } from './DraftTime';
@@ -10,6 +10,7 @@ import { Button, Panel } from './controls';
 import type { FeedStatus } from '@howieszn/client';
 import type { View } from './usePages';
 import './home.css';
+import './manager-account.css';
 
 const GameDayHome = lazy(() => import('./GameDayHome').catch(() => ({
   default: ({ children }: { children: ReactNode }) => <>
@@ -20,7 +21,7 @@ const GameDayHome = lazy(() => import('./GameDayHome').catch(() => ({
 
 export type HomeProps = {
   state: LeagueState; viewerId: string; feed?: FeedStatus; commissioner: boolean; serverOffsetMs: number;
-  launch: ReactNode; openTools: () => void; inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
+  setupAccount?: () => void; launch: ReactNode; openTools: () => void; inviting: boolean; active: boolean; setupDirty: boolean; practiceAction: ReactNode;
   navigate: (view: View) => void; onTeam: (id: string) => void; onTiming: () => void;
   onGame: (game: { round: number; number: number }) => void; onScores: () => void;
 };
@@ -111,7 +112,7 @@ function Details({ state, navigate, commissioner }: HomeProps) {
   </Panel>;
 }
 
-const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const LeagueActivity = lazy(() => import('./LeagueActivity').then(m => ({ default: m.LeagueActivity })).catch(() => ({ default: () => null })));
 
 export function Home(props: HomeProps) {
   const { state, viewerId, commissioner, inviting, active, setupDirty } = props;
@@ -127,13 +128,7 @@ export function Home(props: HomeProps) {
   </>;
   const sidebar = <>
     <Details {...props} />
-    {state.audit.length > 0 && <Panel title="League activity">
-      <ol className="activity-list">
-        {state.audit.slice(-5).reverse().map(event => <li key={event.id}>
-          <span>{event.summary}</span><time dateTime={new Date(event.at).toISOString()}>{date.format(event.at)}</time>
-        </li>)}
-      </ol>
-    </Panel>}
+    <Suspense fallback={null}><LeagueActivity state={state} onGame={props.onGame} /></Suspense>
   </>;
   return <div className="league-home">
     <div className="league-heading">
@@ -146,6 +141,11 @@ export function Home(props: HomeProps) {
       </div>
       {commissioner && <LeagueHub state={state} setupDirty={setupDirty} />}
     </div>
+    {props.setupAccount && state.phase !== 'draft' && <Panel className="ma-welcome">
+      <Fingerprint size={24} aria-hidden />
+      <div><strong>Keep your spot on any device</strong><p>Save a passkey or backup code to get back to your {mine.length === 1 ? 'team' : 'teams'} without a new invite.</p></div>
+      <Button onClick={props.setupAccount} aria-haspopup="dialog">Set up sign-in</Button>
+    </Panel>}
     {state.phase === 'setup' || state.phase === 'draft' ? <>
       <DraftMoment {...props} mine={mine} picks={picks} />
       {props.launch && <div className="panel dr-checkin">{props.launch}</div>}

@@ -1,8 +1,20 @@
 # Implementation and next decisions
 
-## Current web release · December 21, 2026
+## Current web release · December 23, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 430 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 453 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+
+### [Manager accounts and the playoff rehearsal](16-nfl-leagues.md#manager-accounts)
+
+Manager sign-in, live draft improvements, draft and round recaps, score changes and a shared timeline are available on web. The [test log](https://howieszn-preview.onrender.com/updates) tracks seven checks independently and exports progress with 11 screenshots.
+
+A virtual WebAuthn authenticator in Chromium completed registration and passwordless return. A second browser recovered the same spot from the draft link, ended the old session and cleared its check-in. Reusing the code or retired passkey failed. SQLite and PostgreSQL checks covered concurrent recovery, session replacement and revocation.
+
+Four separate browser sessions joined a disposable PostgreSQL league, made four opening picks and fast-forwarded the remaining 124. All four saved their team splits. The rehearsal covered lineup changes, score updates, published results, inherited players and all 15 matchups. The champion persisted after reload. The screens were checked at widths from 320 to 1366 CSS pixels.
+
+A second rehearsal used the freshly pulled 14-team field with 247 draft options. Four phone-sized Chromium sessions at 360, 390, 412 and 430 CSS pixels made all 128 distinct selections through the player and confirmation screens. At pick 11.03 a new browser recovered one manager’s seat with a backup code and made the pick. No selections used autopick. All four managers saved team splits and lineups, followed simulated games through all four rounds and saw the same champion after reload.
+
+An independent calculation from the regular-season feed matched all 177 scored players and defenses in the refreshed field under default half-PPR rules. Week 15 had 16 finals and no live game. Actual in-game feed latency, physical phones and cross-device passkey sync remain unverified. Native checks were limited to type checks, tests and headless builds. The multiplayer runs used simulated playoff results.
 
 ### [Starting when everyone is ready](16-nfl-leagues.md#draft-night)
 

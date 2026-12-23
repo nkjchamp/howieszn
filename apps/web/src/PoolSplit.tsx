@@ -17,6 +17,7 @@ interface PoolSplitProps {
   selectedTeamId?: string;
   dirtyLineup?: boolean;
   practice?: boolean;
+  dialog?: { open: boolean; setOpen: (open: boolean) => void };
 }
 
 const date = new Intl.DateTimeFormat(undefined, {
@@ -33,7 +34,8 @@ export function PoolSplit(props: PoolSplitProps) {
 
 function PoolControl(props: PoolSplitProps & { teams: Team[] }) {
   const { state, viewerId, teams, practice, serverOffsetMs, dirtyLineup } = props;
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const { open, setOpen } = props.dialog ?? { open: localOpen, setOpen: setLocalOpen };
   const [, tick] = useReducer(n => n + 1, 0);
   const deadline = practice ? null : poolAssignmentDeadline(state);
   const now = Date.now() + serverOffsetMs;

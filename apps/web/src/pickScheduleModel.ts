@@ -71,3 +71,20 @@ export function buildPickSchedule(seating: Schedule, managerId: string, picks?: 
     next: picks && next ? { overall: next.overall, away: next.overall - 1 - picks.length } : null,
   };
 }
+
+// In a live room the round label should match the board, including at a
+// snake turn or when the commissioner gives a manager adjacent seats.
+export function personalTurn(schedule: NonNullable<ReturnType<typeof buildPickSchedule>>, paused: boolean, resolving: boolean) {
+  const { next, rounds, width } = schedule;
+  if (!next) return null;
+  const label = pickLabel(next.overall - 1, width);
+  const live = !paused && !resolving;
+  const heading = live && next.away === 1 ? 'You’re next' : null;
+  if (live && next.away < 2 && rounds.some(round => round.turns.some(turn => turn.overall === next.overall + 1))) {
+    return { heading: heading ?? 'Back-to-back', detail: label + ' + ' + pickLabel(next.overall, width) };
+  }
+  const status = paused ? 'Paused' : resolving ? 'Resolving' : 'Your turn';
+  const wait = next.away === 1 ? '1 pick away' : next.away + ' picks away';
+  const timing = heading ? '#' + next.overall + ' overall' : next.away ? wait : status;
+  return { heading, detail: label + ' · ' + timing };
+}

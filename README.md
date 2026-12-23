@@ -70,9 +70,11 @@ Open [What’s new](https://howieszn-preview.onrender.com/updates) for a checkli
 1. On **League home**, expand **Invite managers**. Choose **Create group link**, then **Copy link** or **Share**. Anyone with the link can enter a name and take an open spot. It works for seven days or until draft start. Use **Show group link** to share it again.
 2. To hold a particular spot for someone, create a private link for that spot first. Send it only to them. Unused private links expire after 24 hours. The demo supports private links under **Manager access**.
 3. To test both roles yourself, open the link in a different browser or private window and tap **Join league**. Managers can inspect rosters, edit their own eligible starters, manage private queues and pick on their turns.
-4. Review the joined and reserved counts in **Invite managers**. Replacing or closing the group link leaves existing members in place. One browser session per manager lasts up to 90 days in NFL leagues and seven days in the demo. Redeeming a fresh private link signs the previous browser out.
+4. Review the joined and reserved counts in **Invite managers**. Replacing or closing the group link leaves existing members in place. One browser session per manager lasts up to 90 days in NFL leagues and seven days in the demo. Joining with a new private link signs the previous browser out and clears its saved sign-in methods.
 
-The native app still targets the development API. Use mobile web for invitations. Managers do not need the commissioner password. Issue a new private invitation for access recovery.
+5. On Home, a friend can choose **Set up sign-in** or **Manager account** from the profile menu. Save a passkey and a private one-time backup code. Use [Sign in](https://howieszn-preview.onrender.com/sign-in) on another device. Signing in moves access to that browser. See [manager accounts](docs/product/16-nfl-leagues.md#manager-accounts) for recovery.
+
+Use mobile web for invitations and accounts. Managers never need the commissioner password. The native app still targets the development API. Follow the [seven-step rehearsal](https://howieszn-preview.onrender.com/updates) through a championship and download your progress.
 
 ## Practice a draft on web
 

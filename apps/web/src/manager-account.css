@@ -1,0 +1,19 @@
+.ma-welcome { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px; }
+.ma-welcome > svg { color:var(--green); }
+.ma-welcome > div { flex:1 1 200px; }
+.ma-welcome strong, .ma-identity strong { font-size:16px; }
+.ma-welcome p, .ma-dialog .modal-body p { font-size:14px; line-height:1.45; color:var(--muted); margin:3px 0 0; }
+.ma-dialog .modal-body { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+.ma-dialog svg { width:19px; height:19px; flex:none; }
+.ma-dialog .ma-identity { display:flex; gap:12px; align-items:center; overflow-wrap:anywhere; }
+.ma-identity > span { display:grid; place-items:center; background:var(--forest); color:#cbf564; font-weight:750; width:44px; height:44px; flex:none; border-radius:50%; }
+.ma-dialog section { border-top:1px solid var(--line); padding-top:16px; }
+.ma-dialog section > strong, .ma-dialog [role=status] { display:flex; gap:8px; align-items:center; }
+.ma-dialog section > strong { font-size:16px; }
+.ma-dialog section small, .ma-dialog [role=status] { background:#e7f5ec; color:var(--green); padding:8px 10px; font-size:14px; border-radius:8px; }
+.ma-dialog section small { margin-left:auto; font-size:12px; padding:3px 8px; }
+.ma-dialog section .button { margin-top:12px; width:100%; }
+.ma-dialog code { display:block; text-align:center; overflow-wrap:anywhere; font-size:18px; font-weight:650; user-select:all; padding:14px; border:1px solid var(--line); background:#f2f6f4; border-radius:10px; }
+.ma-dialog .link-button { justify-self:start; }
+.ma-dialog .modal-body p[role=alert] { color:#923323; }
+@media(max-width:520px) { .ma-welcome button { width:100%; } .ma-welcome svg { align-self:flex-start; } }

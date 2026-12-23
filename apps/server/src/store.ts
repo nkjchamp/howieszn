@@ -1,3 +1,4 @@
+import { changeAccount, invalidLogin, type AccountLookup, type AccountEdit, type AccountLogin, type ManagerAccount } from './manager-account.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
@@ -122,6 +123,7 @@ export function invalidSession(actorId?: string): RequestError {
 export interface AccessRow {
   manager_id: string;
   claimed: number | boolean;
+  has_login?: number | boolean;
   invite_expires_at: number | string | null;
   session_expires_at: number | string | null;
 }
@@ -137,7 +139,7 @@ export function accessSummary(state: LeagueState, rows: AccessRow[], now: number
       claimed: Boolean(row?.claimed || row?.session_expires_at || state.audit.some(event => event.actorId === id)
         || state.teams.some(team => team.managerId === id && state.draft.queues[team.id]?.length)),
     };
-    return { managerId: id, inviteExpiresAt: active(row?.invite_expires_at), sessionExpiresAt: active(row?.session_expires_at), ...membership };
+    return { managerId: id, ...(row?.has_login && { hasLogin: true as const }), inviteExpiresAt: active(row?.invite_expires_at), sessionExpiresAt: active(row?.session_expires_at), ...membership };
   });
 }
 
@@ -161,7 +163,7 @@ export class LeagueStore {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version > 5) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
+    if (version.user_version > 6) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
     this.db.exec(`
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
@@ -198,6 +200,13 @@ export class LeagueStore {
         this.db.exec(`ALTER TABLE manager_access ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
           UPDATE manager_access SET claimed = 1 WHERE session_hash IS NOT NULL OR invite_hash IS NULL;`);
       }
+      if (!this.db.prepare("SELECT 1 FROM pragma_table_info('manager_access') WHERE name = 'passkey_id'").get()) {
+        this.db.exec(`ALTER TABLE manager_access ADD COLUMN passkey_id TEXT;
+          ALTER TABLE manager_access ADD COLUMN passkey_data TEXT;
+          ALTER TABLE manager_access ADD COLUMN backup_hash TEXT;
+          CREATE UNIQUE INDEX manager_passkey ON manager_access(passkey_id);
+          CREATE UNIQUE INDEX manager_backup ON manager_access(backup_hash);`);
+      }
       const rows = this.db.prepare(`SELECT id, state_json FROM leagues
         WHERE json_extract(state_json, '$.fixture') = 1
         AND json_type(state_json, '$.rules.correctionWindowHours') IS NULL`).all() as unknown as { id: string; state_json: string }[];
@@ -221,7 +230,7 @@ export class LeagueStore {
           league.publish(state, event.type, event.at);
         }
       }
-      this.db.exec('PRAGMA user_version = 5; COMMIT;');
+      this.db.exec('PRAGMA user_version = 6; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
   }
   listLeagues(): LeagueSummary[] {
@@ -292,6 +301,7 @@ export class LeagueStore {
       const now = this.now();
       requireGrant(sessionHash, expiresAt, now);
       const row = this.db.prepare(`UPDATE manager_access SET claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
         session_hash = ?, session_expires_at = ? WHERE league_id = ? AND invite_hash = ? AND invite_expires_at > ?
         RETURNING manager_id`).get(sessionHash, expiresAt, this.leagueId, inviteHash, now);
       if (!row) throw invalidInvite();
@@ -300,6 +310,41 @@ export class LeagueStore {
       return managerId;
     });
   }
+  lookupAccount(key: AccountLookup): ManagerAccount | null {
+    const [field, value] = 'passkeyId' in key ? ['passkey_id', key.passkeyId] : ['backup_hash', key.backupHash];
+    return this.db.prepare(`SELECT league_id, manager_id, passkey_id, passkey_data, backup_hash FROM manager_access
+      WHERE ${field} = ? AND claimed = 1`).get(value) as unknown as ManagerAccount ?? null;
+  }
+
+  managerAccount(managerId: string, sessionHash: string, edit?: AccountEdit) {
+    return this.write(state => {
+      requireManager(state, managerId);
+      const row = this.db.prepare(`SELECT league_id, manager_id, passkey_id, passkey_data, backup_hash FROM manager_access
+        WHERE league_id = ? AND manager_id = ? AND claimed = 1 AND session_hash = ? AND session_expires_at > ?`)
+        .get(this.leagueId, managerId, sessionHash, this.now()) as unknown as ManagerAccount;
+      if (!row) throw invalidSession();
+      if (!edit) return row;
+      const next = changeAccount(row, edit);
+      this.db.prepare(`UPDATE manager_access SET passkey_id = ?, passkey_data = ?, backup_hash = ?
+        WHERE league_id = ? AND manager_id = ?`).run(next.passkey_id, next.passkey_data, next.backup_hash, this.leagueId, managerId);
+      return next;
+    });
+  }
+
+  resumeAccount(managerId: string, proof: AccountLogin, sessionHash: string, expiresAt: number) {
+    this.write(state => {
+      requireManager(state, managerId);
+      requireGrant(sessionHash, expiresAt, this.now());
+      const row = this.db.prepare(`SELECT league_id, manager_id, passkey_id, passkey_data, backup_hash FROM manager_access
+        WHERE league_id = ? AND manager_id = ? AND claimed = 1`).get(this.leagueId, managerId) as unknown as ManagerAccount;
+      if (!row) throw invalidLogin();
+      const next = changeAccount(row, proof);
+      this.db.prepare(`UPDATE manager_access SET passkey_id = ?, passkey_data = ?, backup_hash = ?,
+        session_hash = ?, session_expires_at = ? WHERE league_id = ? AND manager_id = ?`)
+        .run(next.passkey_id, next.passkey_data, next.backup_hash, sessionHash, expiresAt, this.leagueId, managerId);
+    });
+  }
+
   resolveSession(sessionHash: string): string | null {
     const row = this.db.prepare(`SELECT manager_id FROM manager_access
       WHERE league_id = ? AND session_hash = ? AND session_expires_at > ?`).get(this.leagueId, sessionHash, this.now());
@@ -314,11 +359,12 @@ export class LeagueStore {
       requireManager(state, managerId);
       if (expectedClaimed !== undefined) checkMembership(this.accessRows(state, this.now()), managerId, expectedClaimed);
       this.db.prepare(`UPDATE manager_access SET invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
         session_hash = NULL, session_expires_at = NULL WHERE league_id = ? AND manager_id = ?`).run(this.leagueId, managerId);
     });
   }
   private accessRows(state: LeagueState, now: number): ManagerAccess[] {
-    const rows = this.db.prepare('SELECT manager_id, claimed, invite_expires_at, session_expires_at FROM manager_access WHERE league_id = ?').all(this.leagueId);
+    const rows = this.db.prepare('SELECT manager_id, claimed, invite_expires_at, session_expires_at, (passkey_id IS NOT NULL OR backup_hash IS NOT NULL) AS has_login FROM manager_access WHERE league_id = ?').all(this.leagueId);
     return accessSummary(state, rows as unknown as AccessRow[], now);
   }
   accessList(): ManagerAccess[] {
@@ -362,6 +408,7 @@ export class LeagueStore {
       this.db.prepare(`INSERT INTO manager_access (league_id, manager_id, claimed, session_hash, session_expires_at)
         VALUES (?, ?, 1, ?, ?) ON CONFLICT (league_id, manager_id) DO UPDATE SET
         claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
         session_hash = excluded.session_hash, session_expires_at = excluded.session_expires_at`)
         .run(this.leagueId, result.managerId, sessionHash, expiresAt);
       this.publish(state, 'manager.join', now);

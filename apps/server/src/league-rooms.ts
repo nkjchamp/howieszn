@@ -90,7 +90,7 @@ export function leagueRooms(root: LeagueStorage, preview: ReturnType<typeof prep
     }
   }
   return {
-    home, feed, nfl, checkSchedule,
+    home, feed, nfl, checkSchedule, byId: (id: string) => rooms.get(id),
     async prepareRefresh(room: Room, input: CommandRequest) {
       // Never hold a league lock across an upstream request. The write still
       // checks the session, receipt, revision, lobby and kickoff atomically.

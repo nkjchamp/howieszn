@@ -1,18 +1,10 @@
-import { useState } from 'react';
 import { ArrowDownUp, Check, ChevronDown, LockKeyhole } from 'lucide-react';
 import { SLOTS, canArrangePool, draftLayout, draftPickCount, draftRounds, draftSeat, draftedRoster, draftTeamIdAt, nflAlive } from '@howieszn/domain';
 import type { LeagueState, Player, Slot, Team } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { pickLabel } from './pickScheduleModel';
-import { planLineup } from './lineupPlan';
+import { planLineup, slotAbsence, type LineupPlan } from './lineupPlan';
 import './lineup-guide.css';
-
-function slotLabel(player: Player | undefined, alive: Set<string>, bye: Set<string>, rehearsal?: boolean) {
-  if (!player) return 'Empty';
-  if (!alive.has(player.nflTeam)) return 'Eliminated';
-  if (bye.has(player.nflTeam)) return 'Bye';
-  return rehearsal && player.inactive ? 'Inactive' : null;
-}
 
 export function TeamTabs({ state, selected, viewerId, change, unsaved }: {
   state: LeagueState; selected: Team; viewerId: string; change: (id: string) => void; unsaved: Team[];
@@ -23,7 +15,7 @@ export function TeamTabs({ state, selected, viewerId, change, unsaved }: {
   if (teams.length === 1 && selected.id === teams[0].id) return null;
   return <div className="team-tabs lineup-teams" data-count={teams.length} role="group" aria-label="Your teams">
     {teams.map((team, i) => {
-      const count = Object.values(team.lineup).filter(id => !slotLabel(players.get(id), alive, bye, state.rehearsal)).length;
+      const count = Object.values(team.lineup).filter(id => !slotAbsence(players.get(id), alive, bye, state.rehearsal)).length;
       const out = !!team.eliminatedRound;
       const edited = unsaved.includes(team);
       return <button key={team.id} aria-pressed={selected.id === team.id} data-out={out} onClick={() => change(team.id)}
@@ -69,19 +61,18 @@ export function DraftPath({ state, team }: { state: LeagueState; team: Team }) {
   </div>;
 }
 
-export function LineupGuide({ state, team, now, writable, apply, reserved }: {
+export function LineupGuide({ state, team, now, writable, apply, reserved, review, setReview }: {
   state: LeagueState; team: Team; now: number; writable: boolean; apply: (lineup: Team['lineup']) => void;
-  reserved: ReadonlyMap<string, string>;
+  reserved: ReadonlyMap<string, string>; review: LineupPlan | null; setReview: (plan: LineupPlan | null) => void;
 }) {
-  const [review, setReview] = useState<ReturnType<typeof planLineup>>(null);
   const alive = nflAlive(state, state.round - 1), bye = new Set(state.byeTeams?.[String(state.round)]);
   const players = new Map(state.players.map(p => [p.id, p]));
-  const missing = SLOTS.filter(slot => slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye, state.rehearsal));
+  const missing = SLOTS.filter(slot => slotAbsence(players.get(team.lineup[slot] ?? ''), alive, bye, state.rehearsal));
   if (!missing.length) return null;
   const plan = planLineup(state, team.id, now, reserved);
   const expired = review && JSON.stringify(review.lineup) !== JSON.stringify(plan?.lineup);
   function explanation(slot: Slot) {
-    const status = slotLabel(players.get(team.lineup[slot] ?? ''), alive, bye, state.rehearsal);
+    const status = slotAbsence(players.get(team.lineup[slot] ?? ''), alive, bye, state.rehearsal);
     return status === 'Bye' && state.nfl?.projected && !state.rehearsal ? 'Projected bye' : status;
   }
   return <div className="lg-note">

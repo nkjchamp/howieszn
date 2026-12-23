@@ -36,3 +36,17 @@
   .mc-lineups .matchup-player > summary .small { width: 42px; font-size: 10px; }
   .mc-breakdowns { grid-template-columns: 1fr; gap: 0; }
 }
+.gd-board .mc-gap {
+  padding: 10px var(--gd-inset);
+  color: var(--lime);
+  border-top: 1px solid #ffffff20;
+  font-size: 12px;
+  font-weight: 630;
+}
+.mc-top {
+  padding: 12px var(--gd-inset);
+  color: var(--green);
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}

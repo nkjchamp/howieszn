@@ -1,0 +1,51 @@
+.la-panel .panel-heading { padding-block: var(--space-sm); }
+.la-panel .panel-heading .button.quiet { display: inline-flex; min-height: 44px; flex: none; font-size: 12px; }
+.la-list { list-style: none; padding: 0; margin: 0; }
+.la-list li + li { border-top: 1px solid var(--line); }
+.la-list li > :is(div,button) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 13px var(--space-lg);
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.la-list svg { color: var(--green); }
+.la-list svg:first-child { align-self: start; }
+.la-list li span span { display: block; color: var(--muted); font-size: 12px; }
+.la-list li span span:first-child { font-size: 11px; font-weight: 560; }
+.la-list strong { display: block; font-size: 13px; line-height: 1.4; font-weight: 670; padding-block: 2px; }
+.la-list button:focus-visible, .la-filter button:focus-visible, .la-scroll:focus-visible { outline-offset: -4px; }
+@media (hover:hover) {
+  .la-list li > button:hover, .la-filter button[aria-pressed=false]:hover { background: var(--paper); }
+}
+.la-timeline[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  max-width: 560px;
+  height: min(720px, 90dvh);
+  overflow: hidden;
+}
+.la-filter { display: flex; padding: 8px; border-bottom: 1px solid var(--line); }
+.la-filter button {
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  min-height: 44px;
+  flex: 1 1 auto;
+  padding-inline: 4px;
+  font-weight: 650;
+  font-size: 12px;
+}
+.la-filter button[aria-pressed=true] { background: var(--green); color: var(--white); outline-color: var(--lime); }
+.la-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.la-scroll > p { padding: 14px var(--space-lg); color: var(--muted); font-size: 13px; background: var(--paper); }
+.la-scroll > .button { display: flex; margin: 14px auto; }
+@media (max-width: 375px) {
+  .la-filter button { font-size: 11px; padding-inline: 2px; }
+  .la-list li > :is(div,button) { padding-inline: var(--space-md); gap: var(--space-sm); }
+}

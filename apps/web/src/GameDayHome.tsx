@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronRight, CircleAlert, Clock3, LockKeyhole, Trop
 import { matchLabel, teamMarker, type BracketGame, type Team } from '@howieszn/domain';
 import type { HomeProps } from './Home';
 import { Button, Panel } from './controls';
+import { ManagerRecap } from './ManagerRecap';
 import { homeGames, type HomeGames } from './homeGames';
 import { scoreStatus } from './scoreboardModel';
 import { ScoreGame } from './Scoreboard';
@@ -143,6 +144,7 @@ export default function GameDayHome({ children, ...props }: Props & { children: 
   }, [data.next, live, serverOffsetMs, tick]);
   return <>
     <RoundMoment {...props} data={data} />
+    <ManagerRecap state={state} viewerId={viewerId} now={Date.now() + serverOffsetMs} onTeam={props.onTeam} />
     <div className="home-columns">
       <Matchups {...props} data={data} />
       <aside>{children}</aside>

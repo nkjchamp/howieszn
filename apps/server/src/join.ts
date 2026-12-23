@@ -21,6 +21,7 @@ export function serveJoin(response: ServerResponse): void {
   <meta name="theme-color" content="#102e29">
   <title>League invitation · Howieszn</title>
   <style nonce="${nonce}">${entryStyles}
+    #return { background: var(--paper); color: var(--green); margin-top: 12px }
     #draft { font-size: 14px; color: var(--forest); margin-bottom: 12px; font-weight: 600; }
   </style>
 </head>
@@ -50,7 +51,8 @@ export function serveJoin(response: ServerResponse): void {
       </section>
       <footer hidden>
         <strong>Already joined on another device?</strong>
-        <p>Ask your commissioner for a private link to your teams.</p>
+        <p>Use your passkey or backup code to return to your teams.</p>
+        <a id="return" href="/sign-in">Manager sign-in</a>
       </footer>
     </div>
   </main>
@@ -74,12 +76,13 @@ export function serveJoin(response: ServerResponse): void {
       const button = document.querySelector('button');
       const error = document.getElementById('error');
       const footer = document.querySelector('footer');
+      document.getElementById('return').href = '/sign-in' + query;
 
       function stop(heading, message) {
         form.hidden = true;
         spots.hidden = true;
         draft.hidden = true;
-        footer.hidden = true;
+        footer.hidden = heading === 'Already signed in';
         title.textContent = heading;
         info.textContent = message;
       }
@@ -114,7 +117,7 @@ export function serveJoin(response: ServerResponse): void {
         }
         if (rehearsal) document.getElementById('invitation').textContent = 'Rehearsal · Manager invitation';
         info.textContent = (rehearsal ? 'Draft together with real players and simulated scores. ' : '') +
-          'Use the browser you’ll draft in. Your league will see the name you choose.';
+          'Your league will see this name. After joining, save a passkey to sign in on another device.';
         document.getElementById('identity').hidden = false;
         footer.hidden = false;
         input.disabled = false;
@@ -128,10 +131,10 @@ export function serveJoin(response: ServerResponse): void {
           if (details?.reserved) {
             stop('No open spots', 'The remaining spots are reserved. If one is yours, use the private link from your commissioner.');
           } else {
-            stop('League full', 'All manager spots have been claimed. If you already joined, ask your commissioner for a private link to your teams.');
+            stop('League full', 'All manager spots have been claimed. If you already joined, sign in below.');
           }
         } else if (code === 'GROUP_CLOSED') {
-          stop('Signups closed', 'The draft has started. Contact your commissioner if you need access to your teams.');
+          stop('Signups closed', 'The draft has started. Sign in below to return to your teams.');
         } else if (group && !preview && (code === 'NAME_TAKEN' || code === 'INVALID_NAME')) {
           nameError(message || 'Choose a different name.');
         } else {
@@ -186,7 +189,7 @@ export function serveJoin(response: ServerResponse): void {
         info.textContent = 'Checking your league invitation…';
         void send();
       } else {
-        info.textContent = 'Use this one-time link to manage your teams here. Joining signs you out on other devices.';
+        info.textContent = 'Use this one-time link to manage your teams here. Joining signs you out on other devices and resets any saved sign-in methods.';
       }
     })();
   </script>

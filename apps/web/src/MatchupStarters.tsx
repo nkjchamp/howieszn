@@ -3,6 +3,8 @@ import { ChevronDown } from 'lucide-react';
 import { SLOTS, matchLabel, type LeagueState, type Matchup, type MatchupComputation, type Team } from '@howieszn/domain';
 import type { FeedStatus } from '@howieszn/client';
 import { matchupStarters, type Starter } from './matchupStartersModel';
+import { ScoreChanges } from './ScoreChanges';
+import { advancement, topStarter, type ScoreChange } from './scoreChangesModel';
 import './matchup-starters.css';
 
 const local = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -81,9 +83,10 @@ interface Props {
   feed?: FeedStatus;
   serverOffsetMs: number;
   children: ReactNode;
+  changes: ScoreChange[];
 }
 
-export function MatchupStarters({ state, viewerId, number, matchup, computation, teams, scores, feed, serverOffsetMs, children }: Props) {
+export function MatchupStarters({ state, viewerId, number, matchup, computation, teams, scores, feed, serverOffsetMs, children, changes }: Props) {
   const { round, correction, winnerTeamId } = matchup;
   const [, refresh] = useState(0);
   const now = Date.now() + serverOffsetMs;
@@ -109,6 +112,7 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
     : computation.status === 'tied' ? 'Tiebreak unresolved' : 'Ready to settle';
   const win = round < 4 ? 'Advances' : state.phase === 'archived' ? 'Champion' : 'Won Super Bowl';
   const corrected = reviewing || correction?.status === 'pending' || correction?.status === 'kept';
+  const top = scores && !corrected && !stale ? topStarter(sides.flatMap(side => side.starters)) : undefined;
   return <>
     <div className="gd-board">
       <div className="matchup-header">
@@ -124,10 +128,13 @@ export function MatchupStarters({ state, viewerId, number, matchup, computation,
             : progress || (scores ? 'None left to play' : 'No scheduled starters')}</span>
         </div>)}
       </div>
+      {scores && !winnerTeamId && !stale && <p className="mc-gap">{advancement(scores, teams, round, computation)}</p>}
       {stale && <p className="mc-stale">{feed?.lastSuccess != null
         ? 'Last update · ' + local.format(feed.lastSuccess) : 'Waiting for NFL updates'}</p>}
     </div>
     {children}
+    <ScoreChanges changes={changes} />
+    {top && <p className="mc-top">Top scorer · <strong>{top}</strong></p>}
     <div className="lineups-caption">{state.rehearsal ? 'Simulated player scoring' : corrected ? 'Player scoring · corrected facts' : 'Player scoring'}</div>
     <div className="mc-lineups">
       {SLOTS.map((slot, i) => <details key={slot} className="matchup-player">

@@ -4,6 +4,26 @@
 
 The 2026 league follows the NFL season beginning in 2026 and ending in February 2027. Use **Create league** on Home. Use **Multiplayer rehearsal** to play a separate season with friends today. **Practice draft** is a solo draft against simulated opponents. The example league under **My leagues** uses sample data.
 
+## Manager accounts
+
+1. Open the league invitation and join with your display name. Your spot is yours as soon as you join. A friend can still play without setting up a passkey.
+2. Tap [Set up sign-in](../validation/manager-accounts/welcome.png) on Home or open **Manager account** under your initial. Select **Create passkey**. Use your device’s normal verification to save it. Your device handles the PIN, fingerprint or face scan.
+3. Select **Get backup code**. Save it somewhere private, such as your password manager. Anyone with the code can take over your spot. The code appears only when created. Replacing it retires the old one.
+4. On a new device, open [Sign in](https://howieszn-preview.onrender.com/sign-in) and choose **Sign in with a passkey**. Choose the name and league you saved. A device with access to the same passkey can return directly to your league. An invitation for a full league also offers **Manager sign-in**.
+5. Without that passkey, choose **Use a backup code → Recover my teams**. This consumes the code and removes the old passkey from the account. Create a new passkey and backup code. If you lose both, the commissioner can still issue a private link for your existing spot.
+
+Each account covers one manager in one NFL league or multiplayer rehearsal. One browser session lasts up to 90 days. Switching browsers closes the previous session, including open draft connections. Your seats, private queue, teams, picks and lineups follow you. Check in again if the draft is still in the lobby. The clock continues during a live draft. My ranks, private practice and test progress are local to each browser.
+
+Revoking access or redeeming a new private link clears saved sign-in methods. Neither releases a claimed spot. Signing out normally keeps your passkey and backup code. The commissioner continues to use the private preview credentials.
+
+## Following a season
+
+- During the draft, [the latest pick](../validation/manager-accounts/latest.png) identifies the manager, player and pick number. Check your next turn and back-to-back picks. In **Queue**, add available players from My ranks or move a player straight to the top. Check the highlighted [autopick choice](../validation/manager-accounts/queue.png). The first eligible player can change as picks come in.
+- After drafting, open [Your draft recap](../validation/manager-accounts/recap.png) on Home or Teams. Expand a team to review its picks. In Draft pool, use **Arrange teams** on Teams to edit and save your suggested split.
+- In **Matchups → Scores**, expand [While watching](../validation/manager-accounts/changes.png) after a score update. Tap an update to inspect the matchup. It shows up to 32 changes observed during this visit, including lead changes and the biggest starter movement when both stat lines are available. A change can include multiple plays or corrections.
+- After results are published, use the [round recap](../validation/manager-accounts/inherit.png) to see who advanced and which inherited players can still play. On Teams, review suggested swaps and save your lineup. Earlier round summaries remain available from the recap selector.
+- On Home or Scores, open [League activity](../validation/manager-accounts/activity.png) to filter public picks, lineup changes, results and league decisions. Open a result to inspect the matchup. Private queues stay private. Resetting a draft starts a fresh timeline.
+
 ## Commissioner tools
 
 Choose a league on [Home](https://howieszn-preview.onrender.com/). Open **Commissioner tools** on the league page or under your profile picture. Only the commissioner can make these changes. All managers see the saved updates.
@@ -187,7 +207,7 @@ Pick for all your teams first. Decide who plays together when you know everyone 
 - **Show group link** lets you copy the same invitation later. Anyone with the link can claim an open spot, including someone it was forwarded to. **Replace group link** invalidates the previous link. **Close group link** stops new signups. Neither affects managers who already joined.
 - **Draft seats** stay attached to each manager spot. A friend whose display name matches an open spot gets that spot. Otherwise they take the next open spot in the original manager list and replace its placeholder name. You can adjust the draft order in **Set Up** until the draft starts.
 - **Private links** reserve specific spots. To guarantee a friend’s seats, make their private link before sending the group link. A name alone cannot hold a spot. A private link works once for 24 hours. Revoking an unused reservation or letting it expire makes the spot available again.
-- **Returning managers** keep their spots even after signing out, expiry or access revocation. Send a fresh private link for their existing spot if they need to switch devices. Redeeming it replaces the previous session. One browser session per manager lasts up to 90 days. Co-managers are unavailable.
+- **Returning managers** keep their spots even after signing out, expiry or access revocation. Use a [passkey or backup code](#manager-accounts) to switch devices. A replacement private link is the fallback. Redeeming it replaces the previous session and deletes any saved sign-in methods. One browser session per manager lasts up to 90 days. Co-managers are unavailable.
 
 ## Competition decisions
 
@@ -204,7 +224,7 @@ The protected web service reads [ESPN standings](https://site.api.espn.com/apis/
 
 On startup a dated Week 14 field is available before the first successful refresh. Only announced playoff pairings with valid kickoff times appear as games. When a box score is unavailable, previously recorded playoff player facts stay saved and incomplete matchups remain provisional. Final scores can change with later box-score revisions. No external credentials or paid data plan were added. Public endpoints can change without notice. A commercial launch still needs a rights and service-level review.
 
-This release supports a private commissioner and invited friends on mobile and desktop web. People with the commissioner password control every league on the installation. Friends see only their invitation’s league. Membership recovery uses a new invitation. The native client still targets development. No login emails, public signup or paid scoring guarantee are included.
+This release supports a private commissioner and invited friends on mobile and desktop web. People with the commissioner password control every league on the installation. Friends see only their invitation’s league. League-specific passkeys and backup codes support self-service recovery. A new private invitation remains available through the commissioner. The native client still targets development. No login emails, public signup or paid scoring guarantee are included.
 
 ## Web design verification on December 16, 2026
 

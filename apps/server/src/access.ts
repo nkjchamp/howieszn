@@ -149,6 +149,12 @@ export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof p
       const managerId = await store.redeemInvite(hash(token), hash(credential), expiresAt);
       return { managerId, cookie: cookie(prefix + credential, days * DAY / 1000) };
     },
+    async returnManager(managerId: string, proof: import('./manager-account.ts').AccountLogin) {
+      if (!prefix || !store.resumeAccount) throw new RequestError(403, 'MANAGER_ONLY', 'Open your NFL league.');
+      const credential = secret();
+      await store.resumeAccount(managerId, proof, hash(credential), now() + 90 * DAY);
+      return cookie(prefix + credential, 90 * DAY / 1000);
+    },
     async signOut(viewer: Viewer) {
       if (!viewer.sessionHash) throw new RequestError(403, 'FORBIDDEN', 'Sign-out requires a browser session.');
       if (viewer.id === VIEWER_ID) {

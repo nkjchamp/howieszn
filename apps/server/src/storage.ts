@@ -1,3 +1,4 @@
+import type { AccountEdit, AccountLookup, AccountLogin, ManagerAccount } from './manager-account.ts';
 import type { LeagueState } from '@howieszn/domain';
 import type { CommandEnvelope, LeagueEnvelope, PublicEvent } from './store.ts';
 import type { CommandRequest } from './validation.ts';
@@ -19,6 +20,7 @@ export interface ManagerAccess {
   sessionExpiresAt: number | null;
   /** A real league membership outlives all browser sessions. */
   claimed?: boolean;
+  hasLogin?: true;
 }
 export interface GroupInfo {
   name: string;
@@ -53,6 +55,9 @@ export interface LeagueStorage {
   issueGroupInvite?(hash: string, expiresAt: number): Awaitable<void>;
   revokeGroupInvite?(): Awaitable<void>;
   redeemGroupInvite?(hash: string, name: string, sessionHash: string, expiresAt: number): Awaitable<{ managerId: string; revision: number }>;
+  lookupAccount?(key: AccountLookup): Awaitable<ManagerAccount | null>;
+  managerAccount?(managerId: string, sessionHash: string, edit?: AccountEdit): Awaitable<ManagerAccount>;
+  resumeAccount?(managerId: string, proof: AccountLogin, sessionHash: string, expiresAt: number): Awaitable<void>;
   resolveSession?(sessionHash: string): Awaitable<string | null>;
   endSession?(sessionHash: string): Awaitable<boolean>;
   revokeAccess?(managerId: string, expectedClaimed?: boolean): Awaitable<void>;

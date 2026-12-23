@@ -11,6 +11,7 @@ interface Access {
   inviteExpiresAt: number | null;
   sessionExpiresAt: number | null;
   claimed?: boolean;
+  hasLogin?: boolean;
 }
 interface Group {
   name: string;
@@ -95,7 +96,7 @@ function ConfirmChange({ change, cancel, confirm }: { change: Change; cancel: ()
   const detail = 'manager' in change
     ? change.expectedClaimed === false
       ? 'The private link will stop working. Before the draft, anyone with an active group link can then take this spot.'
-      : 'This signs ' + change.manager.name + ' out and cancels any unused private link. Their teams, picks and lineups stay in the league.'
+      : 'This signs ' + change.manager.name + ' out and removes their sign-in methods and unused private link. Their teams, picks and lineups stay in the league.'
     : 'The current link will stop working immediately. Managers who joined keep their spots.' +
       (replacing ? ' Share the new link with anyone who still needs to join.' : '');
   return <Modal title={title} onClose={cancel}>
@@ -274,7 +275,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
           <p>{state.fixture ? 'Joining replaces that manager’s active session. To test, use a different browser or a private tab.' :
             group?.openCount ? 'Reserve a spot or help a manager sign back in.' :
             'Send each link privately. Joining on a new device signs out the previous one.'}</p>
-          <p>One use, valid for 24 hours. Only the newest link works for each manager.</p>
+          <p>One use within 24 hours. Only the newest link works. Redeeming it resets that manager’s sign-in methods.</p>
         </div>
         <Button variant="quiet" className="managers-refresh" aria-label="Refresh status" title="Refresh status" disabled={busy}
           onClick={() => { setError(''); setNotice(''); setRefresh(value => value + 1); }}>
@@ -314,7 +315,7 @@ export function Managers({ state, autoOpen }: { state: LeagueState; autoOpen?: b
             {!manager.commissioner && access && <div className="managers-actions">
               <Button disabled={busy} aria-label={`${action} for ${manager.name}`}
                 onClick={() => change({ action: 'invite', manager, expectedClaimed })}>{action}</Button>
-              {(session || invite) && <Button variant="quiet" disabled={busy}
+              {(session || invite || item?.hasLogin) && <Button variant="quiet" disabled={busy}
                 aria-label={`Revoke access for ${manager.name}`} onClick={() => setConfirming({ action: 'revoke', manager, expectedClaimed })}>Revoke access</Button>}
             </div>}
             {open && invite && link?.managerId === manager.id && link.expiresAt === invite &&

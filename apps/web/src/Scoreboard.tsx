@@ -8,6 +8,9 @@ import type { FeedStatus } from '@howieszn/client';
 import { Button, Panel } from './controls';
 import { feedDelayed, usesScoreFeed } from './nflScoresModel';
 import { ShareScores } from './ShareScores';
+import { LeagueActivity } from './LeagueActivity';
+import { ScoreChanges } from './ScoreChanges';
+import { margin, type ScoreChange } from './scoreChangesModel';
 import { managerStandings, scoreStatus, startersLeft } from './scoreboardModel';
 import './scoreboard.css';
 
@@ -19,6 +22,7 @@ interface Props {
   serverOffsetMs: number;
   rounds?: BracketGame[][];
   initialRound?: number;
+  changes: ScoreChange[];
   onRoundChange?: (round: number) => void;
 }
 
@@ -68,9 +72,11 @@ export function ScoreGame({ game: original, state, viewerId, codes, open, inProg
     const progress = [live ? live + ' live' : '', scheduled ? scheduled + ' to play' : ''].filter(Boolean).join(' · ');
     return { team, name: home ? team.name : teamMarker(team).name, progress };
   });
+  const lead = game.scores && !game.winnerId && !home
+    ? margin(game.scores, game.teams.map(team => codes.get(team!.id)!)) : null;
   const details = sides.map(side => side.progress && side.name + ', ' + side.progress).filter(Boolean);
   return <button type="button" className="sb-game" data-score-game={home ? undefined : key} data-home-game={home ? key : undefined}
-    aria-label={[...(state.rehearsal ? ['Simulated scores'] : []), gameLabel(game, viewerId), ...(status === 'Under review' ? [] : [status]), ...details].join('. ')}
+    aria-label={[...(state.rehearsal ? ['Simulated scores'] : []), gameLabel(game, viewerId), ...(status === 'Under review' ? [] : [status]), ...details, ...(lead ? [lead] : [])].join('. ')}
     onClick={() => open({ round: game.round, number: game.number })}>
     <span className="sb-label">
       <span>{home ? gameTitle(game) : game.round === 4 ? 'Championship' : 'Matchup ' + game.number}</span>
@@ -88,6 +94,7 @@ export function ScoreGame({ game: original, state, viewerId, codes, open, inProg
         <strong>{game.scores?.[index].toFixed(2) ?? '—'}</strong>
       </span>;
     })}
+    {lead && <span className="sb-margin">{lead}</span>}
   </button>;
 }
 
@@ -132,7 +139,7 @@ function Standings({ state, rounds, viewerId, codes }: Pick<Props, 'state' | 'vi
   </>;
 }
 
-export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds: supplied, initialRound, onRoundChange }: Props) {
+export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, changes, rounds: supplied, initialRound, onRoundChange }: Props) {
   const rounds = useMemo(() => supplied ?? playoffBracket(state), [state, supplied]);
   const codes = useMemo(() => bracketCodes(rounds), [rounds]);
   const [localRound, setLocalRound] = useState(initialRound);
@@ -181,6 +188,7 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds
           Standings <ArrowDown aria-hidden size={15} />
         </Button>
       </div>
+      <ScoreChanges changes={changes.filter(change => shown.some(game => game.matchup?.id === change.matchId))} open={open} />
       <div className="sb-list">
         {shown.map(game => <ScoreGame key={game.number} game={game} state={state} viewerId={viewerId}
           open={open} codes={codes} inProgress={inProgress} />)}
@@ -191,9 +199,12 @@ export function Scoreboard({ state, viewerId, open, feed, serverOffsetMs, rounds
         <Button variant="quiet" onClick={() => setMine(false)}>See all matchups</Button>
       </div>}
     </Panel>
-    <Panel className="sb-standings" title={<span tabIndex={-1} ref={standings}>Manager standings</span>}
-      accessory={<Button variant="quiet" onClick={() => jump(controls.current)}>Scores <ArrowUp aria-hidden size={15} /></Button>}>
-      <Standings state={state} rounds={rounds} codes={codes} viewerId={viewerId} />
-    </Panel>
+    <aside>
+      <Panel className="sb-standings" title={<span tabIndex={-1} ref={standings}>Manager standings</span>}
+        accessory={<Button variant="quiet" onClick={() => jump(controls.current)}>Scores <ArrowUp aria-hidden size={15} /></Button>}>
+        <Standings state={state} rounds={rounds} codes={codes} viewerId={viewerId} />
+      </Panel>
+      <LeagueActivity state={state} onGame={open} />
+    </aside>
   </div>;
 }

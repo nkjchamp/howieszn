@@ -52,6 +52,9 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C44 | Allow an explicit [field refresh](16-nfl-leagues.md#refresh-playoff-teams) in NFL and rehearsal lobbies. | Refresh from the provider and keep still-eligible queue entries. Lock the pool at draft start to protect picks. |
 | C45 | Allow commissioners to [edit Wild Card matchups](16-nfl-leagues.md#edit-matchups) before drafting. | Start with the opponent-balanced draw. Swaps preserve all 16 team spots, prohibit opening games between the same manager's teams and leave draft order independent. |
 | C46 | Let the commissioner [start in one tap](16-nfl-leagues.md#draft-night) as soon as every manager checks in, even before the scheduled time. | Keep the commissioner in control of the first pick. Verify live check-ins under the league lock. When anyone is missing, keep the separate review and confirmation. |
+| C47 | Offer optional [passkeys and a one-use backup code](16-nfl-leagues.md#manager-accounts) after signup. | Keep group signup to a display name. Link each account to one permanent spot. Moving access closes the old session. Recovery and revocation retire the previous credentials. |
+| C48 | Show the next pick, draft recap, lineup actions and [round summaries](16-nfl-leagues.md#following-a-season) to each manager. | Managers can trace their own players across teams and rounds. Queue promotion and suggested swaps require an explicit action. |
+| C49 | Separate public league history from score changes observed while watching. | Everyone can inspect published results. A browser cannot reconstruct a full play history from score snapshots. Keep private queue activity out of the timeline. |
 
 ## Private NFL pilot · December 15, 2026
 

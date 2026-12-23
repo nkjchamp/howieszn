@@ -3,7 +3,7 @@ import { ArrowRight, Check, ChevronDown, Download, Images } from 'lucide-react';
 import { BackHeader } from './BackHeader';
 import { Button } from './controls';
 import changelog from '../../../docs/product/CHANGELOG.md?raw';
-import { changeCheck, checkedMarkdown, checkKey, readChecks } from './releaseChecks';
+import { changeCheck, checkedMarkdown, checkKey, readChecks, releaseTasks } from './releaseChecks';
 import './release-log.css';
 
 type Destination = '/' | '/setup/timing' | '/draft' | '/teams' | '/matchups/scores' | '/setup/rosters' | '/setup/scoring' | '/setup/order' | '/setup' | '/practice' | '/matchups' | '/updates';
@@ -12,6 +12,7 @@ type Props = { storageKey: string; onGo: (path: Destination) => void };
 // Include only the reviewed screenshots. Vite emits file URLs, so the browser
 // doesn't fetch a screenshot until the corresponding gallery opens.
 const assets = import.meta.glob<string>([
+  '../../../docs/validation/manager-accounts/{join,welcome,saved,return,queue,latest,recap,changes,inherit,activity,champion}.png',
   '../../../docs/validation/draft-ready/{waiting,ready,desk,guest,queue,home,review,first}.png',
   '../../../docs/validation/commissioner-tools/{home,tools,field,fresh,editor,selected,custom,reset-season,redraft}.png',
   '../../../docs/validation/rehearsal/{create,join,lobby,forward,swap,lineups,half,stats,settle,bracket,champion}.png',
@@ -62,12 +63,13 @@ const releases = changelog.split(/^## /m).slice(1).flatMap(entry => {
   }
   return {
     version, title, day, sequence, description, actions, screenshots,
-    example: example.replace(/^\*\*Try it\*\* /, ''),
+    tasks: releaseTasks(version, example),
+    example: example.split(/\r?\n/)[0].replace(/^\*\*Try it\*\* /, ''),
     note: note.replace(/^\*\*Good to know\*\* /, ''),
   };
 });
 
-const versions = releases.map(release => release.version);
+const tasks = releases.flatMap(release => release.tasks.map(task => task.id));
 
 function download(tested: ReadonlySet<string>) {
   // Keep screenshot links usable outside the repository in a signed-in browser.
@@ -103,12 +105,12 @@ export function ReleaseLog(props: Props) {
 }
 
 function ReleasePage({ storageKey, onGo }: Props) {
-  const [checks, setChecks] = useState(() => readChecks(storageKey, versions));
+  const [checks, setChecks] = useState(() => readChecks(storageKey, tasks));
   useEffect(() => {
     if (checks.temporary) return;
     function sync(event: StorageEvent) {
-      if (event.key === null || versions.some(version => event.key === checkKey(storageKey, version))) {
-        setChecks(readChecks(storageKey, versions));
+      if (event.key === null || tasks.some(version => event.key === checkKey(storageKey, version))) {
+        setChecks(readChecks(storageKey, tasks));
       }
     }
     window.addEventListener('storage', sync);
@@ -119,6 +121,8 @@ function ReleasePage({ storageKey, onGo }: Props) {
     document.title = 'Release log · Howieszn';
     return () => { document.title = prior; };
   }, []);
+  const counts = releases.map(release => release.tasks.filter(task => checks.tested.has(task.id)).length);
+  const complete = releases.filter((release, i) => counts[i] === release.tasks.length).length;
   return <main className="release-log">
     <BackHeader onBack={() => onGo('/')} />
     <div className="release-content">
@@ -133,12 +137,12 @@ function ReleasePage({ storageKey, onGo }: Props) {
       </div>
       <div className="release-progress">
         <div role="status">
-          <strong>{checks.tested.size} of {versions.length} tested</strong>
+          <strong>{complete} of {releases.length} releases tested</strong>
           <span>{checks.temporary ? 'Storage unavailable. Changes last until you leave this page.' : 'Your checks stay in this browser.'}</span>
         </div>
-        <progress className="hz-progress" value={checks.tested.size} max={versions.length} aria-label="Releases tested" />
+        <progress className="hz-progress" value={complete} max={releases.length} aria-label="Releases tested" />
       </div>
-      {releases.map(({ version, title, day, sequence, description, example, note, actions, screenshots }, i) =>
+      {releases.map(({ version, title, day, sequence, description, example, note, actions, screenshots, tasks }, i) =>
         <details className="release-entry" key={version} open={i === 0}>
           <summary>
             <span className="release-meta">
@@ -146,8 +150,8 @@ function ReleasePage({ storageKey, onGo }: Props) {
               <time dateTime={day}>{date.format(new Date(day))}</time>
               <span className="release-number"><span>Update </span>{sequence}</span>
               <span className="release-state">
-                {checks.tested.has(version) && <Check size={15} aria-hidden="true" />}
-                {checks.tested.has(version) ? 'Tested' : 'To test'}
+                {counts[i] === tasks.length && <Check size={15} aria-hidden="true" />}
+                {counts[i] === tasks.length ? 'Tested' : counts[i] ? counts[i] + ' of ' + tasks.length : 'To test'}
               </span>
             </span>
             <span className="release-title">{title}</span>
@@ -157,11 +161,14 @@ function ReleasePage({ storageKey, onGo }: Props) {
             <p>{description}</p>
             <div className="release-trial">
               <p><b>Try it</b> {example}</p>
-              <label className="release-check">
-                <input className="hz-checkbox" type="checkbox" checked={checks.tested.has(version)}
-                  onChange={event => setChecks(changeCheck(storageKey, checks, version, event.currentTarget.checked))} />
-                Mark as tested<span className="sr-only"> · {title}</span>
-              </label>
+              {tasks.map(({ id, label }) => <label className="release-check" key={id}>
+                <input className="hz-checkbox" type="checkbox" checked={checks.tested.has(id)}
+                  onChange={event => {
+                    const checked = event.currentTarget.checked;
+                    setChecks(changeCheck(storageKey, checks, id, checked));
+                  }} />
+                <span>{label}{tasks.length === 1 && <span className="sr-only"> · {title}</span>}</span>
+              </label>)}
             </div>
             <p><b>Good to know</b> {note}</p>
             {actions.length > 0 && <div className="release-links">{actions.map(({ path, label }, index) =>

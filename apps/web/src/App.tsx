@@ -1,3 +1,4 @@
+import { useManagerAccount } from './managerAccess';
 import { FastForward } from 'lucide-react';
 import { ShareScores } from './ShareScores';
 import { PlayoffBracket, MatchupPreview, NextMatchup, sectionTitle } from './PlayoffBracket';
@@ -5,6 +6,7 @@ import { bracketCodes, playoffBracket, type BracketSection } from '@howieszn/dom
 import type { GamePosition, MatchupsView, Page } from './usePages';
 import { ArrowLeft } from 'lucide-react';
 import { DraftPath, LineupChoice, LineupGuide, TeamTabs } from './LineupGuide';
+import type { LineupPlan } from './lineupPlan';
 import { ReservePanel, playerStatus, useLineupNow } from './ReservePanel';
 import { sharedBenchClosed } from '@howieszn/client';
 import { leagueId, leagueQuery } from './leagueUrl';
@@ -13,6 +15,7 @@ import { PoolOverview } from './PoolOverview';
 import { Home } from './Home';
 import './gameday.css';
 import { MatchupStarters } from './MatchupStarters';
+import { useScoreChanges } from './ScoreChanges';
 import { DraftCheckIn, type CheckInProps } from './DraftCheckIn';
 import { DraftTime } from './DraftTime';
 import { ReadyStart, StartDraft } from './StartDraft';
@@ -22,6 +25,9 @@ import type { ReactNode } from 'react';
 import { SLOTS, benchSpots, draftLayout, draftRates, seasonScore, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, canArrangePool, canFitDraftPlayer, draftPool, draftQueueKey, remainingPoolSlots } from '@howieszn/domain';
 import { pickLabel } from './pickScheduleModel';
 import { PickSchedule } from './PickSchedule';
+import { LastPick } from './DraftLive';
+import { movePriority, queuePreview, rankedAdditions } from './draftLiveModel';
+import { ArrowUpToLine } from 'lucide-react';
 import { practiceOrder, type ProposedPractice } from './practiceOrder';
 import { DraftPlayers, RateInfo } from './DraftPlayers';
 import { DraftDepth } from './DraftDepth';
@@ -52,9 +58,18 @@ import type { Command, LeagueState, Matchup, Player, Position, Slot, Team } from
 
 import type { CommissionerView } from './commissionerModel';
 
+const ManagerAccount = lazy(() => import('./ManagerAccount').then(m => ({ default: m.ManagerAccount })).catch(() => ({
+  default: ({ account }: { account: ReturnType<typeof useManagerAccount> }) => <Modal title="Manager account" onClose={() => account.show(false)}>
+    <div className="modal-body">Reconnect and reload to manage your sign-in methods.</div>
+  </Modal>,
+})));
 const CommissionerTools = lazy(() => import('./CommissionerTools').then(m => ({ default: m.CommissionerTools })).catch(() => ({
   default: ({ close }: { close: () => void }) => <Modal title="Commissioner tools unavailable" onClose={close}>
     <p className="modal-body">Reconnect and reload to manage the league.</p></Modal>,
+})));
+
+const ManagerRecap = lazy(() => import('./ManagerRecap').then(m => ({ default: m.ManagerRecap })).catch(() => ({
+  default: () => <p className="callout">Reload to see your recap.</p>,
 })));
 
 const PoolSplit = lazy(() => import('./PoolSplit').then(m => ({ default: m.PoolSplit })).catch(() => ({
@@ -149,6 +164,9 @@ export function App() {
   async function confirmPreviousAction() { try { await league.retryLastCommand(); setConfirmed(value => value + 1); setNotice('Previous action confirmed. Latest saved league state loaded.'); } catch { /* The client exposes the confirmed failure or retains the recovery action. */ } }
   const viewer = league.state?.managers.find(manager => manager.id === league.viewerId);
   const commissioner = Boolean(viewer?.commissioner);
+  const managerKey = viewer && !commissioner && league.state?.nfl ? league.state.id + ':' + viewer.id : undefined;
+  const account = useManagerAccount(managerKey);
+  const openAccount = managerKey ? () => account.show(true) : undefined;
   const identity = viewer ? `${viewer.name} · ${commissioner ? 'Commissioner' : 'Manager'}` : '';
   const state = league.state;
   const writable = league.status === 'connected' && !league.pending && !league.uncertainCommand;
@@ -196,7 +214,10 @@ export function App() {
     {wasCommissioner ? <>
       <p>Your league is saved. Sign in again to continue.</p>
       <a href={'/sign-in' + leagueQuery} className="button primary">Sign in</a>
-    </> : <p>Ask the commissioner for a new private link. Your teams and picks are saved.</p>}
+    </> : <>
+      <p>Your teams and picks are saved. Use your passkey or backup code, or ask your commissioner for a private link.</p>
+      <a href={'/sign-in' + leagueQuery} className="button primary">Manager sign-in</a>
+    </>}
   </main>;
   return <>
   {practicing && <Suspense fallback={<main className="loading-screen" role="status">Opening practice…</main>}><Practice key={practice.storageKey} storageKey={practice.storageKey}
@@ -212,7 +233,7 @@ export function App() {
   } as const)[path])} /></Suspense>}
   <div hidden={practicing || updates}>
   <RecoveryContext.Provider value={{ uncertain: league.uncertainCommand, pending: league.pending, confirmed, confirm: () => { void confirmPreviousAction(); } }}><>
-    <LeagueNavigation openTools={() => setTool('tools')} navigate={navigate} view={view} commissioner={commissioner}
+    <LeagueNavigation openAccount={openAccount} openTools={() => setTool('tools')} navigate={navigate} view={view} commissioner={commissioner}
       name={viewer?.name} identity={identity} leagueName={state?.name} demo={state?.fixture} showRehearsal={state?.rehearsal ? () => setRehearsing(true) : undefined}
       status={league.status} pending={league.pending} signOut={canSignOut ? () => setLeaving(true) : undefined} />
     {state && !practicing && !updates && <TurnBanner state={state} viewerId={league.viewerId} serverOffsetMs={league.serverOffsetMs}
@@ -222,13 +243,14 @@ export function App() {
     {changedCaptures.length > 0 && <div className="global-alert" role="status"><div><b>A stat correction changed advancement.</b> The result and roster transfer were updated inside the correction window. Review the affected next-round lineups.</div><Button variant="quiet" onClick={() => navigate('matchups')}>View changed result</Button></div>}
     {notice && <div className="notice" role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice('')}>×</button></div>}
     {!state ? <main className="loading-screen"><div className="eyebrow">Howieszn</div><h1>{league.loading ? 'Opening your league.' : 'Your league server is offline.'}</h1><p>{league.loading ? 'Getting the latest saved state.' : 'Check your connection and try again. Your league stays saved.'}</p>{!league.loading && <Button variant="primary" onClick={() => { void league.refresh(); }}>Reconnect</Button>}</main> : <main className={`app-main ${view === 'draft' ? 'app-main-draft' : ''}`}>
+      {account.open && managerKey && viewer && <Suspense fallback={null}><ManagerAccount name={viewer.name} league={state.name} account={account} /></Suspense>}
       {tool && commissioner && <Suspense fallback={null}>
         <CommissionerTools {...shared!} view={tool} open={setTool} close={() => setTool(null)} serverOffsetMs={league.serverOffsetMs} />
       </Suspense>}
       {state.rehearsal && <Suspense fallback={null}><Rehearsal {...shared!} dirty={lineupDirty} navigate={navigate} openGame={openGame}
         visible={(view === 'home' && (state.phase === 'draft' || state.phase === 'active')) || (view === 'matchups' && !game && !section && state.phase === 'active' && commissioner && matchupsView !== 'bracket')}
         open={rehearsing} onOpen={() => setRehearsing(true)} close={() => setRehearsing(false)} /></Suspense>}
-      <div hidden={view !== 'home'}><Home {...shared!} launch={launch} openTools={() => setTool('tools')} feed={league.feed} serverOffsetMs={league.serverOffsetMs} setupDirty={setupDirty} inviting={inviting} active={view === 'home'}
+      <div hidden={view !== 'home'}><Home {...shared!} setupAccount={account.saved || (!account.methods && !account.failed) ? undefined : openAccount} launch={launch} openTools={() => setTool('tools')} feed={league.feed} serverOffsetMs={league.serverOffsetMs} setupDirty={setupDirty} inviting={inviting} active={view === 'home'}
         onGame={game => { homeOrigin.current = '[data-home-game="' + game.round + '-' + game.number + '"]'; openGame(game); }}
         onScores={() => { homeOrigin.current = '[data-home-scores]'; navigate('matchups/scores'); }}
         onTiming={() => navigate('setup/timing')} practiceAction={practiceAction} navigate={navigate} onTeam={id => { setTeamId(id); navigate('teams'); }} /></div>
@@ -241,10 +263,14 @@ export function App() {
         scoreRound={scoreRound} changeScoreRound={changeScoreRound} closeMatchup={closeMatchup} navigate={navigate} section={section} zoom={openSection} position={game} open={openGame} feed={league.feed} active={view === 'matchups'} onRoster={id => { setTeamId(id); navigate('teams'); }} /></div>
       {state.fixture && commissioner && view !== 'setup' && <ReplayTools {...shared!} />}
       <footer className="app-footer"><span>{state.name} · Round {state.round} · Revision {state.revision}</span><span>{identity}</span>
+        {openAccount && <Button variant="quiet" onClick={openAccount}>Manager account</Button>}
         {canSignOut && <Button variant="quiet" disabled={league.pending} onClick={() => setLeaving(true)}>Sign out</Button>}
       </footer>
       {leaving && canSignOut && <Modal title="Sign out of this browser?" onClose={() => setLeaving(false)}>
-        <div className="modal-body">{commissioner ? 'Your league stays saved. Other devices stay signed in.' : 'Your teams and picks stay saved. You’ll need a new private link to sign in again.'}
+        <div className="modal-body">{commissioner ? 'Your league stays saved. Other devices stay signed in.' : account.saved
+          ? 'Your teams stay saved. Use your passkey or backup code to sign in again.'
+          : 'You’ll need a private invite to get back in unless you save a sign-in method first.'}
+          {openAccount && !account.saved && <p><Button onClick={() => { setLeaving(false); openAccount(); }}>Save a sign-in method</Button></p>}
           {setupDirty && <p>Signing out clears your unsaved setup changes.</p>}
           {practice.resume && <p>Signing out clears this tab’s practice draft.</p>}
           {signOutError && <p role="alert" className="inline-error">{signOutError}</p>}
@@ -351,7 +377,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const queueListRef = useRef<HTMLDivElement>(null);
   const boardTriggerRef = useRef<HTMLButtonElement>(null);
   const mobilePlayersTabRef = useRef<HTMLButtonElement>(null);
-  const keyboardReorder = useRef<{ teamId: string; playerId: string; direction: 'up' | 'down' } | null>(null);
+  const keyboardReorder = useRef<{ teamId: string; playerId: string; direction: 'first' | 'up' | 'down' } | null>(null);
   useEffect(() => { setDialogError(''); }, [recovery.confirmed]);
   useEffect(() => {
     const changedFocus = (event: FocusEvent) => {
@@ -402,6 +428,9 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     } : undefined} />;
   const ownQueue = (pooled && !!mySeatId) || isOwn(viewed, viewerId);
   const yourTurn = ownTurn;
+  const activeTurn = yourTurn && !paused && !expired && !complete;
+  const destination = activeTurn && pooled ? 'Draft to your pool' :
+    activeTurn && shared && benchRound ? 'Your shared bench' : target && pickingName(target, pickIndex);
   const boardVisible = boardExpanded || mobileTab === 'board';
   const boardScrollRef = useRef<HTMLDivElement>(null);
   const boardSeen = useRef(false);
@@ -418,6 +447,8 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     scroller.scrollTop += pick.top - frame.top - (frame.height - pick.height) / 2;
   }, [boardVisible]);
   const viewQueue = state.draft.queues[queueId] ?? [];
+  const ranked = ownQueue && state.nfl && !complete ? rankedAdditions(ranks.ids, state.players, takenIds, viewQueue) : [];
+  const preview = useMemo(() => expired ? null : queuePreview(state, viewerId, queueId), [state, viewerId, queueId, expired]);
   const mineCount = pooled ? draftPool(state, viewerId).length : 0;
   const canSplit = poolHistory && ownTeams.length > 1 && canArrangePool(state, viewerId, Date.now() + serverOffsetMs);
   const splitSaved = state.draft.arrangedBy?.includes(viewerId);
@@ -456,14 +487,24 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     const control = buttons.find(button => button.dataset.queueDirection === intent.direction && !button.disabled) ?? buttons.find(button => !button.disabled);
     keyboardReorder.current = null;
     control?.focus({ preventScroll: true });
+    control?.scrollIntoView({ block: 'nearest' });
   }, [pending, queueWritable, queueId, viewQueue]);
 
   function findQueueRow(playerId: string, teamId: string): HTMLElement | undefined {
     return Array.from(queueListRef.current?.querySelectorAll<HTMLElement>('[data-queue-player-id]') ?? []).find(row => row.dataset.queuePlayerId === playerId && row.dataset.queueTeamId === teamId);
   }
-  function reorderQueue(index: number, direction: -1 | 1, keyboard: boolean) {
-    keyboardReorder.current = keyboard ? { teamId: queueId, playerId: viewQueue[index], direction: direction === -1 ? 'up' : 'down' } : null;
-    void moveQueue(index, direction);
+  async function reorderQueue(index: number, direction: 'first' | 'up' | 'down', keyboard: boolean) {
+    if (!queueWritable) return;
+    const next = movePriority(viewQueue, index, direction);
+    if (!next) return;
+    keyboardReorder.current = keyboard ? { teamId: queueId, playerId: viewQueue[index], direction } : null;
+    const promoted = direction === 'first' && playerById(state, next[0]);
+    const success = promoted ? promoted.name + ' moved to the top of your queue.' : 'Queue order saved.';
+    try {
+      await send({ type: 'draft.queue', teamId: queueId, playerIds: next }, state.revision);
+      notify(success);
+      if (direction === 'first') findQueueRow(next[0], queueId)?.parentElement?.scrollTo({ top: 0 });
+    } catch { keyboardReorder.current = null; /* The shared client exposes recovery. */ }
   }
 
   function selectPlayer(id: string) {
@@ -525,12 +566,6 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
     if (!queueWritable) return;
     const ids = viewQueue.includes(id) ? viewQueue.filter(value => value !== id) : [...viewQueue, id];
     await act({ type: 'draft.queue', teamId: queueId, playerIds: ids }, pooled ? 'Queue saved for all your picks.' : 'Team queue saved.');
-  }
-  async function moveQueue(index: number, direction: number) {
-    const next = [...viewQueue], other = index + direction;
-    if (other < 0 || other >= next.length) return;
-    [next[index], next[other]] = [next[other], next[index]];
-    await act({ type: 'draft.queue', teamId: queueId, playerIds: next }, 'Queue order saved.');
   }
 
   const fits = selected && eligibleIds ? eligibleIds.has(selected.id) : selectedFits;
@@ -616,21 +651,21 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
         <div className="eyebrow">{state.name}</div>
         <h1>{practice ? 'Practice draft' : lobby && !browsing ? 'Draft lobby' : 'Draft room'}</h1>
       </div>
-      {!lobby && <div className={`dr-live-turn ${yourTurn && !paused && !complete ? 'is-yours' : ''}`}>
+      {!lobby && <div className={`dr-live-turn ${activeTurn ? 'is-yours' : ''}`}>
         <div className="dr-turn-info" aria-live="polite">
           <span className="dr-turn-label">{complete ? 'Draft complete' : paused ? 'Draft paused' : expired ? 'Resolving pick…' : yourTurn ? 'Your turn' : 'Now picking'}</span>
-          <strong>{target ? pickingName(target, pickIndex) : canSplit ? splitSaved ? 'Teams confirmed' : 'Arrange teams before kickoff' :
-            pooled ? 'View draft results' : 'Ready to compete'}</strong>
+          <strong>{destination ?? (canSplit ? splitSaved ? 'Teams confirmed' : 'Arrange teams before kickoff' :
+            pooled ? 'View draft results' : 'Ready to compete')}</strong>
           <span className="dr-turn-meta">{complete ? `All ${totalPicks} picks are in` : `Pick ${pickLabel(pickIndex, width)} · ${progress}`}</span>
         </div>
         {timer}
       </div>}
       <div className="dr-header-actions">
         {lobby && (state.nfl || pooled) && <Button variant={browsing ? 'primary' : 'secondary'} onClick={() => { setBrowsing(!browsing); setMobileTab('players'); }}>{browsing ? 'Back to lobby' : 'View players & queue'}</Button>}
-        {poolHistory && !practice && onTeams && <Button variant="primary" onClick={onTeams}>Review teams</Button>}
+        {complete && !practice && onTeams && <Button variant="primary" onClick={onTeams}>Review teams</Button>}
         {(practice || lobby || (complete && !pooled)) && practiceAction}
         {commissioner && state.rehearsal && !paused && target && onForward &&
-          <Button className="rh-forward" aria-label="Fast forward" onClick={onForward} aria-haspopup="dialog">
+          <Button className="rh-forward" aria-label="Fast forward" title="Fast forward" onClick={onForward} aria-haspopup="dialog">
             <FastForward size={16} aria-hidden /><span>Fast forward</span>
           </Button>}
         {commissioner && state.nfl && !clock && !paused && target && <Button disabled={!writable} onClick={() => {
@@ -638,9 +673,9 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             void act({ type: 'draft.autopick' }, 'Automatic pick made.');
           }
         }}>Autopick</Button>}
-        {commissioner && !lobby && !complete && <Button disabled={!writable || expired} onClick={() => { void act({ type: paused ? 'draft.resume' : 'draft.pause' }, paused ? 'Draft resumed.' : 'Draft paused.'); }}>
+        {commissioner && !lobby && !complete && <Button aria-label={paused ? 'Resume draft' : 'Pause draft'} disabled={!writable || expired} onClick={() => { void act({ type: paused ? 'draft.resume' : 'draft.pause' }, paused ? 'Draft resumed.' : 'Draft paused.'); }}>
           {paused ? <DraftPlay size={15} aria-hidden="true" /> : <DraftPause size={15} aria-hidden="true" />}
-          {paused ? 'Resume draft' : 'Pause draft'}
+          {paused ? 'Resume draft' : <span>Pause<span className="dr-pause-suffix"> draft</span></span>}
         </Button>}</div>
     </header>}
 
@@ -712,6 +747,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             <strong>{pickIndex}<span>/{totalPicks}</span></strong>
             <progress value={pickIndex} max={totalPicks} aria-label="Draft picks completed" />
           </div>
+          {!practice && <LastPick state={state} />}
           <div className="dr-upcoming" aria-label="Upcoming picks">
             {upcoming.map(({ index, team }, i) => <div key={index} className={isOwn(team, viewerId) ? 'mine' : ''}>
               <span>{i === 0 && 'Next · '}{pickLabel(index, width)}</span><b>{pickingName(team, index)}</b>
@@ -815,19 +851,38 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
             {ownQueue ? `${viewQueue.length} ${viewQueue.length === 1 ? 'player' : 'players'} · Private` : 'Private'}
           </span>} className="dr-queue">
             <div className="dr-queue-list" ref={queueListRef}>
+              {!pooled && ownTurn && target && target.id !== viewed.id &&
+                <button type="button" className="dr-picking-queue" onClick={() => setViewTeamId(target.id)}>
+                  View queue for {target.name}
+                </button>}
+              {ranked.length > 0 && <button type="button" className="dr-from-ranks" disabled={!queueWritable}
+                title="Add available players to the end of this queue in your saved order"
+                onClick={() => void act({ type: 'draft.queue', teamId: queueId, playerIds: [...viewQueue, ...ranked] },
+                  `Added ${ranked.length} ${ranked.length === 1 ? 'player' : 'players'} to the end of the queue for ${queueLabel}.`)}>
+                <Star size={14} aria-hidden /> Add {ranked.length} from My ranks
+              </button>}
+              {preview?.first === null && <p className="dr-queue-fallback">No eligible players here. Autopick will use draft rank.</p>}
               {!ownQueue ? <div className="empty-state"><b>Private queue</b><p>Only this manager can view or edit their queue.</p></div> :
                 !viewQueue.length ? <div className="empty-state"><b>Who’s next?</b><p>{pooled
                   ? 'Use + to rank players for all your picks.' : 'Use + to add players for ' + viewed.name + '.'}</p></div> :
                 viewQueue.map((id, index) => {
                   const player = playerById(state, id);
-                  return player ? <div className="queue-row" data-queue-player-id={id} data-queue-team-id={queueId} key={id}>
-                    <span>{index + 1}</span>
+                  const first = preview?.first === id;
+                  return player ? <div className="queue-row" data-queue-player-id={id} data-queue-team-id={queueId} data-first={first} key={id}>
+                    {index < 2 ? <span className="dr-queue-rank">{index + 1}</span> :
+                      <button type="button" data-queue-direction="first" className="dr-queue-rank" title="Move to top"
+                        aria-label={`Move ${player.name} to top of queue from position ${index + 1}`} disabled={!queueWritable}
+                        onClick={event => void reorderQueue(index, 'first', event.detail === 0)}>
+                        <ArrowUpToLine size={14} aria-hidden />{index + 1}
+                      </button>}
                     <div>
                       <button className="dr-queue-player" onClick={() => selectPlayer(id)}>{player.name}</button>
                       <small>{player.position} · {player.nflTeam}{state.nfl && <> · {openerLabel(openers.get(player.nflTeam))}</>}</small>
+                      {first && <b className="dr-queue-first">{clock ? 'Autopick at zero' : 'First eligible'}</b>}
+                      {preview?.skipped.has(id) && <small className="dr-queue-skip">{preview.skipped.get(id)}</small>}
                     </div>
-                    <button data-queue-direction="up" aria-label={`Move ${player.name} up`} disabled={!queueWritable || index === 0} onClick={event => reorderQueue(index, -1, event.detail === 0)}><DraftUp size={15} aria-hidden="true" /></button>
-                    <button data-queue-direction="down" aria-label={`Move ${player.name} down`} disabled={!queueWritable || index === viewQueue.length - 1} onClick={event => reorderQueue(index, 1, event.detail === 0)}><DraftDown size={15} aria-hidden="true" /></button>
+                    <button data-queue-direction="up" aria-label={`Move ${player.name} up`} disabled={!queueWritable || index === 0} onClick={event => void reorderQueue(index, 'up', event.detail === 0)}><DraftUp size={15} aria-hidden="true" /></button>
+                    <button data-queue-direction="down" aria-label={`Move ${player.name} down`} disabled={!queueWritable || index === viewQueue.length - 1} onClick={event => void reorderQueue(index, 'down', event.detail === 0)}><DraftDown size={15} aria-hidden="true" /></button>
                     <button aria-label={`Remove ${player.name} from queue`} disabled={!queueWritable} onClick={() => { void toggleQueue(id); }}><DraftX size={15} aria-hidden="true" /></button>
                   </div> : null;
                 })}
@@ -977,6 +1032,21 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
   const editable = !published && !started && isOwn(team, viewerId) && !team.eliminatedRound && state.phase === 'active';
   const now = useLineupNow(state, serverOffsetMs);
   const saveRow = useRef<HTMLDivElement>(null);
+  const starters = useRef<HTMLDivElement>(null);
+  const [arranging, setArranging] = useState(false);
+  const [swaps, setSwaps] = useState<{ id: string; round: number; plan: LineupPlan } | null>(null);
+  function viewLineup(id: string) {
+    setTeamId(id);
+    requestAnimationFrame(() => {
+      starters.current?.focus({ preventScroll: true });
+      starters.current?.scrollIntoView({ block: 'start' });
+    });
+  }
+  function reviewSwaps(id: string, plan: LineupPlan) {
+    if (drafts[id]?.dirty) { viewLineup(id); return; }
+    setTeamId(id);
+    setSwaps({ id, round: state.round, plan });
+  }
   const validation = canAssignLineup(state, team.id, draft.lineup, now);
   const dirty = (next: Team['lineup']) => SLOTS.some(slot => next[slot] !== team.lineup[slot]);
   function stage(next: Team['lineup']) {
@@ -1055,12 +1125,18 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
       </div>
       <TeamSelect state={state} value={team.id} viewerId={viewerId} onChange={setTeamId} />
     </div>
+    {!drafting && isOwn(team, viewerId) && <Suspense fallback={null}>
+      <ManagerRecap state={state} viewerId={viewerId} now={now}
+        onTeam={viewLineup} onArrange={() => setArranging(true)} dirty={unsaved.length > 0}
+        onSwaps={state.nfl ? reviewSwaps : undefined} />
+    </Suspense>}
     {state.rehearsal && !started && state.phase === 'active' &&
       <Suspense fallback={null}><LineupReady state={state} viewerId={viewerId} dirty={unsaved.length > 0} writable={writable} send={send} notify={notify} /></Suspense>}
     {started && !published && <p className="callout">Simulated games have started. All lineups are locked for this round.</p>}
     {isOwn(team, viewerId) && state.rules.draftDestination === 'pool' && state.phase === 'active' && state.round === 1 &&
       <Suspense fallback={<p role="status">Loading your teams…</p>}><PoolSplit state={state} viewerId={viewerId} selectedTeamId={team.id}
-      pending={pending} writable={writable} serverOffsetMs={serverOffsetMs} send={send} dirtyLineup={unsaved.length > 0} /></Suspense>}
+      dialog={{ open: arranging, setOpen: setArranging }} pending={pending} writable={writable}
+      serverOffsetMs={serverOffsetMs} send={send} dirtyLineup={unsaved.length > 0} /></Suspense>}
     {!started && unsaved.length > 0 && unsaved[0].id !== team.id && (state.rehearsal || state.rules.draftDestination === 'pool') &&
       <Button variant="quiet" onClick={() => setTeamId(unsaved[0].id)}>Review edits for {unsaved[0].name}</Button>}
     <TeamTabs state={state} selected={team} viewerId={viewerId} change={setTeamId} unsaved={started ? [] : unsaved} />
@@ -1075,7 +1151,7 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
     {!published && !started && (localError || draft.conflict) && <div className="inline-error" role="alert">{draft.conflict ? draft.round !== state.round ? 'The round changed. Load the latest lineup to replace your previous round’s edits.' : 'Another session changed this lineup. Loading the latest lineup will replace your edits.' : localError}<Button variant="quiet" onClick={discard}>Load latest lineup</Button></div>}
     <div className="roster-columns">
       <Panel className="gd-starters">
-        <div className="gd-scorehead">
+        <div className="gd-scorehead" ref={starters} tabIndex={-1}>
           <div>
             <h2>{team.name}</h2>
             <span>{drafting ? 'Six starting slots' : saved}</span>
@@ -1086,7 +1162,9 @@ function Roster({ state, viewerId, send, writable, pending, notify, teamId, setT
           </div>
         </div>
         {state.nfl && editable && !draft.dirty && !draft.conflict && <LineupGuide key={team.id + '-' + state.round}
-          state={state} team={team} now={now} writable={writable} apply={applySwaps} reserved={reserved} />}
+          state={state} team={team} now={now} writable={writable} apply={applySwaps} reserved={reserved}
+          review={swaps?.id === team.id && swaps.round === state.round ? swaps.plan : null}
+          setReview={plan => plan ? reviewSwaps(team.id, plan) : setSwaps(null)} />}
         <div className="lineup-editor">{SLOTS.map(slot => {
           const player = playerById(state, lineup[slot]);
           const locked = started || (player ? gameLocked(state, player, now) : false);
@@ -1159,6 +1237,7 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
   const [nflRound, setNflRound] = useState(state.round);
   useEffect(() => { setNflRound(state.round); }, [state.round]);
   const rounds = useMemo(() => active ? playoffBracket(state) : [], [state, active]);
+  const changes = useScoreChanges(state, rounds);
   const game = position && rounds[position.round - 1]?.[position.number - 1];
   const round = game?.round ?? state.round;
   const matchup = game?.matchup;
@@ -1253,7 +1332,7 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
     </>}
     {scores && !fromHome && <div hidden={!!game}>
       <Suspense fallback={<div role="status">Loading league scores…</div>}>
-        <Scoreboard state={state} viewerId={viewerId} initialRound={scoreRound} onRoundChange={changeScoreRound} rounds={rounds} open={open} feed={feed} serverOffsetMs={serverOffsetMs} />
+        <Scoreboard state={state} viewerId={viewerId} changes={changes} initialRound={scoreRound} onRoundChange={changeScoreRound} rounds={rounds} open={open} feed={feed} serverOffsetMs={serverOffsetMs} />
       </Suspense>
     </div>}
     {!game && !scores && (!nfl || section) && <PlayoffBracket edit={commissioner && state.draft.status === 'lobby' ? editBracket : undefined} rounds={rounds} viewerId={viewerId} open={open} section={section} zoom={zoom} />}
@@ -1292,6 +1371,7 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
       </div>}
       <Panel className="matchup-detail">
         <MatchupStarters key={matchup.id} state={state} viewerId={viewerId} number={game.number}
+          changes={changes.filter(change => change.matchId === matchup.id)}
           matchup={matchup} computation={computation} teams={teams} scores={game.scores}
           feed={feed} serverOffsetMs={serverOffsetMs}>
           <CorrectionResult commissioner={commissioner} state={state} matchup={matchup} send={send} writable={writable} pending={pending} notify={notify} />

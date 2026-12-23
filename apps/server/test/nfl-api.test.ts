@@ -859,3 +859,81 @@ test('two managers draft 128 players, see reserve stats excluded from scores and
   assert.equal(result.winnerTeamId, 'jordan-1');
   assert.equal(scored.audit.at(-1)?.actorId, 'system');
 });
+
+test('a manager can move their seat once with a backup code, including after sign-out and restart', async t => {
+  const f = await fixture(t);
+  const admin = await f.signIn();
+  const id = await f.create(admin), other = await f.create(admin, 'Another league');
+  const member = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const path = '/api/account' + query(id);
+  const action = (name: string) => f.post(path, member, { action: name });
+  const backup = async () => {
+    const response = await action('backup');
+    assert.equal(response.status, 200);
+    const { code } = await response.json() as { code: string };
+    assert.match(code, /^([A-F0-9]{4}-){7}[A-F0-9]{4}$/);
+    return code;
+  };
+  assert.equal((await f.post(path, admin, { action: 'backup' })).status, 403);
+  assert.equal((await f.post(path, member, { action: 'backup' }, 'https://elsewhere.example')).status, 403);
+  assert.equal((await f.post(path, '', { action: 'backup' })).status, 401);
+  const first = await backup(), code = await backup();
+  assert.deepEqual(await (await action('status')).json(), { passkey: false, backup: true });
+  const restore = { action: 'recover', code };
+  assert.equal((await f.post('/api/return', admin, restore)).status, 409);
+  assert.equal((await f.post('/api/return', member, restore)).status, 409);
+  assert.equal((await f.post('/api/return' + query(other), '', restore)).status, 401);
+  assert.equal((await f.post('/api/return', '', { action: 'recover', code: first })).status, 401);
+  assert.equal((await f.post('/api/return', '', restore, 'https://elsewhere.example')).status, 403);
+  const before = await f.read(member, id);
+  for (const resource of ['/api/managers', '/api/league', '/api/events']) {
+    const body = await (await f.get(resource + query(id), admin)).text();
+    assert.ok(!body.includes(code) && !body.includes('backup_hash') && !body.includes('passkey_data'));
+  }
+  assert.equal((await f.post('/api/sign-out' + query(id), member, {})).status, 200);
+  await f.close();
+  const restarted = await f.start();
+  const returns = await Promise.all([1, 2].map(() => restarted.post('/api/return', '', restore)));
+  assert.deepEqual(returns.map(r => r.status).sort(), [200, 401]);
+  const success = returns.find(r => r.ok)!;
+  const moved = cookie(success);
+  assert.deepEqual(await success.json(), { leagueId: id });
+  const after = await restarted.read(moved, id);
+  assert.equal(after.viewerId, before.viewerId);
+  assert.deepEqual(after.state, before.state);
+  assert.deepEqual(await (await restarted.post(path, moved, { action: 'status' })).json(), { backup: false, passkey: false });
+  assert.equal((await restarted.get('/api/league' + query(other), moved)).status, 403);
+  assert.equal((await restarted.post(path, member, { action: 'backup' })).status, 401);
+  const stale = await restarted.get('/draft' + query(other), member);
+  assert.equal(stale.status, 200);
+  assert.ok((await stale.text()).includes('action="/sign-in?next=draft&amp;league=' + other + '"'));
+  assert.equal((await restarted.get('/draft' + query(other), moved)).status, 403);
+});
+
+test('passkey requests are single-use, origin-bound, time-limited and tied to the manager session', async t => {
+  let time = now;
+  const f = await fixture(t, () => time);
+  const admin = await f.signIn();
+  const id = await f.create(admin);
+  const member = cookie(await f.redeem(id, await f.invite(admin, id)));
+  const path = '/api/account' + query(id);
+  const reg = async () => (await f.post(path, member, { action: 'register' })).json() as Promise<{
+    flow: string; options: { rp: { id: string }; authenticatorSelection: { userVerification: string; residentKey: string } };
+  }>;
+  const { flow, options } = await reg();
+  assert.equal(options.rp.id, new URL(Origin).hostname);
+  assert.equal(options.authenticatorSelection.userVerification, 'required');
+  assert.equal(options.authenticatorSelection.residentKey, 'required');
+  const save = { action: 'save', flow, credential: {} };
+  const error = async (reply: Promise<Response>) => ((await (await reply).json()) as { error: { code: string } }).error.code;
+  assert.equal(await error(f.post('/api/return', '', { action: 'passkey', flow })), 'PROMPT_EXPIRED');
+  assert.equal(await error(f.post(path, member, save)), 'INVALID_PASSKEY');
+  assert.equal(await error(f.post(path, member, save)), 'PROMPT_EXPIRED');
+  const next = await reg();
+  time += 121000;
+  assert.equal(await error(f.post(path, member, { ...save, flow: next.flow })), 'PROMPT_EXPIRED');
+  const a = await reg();
+  const moved = cookie(await f.redeem(id, await f.invite(admin, id)));
+  assert.equal(await error(f.post(path, moved, { ...save, flow: a.flow })), 'PROMPT_EXPIRED');
+  assert.deepEqual(await (await f.post(path, moved, { action: 'status' })).json(), { backup: false, passkey: false });
+});
