@@ -6,13 +6,13 @@ The 2026 league follows the NFL season beginning in 2026 and ending in February 
 
 ## How to play
 
-A new manager who takes a spot before the draft sees a three-slide guide. **Skip** opens Home immediately. Swipe or use **Next** and **Back** to read it. On a keyboard, use the arrow keys and Escape. Tap your initial → [How to play](https://howieszn-preview.onrender.com/how-to-play) to see the current rules again.
+Once a group or private invitation succeeds, the first slide [confirms the league name](../validation/how-to-play/joined.png). The commissioner can already see the new manager on the list. Opening a link or submitting a name that is already taken leaves the guide closed. **Skip** opens Home immediately. Swipe or use **Next** and **Back** to read it. On a keyboard, use the arrow keys and Escape. Tap your initial → [How to play](https://howieszn-preview.onrender.com/how-to-play) to see the current rules again.
 
 1. [Draft](../validation/how-to-play/draft.png) shows your team count, draft format, total picks and first pick. Pick #3 means the third pick overall, labeled 1.03 in the draft room.
 2. [Lineups](../validation/how-to-play/lineup.png) shows starters and initial bench spots. Only starters score. Check for byes and eliminated NFL teams each round.
 3. [Advancement](../validation/how-to-play/inherit.png) shows what you gain after a win. A shared manager bench stays with the losing manager. The winner takes the starters. With a separate bench per team, the winner takes the entire roster.
 
-**Enter league** opens Home. Joining saves your spot. Checking in for the draft is a separate action. The automatic guide closes when the commissioner starts the draft. Signing in again or recovering a spot takes you straight back to the league.
+**League home** closes the guide and takes you to Home. Joining saves your spot. Checking in for the draft is a separate action. The automatic guide closes when the commissioner starts the draft. A new manager joining by private invitation during a draft can finish with **Draft room**. If they are already on the clock, the guide waits for another manager’s turn. It closes if their turn comes up while reading. Signing in again or recovering a spot takes you straight back to the league.
 
 ## Manager accounts
 

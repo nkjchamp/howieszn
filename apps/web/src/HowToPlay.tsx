@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ListOrdered, Shirt, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleCheck, ListOrdered, Shirt, Trophy } from 'lucide-react';
 import type { LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { howToPlay } from './howToPlayModel';
@@ -9,11 +9,11 @@ import './how-to-play.css';
 interface Props {
   state: LeagueState;
   viewerId: string;
-  welcome: boolean;
+  enter?: () => void;
   close: () => void;
 }
 
-export default function HowToPlay({ state, viewerId, welcome, close }: Props) {
+export default function HowToPlay({ state, viewerId, enter, close }: Props) {
   const [index, setIndex] = useState(0);
   const touch = useRef<React.Touch | null>(null);
   const pages = howToPlay(state, viewerId);
@@ -28,6 +28,12 @@ export default function HowToPlay({ state, viewerId, welcome, close }: Props) {
   function move(by: number) {
     setIndex(current => Math.max(0, Math.min(current + by, pages.length - 1)));
   }
+  function advance() {
+    if (!last) return move(1);
+    close();
+    enter?.();
+  }
+  const destination = state.phase === 'draft' ? 'Draft room' : 'League home';
   return <Modal className="how-to-play" title="How to play" onClose={close} closeLabel={last ? 'Close' : 'Skip'}
     onKeyDown={event => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -36,7 +42,7 @@ export default function HowToPlay({ state, viewerId, welcome, close }: Props) {
         move(event.key === 'ArrowRight' ? 1 : -1);
       }
     }}>
-    <div className="guide-content"
+    <div ref={intro} tabIndex={-1} className="guide-content"
       onTouchStart={event => { touch.current = event.touches.length === 1 ? event.touches[0] : null; }}
       onTouchCancel={() => { touch.current = null; }}
       onTouchEnd={event => {
@@ -47,8 +53,11 @@ export default function HowToPlay({ state, viewerId, welcome, close }: Props) {
         const dy = event.changedTouches[0].clientY - start.clientY;
         if (Math.abs(dx) > Math.max(48, 1.5 * Math.abs(dy))) move(dx < 0 ? 1 : -1);
       }}>
+      {enter && <p className="guide-joined"><CircleCheck size={17} aria-hidden />
+        <span>You joined <bdi>{state.name}</bdi></span>
+      </p>}
       <PlaybookArt step={index} />
-      <div ref={intro} tabIndex={-1} className="guide-page" aria-live="polite" aria-atomic="true">
+      <div className="guide-page" aria-live="polite" aria-atomic="true">
         <div className="guide-progress">
           <span>{index + 1} of {pages.length}</span>
           {pages.map((item, i) => <i key={item.title} data-active={i <= index} />)}
@@ -62,9 +71,9 @@ export default function HowToPlay({ state, viewerId, welcome, close }: Props) {
     </div>
     <div className="guide-actions">
       {index > 0 && <Button onClick={() => move(-1)}><ArrowLeft size={16} aria-hidden />Back</Button>}
-      <Button variant="primary" onClick={() => last ? close() : move(1)}>
-        {last ? welcome ? 'Enter league' : 'Done' : 'Next'}
-        {last && !welcome ? <Check size={17} aria-hidden /> : <ArrowRight size={17} aria-hidden />}
+      <Button variant="primary" onClick={advance}>
+        {last ? enter ? destination : 'Done' : 'Next'}
+        {last && !enter ? <Check size={17} aria-hidden /> : <ArrowRight size={17} aria-hidden />}
       </Button>
     </div>
   </Modal>;

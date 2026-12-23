@@ -9,6 +9,7 @@ import { DraftPath, LineupChoice, LineupGuide, TeamTabs } from './LineupGuide';
 import type { LineupPlan } from './lineupPlan';
 import { ReservePanel, playerStatus, useLineupNow } from './ReservePanel';
 import { sharedBenchClosed } from '@howieszn/client';
+import { guideFor, initialGuide } from './invitationGuide';
 import { leagueId, leagueQuery } from './leagueUrl';
 import { LeagueNavigation } from './LeagueNavigation';
 import { PoolOverview } from './PoolOverview';
@@ -174,17 +175,16 @@ export function App() {
   const openAccount = managerKey ? () => account.show(true) : undefined;
   const identity = viewer ? `${viewer.name} · ${commissioner ? 'Commissioner' : 'Manager'}` : '';
   const state = league.state;
-  const [guide, setGuide] = useState<'join' | 'replay' | null>(() =>
-    location.pathname === '/how-to-play' ? 'replay' : location.pathname === '/' && location.hash === '#welcome' ? 'join' : null);
-  // Consume the invitation marker once the league loads. Never cover a live
-  // pick with the automatic introduction, even if the draft starts mid-slide.
+  const [guide, setGuide] = useState(initialGuide);
+  const visibleGuide = state && viewer ? guideFor(guide, state, viewer) : guide;
   useEffect(() => {
-    if (!viewer || !guide) return;
+    if (!viewer) return;
     if (location.pathname === '/how-to-play' || location.hash === '#welcome') {
       history.replaceState(history.state, '', '/' + leagueQuery);
+      try { sessionStorage.removeItem('howieszn.joined'); } catch { /* Storage disabled. */ }
     }
-    if (guide === 'join' && (commissioner || state?.phase !== 'setup')) setGuide(null);
-  }, [guide, state?.phase, viewer, commissioner]);
+    if (guide !== visibleGuide) setGuide(visibleGuide);
+  }, [guide, visibleGuide, viewer]);
   const showGuide = () => setGuide('replay');
   const writable = league.status === 'connected' && !league.pending && !league.uncertainCommand;
   const pendingCorrections = state?.matchups.filter(matchup => matchup.correction?.status === 'pending') ?? [];
@@ -237,8 +237,9 @@ export function App() {
     </>}
   </main>;
   return <>
-  {viewer && state && (guide === 'replay' || (guide === 'join' && !commissioner && state.phase === 'setup')) &&
-    <Suspense fallback={null}><HowToPlay state={state} viewerId={viewer.id} welcome={guide === 'join'} close={() => setGuide(null)} /></Suspense>}
+  {viewer && state && visibleGuide && visibleGuide !== 'pending' &&
+    <Suspense fallback={null}><HowToPlay state={state} viewerId={viewer.id} close={() => setGuide(null)}
+      enter={visibleGuide === 'replay' ? undefined : () => navigate(state.phase === 'draft' ? 'draft' : 'home')} /></Suspense>}
   {practicing && <Suspense fallback={<main className="loading-screen" role="status">Opening practice…</main>}><Practice key={practice.storageKey} storageKey={practice.storageKey}
     league={state} proposal={proposal}
     leagueOrder={practiceOrder({ teams: state.teams, managers: state.managers, order: state.draft.order }, league.viewerId)}

@@ -4,6 +4,23 @@
 
 Screenshots show example leagues. The demo uses sample games. New NFL leagues use the current season.
 
+## 2026-12-23.3 · Join first, then learn to play
+
+The first slide confirms “You joined” with the league name. Your spot is already saved. Finish the tutorial to open League home, or skip it and start playing.
+
+**Try it** In a rehearsal, create a group link and open it in a separate browser. Keep the commissioner’s manager list open alongside it.
+- [ ] Preview the invitation and try a name that someone has already taken. Check that the tutorial stays closed and the manager count stays the same.
+- [ ] Join with a new name. Check the league name on slide one. Look for the new manager on the commissioner’s list before touching Next.
+- [ ] Finish with League home. Reload and check that the tutorial stays closed. Replay it from your profile and check that it leaves out the join confirmation.
+- [ ] Give another open spot a private invitation. Join and tap Skip. Check that the spot stays taken and sign-in setup is optional.
+- [ ] In a separate rehearsal, reserve a private spot and start without that manager. Join during their turn. Make the pick and check that the guide appears when another manager is up.
+
+**Good to know** Preview tutorial opens a replay. To see the join confirmation, use an invitation for an unclaimed spot. A new private link for an existing manager returns them directly to their teams.
+
+[League home](https://howieszn-preview.onrender.com/) · [Preview tutorial](https://howieszn-preview.onrender.com/how-to-play) · [Draft room](https://howieszn-preview.onrender.com/draft)
+
+[Joined on mobile](../validation/how-to-play/joined.png) · [Smaller phone](../validation/how-to-play/joined-small.png) · [Finish the guide](../validation/how-to-play/joined-final.png) · [Joined on desktop](../validation/how-to-play/joined-desktop.png)
+
 ## 2026-12-23.2 · How to play in three slides
 
 New managers see their first pick, how to set a scoring lineup and who joins their roster after a win. The guide uses the league’s saved draft order, roster mode and bench size.

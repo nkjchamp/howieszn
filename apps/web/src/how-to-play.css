@@ -28,6 +28,20 @@
 .how-to-play .icon-button:hover { background: #ffffff16; }
 .how-to-play .icon-button:focus-visible { outline-color: var(--lime); outline-offset: -3px; }
 .guide-content { touch-action: pan-y pinch-zoom; }
+.guide-content:focus { outline: none; }
+.guide-joined {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 0 var(--inset) 6px;
+  color: white;
+  background: var(--forest);
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.guide-joined svg { color: var(--lime); flex: none; margin-top: 2px; }
+.guide-joined bdi { font-weight: 680; }
 .guide-art {
   overflow: hidden;
   background:
@@ -42,7 +56,7 @@
   font-family: var(--display);
 }
 .guide-page { padding: 21px var(--inset) 0; }
-.guide-page:focus { outline: none; }
+
 .guide-progress { display: flex; align-items: center; gap: 5px; color: var(--green); font-size: 12px; font-weight: 700; }
 .guide-progress span { margin-right: 5px; }
 .guide-progress i { width: 26px; height: 4px; border-radius: 4px; background: var(--line); }

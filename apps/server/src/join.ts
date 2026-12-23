@@ -158,6 +158,10 @@ export function serveJoin(response: ServerResponse): void {
           const result = await response.json();
           if (response.ok && !preview && result?.ok === true) {
             const welcome = response.headers.get('X-Howieszn-Welcome') === '1';
+            if (welcome) {
+              try { sessionStorage.setItem('howieszn.joined', league || 'demo-league'); }
+              catch { /* The redirect still works without browser storage. */ }
+            }
             location.replace('/' + query + (welcome ? '#welcome' : ''));
             return;
           }

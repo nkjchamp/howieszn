@@ -2,13 +2,13 @@
 
 ## Current web release · December 23, 2026
 
-[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 457 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
+[Private NFL leagues](16-nfl-leagues.md) covers the current product, evidence and limits. The Render service supports separate leagues, group signup and private reservations, real NFL rosters, drafting, live game data and playoff advancement. The original demo remains available. The [web design system](17-web-design-system.md) covers entry, setup, invites, the live room, practice, lineups, scoring and the test log. The latest full run passed 460 checks including PostgreSQL. See [What’s new](CHANGELOG.md) for device walkthroughs.
 
 ### [How to play](16-nfl-leagues.md#how-to-play)
 
-New invitees get a three-slide introduction to their draft, lineup and playoff bracket. The [guide](https://howieszn-preview.onrender.com/how-to-play) is also available from the profile menu. The [test log](https://howieszn-preview.onrender.com/updates) includes five checks and four example screens.
+New invitees see [confirmation of the league they joined](../validation/how-to-play/joined.png) and a three-slide introduction to their draft, lineup and playoff bracket. The [guide](https://howieszn-preview.onrender.com/how-to-play) is also available from the profile menu. The [test log](https://howieszn-preview.onrender.com/updates) includes five checks and four example screens.
 
-In an isolated four-manager rehearsal, one friend skipped the guide, another finished it and a third kept it open until the commissioner started the draft. The automatic guide closed at draft start. Touch, keyboard and replay checks covered widths from 320 to 1366 CSS pixels.
+In an isolated four-manager rehearsal, one friend skipped the guide, another finished it and a third kept it open until the commissioner started the draft. The automatic guide closed at draft start. Touch, keyboard and replay checks covered widths from 320 to 1366 CSS pixels. Group and private claims appeared in the commissioner’s manager list before the new manager dismissed the guide. A separate test used two late private invitations. The tutorial waited while one manager picked and closed for the next when their turn arrived.
 
 ### [Manager accounts and the playoff rehearsal](16-nfl-leagues.md#manager-accounts)
 

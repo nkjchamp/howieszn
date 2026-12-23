@@ -271,6 +271,8 @@ test('starting the draft closes self-signup even when a friend already has the f
   await denied(await a.post(claim, { token, name: 'Too late' }), 409, 'GROUP_CLOSED');
   await denied(await a.post(preview, { token }), 409, 'GROUP_CLOSED');
   const { token: privateToken } = await a.invite('jordan');
-  const friend = session(await a.post(claim, { token: privateToken }));
+  const joined = await a.post(claim, { token: privateToken });
+  assert.equal(joined.headers.get('X-Howieszn-Welcome'), '1');
+  const friend = session(joined);
   assert.equal((await a.read(friend)).viewerId, 'jordan');
 });
