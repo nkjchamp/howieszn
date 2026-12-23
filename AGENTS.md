@@ -1,0 +1,23 @@
+# Howie SZN
+
+Use this guidance for every mode, shared feature and new project in this repository.
+
+## Start from current work
+
+- Check the working tree, the relevant branch or PR, and the latest release notes. Report the revision you reviewed. A local snapshot, a prototype, a merged change and a hosted release can all differ.
+- Read the relevant entries in [the product index](docs/product/README.md) and [decision log](docs/product/06-decisions.md). When available to the user, consult the private Page **Howie SZN · Product, engineering and design** for cross-game decisions and handoffs. Keep private links, conversation IDs and league data out of public commits.
+- Cite decisions by source and number. The product guide and repository assign different meanings to C29–C36. For example, Guide C33 covers draft options and Repo C33 covers bench defaults. Preserve both. If sources disagree on behavior, identify the affected games and propose a resolution.
+
+## Review the change from three perspectives
+
+**Product.** Name the player or commissioner, their next action and the observable outcome. Identify which games change. Preserve the group's league history while treating participation in each season separately. Distinguish confirmed decisions, proposals and open questions.
+
+**Engineering.** Reuse shared access, recovery and timing behavior where the rules agree. Keep the game format separate from live, rehearsal or sample data. Season Long manages a season roster. Fantasy Playoff Absorption transfers eligible players. The fantasy bracket transfers control of the actual winning team. Its name is open. Spread Madness and Bracket Takeover are working names for the same game. Keep mode-specific eligibility, deadlines and settlement explicit. For shared state changes, test old saves, access boundaries, reconnects and duplicate submissions across competitions.
+
+**Design.** Reuse the existing web controls and tokens. Show the group, game and season where context matters. Keep the primary action visible on phone and desktop. Protect pending edits when switching games. Make provisional, accepted and corrected outcomes understandable with text. Explain who won, what changed hands and why.
+
+## Review on demand and at handoffs
+
+In the task summary, include the game or shared feature, player impact, revision or prototype, evidence and remaining risk. Identify any decision another thread needs, with a recommendation. When the shared project Page is available for an authorized update, add the handoff there without replacing other threads' work.
+
+Follow the repository's existing validation and [release process](docs/deployment/hosted-preview.md) for the affected work. Keep release status separate from implementation status. A review or handoff does not authorize a deployment.
