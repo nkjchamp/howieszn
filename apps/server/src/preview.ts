@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RequestError } from './validation.ts';
 
@@ -39,6 +39,30 @@ function origin(value: string): string {
   return url.origin;
 }
 
+// Guests need the invitation entry and its static imports before they can sign
+// in. Keep the football app, screenshots and lazy chunks behind the preview gate.
+function directoryFiles(root: string) {
+  const paths = new Set<string>();
+  const file = join(root, '.vite/manifest.json');
+  if (!existsSync(file) || !within(root, realpathSync(file))) return paths;
+  type Chunk = { file: string; imports?: string[]; css?: string[]; assets?: string[] };
+  const manifest: Record<string, Chunk> = JSON.parse(readFileSync(file, 'utf8'));
+  function include(id: string) {
+    const chunk = manifest[id];
+    if (!chunk || id === 'index.html' || paths.has('/' + chunk.file)) return;
+    for (const name of [chunk.file, ...chunk.css ?? [], ...chunk.assets ?? []]) {
+      if (/^assets\/[a-zA-Z0-9_.-]+\.(?:js|css|woff2?)$/.test(name)) paths.add('/' + name);
+    }
+    chunk.imports?.forEach(include);
+  }
+  if (manifest['leagues.html']) {
+    paths.add('/leagues.html');
+    paths.add('/mark.svg');
+    include('leagues.html');
+  }
+  return paths;
+}
+
 /** Validate the complete gate before opening or creating any league database. */
 export function preparePreview(options: PreviewOptions) {
   if (!options || typeof options !== 'object') throw new Error('Preview configuration is required.');
@@ -54,12 +78,14 @@ export function preparePreview(options: PreviewOptions) {
     const index = realpathSync(join(root, 'index.html'));
     if (!within(root, index) || hiddenOrSecret(relative(root, index)) || !statSync(index).isFile()) throw new Error('unsafe index');
   } catch { throw new Error('Preview staticDir must contain a built application with a safe index.html.'); }
+  const directory = directoryFiles(root);
   const expected = createHash('sha256').update(`${options.username}:${options.password}`, 'utf8').digest();
   function matches(candidate: Buffer): boolean {
     return timingSafeEqual(expected, createHash('sha256').update(candidate).digest());
   }
 
   return {
+    directoryAsset: (path: string) => directory.has(path),
     username: options.username,
     acceptsCredentials(username: string, password: string): boolean {
       // Do not allow a colon in the username to change the credential boundary.
@@ -97,6 +123,7 @@ export function preparePreview(options: PreviewOptions) {
       const extension = extname(pathname).toLowerCase();
       let candidate: string;
       if (pathname === '/' || pathname === '/index.html') candidate = join(root, 'index.html');
+      else if (pathname === '/leagues.html' && directory.has(pathname)) candidate = join(root, 'leagues.html');
       else if (pathname.startsWith('/assets/') && TYPES[extension] && !['.html', '.webmanifest', '.txt'].includes(extension)) candidate = resolve(root, `.${pathname}`);
       else if (IMAGES.has(extension) || pathname === '/manifest.webmanifest' || pathname === '/robots.txt' || pathname === '/ui-licenses.txt') candidate = resolve(root, `.${pathname}`);
       else if (!extension && wantsHtml(request.headers.accept)) candidate = join(root, 'index.html');

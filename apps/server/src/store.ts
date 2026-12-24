@@ -9,6 +9,7 @@ import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts'
 import type { CommandRequest } from './validation.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
+import { platformSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
 export const VIEWER_ID = 'alex';
 
@@ -165,35 +166,32 @@ export class LeagueStore {
     this.now = options.now ?? Date.now;
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
-    const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version > 6) { this.db.close(); throw new Error('Local database schema is newer than this application.'); }
-    this.db.exec(`
-      BEGIN IMMEDIATE;
-      CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS command_receipts (
-        league_id TEXT NOT NULL, command_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
-        revision INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (league_id, command_id)
-      );
-      CREATE TABLE IF NOT EXISTS events (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT, league_id TEXT NOT NULL, revision INTEGER NOT NULL,
-        type TEXT NOT NULL, summary TEXT NOT NULL, created_at INTEGER NOT NULL,
-        UNIQUE (league_id, revision)
-      );
-      CREATE TABLE IF NOT EXISTS manager_access (
-        league_id TEXT NOT NULL REFERENCES leagues(id), manager_id TEXT NOT NULL,
-        invite_hash TEXT, invite_expires_at INTEGER, session_hash TEXT, session_expires_at INTEGER,
-        PRIMARY KEY (league_id, manager_id), UNIQUE (league_id, invite_hash), UNIQUE (league_id, session_hash)
-      );
-      CREATE TABLE IF NOT EXISTS commissioner_sessions (
-        league_id TEXT NOT NULL REFERENCES leagues(id), session_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
-        PRIMARY KEY (league_id, session_hash)
-      );
-      COMMIT;
-    `);
-    // Preserve local fixture history and receipts when introducing the selected
-    // correction window. Existing explicit values are never overwritten.
+    // Check the version under the migration lock so a second startup cannot reapply v7.
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
+      if (version.user_version > 7) throw new Error('Local database schema is newer than this application.');
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS command_receipts (
+          league_id TEXT NOT NULL, command_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
+          revision INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (league_id, command_id)
+        );
+        CREATE TABLE IF NOT EXISTS events (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT, league_id TEXT NOT NULL, revision INTEGER NOT NULL,
+          type TEXT NOT NULL, summary TEXT NOT NULL, created_at INTEGER NOT NULL,
+          UNIQUE (league_id, revision)
+        );
+        CREATE TABLE IF NOT EXISTS manager_access (
+          league_id TEXT NOT NULL REFERENCES leagues(id), manager_id TEXT NOT NULL,
+          invite_hash TEXT, invite_expires_at INTEGER, session_hash TEXT, session_expires_at INTEGER,
+          PRIMARY KEY (league_id, manager_id), UNIQUE (league_id, invite_hash), UNIQUE (league_id, session_hash)
+        );
+        CREATE TABLE IF NOT EXISTS commissioner_sessions (
+          league_id TEXT NOT NULL REFERENCES leagues(id), session_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+          PRIMARY KEY (league_id, session_hash)
+        );
+      `);
       this.db.exec(`CREATE TABLE IF NOT EXISTS group_invites (
         league_id TEXT PRIMARY KEY REFERENCES leagues(id), invite_hash TEXT NOT NULL, expires_at INTEGER NOT NULL
       )`);
@@ -210,6 +208,16 @@ export class LeagueStore {
           CREATE UNIQUE INDEX manager_passkey ON manager_access(passkey_id);
           CREATE UNIQUE INDEX manager_backup ON manager_access(backup_hash);`);
       }
+      if (version.user_version < 7) {
+        // Earlier binaries can replace a seat without detaching a previous account.
+        if (!this.db.prepare("SELECT 1 FROM pragma_table_info('manager_access') WHERE name = 'football_account_id'").get()) {
+          this.db.exec('ALTER TABLE manager_access ADD COLUMN football_account_id TEXT');
+        } else {
+          this.db.exec('UPDATE manager_access SET football_account_id = NULL WHERE football_account_id IS NOT NULL');
+        }
+        for (const statement of platformSchema) this.db.exec(statement);
+      }
+      // Preserve existing fixture history and explicit settings when adding correction defaults.
       const rows = this.db.prepare(`SELECT id, state_json FROM leagues
         WHERE json_extract(state_json, '$.fixture') = 1
         AND json_type(state_json, '$.rules.correctionWindowHours') IS NULL`).all() as unknown as { id: string; state_json: string }[];
@@ -233,7 +241,7 @@ export class LeagueStore {
           league.publish(state, event.type, event.at);
         }
       }
-      this.db.exec('PRAGMA user_version = 6; COMMIT;');
+      this.db.exec('PRAGMA user_version = 7; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
   }
   listLeagues(): LeagueSummary[] {
@@ -261,13 +269,28 @@ export class LeagueStore {
   envelope(state = this.load(), actorId = VIEWER_ID): LeagueEnvelope {
     return { state: getPublicView(state, actorId), viewerId: actorId, serverTime: this.now(), capabilities: { fixture: state.fixture, liveProvider: !state.fixture && !state.rehearsal, storage: 'sqlite' } };
   }
-  private write<T>(operation: (state: LeagueState) => T): T {
+  private transaction<T>(operation: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const result = operation(this.load());
+      const result = operation();
       this.db.exec('COMMIT');
       return result;
     } catch (error) { try { this.db.exec('ROLLBACK'); } catch { /* Preserve the original transaction failure. */ } throw error; }
+  }
+  private write<T>(operation: (state: LeagueState) => T): T {
+    return this.transaction(() => operation(this.load()));
+  }
+  platformTransaction<T>(steps: Steps<T>): T {
+    return this.transaction(() => {
+      let step = steps.next();
+      while (!step.done) {
+        const { sql, values } = step.value;
+        // SQLite treats $1, $2, ... as names, including repeated and out-of-order parameters.
+        const params = Object.fromEntries(values.map((value, index) => [`$${index + 1}`, value]));
+        step = steps.next(this.db.prepare(sql).all(params) as PlatformRows);
+      }
+      return step.value;
+    });
   }
   createCommissionerSession(sessionHash: string, expiresAt: number): void {
     this.write(() => {
@@ -313,7 +336,7 @@ export class LeagueStore {
       const managerId = row.manager_id;
       requireManager(state, managerId);
       this.db.prepare(`UPDATE manager_access SET claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, football_account_id = NULL,
         session_hash = ?, session_expires_at = ? WHERE league_id = ? AND manager_id = ?`)
         .run(sessionHash, expiresAt, this.leagueId, managerId);
       return { managerId, firstJoin: !hasMembership(state, managerId, row) };
@@ -368,7 +391,7 @@ export class LeagueStore {
       requireManager(state, managerId);
       if (expectedClaimed !== undefined) checkMembership(this.accessRows(state, this.now()), managerId, expectedClaimed);
       this.db.prepare(`UPDATE manager_access SET invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, football_account_id = NULL,
         session_hash = NULL, session_expires_at = NULL WHERE league_id = ? AND manager_id = ?`).run(this.leagueId, managerId);
     });
   }
@@ -417,7 +440,7 @@ export class LeagueStore {
       this.db.prepare(`INSERT INTO manager_access (league_id, manager_id, claimed, session_hash, session_expires_at)
         VALUES (?, ?, 1, ?, ?) ON CONFLICT (league_id, manager_id) DO UPDATE SET
         claimed = 1, invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, football_account_id = NULL,
         session_hash = excluded.session_hash, session_expires_at = excluded.session_expires_at`)
         .run(this.leagueId, result.managerId, sessionHash, expiresAt);
       this.publish(state, 'manager.join', now);

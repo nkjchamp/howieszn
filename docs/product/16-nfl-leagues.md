@@ -34,9 +34,11 @@ Once a group or private invitation succeeds, the first slide [confirms the leagu
 4. On a new device, open [Sign in](https://howieszn-preview.onrender.com/sign-in) and choose **Sign in with a passkey**. Choose the name and league you saved. A device with access to the same passkey can return directly to your league. An invitation for a full league also offers **Manager sign-in**.
 5. Without that passkey, choose **Use a backup code → Recover my teams**. This consumes the code and removes the old passkey from the account. Create a new passkey and backup code. If you lose both, the commissioner can still issue a private link for your existing spot.
 
-Each account covers one manager in one NFL league or multiplayer rehearsal. One browser session lasts up to 90 days. Switching browsers closes the previous session, including open draft connections. Your seats, private queue, teams, picks and lineups follow you. Check in again if the draft is still in the lobby. The clock continues during a live draft. My ranks, private practice and test progress are local to each browser.
+Each football sign-in covers one manager in one NFL league or multiplayer rehearsal. One browser session lasts up to 90 days. Switching browsers closes the previous session, including open draft connections. Your seats, private queue, teams, picks and lineups follow you. Check in again if the draft is still in the lobby. The clock continues during a live draft. My ranks, private practice and test progress are local to each browser.
 
 Revoking access or redeeming a new private link clears saved sign-in methods. Neither releases a claimed spot. Signing out normally keeps your passkey and backup code. The commissioner continues to use the private preview credentials.
+
+**In review** · On the [My leagues branch](18-league-membership.md), sign in with your passkey or football backup code before accepting a new season invitation. Revocation or redemption of a replacement private football link detaches the other seasons from that seat. Use the existing sign-in methods when returning as the same player.
 
 ## Following a season
 

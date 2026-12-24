@@ -8,6 +8,7 @@ The first audience is established friends leagues with unusual rules. Mobile web
 
 | Artifact | Purpose |
 | --- | --- |
+| [18 — My leagues](18-league-membership.md) | Web review branch. Private season invitations, returning football managers, guest access and the database upgrade |
 | [17 — Web design system](17-web-design-system.md) | Component gallery, shared controls, typography, interaction patterns and device checks |
 | [16 — Private NFL leagues](16-nfl-leagues.md) | Current play guide, playoff field, invitations, draft safeguards, live scoring and end-to-end checks |
 | [Release log](CHANGELOG.md) | Dated changes, screenshots and walkthroughs. Also available in the [web preview](https://howieszn-preview.onrender.com/updates) |

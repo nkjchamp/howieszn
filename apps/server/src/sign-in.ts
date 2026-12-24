@@ -65,6 +65,7 @@ export function serveSignIn(response: ServerResponse, options: { username: strin
     form label { margin-top: 10px }
     form button { margin-top: 16px }
     footer { margin-top: 18px; padding-top: 14px }
+    footer a { display: inline-block; margin-top: 12px; font-weight: 650; color: var(--green) }
     @media (max-width: 760px) { .content { padding-block: 20px } header { min-height: 92px } }
   </style>
 </head>
@@ -101,6 +102,7 @@ export function serveSignIn(response: ServerResponse, options: { username: strin
         <p>Try the browser you joined with. If you didn’t save a sign-in method, ask your commissioner for a private link.</p>` :
         `<strong>Joining as a manager?</strong>
         <p>Open your league invitation. If you’ve lost access, ask your commissioner for a private link.</p>`}
+        <a href="/leagues.html">My leagues and guest sign-in</a>
       </footer>
     </div>
   </main>

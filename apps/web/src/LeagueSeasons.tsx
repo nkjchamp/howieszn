@@ -1,0 +1,168 @@
+import { useState } from 'react';
+import { Ban, CalendarDays, GitFork, Link2, RefreshCw, UserMinus, UsersRound } from 'lucide-react';
+import { Button, Modal } from './controls';
+import { CopyValue, Problem } from './LeagueAccess';
+import { games, platform, useAction, type Group, type Season } from './leagueDirectory';
+
+type Changes = { close: () => void; refresh: (seasonId?: string) => Promise<void> };
+
+export function CreateSeason({ groups, filter, close, refresh }: Changes & { groups: Group[]; filter: string }) {
+  const [group, setGroup] = useState(filter || groups[0]?.id || '');
+  const [mode, setMode] = useState<'bracket' | 'season-long'>('bracket');
+  const [groupName, setGroupName] = useState('');
+  const [name, setName] = useState('');
+  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [capacity, setCapacity] = useState('16');
+  const { busy, disabled, error, uncertain, run } = useAction();
+  function create() {
+    void run(async () => {
+      const result = await platform<{ seasonId: string }>({
+        action: 'create', mode, name: name.trim(), year: Number(year), capacity: Number(capacity),
+        ...(group ? { groupId: group } : { groupName: groupName.trim() }),
+      });
+      await refresh(result.seasonId);
+    });
+  }
+  function dismiss() {
+    if (busy) return;
+    if (uncertain) refresh();
+    else if (!(groupName || name) || window.confirm('Discard this new season?')) close();
+  }
+  return <Modal title="New season" className="ld-modal" onClose={dismiss}>
+    <form onSubmit={event => { event.preventDefault(); create(); }}>
+      <div className="modal-body ld-stack">
+        {!!groups.length && <label>League
+          <select disabled={disabled} value={group} onChange={e => setGroup(e.target.value)}>
+            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <option value="">New standalone league</option>
+          </select>
+        </label>}
+        {!group && <label>New league name
+          <input required className="hz-input" maxLength={64} value={groupName} disabled={disabled}
+            onChange={e => setGroupName(e.target.value)} placeholder="Sunday Crew" />
+        </label>}
+        <fieldset className="ld-games" disabled={disabled}>
+          <legend>Game</legend>
+          {(['bracket', 'season-long'] as const).map(value => {
+            const Icon = value === 'bracket' ? GitFork : CalendarDays;
+            return <label key={value}><input type="radio" name="mode" checked={mode === value}
+              onChange={() => { setMode(value); setCapacity(value === 'bracket' ? '16' : '12'); }} />
+              <Icon size={18} aria-hidden />{games[value]}
+            </label>;
+          })}
+        </fieldset>
+        <label>Competition name
+          <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
+            onChange={e => setName(e.target.value)} placeholder={mode === 'bracket' ? 'Bracket Challenge' : 'Sunday League'} />
+          <span className="small">Use the same name and game each year to keep seasons together.</span>
+        </label>
+        <div className="ld-pair">
+          <label>Season year<input required type="number" min={2000} max={2100} value={year} disabled={disabled}
+            onChange={e => setYear(e.target.value)} /></label>
+          <label>Member limit{mode === 'bracket'
+            ? <select value={capacity} disabled={disabled} onChange={e => setCapacity(e.target.value)}>
+              {[2, 4, 8, 16, 32, 64].map(n => <option key={n}>{n}</option>)}
+            </select>
+            : <input required type="number" min={2} max={32} value={capacity} disabled={disabled} onChange={e => setCapacity(e.target.value)} />}</label>
+        </div>
+        <p className="small">You can invite members now. Gameplay isn’t available yet. Members join each season separately.</p>
+        <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
+      </div>
+      <div className="modal-actions">
+        <Button disabled={busy} onClick={dismiss}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={disabled || (!group && !groupName.trim()) || !name.trim()}>
+          {busy ? 'Creating…' : 'Create season'}
+        </Button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+type Confirm = { action: 'remove'; memberId: string; name: string } | { action: 'invite' | 'disable' };
+
+export function SeasonLobby({ group, season, commissioner, close, refresh }: Changes & {
+  group: Group; season: Season; commissioner: boolean;
+}) {
+  const [invite, setInvite] = useState<{ url: string; expiresAt: number }>();
+  const [confirm, setConfirm] = useState<Confirm>();
+  const [notice, setNotice] = useState('');
+  const { busy, disabled, error, uncertain, run } = useAction();
+  const expires = season.inviteExpiresAt;
+  const active = !!expires && expires > Date.now();
+  const full = season.count >= season.capacity;
+
+  function update(change: Confirm) {
+    setNotice('');
+    void run(async () => {
+      if (change.action === 'invite') {
+        const response = await platform<{ token: string; expiresAt: number }>({ action: 'invite', seasonId: season.id });
+        const url = new URL('/leagues.html', location.origin);
+        url.hash = new URLSearchParams({ join: response.token }).toString();
+        setInvite({ url: url.href, expiresAt: response.expiresAt });
+        setNotice('Link ready. Copy it now. You won’t see it again after closing.');
+      } else {
+        await platform({ action: change.action, seasonId: season.id, ...(change.action === 'remove' && { memberId: change.memberId }) });
+        setInvite(undefined);
+        setNotice(change.action === 'remove' ? change.name + ' removed from this season. Invitations are off.' : 'Invitation link disabled.');
+      }
+      setConfirm(undefined);
+      await refresh(season.id);
+    });
+  }
+  function dismiss() {
+    if (busy) return;
+    if (uncertain) refresh();
+    else if (confirm) setConfirm(undefined);
+    else close();
+  }
+  return <Modal title={season.name} className="ld-modal" onClose={dismiss}>
+    <div className="modal-body ld-stack">
+      <div>
+        <div className="eyebrow">{group.name}</div>
+        <h2>{games[season.mode]} · {season.year}</h2>
+      </div>
+      {confirm ? <div className="ld-stack">
+        <h3>{confirm.action === 'remove' ? 'Remove ' + confirm.name + '?' : confirm.action === 'invite' ? 'Replace invitation link?' : 'Disable invitation link?'}</h3>
+        <p>{confirm.action === 'remove'
+          ? 'They’ll lose access to this season only. The current link will stop working for everyone.'
+          : 'Anyone with the current link will no longer be able to use it. Members who joined keep their spots.'}</p>
+      </div> : <>
+        <p className="small">{commissioner ? 'Manage access to this season only.' : 'You’ve joined this season.'} Gameplay isn’t available yet.</p>
+        {commissioner && <section className="ld-invites ld-stack">
+          <h3><Link2 size={18} aria-hidden /> Invitation link</h3>
+          {active ? <>
+            <p>Anyone with the link can join until {new Date(expires).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} or until the season fills up.</p>
+            {invite?.expiresAt === expires && <CopyValue label="link" value={invite.url} />}
+          </> : <p>{full ? 'All spots are taken.' : 'Anyone with the link can join this season for the next 7 days.'}</p>}
+          <div className="ld-links">
+            {active ? <>
+              {!full && <Button disabled={disabled} onClick={() => setConfirm({ action: 'invite' })}><RefreshCw size={15} />Replace link</Button>}
+              <Button disabled={disabled} onClick={() => setConfirm({ action: 'disable' })}><Ban size={15} />Disable link</Button>
+            </> : !full && <Button variant="primary" disabled={disabled} onClick={() => update({ action: 'invite' })}>Create invite link</Button>}
+          </div>
+          {notice && <p role="status">{notice}</p>}
+        </section>}
+        <section className="ld-members">
+          <h3><UsersRound size={18} aria-hidden />Members <span>{season.count} / {season.capacity}</span></h3>
+          {!season.count && <p className="small">No one has joined yet.</p>}
+          {season.members?.map(member => <div key={member.id}>
+            <span className="avatar" aria-hidden>{Array.from(member.name)[0]?.toUpperCase()}</span>
+            <strong>{member.name}</strong>
+            {commissioner && <Button variant="quiet" aria-label={'Remove ' + member.name} disabled={disabled}
+              onClick={() => setConfirm({ action: 'remove', memberId: member.id, name: member.name })}>
+              <UserMinus size={15} aria-hidden />Remove
+            </Button>}
+          </div>)}
+        </section>
+      </>}
+      {busy && <p role="status">Saving…</p>}
+      <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
+    </div>
+    <div className="modal-actions">
+      <Button disabled={busy} onClick={dismiss}>{confirm ? 'Cancel' : 'Done'}</Button>
+      {confirm && <Button variant={confirm.action === 'invite' ? 'primary' : 'danger'} disabled={disabled} onClick={() => update(confirm)}>
+        {confirm.action === 'remove' ? 'Remove member' : confirm.action === 'invite' ? 'Replace link' : 'Disable link'}
+      </Button>}
+    </div>
+  </Modal>;
+}

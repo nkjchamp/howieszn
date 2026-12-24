@@ -42,10 +42,15 @@ function invalidGroup() {
   return new RequestError(410, 'INVALID_INVITE', 'This group link has expired or been replaced.');
 }
 
-function browserToken(request: IncomingMessage, secure: boolean) {
+export function browserToken(request: IncomingMessage, secure: boolean) {
   const cookieName = secure ? '__Host-howieszn' : 'howieszn_local';
   return request.headers.cookie?.split(';').map(part => part.trim())
     .find(part => part.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+}
+
+export function sessionCookie(secure: boolean, token: string, seconds: number) {
+  const name = secure ? '__Host-howieszn' : 'howieszn_local';
+  return name + '=' + token + '; Path=/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : '') + '; Max-Age=' + (token ? seconds : 0);
 }
 
 // Routing hint only. The selected store must still verify the opaque credential.
@@ -56,9 +61,7 @@ export function managerLeague(request: IncomingMessage, secure: boolean) {
 }
 
 export function browserAccess(store: LeagueStorage, preview: ReturnType<typeof preparePreview> | null, secure: boolean, now: () => number, leagueId = DEFAULT_LEAGUE_ID) {
-  const cookieName = secure ? '__Host-howieszn' : 'howieszn_local';
-  const attributes = '; Path=/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : '');
-  const cookie = (token: string, seconds = SESSION_SECONDS) => cookieName + '=' + token + attributes + '; Max-Age=' + (token ? seconds : 0);
+  const cookie = (token: string, seconds = SESSION_SECONDS) => sessionCookie(secure, token, seconds);
   const session = (request: IncomingMessage) => browserToken(request, secure);
   const prefix = leagueId === DEFAULT_LEAGUE_ID ? '' : leagueId + '.';
   function groupToken(nonce: string) {

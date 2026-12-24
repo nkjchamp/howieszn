@@ -9,8 +9,9 @@ import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './s
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
+import { platformSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -150,6 +151,14 @@ export class PostgresLeagueStore {
           await league.publish(client, state, event.type, event.at);
         }
       }
+      if (!applied.has(7)) {
+        // Old binaries cannot safely replace seats once an account spans multiple competitions.
+        await client.query(`ALTER TABLE ${this.namespace}.manager_access ADD COLUMN IF NOT EXISTS football_account_id TEXT`);
+        await client.query(`UPDATE ${this.namespace}.manager_access SET football_account_id = NULL WHERE football_account_id IS NOT NULL`);
+        await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
+        for (const statement of platformSchema) await client.query(statement);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [7, this.now()]);
+      }
       await client.query('COMMIT');
     } catch (error) {
       await rollback(client);
@@ -190,20 +199,41 @@ export class PostgresLeagueStore {
     };
   }
 
-  // Commands and changes to session access all lock this row first. A writer
-  // waiting for a revocation or session replacement must see the new identity.
-  private async write<T>(operation: (client: PoolClient, state: LeagueState) => Promise<T>): Promise<T> {
+  private async transaction<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const locked = await client.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1 FOR UPDATE`, [this.leagueId]);
-      const result = await operation(client, stateFrom(locked.rows[0]));
+      const result = await operation(client);
       await client.query('COMMIT');
       return result;
     } catch (error) {
       await rollback(client);
       throw error;
     } finally { client.release(); }
+  }
+
+  // Commands and changes to session access all lock this row first. A writer
+  // waiting for a revocation or session replacement must see the new identity.
+  private write<T>(operation: (client: PoolClient, state: LeagueState) => Promise<T>): Promise<T> {
+    return this.transaction(async client => {
+      const locked = await client.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1 FOR UPDATE`, [this.leagueId]);
+      return operation(client, stateFrom(locked.rows[0]));
+    });
+  }
+
+  platformTransaction<T>(steps: Steps<T>): Promise<T> {
+    return this.transaction(async client => {
+      await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
+      // Serialize membership changes across API processes without locking football league snapshots.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`howieszn:platform:${this.namespace}`]);
+      let step = steps.next();
+      while (!step.done) {
+        const { sql, values } = step.value;
+        const result = await client.query<PlatformRows[number]>(sql, values);
+        step = steps.next(result.rows);
+      }
+      return step.value;
+    });
   }
 
   async createCommissionerSession(sessionHash: string, expiresAt: number): Promise<void> {
@@ -263,7 +293,8 @@ export class PostgresLeagueStore {
       requireManager(state, managerId);
       await client.query(`UPDATE ${this.namespace}.manager_access
         SET claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, session_hash = $1, session_expires_at = $2
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, football_account_id = NULL,
+        session_hash = $1, session_expires_at = $2
         WHERE league_id = $3 AND manager_id = $4`, [sessionHash, expiresAt, this.leagueId, managerId]);
       return { managerId, firstJoin: !hasMembership(state, managerId, row) };
     });
@@ -329,7 +360,7 @@ export class PostgresLeagueStore {
       requireManager(state, managerId);
       if (expectedClaimed !== undefined) checkMembership(await this.accessRows(client, state, this.now()), managerId, expectedClaimed);
       await client.query(`UPDATE ${this.namespace}.manager_access SET invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, football_account_id = NULL,
         session_hash = NULL, session_expires_at = NULL WHERE league_id = $1 AND manager_id = $2`, [this.leagueId, managerId]);
     });
   }
@@ -389,7 +420,7 @@ export class PostgresLeagueStore {
       await client.query(`INSERT INTO ${this.namespace}.manager_access (league_id, manager_id, claimed, session_hash, session_expires_at)
         VALUES ($1, $2, TRUE, $3, $4) ON CONFLICT (league_id, manager_id) DO UPDATE SET
         claimed = TRUE, invite_hash = NULL, invite_expires_at = NULL,
-        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL,
+        passkey_id = NULL, passkey_data = NULL, backup_hash = NULL, football_account_id = NULL,
         session_hash = excluded.session_hash, session_expires_at = excluded.session_expires_at`,
         [this.leagueId, result.managerId, sessionHash, expiresAt]);
       await this.publish(client, state, 'manager.join', now);

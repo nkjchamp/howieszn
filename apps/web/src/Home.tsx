@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { Armchair, ArrowRight, ChevronRight, Clock3, Fingerprint, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
+import { lazy, Suspense, useContext, type ReactNode } from 'react';
+import { Armchair, ArrowRight, ChevronLeft, ChevronRight, Clock3, Fingerprint, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
 import { benchSpots, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
 import { WeekTiming } from './WeekTiming';
@@ -7,7 +7,7 @@ import { DraftTime } from './DraftTime';
 import { PoolOverview } from './PoolOverview';
 import { LeagueHub } from './LeagueHub';
 import { Managers } from './Managers';
-import { Button, Panel } from './controls';
+import { Button, Panel, RecoveryContext } from './controls';
 import type { FeedStatus } from '@howieszn/client';
 import type { View } from './usePages';
 import './home.css';
@@ -121,6 +121,7 @@ const LeagueActivity = lazy(() => import('./LeagueActivity').then(m => ({ defaul
 
 export function Home(props: HomeProps) {
   const { state, viewerId, commissioner, inviting, active, setupDirty } = props;
+  const recovery = useContext(RecoveryContext);
   if (!active) return null;
   const mine = state.teams.filter(team => team.managerId === viewerId);
   const picks = homePicks(state, viewerId);
@@ -136,6 +137,11 @@ export function Home(props: HomeProps) {
     <Suspense fallback={null}><LeagueActivity state={state} onGame={props.onGame} /></Suspense>
   </>;
   return <div className="league-home">
+    <Button variant="quiet" className="all-leagues" disabled={recovery.pending || recovery.uncertain} onClick={() => {
+      if (!setupDirty || window.confirm('Leaving this league will discard your unsaved setup changes. Continue?')) {
+        window.location.assign('/leagues.html');
+      }
+    }}><ChevronLeft size={16} aria-hidden />All leagues &amp; seasons</Button>
     <div className="league-heading">
       <div>
         <div className="eyebrow">{state.liveWeek ? 'Week 16' : state.rehearsal ? 'Rehearsal' : state.nfl ? state.nfl.season + ' NFL playoffs' : 'Demo league'}

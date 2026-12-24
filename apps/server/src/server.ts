@@ -5,7 +5,8 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
-import { type Viewer } from './access.ts';
+import { browserToken, sessionCookie, type Viewer } from './access.ts';
+import { GUEST_SECONDS, checkGuestSession, platformRequest, type Identity } from './platform.ts';
 import { managerLogin } from './manager-login.ts';
 import { serveJoin } from './join.ts';
 import { APP_PAGES, serveSignIn } from './sign-in.ts';
@@ -110,6 +111,26 @@ export function createServer(options: ServerOptions): ServerApplication {
   const secure = Boolean(options.preview?.allowedOrigins.some(origin => origin.startsWith('https://')));
   const accounts = managerLogin(store, now);
   const rooms = leagueRooms(store, preview, secure, now, options.nfl, broadcast);
+  const transact = store.platformTransaction?.bind(store);
+  async function platformIdentity(request: IncomingMessage, anonymousEntry: boolean): Promise<Identity> {
+    const token = browserToken(request, secure);
+    if (token?.startsWith('p.')) return { role: 'guest', token: token.slice(2) };
+    // A cookieless development browser normally acts as commissioner. An
+    // invitation or recovery must instead start with an unclaimed identity.
+    if (!token && !preview && anonymousEntry) return { role: 'signed-out' };
+    const current = rooms.sessionRoom(request);
+    try {
+      const viewer = await current.access.viewer(request);
+      if (viewer.id === VIEWER_ID) return { role: 'commissioner', sessionHash: viewer.sessionHash };
+      if (viewer.sessionHash && current !== rooms.home) {
+        return { role: 'manager', managerId: viewer.id, sessionHash: viewer.sessionHash, room: current.id };
+      }
+      throw new RequestError(403, 'DEMO_ACCOUNT', 'Use a real league account or sign out of the demo.');
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) return { role: 'signed-out' };
+      throw error;
+    }
+  }
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   let closing = false;
   let closePromise: Promise<void> | undefined;
@@ -213,6 +234,30 @@ export function createServer(options: ServerOptions): ServerApplication {
     const page = action ?? APP_PAGES.find(item => item.path === target.split('?')[0]);
     const signingIn = preview && request.method === 'POST' && (formAction === '/sign-in' || !!action);
     try {
+      const path = target.split('?')[0];
+      if (preview && preview.directoryAsset(path) && await preview.serve(request, response, path)) return;
+      if (path === '/api/platform') {
+        const origin = request.headers.origin;
+        const post = request.method === 'POST';
+        if (!post && request.method !== 'GET') throw new RequestError(405, 'METHOD', 'Use GET or POST.');
+        if ((post && !origin) || !(preview ? preview.allowsOrigin(origin) : loopbackOrigin(origin))) {
+          throw new RequestError(403, 'ORIGIN_NOT_ALLOWED', 'Open My leagues in your browser.');
+        }
+        if (!transact) throw new RequestError(503, 'UNAVAILABLE', 'League membership is unavailable.');
+        const input = post ? await readJson(request) : undefined;
+        const entry = input && typeof input === 'object' && 'action' in input ? input.action : undefined;
+        const anonymous = post ? entry === 'join' || entry === 'preview' || entry === 'recover' : target === '/api/platform?joining=1';
+        const identity = await platformIdentity(request, anonymous);
+        const expectedViewer = request.headers['x-howieszn-viewer'];
+        const result = await transact(platformRequest(identity, input, now, expectedViewer?.toString()));
+        if (result.viewerTag) response.setHeader('X-Howieszn-Viewer', result.viewerTag);
+        if (result.guestCookie !== undefined) {
+          const guest = result.guestCookie;
+          response.setHeader('Set-Cookie', sessionCookie(secure, guest ? 'p.' + guest : '', GUEST_SECONDS));
+        }
+        json(response, 200, result.data);
+        return;
+      }
       if (preview && target.split('?')[0] === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) {
         const release = process.env.HOWIESZN_RELEASE;
         const commit = process.env.RENDER_GIT_COMMIT;
@@ -232,6 +277,10 @@ export function createServer(options: ServerOptions): ServerApplication {
       const previewingGroup = /^\/api\/join\/preview\?league=[a-f0-9-]{36}$/.test(target);
       const returning = request.method === 'POST' && formAction === '/api/return';
       const joining = (joinRoute || previewingGroup || returning) && request.method === 'POST';
+      const token = browserToken(request, secure);
+      if ((joining || signingIn) && token?.startsWith('p.') && transact) {
+        await transact(checkGuestSession(token.slice(2), now));
+      }
       // An expired manager cookie from A must not prevent opening a link to B.
       // Keep an active browser pinned to A, including during commissioner login.
       if (preview && destination && (browserPage(request) || signingIn)) {

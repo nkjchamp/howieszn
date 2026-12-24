@@ -197,7 +197,7 @@ test('schema upgrade preserves an existing league and receipts while adding only
     assert.equal(restored.state.name, 'Preserve this league');
     assert.equal(restored.state.revision, renamed.body.state.revision);
     assert.equal(Reflect.get(restored.state.rules, 'correctionWindowHours'), 48);
-    assert.equal(app.store.db.prepare('PRAGMA user_version').get()!.user_version, 6);
+    assert.equal(app.store.db.prepare('PRAGMA user_version').get()!.user_version, 7);
     assert.equal(app.store.db.prepare('SELECT COUNT(*) AS count FROM command_receipts').get()!.count, 1);
     assert.equal(app.store.db.prepare('SELECT COUNT(*) AS count FROM events').get()!.count, 1);
     const retry = await command(app.base, 'before-upgrade', initial.state.revision, { type: 'league.rename', name: 'Preserve this league' });

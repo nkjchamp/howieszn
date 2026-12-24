@@ -2,6 +2,7 @@ import type { AccountEdit, AccountLookup, AccountLogin, ManagerAccount } from '.
 import type { LeagueState } from '@howieszn/domain';
 import type { CommandEnvelope, LeagueEnvelope, PublicEvent } from './store.ts';
 import type { CommandRequest } from './validation.ts';
+import type { Steps } from './platform-db.ts';
 
 export type Awaitable<T> = T | Promise<T>;
 export interface EventPage { events: PublicEvent[]; revision: number; truncated: boolean }
@@ -35,6 +36,8 @@ export interface GroupInfo {
 
 /** Both local SQLite and managed PostgreSQL expose the same committed view. */
 export interface LeagueStorage {
+  /** Server-owned queries only. A single transaction spans the entire operation across memberships. */
+  platformTransaction?<T>(steps: Steps<T>): Awaitable<T>;
   /** Only the root store owns the connection. Each returned store is bound to one league. */
   listLeagues?(): Awaitable<LeagueSummary[]>;
   createLeague?(state: LeagueState): Awaitable<LeagueStorage>;

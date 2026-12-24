@@ -1,0 +1,96 @@
+.ld-head, .ld-main { max-width: 1040px; margin-inline: auto; }
+.ld-head { gap: 16px; }
+.ld-head .wordmark { margin-right: auto; }
+.ld-user { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: 13px; }
+.ld-signout { display: flex; align-items: center; gap: 6px; min-height: 44px; white-space: nowrap; color: var(--lime); font-size: 13px; }
+.ld-main { padding: clamp(16px,3vw,32px) var(--page-gutter) 40px; overflow-wrap: anywhere; }
+.ld-banner {
+  border-radius: var(--radius-lg); padding: clamp(20px,3.6vw,40px); background: var(--forest);
+  color: white; display: flex; align-items: center; justify-content: space-between; position: relative; overflow: hidden;
+}
+.ld-banner > div { z-index: 1; }
+.ld-banner p { margin-top: 6px; font-size: 14px; color: #c1d3ce; }
+.ld-banner > svg { position: absolute; width: min(46%,435px); right: 1%; height: 85%; }
+.ld-links { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ld-banner .ld-links { margin-top: 20px; gap: 8px 20px; }
+.ld-links a { display: inline-flex; align-items: center; gap: 3px; min-height: 44px; font-weight: 630; font-size: 13px; color: white; text-decoration: none; }
+.ld-links a:hover { text-decoration: underline; }
+.ld-banner :focus-visible { outline-color: var(--lime); }
+.ld-controls { display: flex; gap: 14px; justify-content: space-between; align-items: center; margin: 24px 0 14px; }
+.ld-controls select { max-width: min(100% - 105px,360px); text-overflow: ellipsis; }
+.ld-controls .button { flex-shrink: 0; min-height: 44px; }
+.ld-group .panel-heading { padding-block: 18px; }
+.ld-season {
+  display: grid; grid-template-columns: 42px 1fr 148px 110px 20px; gap: 14px; text-align: left;
+  color: var(--ink); padding: 20px; text-decoration: none; width: 100%; align-items: center;
+  background: white; border: 0;
+}
+.ld-season:focus-visible { outline-offset: -4px; }
+.ld-season:hover { background: var(--paper); }
+.ld-season + .ld-season { border-top: 1px solid var(--line); }
+.ld-icon { color: var(--green); background: var(--soft); width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--radius-md); }
+.ld-season-name { display: grid; gap: 3px; min-width: 0; }
+.ld-season-name strong { font-size: 15px; font-weight: 680; line-height: 1.3; }
+.ld-season small, .ld-count { font-size: 12px; color: var(--muted); }
+.ld-count { display: flex; gap: 6px; align-items: center; }
+.ld-season .tag { justify-self: start; }
+.ld-season > svg { color: var(--green); }
+
+.ld-entry { max-width: 480px; margin: 12px auto; }
+.ld-entry > .ld-stack { padding: clamp(20px,4vw,32px); }
+.ld-entry h1 { font-size: clamp(30px,6vw,38px); }
+.ld-entry h1 + p { margin-top: 8px; }
+.ld-entry .eyebrow, .ld-stack h3 { display: flex; align-items: center; gap: 8px; }
+.ld-art { background: var(--forest); padding: 16px; }
+.ld-art svg { display: block; margin: auto; width: min(100%,270px); }
+.ld-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.ld-stack label { display: grid; gap: 7px; font-size: 13px; font-weight: 640; }
+.ld-stack :is(input:not([type=radio]), select) { min-height: 44px; width: 100%; max-width: 100%; font-size: 16px; font-weight: 450; }
+.ld-stack .small { font-weight: 440; font-size: 13px; }
+.ld-return { border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; }
+.ld-return .button { margin-bottom: 6px; }
+.ld-return a { font-weight: 620; }
+.ld-games { display: grid; margin: 0; padding: 0; border: 0; gap: 8px; min-width: 0; }
+.ld-games legend { font-size: 13px; font-weight: 640; margin-bottom: 7px; padding: 0; }
+.ld-games label {
+  display: flex; gap: 10px; align-items: center; border: 1px solid var(--outline);
+  padding: 12px; border-radius: var(--radius-sm); cursor: pointer;
+}
+.ld-games label:has(:checked) { border-color: var(--green); color: var(--green); background: var(--soft); }
+.ld-pair, .ld-copy { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: end; }
+.ld-copy { grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; }
+.ld-copy:has(code) { grid-template-columns: minmax(0,1fr); }
+.ld-copy code {
+  user-select: all; padding: 12px 8px; background: var(--soft); color: var(--forest); border-radius: var(--radius-sm);
+  overflow-wrap: anywhere; text-align: center; font-size: 14px; font-weight: 600; text-wrap: balance;
+}
+.ld-copy p { grid-column: 1 / -1; }
+.ld-modal[open], .ld-modal form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.ld-modal .modal-body { overflow: auto; overscroll-behavior: contain; }
+.ld-invites { background: var(--soft); padding: 16px; border-radius: var(--radius-md); gap: 12px; font-size: 13px; }
+.ld-links:empty { display: none; }
+.ld-members h3 { margin-bottom: 10px; }
+.ld-members h3 span { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ld-members > div { border-top: 1px solid var(--line); padding-block: 8px; display: flex; align-items: center; gap: 12px; }
+.ld-members strong { font-weight: 630; }
+.ld-members .button { color: var(--danger); margin-left: auto; min-height: 44px; }
+@media (max-width: 720px) {
+  .ld-main { padding-top: 18px; }
+  .ld-banner > svg { width: 42%; top: 12px; right: -2%; height: 78px; }
+  .ld-banner .ld-links { gap: 12px; }
+  .ld-controls { margin-block: 16px 10px; }
+  .ld-season { grid-template-columns: 34px minmax(0,1fr) 18px; gap: 7px 10px; padding: 16px; }
+  .ld-icon { width: 34px; height: 34px; align-self: start; }
+  .ld-season > svg { grid-column: 3; grid-row: 1 / 4; }
+  .ld-count { grid-column: 2; }
+  .ld-season .tag { grid-column: 2; }
+}
+@media (max-width: 440px) {
+  .ld-banner { padding: 16px; }
+  .ld-banner .ld-links .button { --btn-p: 10px; }
+  .ld-banner .ld-links a { font-size: 12px; }
+  .ld-copy { grid-template-columns: minmax(0,1fr); }
+  .ld-invites .ld-links > .button { width: 100%; }
+  .ld-members .button { font-size: 12px; }
+  .ld-head { gap: 10px; }
+}

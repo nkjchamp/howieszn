@@ -11,6 +11,10 @@ const require = createRequire(import.meta.url);
 const licensedAssets = ['@fontsource-variable/inter', '@fontsource/barlow-semi-condensed', 'lucide-react', 'daisyui', 'tailwindcss'];
 
 export default defineConfig({
+  build: {
+    manifest: true,
+    rolldownOptions: { input: { index: resolve(import.meta.dirname, 'index.html'), leagues: resolve(import.meta.dirname, 'leagues.html') } },
+  },
   plugins: [react(), tailwindcss(), {
     name: 'howieszn-ui-notices',
     generateBundle() {

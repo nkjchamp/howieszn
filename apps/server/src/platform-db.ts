@@ -1,0 +1,37 @@
+// The same short transaction runs synchronously in SQLite and asynchronously
+// in Postgres. Never hold a transaction open while waiting on a network client.
+export type PlatformQuery = { sql: string; values: (string | number | null)[] };
+export type PlatformRows = Record<string, string | number | null>[];
+export type Steps<T> = Generator<PlatformQuery, T, PlatformRows>;
+export function query(sql: string, ...values: PlatformQuery['values']): PlatformQuery {
+  return { sql, values };
+}
+
+// Legacy NFL rooms keep their IDs and snapshots. A group can be rooted in an
+// existing room or stand alone. No synthetic football state for other games.
+export const platformSchema = [
+  `CREATE TABLE IF NOT EXISTS platform_accounts (
+    id TEXT PRIMARY KEY, display_name TEXT NOT NULL,
+    session_hash TEXT UNIQUE, expires_at BIGINT, recovery_hash TEXT UNIQUE
+  )`,
+  `CREATE TABLE IF NOT EXISTS platform_groups (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, football_id TEXT UNIQUE REFERENCES leagues(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS platform_competitions (
+    id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES platform_groups(id),
+    mode TEXT NOT NULL CHECK(mode IN ('bracket','season-long')),
+    name TEXT NOT NULL, name_key TEXT NOT NULL, UNIQUE(group_id,mode,name_key)
+  )`,
+  `CREATE TABLE IF NOT EXISTS platform_seasons (
+    id TEXT PRIMARY KEY, competition_id TEXT NOT NULL REFERENCES platform_competitions(id),
+    season_year INTEGER NOT NULL, capacity INTEGER NOT NULL CHECK(capacity BETWEEN 2 AND 64),
+    invite_hash TEXT UNIQUE, invite_expires BIGINT, UNIQUE(competition_id,season_year)
+  )`,
+  `CREATE TABLE IF NOT EXISTS platform_memberships (
+    id TEXT PRIMARY KEY, season_id TEXT NOT NULL REFERENCES platform_seasons(id),
+    account_id TEXT NOT NULL REFERENCES platform_accounts(id), name TEXT NOT NULL,
+    name_key TEXT NOT NULL, joined_at BIGINT NOT NULL, removed_at BIGINT
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS platform_active_account ON platform_memberships(account_id,season_id) WHERE removed_at IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS platform_active_name ON platform_memberships(season_id,name_key) WHERE removed_at IS NULL`,
+];

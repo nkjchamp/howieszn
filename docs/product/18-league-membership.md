@@ -1,0 +1,44 @@
+# My leagues
+
+**Web · In review** · A commissioner can add Fantasy Bracket or Season Long to an existing group or create a standalone league. A returning manager can join with their football sign-in. A guest can join just the new season. Both new games stop at the membership lobby. Their drafts, gameplay, results and history imports are still pending. The hosted football pilot is unchanged.
+
+[Commissioner on desktop](../validation/league-memberships/directory.png) · [Returning manager](../validation/league-memberships/manager.png) · [Guest invitation](../validation/league-memberships/invitation.png) · [Guest after joining](../validation/league-memberships/guest.png)
+
+## Try it with three browser profiles
+
+Use isolated test data and the protected preview configuration for account checks. The local development server normally treats a browser without a cookie as the commissioner. The sample fixture stays outside the directory.
+
+1. **Commissioner** · From football Home, choose **All leagues & seasons → New season**. Select a league, Fantasy Bracket, competition name, year and capacity. Choose **Create season → Create invite link**. Copy the link while it is visible. Anyone with it can claim an available spot for seven days. Replacing or disabling the link closes the previous one.
+2. **Returning manager** · Sign in to the football league first. Open the invitation in that browser, confirm the season and display name, then choose **Join season**. Open the original football entry from **My leagues** and check the same seat, picks and history.
+3. **Guest** · Open the invitation in a fresh profile. Join and save the one-time guest backup code. The directory shows the new season and its league name. Other seasons and their rosters stay private. Try signing out, selecting **My leagues and guest sign-in** on the sign-in page and restoring access. Save the replacement code.
+4. **Commissioner** · Use **Refresh** to check the roster. Create a Season Long lobby under the same league. Neither player should see it until they join. Remove the guest from the bracket. That action also disables the invitation. Refresh the guest directory and verify the bracket is gone. Check that the football roster is unchanged.
+
+## Access and recovery
+
+- The preview commissioner organizes all lobbies. Use a separate player profile to take a seat. Rosters update on refresh.
+- A football sign-in still covers one NFL room. Joining another game attaches that season to the verified account. Normal sign-out, passkeys and football backup recovery preserve the link. Names never grant access.
+- Revoking football access or redeeming a replacement private seat link detaches the previous account. The replacement manager cannot inherit the former manager's other games. If the original manager lost their credentials, a commissioner may need to remove an inaccessible lobby entry and invite them again.
+- Guests can accept more invitations on the same account. Their session lasts up to 90 days. Each recovery retires the old session and code. **Backup code** can replace a lost code while signed in. Sign out before switching accounts. Separate guest and football accounts cannot yet be merged.
+
+## Handoff to game owners
+
+Under [Repo C52](06-decisions.md), a league holds recurring competitions. Creating the same game with the same normalized competition name in a different year starts a fresh season in that competition. Old rosters remain separate. A duplicate year is rejected. Existing football rooms keep their IDs, URLs and saved state.
+
+| Owner | Next integration check |
+| --- | --- |
+| Platform | Use the server's active membership for the requested season on every future game read, write and subscription. Recheck on reconnect and removal. Scope command retries to the season. |
+| Fantasy Bracket | Use the new season ID and member IDs to assign teams. Prove a guest can draft and see results without football access. The name remains open. |
+| Season Long | Use a synthetic 12-manager season. Verify scheduling, keeper ownership and historical results independently of the playoff draft. |
+| Playoff Absorption | Keep the existing football URL, recovery and live scoring paths. Check a saved draft and a fresh rehearsal before rollout. |
+
+The [directory API](../../apps/server/src/platform.ts) serves `GET /api/platform` for the current viewer. The [web client](../../apps/web/src/leagueDirectory.ts) sends the returned viewer tag with same-origin actions to detect account changes in another tab. The server verifies credentials and role for each request. Invitation secrets travel in a URL fragment and the request body. Only their hashes are stored. Keep invite URLs, backup codes and session cookies out of screenshots and logs.
+
+Lobby capacities are provisional. Bracket offers 2, 4, 8, 16, 32 or 64 managers and defaults to 16. Season Long allows 2 through 32 and defaults to 12. Each game still needs its own eligibility and draft checks.
+
+## Validation and rollout
+
+The [API tests](../../apps/server/test/platform.test.ts) and [storage tests](../../apps/server/test/platform-adapter.test.ts) cover existing accounts, guest isolation, concurrent joins, recovery, seat replacement, independent years and migration. Run `npm run typecheck`, `npm run build` and `npm run test:postgres` with `TEST_DATABASE_URL` pointing at disposable PostgreSQL. Browser checks used separate Chromium profiles at 1280, 390 and 360 pixels with synthetic league data. Native exports cover compatibility only. The new screens are web only.
+
+The upgrade rehearsal started with synthetic football rooms written by `3dbeac6` on SQLite and PostgreSQL. After migration, the original sessions worked and retrying a saved queue command returned its original receipt. After a bracket join, a simulated passkey return and a restart, both seasons remained accessible. Football state and event history matched their pre-upgrade snapshots. The v6 application refused to open both upgraded databases.
+
+**Before any rollout**, rehearse on a copy of a v6 database, verify the backup can be restored and schedule a pause in writes. Stop all v6 writers and take a final backup before starting v7. Startup adds the [membership tables](../../apps/server/src/platform-db.ts) and a nullable account link in both SQLite and PostgreSQL. Check an existing session, a recovery and a new invitation before reopening writes. Older binaries reject v7. To roll back before reopening, stop v7 and restore the pre-upgrade backup with the previous application. Reconcile any later writes before restoring. Follow the [hosted release checklist](../deployment/hosted-preview.md) separately.

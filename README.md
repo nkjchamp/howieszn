@@ -4,6 +4,8 @@ Commissioner-first fantasy football, with React web and Expo/React Native client
 
 [Create a league from Home](https://howieszn-preview.onrender.com/) · [Play with friends](docs/product/16-nfl-leagues.md) · [What’s new](https://howieszn-preview.onrender.com/updates) · [Release log in this repository](docs/product/CHANGELOG.md)
 
+**In review** · [My leagues](docs/product/18-league-membership.md) lets a football manager and a guest join the same private season on the web. Fantasy Bracket and Season Long have membership lobbies. Use a separate test database for this branch. Startup upgrades the schema to v7.
+
 Open **Home → [Commissioner tools](docs/product/16-nfl-leagues.md#commissioner-tools)** to refresh the NFL field, customize first-round fantasy matchups or reset a draft. A reset preserves league membership, settings, draft order and bracket pairings.
 
 To [rehearse the playoffs with friends](docs/product/16-nfl-leagues.md#multiplayer-rehearsal), open **Home → Create league → Multiplayer rehearsal**. Share one group link. Have everyone, including the commissioner, tap **I’m ready** in Draft. The commissioner can then [start immediately](docs/product/16-nfl-leagues.md#draft-night). After drafting, open **Rehearsal** to play through the Super Bowl with simulated scores.
