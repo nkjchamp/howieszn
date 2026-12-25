@@ -6,6 +6,7 @@ export type Season = {
   name: string;
   year: number | null;
   phase: string;
+  yourPick?: boolean;
   href?: string;
   capacity: number;
   count: number;
@@ -30,14 +31,22 @@ export async function platform<T>(body?: { action: string; [key: string]: unknow
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status < 500) throw new Rejected(data?.error?.message || 'Check your details and try again.');
+    if (response.status < 500) throw new Rejected(data?.error?.message || 'Check your details and try again.', response.status, data?.error?.code);
     throw new Error();
   }
   if (!body) viewerTag = response.headers.get('X-Howieszn-Viewer') || '';
   return data;
 }
 
-class Rejected extends Error {}
+export class Rejected extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
 
 export function message(error: unknown, fallback: string) {
   return error instanceof Rejected ? error.message : fallback;

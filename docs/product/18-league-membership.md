@@ -1,6 +1,6 @@
 # My leagues
 
-**Web · In review** · A commissioner can add Fantasy Bracket or Season Long to an existing group or create a standalone league. A returning manager can join with their football sign-in. A guest can join just the new season. Both new games stop at the membership lobby. Their drafts, gameplay, results and history imports are still pending. The hosted football pilot is unchanged.
+**Web · In review** · A commissioner can add Fantasy Bracket or Season Long to an existing group or create a standalone league. A returning manager can join with their football sign-in. A guest can join just the new season. Both games now support [draft rehearsals](19-season-draft.md). Live gameplay, results and history imports are still pending. The hosted football pilot is unchanged.
 
 [Commissioner on desktop](../validation/league-memberships/directory.png) · [Returning manager](../validation/league-memberships/manager.png) · [Guest invitation](../validation/league-memberships/invitation.png) · [Guest after joining](../validation/league-memberships/guest.png)
 
@@ -15,9 +15,9 @@ Use isolated test data and the protected preview configuration for account check
 
 ## Access and recovery
 
-- The preview commissioner organizes all lobbies. Use a separate player profile to take a seat. Rosters update on refresh.
+- The preview commissioner organizes all lobbies. Use a separate player profile to take a seat. Rosters and turn reminders update on refresh. Draft start locks the seats and disables all invitations for that season. Removing a member after that point leaves their seat unavailable.
 - A football sign-in still covers one NFL room. Joining another game attaches that season to the verified account. Normal sign-out, passkeys and football backup recovery preserve the link. Names never grant access.
-- Revoking football access or redeeming a replacement private seat link detaches the previous account. The replacement manager cannot inherit the former manager's other games. If the original manager lost their credentials, a commissioner may need to remove an inaccessible lobby entry and invite them again.
+- Revoking football access or redeeming a replacement private seat link detaches the previous account. The replacement manager cannot inherit the former manager's other games. Before draft start, the commissioner can remove an inaccessible lobby entry and invite the manager again. After draft start, lost access to a detached account has no self-service repair.
 - Guests can accept more invitations on the same account. Their session lasts up to 90 days. Each recovery retires the old session and code. **Backup code** can replace a lost code while signed in. Sign out before switching accounts. Separate guest and football accounts cannot yet be merged.
 
 ## Handoff to game owners
@@ -41,4 +41,4 @@ The [API tests](../../apps/server/test/platform.test.ts) and [storage tests](../
 
 The upgrade rehearsal started with synthetic football rooms written by `3dbeac6` on SQLite and PostgreSQL. After migration, the original sessions worked and retrying a saved queue command returned its original receipt. After a bracket join, a simulated passkey return and a restart, both seasons remained accessible. Football state and event history matched their pre-upgrade snapshots. The v6 application refused to open both upgraded databases.
 
-**Before any rollout**, rehearse on a copy of a v6 database, verify the backup can be restored and schedule a pause in writes. Stop all v6 writers and take a final backup before starting v7. Startup adds the [membership tables](../../apps/server/src/platform-db.ts) and a nullable account link in both SQLite and PostgreSQL. Check an existing session, a recovery and a new invitation before reopening writes. Older binaries reject v7. To roll back before reopening, stop v7 and restore the pre-upgrade backup with the previous application. Reconcile any later writes before restoring. Follow the [hosted release checklist](../deployment/hosted-preview.md) separately.
+**Before any rollout**, rehearse on a copy of the target database, verify the backup can be restored and schedule a pause in writes. Stop all previous writers and take a final backup before starting v8. Startup adds the [membership and draft tables](../../apps/server/src/platform-db.ts) and a nullable account link in both SQLite and PostgreSQL. Check an existing session, a recovery and a new invitation before reopening writes. Older binaries reject v8. To roll back before reopening, stop v8 and restore the pre-upgrade backup with the previous application. Reconcile any later writes before restoring. Follow the [hosted release checklist](../deployment/hosted-preview.md) separately.

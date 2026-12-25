@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { query, type Steps } from './platform-db.ts';
+import { catchUpDraft, forgetDraftQueue, seasonDraftRequest } from './season-draft.ts';
 import { RequestError } from './validation.ts';
 import { DEFAULT_LEAGUE_ID } from './store.ts';
 
@@ -68,6 +69,7 @@ function* authenticate(identity: Identity, now: number, linking: boolean): Steps
 }
 
 type Season = {
+  yourPick?: boolean;
   id: string; name: string; mode: string; year: number | null; phase: string; href?: string;
   capacity: number; count: number; members?: { id: string; name: string }[]; inviteExpiresAt?: number;
 };
@@ -76,9 +78,11 @@ interface Group { id: string; name: string; seasons: Season[] }
 // Join through an active membership before projecting any private competition or
 // member data. The only football information visible to a guest is the group name.
 const games = `SELECT s.id, s.season_year, s.capacity, s.invite_expires,
+  d.status AS draft_status,d.turn_id,d.next_event_at,
   c.group_id, c.name, c.mode, COALESCE(l.state_json->>'name',g.name) AS group_name
   FROM platform_seasons s JOIN platform_competitions c ON s.competition_id=c.id
-  JOIN platform_groups g ON g.id=c.group_id LEFT JOIN leagues l ON g.football_id=l.id`;
+  JOIN platform_groups g ON g.id=c.group_id LEFT JOIN leagues l ON g.football_id=l.id
+  LEFT JOIN season_drafts d ON d.season_id=s.id`;
 const allowed = ` EXISTS (SELECT 1 FROM platform_memberships mine WHERE mine.season_id=s.id AND mine.account_id=$1 AND mine.removed_at IS NULL)`;
 
 // Both engines support JSON -> and ->>. Avoid loading player pools, scores and
@@ -110,9 +114,10 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
   if (admin || actor.account) {
     const rows = yield query(games + (admin ? '' : ' WHERE' + allowed) + ' ORDER BY s.season_year DESC,c.name,s.id',
       ...(admin ? [] : [actor.account!]));
-    const seats = yield query(`SELECT m.season_id,m.id,m.name FROM platform_memberships m
+    const seats = yield query(`SELECT m.season_id,m.id,m.name,CASE WHEN m.account_id=$1 THEN 1 ELSE 0 END AS mine FROM platform_memberships m
       JOIN platform_seasons s ON m.season_id=s.id WHERE m.removed_at IS NULL` +
-      (admin ? '' : ' AND' + allowed) + ' ORDER BY m.joined_at,m.id', ...(admin ? [] : [actor.account!]));
+      (admin ? '' : ' AND' + allowed) + ' ORDER BY m.joined_at,m.id', actor.account ?? null);
+    const mine = new Set(seats.filter(seat => seat.mine === 1).map(seat => seat.id));
     const rosters = new Map<string, { id: string; name: string }[]>();
     for (const seat of seats) {
       const id = String(seat.season_id), list = rosters.get(id) ?? [];
@@ -123,8 +128,10 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
       const groupId = String(row.group_id);
       const group: Group = groups.get(groupId) ?? { id: groupId, name: String(row.group_name), seasons: [] };
       const id = String(row.id), members = rosters.get(id) ?? [];
+      const { phase, turn } = row.next_event_at != null && Number(row.next_event_at) <= now
+        ? yield* catchUpDraft(id, now) : { phase: String(row.draft_status ?? 'lobby'), turn: row.turn_id };
       group.seasons.push({ id, name: String(row.name), year: Number(row.season_year), mode: String(row.mode),
-        phase: 'lobby', capacity: Number(row.capacity), members, count: members.length,
+        phase, ...(phase === 'running' && mine.has(turn) && { yourPick: true }), capacity: Number(row.capacity), members, count: members.length,
         ...(admin && Number(row.invite_expires) > now && { inviteExpiresAt: Number(row.invite_expires) }) });
       groups.set(groupId, group);
     }
@@ -168,13 +175,21 @@ function* organize(body: Input, now: number): Steps<object> {
   if (body.action === 'create') return yield* createSeason(body);
   const id = identifier(body.seasonId);
   if (body.action === 'remove') {
-    requireFields(body, 'seasonId', 'memberId');
+    requireFields(body, 'seasonId', 'memberId', ...(Object.hasOwn(body, 'draftStarted') ? ['draftStarted'] : []));
+    const [started] = yield query('SELECT 1 FROM season_drafts WHERE season_id=$1', id);
+    if (!!started !== (body.draftStarted === true)) {
+      throw new RequestError(409, 'DRAFT_CHANGED', 'The draft changed. Refresh the season before removing a member.');
+    }
     const [removed] = yield query(`UPDATE platform_memberships SET removed_at=$1
       WHERE id=$2 AND season_id=$3 AND removed_at IS NULL RETURNING id`, now, identifier(body.memberId), id);
     if (!removed) throw new RequestError(409, 'MEMBER_CHANGED', 'Refresh this season and check the manager list.');
+    yield* forgetDraftQueue(id, String(removed.id), now);
     // Close the link in the same transaction so the removed seat cannot rejoin with it.
   } else requireFields(body, 'seasonId');
   const token = body.action === 'invite' ? randomToken() : null;
+  if (token && (yield query('SELECT 1 FROM season_drafts WHERE season_id=$1', id)).length) {
+    throw new RequestError(409, 'DRAFT_STARTED', 'Invitations close when the draft starts.');
+  }
   const expiresAt = token ? now + 7 * DAY : null;
   const [updated] = yield query('UPDATE platform_seasons SET invite_hash=$1,invite_expires=$2 WHERE id=$3 RETURNING id',
     token && digest(token), expiresAt, id);
@@ -252,6 +267,8 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
     throw new RequestError(409, 'VIEWER_CHANGED', 'Your sign-in changed. Reload and check your account before continuing.');
   }
   switch (body.action) {
+    case 'draft':
+      return { data: yield* seasonDraftRequest(identifier(body.seasonId), actor.role === 'commissioner', actor.account, body, now) };
     case 'preview':
     case 'join':
       return yield* acceptInvite(actor, body, now);

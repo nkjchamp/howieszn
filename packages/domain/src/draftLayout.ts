@@ -45,16 +45,20 @@ export function draftSeat(state: LayoutInput, teamId: string): number {
   return 1 + (groups ? groups.findIndex(group => group.includes(teamId)) : state.draft.order.indexOf(teamId));
 }
 
+/** Zero-based overall pick to a seat, shared by team and member drafts. */
+export function draftSeatIndex(index: number, width: number, style: DraftStyle = 'snake') {
+  const position = index % width;
+  return style !== 'linear' && Math.floor(index / width) % 2 ? width - 1 - position : position;
+}
+
 /** Zero-based overall pick to a team. In pools the team identifies the owner only. */
 export function draftTeamIdAt(state: LayoutInput, index: number): string | null {
   const { order } = state.draft;
   if (!Number.isInteger(index) || index < 0 || index >= order.length * draftRounds(state.rules)) return null;
   const groups = columns(state);
   const width = groups?.length ?? order.length;
-  const round = Math.floor(index / width);
-  const position = index % width;
-  const seat = state.rules.draftStyle !== 'linear' && round % 2 ? width - 1 - position : position;
+  const seat = draftSeatIndex(index, width, state.rules.draftStyle);
   if (!groups) return order[seat];
   const rotation = groups[seat];
-  return rotation[round % rotation.length];
+  return rotation[Math.floor(index / width) % rotation.length];
 }

@@ -14,9 +14,11 @@ import { Button, Modal, Panel } from './controls';
 import { games, message, platform, useAction, type Directory, type Season } from './leagueDirectory';
 import { CopyValue, LeagueAccess, Problem } from './LeagueAccess';
 import { CreateSeason, SeasonLobby } from './LeagueSeasons';
+import { SeasonDraftLive } from './SeasonDraftLive';
 
 const phaseLabels: Record<string, string> = {
   setup: 'Setting up', draft: 'Drafting', active: 'In play', archived: 'Season complete', lobby: 'Lobby',
+  running: 'Drafting', paused: 'Paused', complete: 'Drafted', closed: 'Closed',
 };
 const icons = { playoffs: Trophy, bracket: GitFork, 'season-long': CalendarDays };
 
@@ -28,7 +30,7 @@ function SeasonRow({ season, open }: { season: Season; open: () => void }) {
       <small>{season.year && season.year + ' · '}{season.mode === 'playoffs' ? 'NFL playoffs' : games[season.mode]}</small>
     </span>
     <span className="ld-count"><UsersRound size={15} aria-hidden />{season.count} of {season.capacity} joined</span>
-    <span className="tag">{phaseLabels[season.phase] ?? season.phase}</span>
+    <span className={season.yourPick ? 'tag ld-turn' : 'tag'}>{season.yourPick ? 'Your pick' : phaseLabels[season.phase] ?? season.phase}</span>
     <ChevronRight size={19} aria-hidden />
   </>;
   return season.href ? <a className="ld-season" href={season.href}>{row}</a>
@@ -127,6 +129,9 @@ function Leagues() {
   const total = groups.reduce((n, g) => n + g.seasons.length, 0);
   const current = groups.find(g => g.seasons.some(s => s.id === dialog));
   const selected = current?.seasons.find(s => s.id === dialog);
+  const draftId = new URLSearchParams(location.search).get('draft');
+  const league = groups.find(g => g.seasons.some(s => s.id === draftId && s.mode !== 'playoffs'));
+  const season = league?.seasons.find(s => s.id === draftId);
   function close() { setDialog(''); }
   function refresh(seasonId = '') { return load(false, seasonId); }
   function finish(seasonId = '') {
@@ -142,14 +147,16 @@ function Leagues() {
         <span className="wordmark on-dark"><Brand /></span>
         {directory && directory.role !== 'signed-out' && <>
           <span className="ld-user">{directory.name || (commissioner ? 'Commissioner' : 'Member')}</span>
-          {directory.role === 'guest' && !token && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
+          {directory.role === 'guest' && !token && draftId === null && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
         </>}
       </div>
     </header>
-    <main className="ld-main">
+    <main className="ld-main" style={draftId ? { maxWidth: 1100 } : undefined}>
       <Problem error={failure} retry={() => location.reload()} />
       {!directory ? busy && <p role="status">Loading your leagues…</p>
         : token || directory.role === 'signed-out' ? <LeagueAccess token={token} directory={directory} finish={finish} />
+        : draftId !== null ? league && season ? <SeasonDraftLive key={season.id} groupName={league.name} season={season} />
+          : <p role="alert">This draft isn’t available to your account. <a href="/leagues.html">Back to my leagues</a></p>
         : <>
           <section className="ld-banner">
             <div>

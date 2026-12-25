@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Pool } from 'pg';
 import { WebSocket } from 'ws';
+import type { SeasonDraft, SeasonDraftCommand } from '@howieszn/domain';
 import { fallbackField } from '../src/nfl-field.ts';
 import { PostgresLeagueStore } from '../src/postgres-store.ts';
 import { createServer, type ServerApplication } from '../src/server.ts';
@@ -18,9 +19,15 @@ const week = 7 * 86_400_000;
 const platform = '/api/platform';
 const tournament = { mode: 'bracket', name: 'March bracket', year: 2027, capacity: 4 };
 const season = { mode: 'season-long', name: 'Fall season', year: 2027, capacity: 8 };
+const begin = { type: 'start', style: 'snake', seconds: 30, deadline: null, autoFinish: true } as const;
+function queue(revision: number, assetIds: string[], expectedQueue: string[] = []): SeasonDraftCommand {
+  return { type: 'queue', revision, assetIds, expectedQueue };
+}
+type DraftView = { draft: SeasonDraft | null; memberId: string | null; now: number; duplicate?: boolean };
 type Link = { token: string; expiresAt: number };
 type Game = {
-  id: string; name: string; mode: string; count: number; href?: string;
+  yourPick?: boolean;
+  id: string; name: string; mode: string; phase: string; count: number; href?: string;
   members?: { id: string; name: string }[]; inviteExpiresAt?: number;
 };
 type View = { role: string; name?: string; groups: { id: string; name: string; seasons: Game[] }[] };
@@ -115,6 +122,17 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
       body: JSON.stringify(data),
     });
   const post = (data: unknown, cookie = '') => request(platform, cookie, data);
+  function room(seasonId: string, cookie: string) {
+    const target = { action: 'draft', seasonId };
+    const read = () => post(target, cookie);
+    const send = (commandId: string, command: SeasonDraftCommand) =>
+      post({ ...target, commandId, command }, cookie);
+    return {
+      read, send,
+      view: async () => body<DraftView>(await read()),
+      submit: async (id: string, command: SeasonDraftCommand) => body<DraftView>(await send(id, command)),
+    };
+  }
   const view = async (cookie = '', joining = false) =>
     body<View>(await request(platform + (joining ? '?joining=1' : ''), cookie));
   const create = async (options: object) =>
@@ -155,7 +173,7 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
     } finally { if (ws.readyState === WebSocket.OPEN) ws.terminate(); }
   }
   return {
-    admin, signIn, request, post, view, create, invite, enroll, guest, football, noFootball,
+    admin, signIn, request, post, view, create, invite, enroll, guest, football, noFootball, room,
     restart: async () => { await app.close(); await open(); },
     advance: (ms: number) => { time += ms; },
   };
@@ -164,8 +182,224 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
 for (const postgres of [false, true]) {
   const engine = postgres ? 'PostgreSQL' : 'SQLite';
   const options = { skip: postgres && !databaseUrl ? 'Set TEST_DATABASE_URL for PostgreSQL.' : false };
-  test(engine + ' a 12-manager season fills independently of the football draft and starts fresh next year', options, async t => {
-    const { admin, football, request, view, create, invite, post, enroll, restart } = await fixture(t, { postgres });
+  test(engine + ' a pick retry after switching games and reconnecting stays in its original season', options, async t => {
+    const { admin, football, create, invite, enroll, guest, request, noFootball, room, restart, advance } =
+      await fixture(t, { postgres });
+    const { id: groupId, manager, query } = await football();
+    const snapshot = async () => (await body<LeagueEnvelope>(await request('/api/league' + query, manager))).state;
+    const original = await snapshot();
+    const march = await create({ ...tournament, groupId, capacity: 2 });
+    const fall = await create({ ...season, groupId, capacity: 2 });
+    const link = await invite(march);
+    const other = await invite(fall);
+    await body(await enroll(link.token, 'Lee', manager));
+    await body(await enroll(other.token, 'Lee', manager));
+    const bracket = room(march, manager);
+    const players = room(fall, manager);
+    const host = room(march, admin);
+    assert.equal((await bracket.view()).draft, null);
+    await denied(await host.send('start', begin), 409);
+    advance(1);
+    const { cookie } = await guest(link.token, 'Kim', march);
+    await guest(other.token, 'Sam', fall);
+    const kim = room(march, cookie);
+    await denied(await room(fall, cookie).read(), 403);
+    await denied(await room(randomUUID(), cookie).read(), 403);
+    await denied(await room(march, '').read(), 403);
+    await denied(await kim.send('start', begin), 403);
+
+    const starts = await Promise.all([host.submit('start', begin), host.submit('start', begin)]);
+    assert.deepEqual(starts.map(r => r.duplicate).sort(), [false, true]);
+    const first = starts[0].draft!;
+    assert.equal(first.assets.length, 64);
+    assert.equal(starts[0].memberId, null);
+    assert.equal(first.revision, 1);
+    assert.deepEqual(first.members.map(m => m.name), ['Lee', 'Kim']);
+    const [leeId, kimId] = first.members.map(m => m.id);
+    assert.equal((await bracket.view()).memberId, leeId);
+    assert.equal((await kim.view()).memberId, kimId);
+    assert.doesNotMatch(JSON.stringify(first), /accountId|account_id|sessionHash|invite_hash/);
+    const fallDraft = (await room(fall, admin).submit('start', { ...begin, seconds: 3600 })).draft!;
+    assert.notEqual((await players.view()).memberId, leeId);
+    const [team, next, queued] = first.assets.map(a => a.id);
+    const pick = { type: 'pick', revision: 1, assetId: team } as const;
+    await denied(await kim.send('early', pick), 409);
+    await denied(await host.send('pick', pick), 403);
+    await denied(await bracket.send('pause', { type: 'pause', revision: 1 }), 403);
+    await denied(await room(fall, cookie).send('queue', queue(1, [])), 403);
+    await kim.submit('queue', queue(1, [next]));
+    await bracket.submit('queue', queue(1, [queued]));
+    assert.deepEqual((await kim.view()).draft!.queues, { [kimId]: [next] });
+    assert.deepEqual((await bracket.view()).draft!.queues, { [leeId]: [queued] });
+    assert.deepEqual((await host.view()).draft!.queues, {});
+
+    // The first response never reaches the UI. The same member uses the same IDs in a second game.
+    const lost = await bracket.send('pick', pick);
+    assert.equal(lost.status, 200);
+    await lost.body?.cancel();
+    await players.submit('queue', queue(1, [fallDraft.assets[1].id]));
+    const fallPick = { ...pick, assetId: fallDraft.assets[0].id };
+    const saved = (await players.submit('pick', fallPick)).draft!;
+    assert.equal(saved.picks.length, 1);
+    await restart();
+    const replay = await bracket.submit('pick', pick);
+    assert.equal(replay.duplicate, true);
+    assert.deepEqual(replay.draft!.picks.map(p => [p.memberId, p.assetId]), [[leeId, team]]);
+    assert.deepEqual(replay.draft!.queues, { [leeId]: [queued] });
+    await denied(await bracket.send('pick', { ...pick, assetId: queued }), 409);
+    await denied(await kim.send('obsolete', { ...pick, assetId: next }), 409);
+    const retry = () => kim.submit('pick', { ...pick, revision: 2, assetId: next });
+    const attempts = await Promise.all([retry(), retry()]);
+    assert.deepEqual(attempts.map(r => r.duplicate).sort(), [false, true]);
+    const current = await bracket.submit('pick', pick);
+    assert.equal(current.duplicate, true);
+    assert.deepEqual(current.draft!.picks.map(p => [p.memberId, p.assetId]), [[leeId, team], [kimId, next]]);
+    assert.deepEqual((await players.view()).draft, saved);
+    assert.deepEqual(await snapshot(), original);
+    await noFootball(cookie, query);
+  });
+
+  test(engine + ' stale tabs cannot overwrite a queue and forced picks keep preferences private', options, async t => {
+    const { admin, create, invite, room, guest, advance, restart } = await fixture(t, { postgres });
+    const seasonId = await create({ ...season, groupName: 'Friends', capacity: 2 });
+    const { token } = await invite(seasonId);
+    const lee = room(seasonId, (await guest(token, 'Lee', seasonId)).cookie);
+    advance(1);
+    const kim = room(seasonId, (await guest(token, 'Kim', seasonId)).cookie);
+    const host = room(seasonId, admin);
+    const game = (await host.submit('start', { ...begin, seconds: 0 })).draft!;
+    const [top, next] = game.assets.map(a => a.id);
+    const first = queue(1, [next]);
+    const { memberId } = await lee.submit('first', first);
+    await denied(await lee.send('stale', queue(1, [top])), 409);
+    await lee.submit('append', queue(1, [top, next], [next]));
+    await denied(await lee.send('reordered', queue(1, [], [next, top])), 409);
+    await restart();
+    const retry = await lee.submit('first', first);
+    assert.equal(retry.duplicate, true);
+    assert.deepEqual(retry.draft!.queues, { [memberId!]: [top, next] });
+    // Neither the commissioner nor the other manager can distinguish a queued
+    // top-ranked choice from the same automatic selection without a queue.
+    const forced = await host.submit('force', { type: 'auto', revision: 1 });
+    assert.equal(forced.draft!.picks[0].source, 'auto');
+    assert.equal((await kim.view()).draft!.picks[0].source, 'auto');
+    const fallback = await host.submit('fallback', { type: 'auto', revision: 2 });
+    assert.equal((await lee.view()).draft!.picks[1].source, 'auto');
+    assert.deepEqual(fallback.draft!.picks.map(p => [p.assetId, p.source]), [[top, 'auto'], [next, 'auto']]);
+  });
+
+  test(engine + ' the directory shows whose pick it is after a restart and turns off reminders while paused', options, async t => {
+    const { admin, create, invite, room, guest, restart, advance, view } = await fixture(t, { postgres });
+    const id = await create({ ...tournament, groupName: 'Friends', capacity: 2 });
+    const { token } = await invite(id);
+    const lee = (await guest(token, 'Lee', id)).cookie;
+    advance(1);
+    const kim = (await guest(token, 'Kim', id)).cookie;
+    const host = room(id, admin);
+    const reminders = async () => Promise.all([lee, kim, admin].map(async cookie => {
+      const item = games(await view(cookie))[0];
+      assert.ok(!('turn_id' in item) && !('queues' in item));
+      return item.yourPick === true;
+    }));
+    await host.submit('begin', { ...begin, deadline: start + 70_001 });
+    assert.deepEqual(await reminders(), [true, false, false]);
+    await restart();
+    advance(30_000);
+    assert.deepEqual(await reminders(), [false, true, false]);
+    await host.submit('pause', { type: 'pause', revision: 2 });
+    assert.deepEqual(await reminders(), [false, false, false]);
+    advance(40_000);
+    assert.equal(games(await view(lee))[0].phase, 'complete');
+    assert.equal((await host.view()).draft!.picks.length, 64);
+    assert.deepEqual(await reminders(), [false, false, false]);
+  });
+
+  test(engine + ' draft reads catch up from saved time and a hard deadline can close a paused draft', options, async t => {
+    const { admin, create, invite, room, guest, restart, advance, view } = await fixture(t, { postgres });
+    const seasonId = await create({ ...season, groupName: 'Friends', capacity: 2 });
+    const { token } = await invite(seasonId);
+    const lee = room(seasonId, (await guest(token, 'Lee', seasonId)).cookie);
+    advance(1);
+    const kim = room(seasonId, (await guest(token, 'Kim', seasonId)).cookie);
+    const host = room(seasonId, admin);
+    const phase = async () => games(await view(admin))[0].phase;
+    assert.equal(await phase(), 'lobby');
+    const deadline = start + 90_001;
+    const opened = await host.submit('start', { ...begin, deadline, autoFinish: false });
+    assert.equal(await phase(), 'running');
+    assert.equal(opened.now, start + 1);
+    const queued = opened.draft!.assets[3].id;
+    await lee.submit('queue', queue(1, [queued]));
+    advance(29_999);
+    assert.equal((await lee.view()).draft!.picks.length, 0);
+    await restart();
+    advance(1);
+    const [own, commissioner, peer] = await Promise.all([lee.view(), host.view(), kim.view()]);
+    const pick = { memberId: own.memberId, assetId: queued, source: 'queue', at: start + 30_001 };
+    assert.deepEqual(own.draft!.picks, [pick]);
+    for (const other of [commissioner, peer]) {
+      assert.deepEqual(other.draft!.picks, [{ ...pick, source: 'auto' }]);
+    }
+    assert.equal(own.draft!.turnEndsAt, start + 60_001);
+    await host.submit('pause', { type: 'pause', revision: own.draft!.revision });
+    assert.equal(await phase(), 'paused');
+    advance(59_999);
+    assert.equal((await lee.view()).draft!.status, 'paused');
+    advance(1);
+    const closed = (await lee.view()).draft!;
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.picks.length, 1);
+    await restart();
+    assert.deepEqual((await lee.view()).draft, closed);
+    assert.equal(await phase(), 'closed');
+    await denied(await host.send('resume', { type: 'resume', revision: closed.revision }), 409);
+  });
+
+  test(engine + ' removing a drafter blocks reads, writes and receipts without erasing picks', options, async t => {
+    const { admin, create, invite, room, guest, restart, advance, post, enroll } = await fixture(t, { postgres });
+    const seasonId = await create({ ...tournament, groupName: 'Friends', capacity: 2 });
+    const { token } = await invite(seasonId);
+    const { cookie, code } = await guest(token, 'Lee', seasonId);
+    const lee = room(seasonId, cookie);
+    advance(1);
+    const kim = room(seasonId, (await guest(token, 'Kim', seasonId)).cookie);
+    const host = room(seasonId, admin);
+    const game = (await host.submit('start', { ...begin, deadline: start + 60_001 })).draft!;
+    const pick = { type: 'pick', revision: 1, assetId: game.assets[2].id } as const;
+    const { memberId, draft } = await lee.submit('pick', pick);
+    const preference = game.assets[63].id;
+    const queued = await lee.submit('queue', queue(2, [preference]));
+    assert.deepEqual(queued.draft!.queues, { [memberId!]: [preference] });
+    const remove = { action: 'remove', seasonId, memberId };
+    await denied(await post(remove, admin), 409);
+    await denied(await post({ ...remove, draftStarted: false }, admin), 409);
+    assert.deepEqual((await lee.view()).draft!.queues, queued.draft!.queues);
+    await body(await post({ ...remove, draftStarted: true }, admin));
+    await restart();
+    await denied(await lee.read(), 403);
+    await denied(await lee.send('pick', pick), 403);
+    await denied(await lee.send('new', queue(2, [])), 403);
+    await denied(await post({ action: 'invite', seasonId }, admin), 409);
+    await denied(await enroll(token, 'New player'), 410);
+    const recovered = await post({ action: 'recover', code });
+    await denied(await room(seasonId, session(recovered)).read(), 403);
+    assert.deepEqual((await kim.view()).draft!.picks, draft!.picks);
+    // Kim picks twice in the snake order. Lee's frozen seat then uses rank on expiry.
+    await host.submit('first', { type: 'auto', revision: 2 });
+    await host.submit('second', { type: 'auto', revision: 3 });
+    advance(30_000);
+    const replacement = (await kim.view()).draft!.picks[3];
+    assert.equal(replacement.memberId, memberId);
+    assert.equal(replacement.assetId, game.assets[3].id);
+    advance(30_000);
+    const done = (await kim.view()).draft!;
+    assert.equal(done.status, 'complete');
+    assert.equal(new Set(done.picks.map(p => p.assetId)).size, 64);
+    assert.deepEqual(done.picks[0], draft!.picks[0]);
+  });
+
+  test(engine + ' a 12-manager season drafts independently of the playoff room and starts fresh next year', options, async t => {
+    const { admin, football, request, view, create, invite, post, enroll, restart, room, advance } = await fixture(t, { postgres });
     const { id: groupId, manager, query } = await football();
     const snapshot = async () => (await body<LeagueEnvelope>(await request('/api/league' + query, manager))).state;
     const original = await snapshot();
@@ -177,8 +411,19 @@ for (const postgres of [false, true]) {
     await body(await enroll(token, 'Lee', manager));
     for (let i = 2; i <= 12; ++i) await body(await enroll(token, 'Guest ' + i));
     await denied(await enroll(token, 'Another manager'), 409);
+    const run = { ...begin, seconds: 0, deadline: start + 60_000 };
+    const host = room(seasonId, admin);
+    await host.submit('start', run);
     const nextId = await create({ ...setup, year: setup.year + 1 });
+    advance(60_000);
     await restart();
+    const result = await host.submit('start', run);
+    assert.equal(result.duplicate, true);
+    assert.equal(result.draft!.status, 'complete');
+    const { members, picks } = result.draft!;
+    assert.equal(members.length, 12);
+    for (const member of members) assert.equal(picks.filter(p => p.memberId === member.id).length, 3);
+    assert.equal((await room(nextId, admin).view()).draft, null);
     const all = games(await view(admin));
     assert.equal(all.find(game => game.id === seasonId)?.count, 12);
     assert.equal(all.find(game => game.id === nextId)?.count, 0);
@@ -287,6 +532,40 @@ for (const postgres of [false, true]) {
     visible(await view(session(restored)), 'signed-out');
   });
 }
+
+test('a draft rejects malformed commands and stale tabs before applying a pick', async t => {
+  const { admin, create, invite, room, guest, advance, request, post } = await fixture(t);
+  const seasonId = await create({ ...season, groupName: 'Friends', capacity: 2 });
+  const { token } = await invite(seasonId);
+  const { cookie } = await guest(token, 'Lee', seasonId);
+  advance(1);
+  const kim = await guest(token, 'Kim', seasonId);
+  const host = room(seasonId, admin);
+  const target = { action: 'draft', seasonId };
+  const kickoff = { ...target, commandId: 'start', command: begin };
+  for (const bad of [
+    { ...target, command: begin }, { ...target, commandId: 'start' },
+    { ...kickoff, commandId: ' ' }, { ...kickoff, commandId: 'a'.repeat(81) },
+    { ...kickoff, memberId: randomUUID() }, { ...kickoff, now: start },
+    ...[null, [], {}, { type: 'other' }, { ...begin, members: [] }, { ...begin, seconds: '30' },
+      { type: 'pause', revision: 1.5 }, { type: 'pick', revision: 1, assetId: [] },
+      { type: 'queue', revision: 1, assetIds: [] }, { ...queue(1, []), expectedQueue: [null] },
+      { ...queue(1, []), assetIds: [false] }].map(command => ({ ...kickoff, command })),
+  ]) await denied(await post(bad, admin), 400);
+  assert.equal((await host.view()).draft, null);
+  const game = (await host.submit('start', begin)).draft!;
+  const tag = (await request(platform, kim.cookie)).headers.get('x-howieszn-viewer');
+  assert.ok(tag);
+  const pick = { type: 'pick', revision: 1, assetId: game.assets[0].id } as const;
+  await denied(await request(platform, cookie, { ...target, commandId: 'stale', command: pick }, undefined, tag), 409);
+  assert.deepEqual((await host.view()).draft!.picks, []);
+  const lee = room(seasonId, cookie);
+  const attempts = await Promise.all([lee.send('phone', pick), lee.send('laptop', { ...pick, assetId: game.assets[1].id })]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+  const accepted = await body<DraftView>(attempts.find(r => r.ok)!);
+  assert.equal(accepted.draft!.picks.length, 1);
+  assert.deepEqual((await host.view()).draft!.picks, accepted.draft!.picks);
+});
 
 test('reassigning a revoked football seat gives no access to its former owner’s other games', async t => {
   const { admin, football, create, invite, enroll, view, request } = await fixture(t);

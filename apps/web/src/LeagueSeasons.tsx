@@ -65,7 +65,7 @@ export function CreateSeason({ groups, filter, close, refresh }: Changes & { gro
             </select>
             : <input required type="number" min={2} max={32} value={capacity} disabled={disabled} onChange={e => setCapacity(e.target.value)} />}</label>
         </div>
-        <p className="small">You can invite members now. Gameplay isn’t available yet. Members join each season separately.</p>
+        <p className="small">Members join each season separately. Once all spots are filled, you can run a draft with fictional examples.</p>
         <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
       </div>
       <div className="modal-actions">
@@ -90,6 +90,7 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
   const expires = season.inviteExpiresAt;
   const active = !!expires && expires > Date.now();
   const full = season.count >= season.capacity;
+  const started = season.phase !== 'lobby';
 
   function update(change: Confirm) {
     setNotice('');
@@ -101,7 +102,7 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
         setInvite({ url: url.href, expiresAt: response.expiresAt });
         setNotice('Link ready. Copy it now. You won’t see it again after closing.');
       } else {
-        await platform({ action: change.action, seasonId: season.id, ...(change.action === 'remove' && { memberId: change.memberId }) });
+        await platform({ action: change.action, seasonId: season.id, ...(change.action === 'remove' && { memberId: change.memberId, draftStarted: started }) });
         setInvite(undefined);
         setNotice(change.action === 'remove' ? change.name + ' removed from this season. Invitations are off.' : 'Invitation link disabled.');
       }
@@ -124,11 +125,14 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
       {confirm ? <div className="ld-stack">
         <h3>{confirm.action === 'remove' ? 'Remove ' + confirm.name + '?' : confirm.action === 'invite' ? 'Replace invitation link?' : 'Disable invitation link?'}</h3>
         <p>{confirm.action === 'remove'
-          ? 'They’ll lose access to this season only. The current link will stop working for everyone.'
+          ? started ? 'They’ll lose access and their private queue. Their picks stay. Use Autopick for their remaining turns. You can’t refill this spot.'
+            : 'They’ll lose access to this season only. The current link will stop working for everyone.'
           : 'Anyone with the current link will no longer be able to use it. Members who joined keep their spots.'}</p>
       </div> : <>
-        <p className="small">{commissioner ? 'Manage access to this season only.' : 'You’ve joined this season.'} Gameplay isn’t available yet.</p>
-        {commissioner && <section className="ld-invites ld-stack">
+        <p className="small">{started ? 'Rehearsal in this season only. The draft order is locked.'
+          : 'Rehearse a draft with fictional ' + (season.mode === 'bracket' ? 'tournament teams.' : 'football players.')}</p>
+        {started && notice && <p role="status">{notice}</p>}
+        {commissioner && !started && <section className="ld-invites ld-stack">
           <h3><Link2 size={18} aria-hidden /> Invitation link</h3>
           {active ? <>
             <p>Anyone with the link can join until {new Date(expires).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} or until the season fills up.</p>
@@ -160,6 +164,9 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
     </div>
     <div className="modal-actions">
       <Button disabled={busy} onClick={dismiss}>{confirm ? 'Cancel' : 'Done'}</Button>
+      {!confirm && <Button disabled={disabled} variant="primary" onClick={() => location.assign('/leagues.html?draft=' + encodeURIComponent(season.id))}>
+        {started ? 'View draft' : commissioner ? 'Draft setup' : 'Draft room'}
+      </Button>}
       {confirm && <Button variant={confirm.action === 'invite' ? 'primary' : 'danger'} disabled={disabled} onClick={() => update(confirm)}>
         {confirm.action === 'remove' ? 'Remove member' : confirm.action === 'invite' ? 'Replace link' : 'Disable link'}
       </Button>}

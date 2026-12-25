@@ -35,3 +35,17 @@ export const platformSchema = [
   `CREATE UNIQUE INDEX IF NOT EXISTS platform_active_account ON platform_memberships(account_id,season_id) WHERE removed_at IS NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS platform_active_name ON platform_memberships(season_id,name_key) WHERE removed_at IS NULL`,
 ];
+
+// Distinct from the NFL snapshots and command history. A retry is meaningful
+// only for the signed-in participant within the named season.
+export const seasonDraftSchema = [
+  `CREATE TABLE IF NOT EXISTS season_drafts (
+    season_id TEXT PRIMARY KEY REFERENCES platform_seasons(id),
+    state_json TEXT NOT NULL, status TEXT NOT NULL, turn_id TEXT, next_event_at BIGINT
+  )`,
+  `CREATE TABLE IF NOT EXISTS season_draft_receipts (
+    season_id TEXT NOT NULL REFERENCES season_drafts(season_id),
+    actor_id TEXT NOT NULL, command_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
+    PRIMARY KEY (season_id,actor_id,command_id)
+  )`,
+];

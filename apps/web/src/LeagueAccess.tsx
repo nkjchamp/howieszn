@@ -50,7 +50,7 @@ function Invitation({ token, directory, submit, disabled }: {
       : <form className="ld-stack" onSubmit={event => { event.preventDefault(); submit(name.trim()); }}>
         <label>Display name<input className="hz-input" maxLength={32} autoComplete="nickname" value={name} required
           onChange={e => setName(e.target.value)} placeholder="Your name" disabled={disabled} /></label>
-        <p className="small">Join this season only. Other members can see your name. Gameplay isn’t available yet.</p>
+        <p className="small">Join this season only. Other members can see your name. The draft uses fictional examples.</p>
         <Button type="submit" variant="primary" disabled={disabled || !name.trim()}>Join season <ArrowRight size={17} /></Button>
       </form>}
   </>;

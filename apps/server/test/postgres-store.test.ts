@@ -333,7 +333,7 @@ test('PostgreSQL: concurrent boot seeds once and existing settings are not overw
     assert.equal((await stores[0].load()).rules.correctionWindowHours, 24);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8]);
   } finally { await f.cleanup(); }
 });
 
@@ -352,7 +352,7 @@ test('PostgreSQL: simultaneous first boot initializes an empty namespace without
     assert.equal(first.revision, 0);
     assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
     const migrations = await f.admin.query<{ version: number }>(`SELECT version FROM ${f.quoted}.schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(migrations.rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8]);
   } finally { await f.cleanup(); }
 });
 
@@ -368,7 +368,7 @@ test('PostgreSQL: fixture migration adds only missing correction defaults and re
     const duplicate = await migrated.command({ commandId: 'before-migration', expectedRevision: 0, command: { type: 'league.rename', name: 'Preserve legacy history' } });
     assert.equal(duplicate.envelope.duplicate, true);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
-    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (8, $1)`, [NOW]);
+    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (9, $1)`, [NOW]);
     await assert.rejects(f.open(), /newer than this application/);
     assert.deepEqual(await migrated.load(), before);
   } finally { await f.cleanup(); }

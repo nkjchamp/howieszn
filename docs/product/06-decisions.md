@@ -58,6 +58,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C50 | Welcome invitees after a first successful claim with three skippable slides using the saved league rules. | Keep signup short, distinguish shared and team benches, and leave readiness to the manager. Suppress the automatic guide when the draft begins. Keep replay under the manager’s initial. |
 | C51 | Offer a separate [Week 16 live rehearsal](16-nfl-leagues.md#week-16-live-rehearsal) with the projected playoff pool and league scoring. | Managers play eight matchups in one week. Total starting points rank managers. Ties stand and complete NFL results update automatically. The postseason bracket stays independent. |
 | C52 | Share accounts and persistent leagues across games. Give managers access to each [season they join](18-league-membership.md). | A returning football manager and a guest can enter the same tournament. The manager keeps access to the original football season. The guest sees only the seasons they join. |
+| C53 | Share [draft infrastructure](19-season-draft.md) across games and keep eligibility and competition rules with each game. | A manager can draft in two seasons without mixing up deadlines, queues or picks. Rehearsal settings and sample pools remain provisional. |
 
 ## Private NFL pilot · December 15, 2026
 
