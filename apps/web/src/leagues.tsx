@@ -18,7 +18,7 @@ import { SeasonDraftLive } from './SeasonDraftLive';
 
 const phaseLabels: Record<string, string> = {
   setup: 'Setting up', draft: 'Drafting', active: 'In play', archived: 'Season complete', lobby: 'Lobby',
-  running: 'Drafting', paused: 'Paused', complete: 'Drafted', closed: 'Closed',
+  running: 'Drafting', paused: 'Paused', complete: 'Matchups', closed: 'Closed',
 };
 const icons = { playoffs: Trophy, bracket: GitFork, 'season-long': CalendarDays };
 

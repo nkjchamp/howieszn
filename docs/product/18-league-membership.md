@@ -1,6 +1,6 @@
 # My leagues
 
-**Web · In review** · A commissioner can add Fantasy Bracket or Season Long to an existing group or create a standalone league. A returning manager can join with their football sign-in. A guest can join just the new season. Both games now support [draft rehearsals](19-season-draft.md). Live gameplay, results and history imports are still pending. The hosted football pilot is unchanged.
+**Web · In review** · A commissioner can add Fantasy Bracket or Season Long to an existing group or create a standalone league. A returning manager can join with their football sign-in. A guest can join just the new season. Both games support [draft rehearsals](19-season-draft.md) and [sample results](20-season-results.md). Live game feeds and history imports are still pending. The hosted football pilot is unchanged.
 
 [Commissioner on desktop](../validation/league-memberships/directory.png) · [Returning manager](../validation/league-memberships/manager.png) · [Guest invitation](../validation/league-memberships/invitation.png) · [Guest after joining](../validation/league-memberships/guest.png)
 

@@ -33,7 +33,7 @@ const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
-<title>Howie SZN · Draft rehearsal</title>
+<title>Howie SZN · Game rehearsal</title>
 <style>${css}</style></head>
 <body><div id="root"></div>
 <template id="licenses">${notices.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</template>

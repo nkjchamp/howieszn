@@ -60,6 +60,10 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C52 | Share accounts and persistent leagues across games. Give managers access to each [season they join](18-league-membership.md). | A returning football manager and a guest can enter the same tournament. The manager keeps access to the original football season. The guest sees only the seasons they join. |
 | C53 | Share [draft infrastructure](19-season-draft.md) across games and keep eligibility and competition rules with each game. | A manager can draft in two seasons without mixing up deadlines, queues or picks. Rehearsal settings and sample pools remain provisional. |
 
+## Rehearsal implementation · December 26, 2026
+
+For [sample results](20-season-results.md), derive ownership and standings from the completed draft and recorded finals. Recording a final twice must leave ownership unchanged. The first final fixes the scoring mode for that rehearsal. The fictional lines, points, schedules and ranking rules are test settings. Real providers, corrections, keeper rules and historical imports remain open.
+
 ## Private NFL pilot · December 15, 2026
 
 The head of product requested playable private leagues with link invitations, real projected playoff rosters, live drafts, scoring and statistics. The [pilot play guide](16-nfl-leagues.md) records the decisions in effect for NFL leagues. The earlier fixture decisions below continue to describe the demo.

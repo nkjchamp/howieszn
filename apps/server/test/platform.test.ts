@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Pool } from 'pg';
 import { WebSocket } from 'ws';
-import type { SeasonDraft, SeasonDraftCommand } from '@howieszn/domain';
+import { sampleBoard, type SampleResult, type SampleRules, type SeasonDraft, type SeasonDraftCommand } from '@howieszn/domain';
 import { fallbackField } from '../src/nfl-field.ts';
 import { PostgresLeagueStore } from '../src/postgres-store.ts';
+import type { SampleScoreCommand } from '../src/season-draft.ts';
 import { createServer, type ServerApplication } from '../src/server.ts';
 import { LeagueStore, type LeagueEnvelope } from '../src/store.ts';
 
@@ -23,7 +24,11 @@ const begin = { type: 'start', style: 'snake', seconds: 30, deadline: null, auto
 function queue(revision: number, assetIds: string[], expectedQueue: string[] = []): SeasonDraftCommand {
   return { type: 'queue', revision, assetIds, expectedQueue };
 }
-type DraftView = { draft: SeasonDraft | null; memberId: string | null; now: number; duplicate?: boolean };
+type RoomCommand = SeasonDraftCommand | SampleScoreCommand;
+type DraftView = {
+  draft: SeasonDraft | null; memberId: string | null; now: number; duplicate?: boolean;
+  results?: SampleResult[]; rules?: SampleRules;
+};
 type Link = { token: string; expiresAt: number };
 type Game = {
   yourPick?: boolean;
@@ -125,12 +130,12 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
   function room(seasonId: string, cookie: string) {
     const target = { action: 'draft', seasonId };
     const read = () => post(target, cookie);
-    const send = (commandId: string, command: SeasonDraftCommand) =>
+    const send = (commandId: string, command: RoomCommand) =>
       post({ ...target, commandId, command }, cookie);
     return {
       read, send,
       view: async () => body<DraftView>(await read()),
-      submit: async (id: string, command: SeasonDraftCommand) => body<DraftView>(await send(id, command)),
+      submit: async (id: string, command: RoomCommand) => body<DraftView>(await send(id, command)),
     };
   }
   const view = async (cookie = '', joining = false) =>
@@ -396,6 +401,100 @@ for (const postgres of [false, true]) {
     assert.equal(done.status, 'complete');
     assert.equal(new Set(done.picks.map(p => p.assetId)).size, 64);
     assert.deepEqual(done.picks[0], draft!.picks[0]);
+  });
+
+  test(engine + ' bracket finals retain one transfer across concurrent submissions, replay and removal', options, async t => {
+    const { admin, create, invite, guest, room, post, advance, restart } = await fixture(t, { postgres });
+    const seasonId = await create({ ...tournament, groupName: 'Friends' });
+    const { token } = await invite(seasonId);
+    const host = room(seasonId, admin);
+    const lee = room(seasonId, (await guest(token, 'Lee', seasonId)).cookie);
+    for (const name of ['Kim', 'Sam', 'Jo']) {
+      advance(1);
+      await guest(token, name, seasonId);
+    }
+    const score = { gameId: 'bracket-1-1', homeScore: 80, awayScore: 77 };
+    const opened = await host.submit('start', { ...begin, deadline: start + 5_000 });
+    assert.equal(opened.results, undefined);
+    const early = { type: 'result', rules: 'spread', revision: opened.draft!.revision, ...score } as const;
+    await denied(await host.send('early', early), 409);
+    await lee.submit('queue', queue(early.revision, [opened.draft!.assets[0].id]));
+    advance(5_000);
+    const draft = (await host.view()).draft!;
+    const command = { ...early, revision: draft.revision };
+    await denied(await lee.send('score', command), 403);
+    for (const homeScore of [-1, 0.5, 1000, '80', null]) {
+      await denied(await post({ action: 'draft', seasonId, commandId: 'invalid', command: { ...command, homeScore } }, admin), 400);
+    }
+    const replies = await Promise.all([host.submit('score', command), host.submit('resend', command)]);
+    assert.deepEqual(replies.map(reply => reply.duplicate).sort(), [false, true]);
+    for (const reply of replies) {
+      assert.deepEqual(reply.results, [score]);
+      assert.equal(reply.draft!.revision, draft.revision + 1);
+      assert.deepEqual(reply.draft!.queues, {});
+      assert.equal(reply.draft!.picks[0].source, 'auto');
+    }
+    await restart();
+    const replay = await host.submit('score', command);
+    assert.equal(replay.duplicate, true);
+    assert.deepEqual(replay.results, [score]);
+    const revision = replay.draft!.revision;
+    await denied(await host.send('alter', { ...command, revision, awayScore: 70 }), 409);
+    await denied(await host.send('stale', { ...command, gameId: 'bracket-1-2' }), 409);
+    await denied(await host.send('switch', { ...command, revision, gameId: 'bracket-1-2', rules: 'outright' }), 409);
+    const viewer = await lee.view();
+    assert.equal(viewer.rules, 'spread');
+    assert.deepEqual(viewer.results, [score]);
+    assert.equal('scorebook' in viewer.draft!, false);
+    assert.equal(viewer.draft!.picks[0].source, 'queue');
+    assert.deepEqual(Object.keys(viewer.draft!.queues), [viewer.memberId]);
+    const first = sampleBoard(viewer.draft!, viewer.results, viewer.rules).games.find(g => g.id === score.gameId)!;
+    assert.equal(first.home.memberId, viewer.memberId);
+    assert.equal(first.reason, 'transfer');
+    assert.equal(first.ownerId, first.away!.memberId);
+    await body(await post({ action: 'remove', seasonId, memberId: viewer.memberId, draftStarted: true }, admin));
+    await denied(await lee.read(), 403);
+    await denied(await lee.send('score', command), 403);
+    assert.deepEqual((await host.view()).results, [score]);
+  });
+
+  test(engine + ' the same Week 1 and command ID settle independently in successive seasons', options, async t => {
+    const { admin, create, invite, football, enroll, guest, room, advance, restart, request } = await fixture(t, { postgres });
+    const { id: groupId, manager, query } = await football();
+    const snapshot = async () => (await body<LeagueEnvelope>(await request('/api/league' + query, manager))).state;
+    const original = await snapshot();
+    const setup = async (year: number) => {
+      const id = await create({ ...season, year, capacity: 2, groupId });
+      const { token } = await invite(id);
+      await body(await enroll(token, 'Lee', manager));
+      advance(1);
+      const { cookie } = await guest(token, 'Kim', id);
+      const host = room(id, admin);
+      await host.submit('start', { ...begin, deadline: start + 5_000 });
+      return { host, manager: room(id, manager), cookie, id };
+    };
+    const first = await setup(2027);
+    const second = await setup(2028);
+    advance(5_000);
+    const before = await first.manager.view();
+    const final = { gameId: 'week-1-1', homeScore: 104, awayScore: 90 };
+    const command = { type: 'result', rules: 'outright', revision: before.draft!.revision, ...final } as const;
+    await denied(await first.manager.send('final', command), 403);
+    await denied(await first.host.send('spread', { ...command, rules: 'spread' }), 400);
+    await first.host.submit('final', command);
+    await denied(await room(second.id, first.cookie).read(), 403);
+    const next = await second.manager.view();
+    assert.deepEqual(next.results, []);
+    await second.host.submit('final', { ...command, revision: next.draft!.revision, awayScore: 104 });
+    await restart();
+    const result = await first.manager.view();
+    assert.deepEqual(result.results, [final]);
+    assert.equal(result.rules, 'outright');
+    assert.deepEqual(result.draft!.picks, before.draft!.picks);
+    const standings = sampleBoard(result.draft!, result.results, result.rules).standings;
+    assert.equal(standings.reduce((wins, row) => wins + row.wins, 0), 1);
+    assert.deepEqual((await second.manager.view()).results, [{ ...final, awayScore: 104 }]);
+    assert.deepEqual(await snapshot(), original);
   });
 
   test(engine + ' a 12-manager season drafts independently of the playoff room and starts fresh next year', options, async t => {

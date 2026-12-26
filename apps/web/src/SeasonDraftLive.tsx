@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SeasonDraft, SeasonDraftCommand, SeasonDrafter } from '@howieszn/domain';
+import type { SampleResult, SampleRules, SeasonDraft, SeasonDraftCommand, SeasonDrafter } from '@howieszn/domain';
 import { Button } from './controls';
 import { message, platform, Rejected, type Season } from './leagueDirectory';
 import { SeasonDraftRoom } from './SeasonDraftRoom';
 
-type Room = { draft: SeasonDraft | null; memberId: string | null; now: number; members?: SeasonDrafter[] };
-type Submission = { command: SeasonDraftCommand; commandId: string };
+type Room = { draft: SeasonDraft | null; memberId: string | null; now: number; members?: SeasonDrafter[];
+  rules?: SampleRules; results?: SampleResult[] };
+type Submission = { command: SeasonDraftCommand | (SampleResult & { type: 'result'; rules: SampleRules; revision: number }); commandId: string };
 
 export function SeasonDraftLive({ groupName, season }: { groupName: string; season: Season }) {
   const [room, setRoom] = useState<Room>();
@@ -100,6 +101,10 @@ export function SeasonDraftLive({ groupName, season }: { groupName: string; seas
     {disconnected && <p className="inline-error" role="alert">Reconnecting… Showing the last saved board. <a href="/leagues.html">Back to league</a></p>}
     <SeasonDraftRoom key={room.memberId ?? 'commissioner'} groupName={groupName}
       season={{ ...season, members: room.members ?? season.members }} draft={room.draft} memberId={room.memberId}
+      rules={room.rules} results={room.results}
+      onRecord={room.memberId === null && room.draft?.status === 'complete' ? (result, rules) => {
+        void sync({ command: { ...result, rules, type: 'result', revision: room.draft!.revision }, commandId: crypto.randomUUID() });
+      } : undefined}
       now={time} error={failure} busy={saving || disconnected}
       onCommand={command => void sync({ command, commandId: crypto.randomUUID() })} onExit={exit} />
   </>;

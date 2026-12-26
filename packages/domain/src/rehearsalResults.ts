@@ -1,0 +1,177 @@
+import { seasonDraftMemberAt, type SeasonDraft } from './seasonDraft.ts';
+
+export type SampleResult = { gameId: string; homeScore: number; awayScore: number };
+export type SampleRules = 'spread' | 'outright';
+export type SampleSide = { id: string; name: string; memberId: string; detail: string };
+export type SampleGame = {
+  id: string; round: number; home: SampleSide; away: SampleSide | null;
+  line: number | null; result: SampleResult | null; winnerId: string | null; ownerId: string | null;
+  reason: 'pending' | 'bye' | 'tie' | 'outright' | 'cover' | 'transfer' | 'push' | 'same-owner' | 'points';
+};
+export type SampleBoard = {
+  games: SampleGame[];
+  champion: SampleSide | null;
+  standings: { memberId: string; wins: number; losses: number; ties: number; points: number }[];
+};
+
+export class SampleResultError extends Error {
+  name = 'SampleResultError';
+}
+
+function check(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new SampleResultError(message);
+}
+
+// The saved draw is the source of ownership. Seat names, positions in the
+// current lobby and later membership changes cannot reassign an opening pick.
+function openingOwners(draft: SeasonDraft) {
+  const bracket = draft.mode === 'bracket';
+  const count = draft.members.length;
+  check(draft.status === 'complete', 'Finish the rehearsal draft before entering scores.');
+  check((bracket ? [2, 4, 8, 16, 32, 64].includes(count)
+    : draft.mode === 'season-long' && count >= 2 && count <= 32)
+    && (draft.style === 'snake' || draft.style === 'linear')
+    && draft.rounds === (bracket ? 64 / count : 3)
+    && draft.picks.length === count * draft.rounds, 'Check the saved draft size and format.');
+  check(draft.members.every(m => m.id && m.name.trim()) && new Set(draft.members.map(m => m.id)).size === count,
+    'Check the saved managers.');
+  const pool = new Set(draft.assets.map(a => a.id));
+  check(pool.size === draft.assets.length && (!bracket || pool.size === 64), 'Check the saved draft pool.');
+  const owners = new Map<string, string>();
+  for (const [index, pick] of draft.picks.entries()) {
+    check(seasonDraftMemberAt(draft, index) === pick.memberId && pool.has(pick.assetId) && !owners.has(pick.assetId),
+      'A draft pick is missing, duplicated or assigned to the wrong seat.');
+    owners.set(pick.assetId, pick.memberId);
+  }
+  return owners;
+}
+
+function checkResult(result: SampleResult) {
+  const score = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999;
+  check(result && typeof result.gameId === 'string' && result.gameId.length > 0
+    && score(result.homeScore) && score(result.awayScore), 'Choose a matchup and two whole scores from 0 to 999.');
+}
+
+function resultIndex(results: readonly SampleResult[]) {
+  const index = new Map<string, SampleResult>();
+  for (const result of results) {
+    checkResult(result);
+    const { gameId, homeScore, awayScore } = result;
+    const old = index.get(gameId);
+    check(!old || old.homeScore === homeScore && old.awayScore === awayScore,
+      'This matchup already has a different final score.');
+    index.set(gameId, { gameId, homeScore, awayScore });
+  }
+  return index;
+}
+
+function matchup(id: string, round: number, home: SampleSide, away: SampleSide | null,
+  line: number | null, scores: Map<string, SampleResult>): SampleGame {
+  const result = scores.get(id) ?? null;
+  if (result) {
+    check(away, 'A bye cannot have a score.');
+    scores.delete(id);
+  }
+  return { id, round, home, away, line, result, winnerId: null, ownerId: null, reason: away ? 'pending' : 'bye' };
+}
+
+function bracket(draft: SeasonDraft, owners: Map<string, string>, scores: Map<string, SampleResult>,
+  rules: SampleRules): SampleBoard {
+  const slots = new Map(draft.assets.map(a => [a.id, a]));
+  const seeds = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
+  // Slot IDs alternate between the four regions within each seed. Play-in
+  // placeholders keep the same slot and owner when their entrant is determined.
+  let sides: (SampleSide | null)[] = Array.from({ length: 64 }, (_, i) => {
+    const id = 'slot-' + ((seeds[i % 16] - 1) * 4 + Math.floor(i / 16) + 1);
+    const slot = slots.get(id);
+    check(slot, 'A seeded tournament slot is missing.');
+    return { id, name: slot.name, detail: slot.detail, memberId: owners.get(id)! };
+  });
+  const games: SampleGame[] = [];
+  const line = rules === 'spread' ? -6 : null;
+  for (let round = 1; sides.length > 1; round++) {
+    // Keep each unresolved position empty. Finishing games out of order
+    // must never move a team into a different path through the bracket.
+    const next: (SampleSide | null)[] = Array(sides.length / 2).fill(null);
+    for (let i = 0; i < sides.length; i += 2) {
+      const home = sides[i], away = sides[i + 1];
+      if (!home || !away) continue;
+      const game = matchup('bracket-' + round + '-' + (i / 2 + 1), round, home, away, line, scores);
+      games.push(game);
+      if (!game.result) continue;
+      const margin = game.result.homeScore - game.result.awayScore;
+      check(margin !== 0, 'A tournament final needs a winning team.');
+      const winner = margin > 0 ? home : away;
+      // The actual winner always advances. The spread only changes control.
+      const adjusted = margin + (line ?? 0);
+      const owner = line === null || adjusted === 0 ? winner : adjusted > 0 ? home : away;
+      game.winnerId = winner.id;
+      game.ownerId = owner.memberId;
+      game.reason = home.memberId === away.memberId ? 'same-owner' : line === null ? 'outright'
+        : adjusted === 0 ? 'push' : owner === winner ? 'cover' : 'transfer';
+      next[i / 2] = { ...winner, memberId: owner.memberId };
+    }
+    sides = next;
+  }
+  return { games, champion: sides[0], standings: [] };
+}
+
+function football(draft: SeasonDraft, scores: Map<string, SampleResult>): SampleBoard {
+  const teams = draft.members.map(m => ({ ...m, memberId: m.id, detail: draft.rounds + ' players' }));
+  const table = new Map(teams.map(t => [t.id, { memberId: t.id, wins: 0, losses: 0, ties: 0, points: 0 }]));
+  const games: SampleGame[] = [];
+  // Circle schedule. Fix the last team (a vacant position for odd leagues)
+  // and rotate the rest. Reverse venues on the next pass through the draw.
+  const cycle = teams.length % 2 ? teams.length : teams.length - 1;
+  for (let week = 0; week < 14; week++) {
+    const pivot = week % cycle;
+    for (let i = 0; i <= Math.floor(cycle / 2); i++) {
+      const left = teams[(pivot + i) % cycle];
+      const right = i ? teams[(pivot - i + cycle) % cycle] : teams[cycle] ?? null;
+      const swap = right && ((i || pivot) + Math.floor(week / cycle)) % 2;
+      const home = swap ? right : left, away = swap ? left : right;
+      const game = matchup('week-' + (week + 1) + '-' + (i + 1), week + 1, home, away, null, scores);
+      games.push(game);
+      if (!away || !game.result) continue;
+      const h = table.get(home.id)!, a = table.get(away.id)!;
+      const { homeScore, awayScore } = game.result;
+      h.points += homeScore;
+      a.points += awayScore;
+      if (homeScore === awayScore) {
+        game.reason = 'tie';
+        h.ties++;
+        a.ties++;
+      } else {
+        const [winner, loser] = homeScore > awayScore ? [h, a] : [a, h];
+        winner.wins++;
+        loser.losses++;
+        game.reason = 'points';
+        game.winnerId = game.ownerId = winner.memberId;
+      }
+    }
+  }
+  // Ties count half. A bye is neither a game played nor a win.
+  const rate = (row: SampleBoard['standings'][number]) =>
+    (row.wins + row.ties / 2) / Math.max(1, row.wins + row.losses + row.ties);
+  const standings = [...table.values()].sort((a, b) => rate(b) - rate(a) || b.points - a.points);
+  return { games, champion: null, standings };
+}
+
+/** Replay from the locked draft and score ledger. No separate transfer writes. */
+export function sampleBoard(draft: SeasonDraft, results: readonly SampleResult[], rules: SampleRules): SampleBoard {
+  check(rules === 'spread' || rules === 'outright', 'Choose a supported scoring rule.');
+  const owners = openingOwners(draft);
+  const scores = resultIndex(results);
+  const board = draft.mode === 'bracket' ? bracket(draft, owners, scores, rules) : football(draft, scores);
+  check(!scores.size, 'This matchup is unavailable. Finish both preceding games first.');
+  return board;
+}
+
+export function recordSampleResult(draft: SeasonDraft, results: readonly SampleResult[], rules: SampleRules,
+  result: SampleResult): SampleResult[] {
+  checkResult(result);
+  const { gameId, homeScore, awayScore } = result;
+  const updated = [...results, { gameId, homeScore, awayScore }];
+  sampleBoard(draft, updated, rules);
+  return results.some(r => r.gameId === gameId) ? [...results] : updated;
+}

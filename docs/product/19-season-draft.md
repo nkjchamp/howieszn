@@ -8,9 +8,9 @@
 
 Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html` in a browser. It contains the draft room, rules, fonts and sample data. It makes no network requests. Reloading resets both boards.
 
-1. As **Lee**, pick a team in Spring Invitational. Confirm the league, game, year and team. Other managers pick automatically while you are in the room.
-2. Go **Back to league** and draft a player in Fall football. Return to Spring Invitational and check **Picks** and **Rosters**.
-3. Switch **View as** to **Morgan** to see the bracket guest's directory. Select **Commissioner** to pause, resume, advance one pick or reset either sample and choose different clocks.
+1. Both seasons open with completed sample drafts so you can [try a matchup](20-season-results.md) immediately. To draft as **Lee**, select **New draft** for Spring Invitational. Confirm the league, game, year and team. Other managers pick automatically while you are in the room.
+2. Go **Back to league** and start a new draft in Fall football. Return to Spring Invitational and check **Picks** and **Rosters**. Use **Finish draft automatically** to fill the remaining spots. Open **Draft recap** to revisit the draft.
+3. Switch **View as** to **Morgan** to see the bracket guest's directory. Select **Commissioner → New draft** for setup and clock controls.
 
 Role switching, simulated opponents and the reset buttons belong to this file only. The multiplayer branch verifies account access on the server.
 
@@ -39,6 +39,6 @@ Refresh **My leagues** to see **Your pick**. Open the season and select **View d
 
 [Repo C53](06-decisions.md) covers shared infrastructure. Guide C33 and C34 describe draft options and unfinished drafts. The existing NFL rules under Repo C33 and C34 retain their meanings. The [turn calculation](../../packages/domain/src/draftLayout.ts) is shared with the playoff draft. The [rehearsal rules](../../packages/domain/src/seasonDraft.ts) use [mode-specific sample pools](../../packages/domain/src/seasonDraftPools.ts). Final eligibility, rosters, official cutoff times, score feeds, transfers and historical results remain with each mode. Offline commissioner entry of completed, real drafts is still pending.
 
-The [web client](../../apps/web/src/SeasonDraftLive.tsx) posts `action: "draft"` and `seasonId` to `/api/platform`. Writes add a command and unique command ID. The [server](../../apps/server/src/season-draft.ts) checks current membership before reading a receipt. The season, actor and command ID identify a retry. A different payload with that ID is rejected. Queue edits compare the previous private list as well as the public revision. Keep picks and their receipts in the same transaction. A future game integration should resolve ownership by season and member ID, never by display name.
+The [web client](../../apps/web/src/SeasonDraftLive.tsx) posts `action: "draft"` and `seasonId` to `/api/platform`. Writes add a command and unique command ID. The [server](../../apps/server/src/season-draft.ts) checks current membership before reading a receipt. The season, actor and command ID identify a retry. A different payload with that ID is rejected. Queue edits compare the previous private list as well as the public revision. Picks and their receipts share a transaction. [Sample results](20-season-results.md) resolve ownership by season and member ID.
 
 Before rollout follow the [database upgrade checklist](18-league-membership.md#validation-and-rollout). Synthetic SQLite and PostgreSQL databases from `3dbeac6` (v6) and `cd5267e` (v7) upgraded to v8. Existing football snapshots, event history, sessions, saved queues and receipts survived. A pre-existing v7 guest retained only the Season Long membership after restart. The old applications rejected the new schema.

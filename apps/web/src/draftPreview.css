@@ -1,0 +1,21 @@
+.demo-main { font-size: 1rem; }
+.demo-main .ld-banner p { font-size: 1rem; }
+.demo-season { display: flex; align-items: center; background: white; padding-right: 16px; }
+.demo-season + .demo-season { border-top: 1px solid var(--line); }
+.demo-season .ld-season { grid-template-columns: 42px 1fr minmax(146px, auto) 100px; }
+.demo-season .ld-season-name strong { font-size: 1.05rem; }
+.demo-season .ld-count, .demo-season .ld-season small, .demo-note { font-size: .875rem; }
+.demo-season .tag { font-size: .875rem; }
+.demo-season .button { flex-shrink: 0; }
+.demo-main .ld-controls select { font-size: 1rem; max-width: calc(100% - 76px); }
+.demo-finish { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
+.demo-note { margin:20px 0 0; }
+@media(max-width:740px) {
+  .demo-season { position:relative; padding:0; }
+  .demo-season .ld-season { grid-template-columns: 34px minmax(0,1fr); }
+  .demo-season .ld-count, .demo-season .ld-season .tag { grid-column: 2; }
+  .demo-season .button { position:absolute; right:9px; bottom:9px; font-size:.875rem; min-height:44px; }
+  .demo-season .ld-count { margin-bottom:6px; }
+  .demo-main .ld-banner p { font-size:.875rem; max-width:55%; }
+  .demo-main .ld-banner .ld-links { margin-top:16px; }
+}

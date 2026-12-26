@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  seasonDraftMemberAt, seasonDraftTurn, type DraftAsset, type SeasonDraft, type SeasonDraftCommand,
+  seasonDraftMemberAt, seasonDraftTurn, type DraftAsset, type SeasonDraft, type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
 import { ArrowDown, ArrowUp, Check, ChevronLeft, Clock3, ListPlus, LockKeyhole, Pause, Play, Search, X } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
+import { SampleGames } from './SampleGames';
 import './seasonDraft.css';
 
 type Props = {
@@ -15,6 +16,10 @@ type Props = {
   busy: boolean;
   error: string;
   onCommand: (cmd: SeasonDraftCommand) => void;
+  results?: SampleResult[];
+  rules?: SampleRules;
+  onRecord?: (result: SampleResult, rules: SampleRules) => void;
+  solo?: boolean;
   onExit: () => void;
 };
 
@@ -31,14 +36,30 @@ function deadlineLabel(time: number) {
 }
 
 export function SeasonDraftRoom(props: Props) {
-  const { season, draft, groupName, error } = props;
+  const { season, draft, groupName, error, onRecord, busy } = props;
+  const [history, setHistory] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const finished = draft?.status === 'complete';
+  function confirmChange() {
+    return !dirty || window.confirm('Discard the score you edited?');
+  }
   return <section className="sd-room">
     <div className="sd-header">
       <p className="eyebrow">{groupName} · {game(season)} {season.year}</p>
       <h1>{season.name} <span className="tag">Rehearsal</span></h1>
     </div>
     {error && <div className="inline-error" role="alert">{error}</div>}
-    {draft ? <Board {...props} draft={draft} /> : <Setup {...props} />}
+    {finished && <div className="sd-bar">
+      <Back {...props} onExit={() => { if (!props.solo || confirmChange()) props.onExit(); }} />
+      <Button disabled={busy} onClick={() => {
+        if (confirmChange()) { setDirty(false); setHistory(!history); }
+      }}>{history ? 'View matchups' : 'Draft recap'}</Button>
+    </div>}
+    {finished && !history
+      ? <SampleGames draft={draft} memberId={props.memberId} results={props.results ?? []}
+        rules={props.rules ?? (draft.mode === 'bracket' ? 'spread' : 'outright')} onDirty={setDirty}
+        busy={busy} canRecord={!!onRecord} onRecord={(result, rules) => onRecord?.(result, rules)} />
+      : draft ? <Board {...props} draft={draft} /> : <Setup {...props} />}
   </section>;
 }
 
@@ -172,7 +193,7 @@ function Board(props: Props & { draft: SeasonDraft }) {
     setReview(undefined);
   }
   return <>
-    <div className="sd-bar">
+    {status !== 'complete' && <div className="sd-bar">
       <Back {...props} />
       {admin && !over && <div className="sd-tools">
         <Button disabled={blocked} onClick={() => onCommand({ type: paused ? 'resume' : 'pause', revision })}>
@@ -181,7 +202,7 @@ function Board(props: Props & { draft: SeasonDraft }) {
         {!paused && turn && <Button disabled={blocked} onClick={() => setReview({ turn, revision, number: count+1 })}>Autopick</Button>}
       </div>}
       {!admin && !over && <small className="muted">{next > 0 ? 'Your next pick #' + (count+next+1) : yours ? 'Your final pick' : 'Your picks are in'}</small>}
-    </div>
+    </div>}
     <div className="sd-strip">
       <div className="sd-score">
         <div aria-live="polite" aria-atomic="true">

@@ -165,7 +165,7 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
     <div className="modal-actions">
       <Button disabled={busy} onClick={dismiss}>{confirm ? 'Cancel' : 'Done'}</Button>
       {!confirm && <Button disabled={disabled} variant="primary" onClick={() => location.assign('/leagues.html?draft=' + encodeURIComponent(season.id))}>
-        {started ? 'View draft' : commissioner ? 'Draft setup' : 'Draft room'}
+        {season.phase === 'complete' ? 'View matchups' : started ? 'View draft' : commissioner ? 'Draft setup' : 'Draft room'}
       </Button>}
       {confirm && <Button variant={confirm.action === 'invite' ? 'primary' : 'danger'} disabled={disabled} onClick={() => update(confirm)}>
         {confirm.action === 'remove' ? 'Remove member' : confirm.action === 'invite' ? 'Replace link' : 'Disable link'}
