@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { createFixtureLeague } from '@howieszn/domain';
+import { applySeasonCommand, createFixtureLeague } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { PostgresLeagueStore } from '../src/postgres-store.ts';
 import type { PostgresStoreOptions } from '../src/postgres-store.ts';
@@ -52,6 +52,32 @@ async function fixture(seed?: LeagueState) {
 }
 
 function isCode(code: string) { return (error: unknown) => error instanceof RequestError && error.code === code; }
+
+test('PostgreSQL: season writes compare revisions across processes and never alter the playoff snapshot', pgOptions, async () => {
+  const f = await fixture();
+  try {
+    const playoff = await f.store.load();
+    const second = await f.open();
+    const season = await f.store.loadSeason();
+    const contenders = [6, 14].map(teamCount => applySeasonCommand(season, {
+      type: 'start', name: `League of ${teamCount}`, teamName: 'Sunday Club', teamCount,
+    }));
+    const saved = await Promise.all([
+      f.store.saveSeason(season.revision, contenders[0]),
+      second.saveSeason(season.revision, contenders[1]),
+    ]);
+    assert.equal(saved.filter(Boolean).length, 1);
+    const winner = contenders[saved.indexOf(true)];
+    const drafted = applySeasonCommand(await second.loadSeason(), { type: 'autodraft' });
+    assert.equal(drafted.name, winner.name);
+    assert.equal(drafted.picks.length, winner.teams.length * 8);
+    assert.equal(await second.saveSeason(winner.revision, drafted), true);
+    const restored = await f.open();
+    assert.deepEqual(await restored.loadSeason(), drafted);
+    assert.deepEqual(await restored.load(), playoff);
+    assert.deepEqual(await f.counts(), { receipts: 0, events: 0 });
+  } finally { await f.cleanup(); }
+});
 
 test('PostgreSQL: concurrent independent stores commit only one command for a revision', pgOptions, async () => {
   const f = await fixture();

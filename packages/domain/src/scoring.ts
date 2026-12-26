@@ -1,4 +1,4 @@
-import type { Game, LeagueState, Player, Score, ScorePart, ScoringRule, StatKey, Team } from './types.ts';
+import type { Game, LeagueRules, LeagueState, Player, Position, Score, ScorePart, ScoringRule, StatFact, StatKey, Team } from './types.ts';
 export const STAT_DEFINITIONS: Record<StatKey, {label: string; rule: ScoringRule}> = {
   passingYards: {label:'Passing yards',rule:{enabled:true,value:25,mode:'yardsPerPoint'}},
   passingTouchdowns:{label:'Passing touchdowns',rule:{enabled:true,value:4,mode:'points'}},
@@ -51,25 +51,38 @@ export function scorePlayer(state:LeagueState,playerId:string,roundNumber=state.
     if(state.byeTeams?.[String(roundNumber)]?.includes(player.nflTeam))return {total:0,parts:[],provisional:false,issues:[]};
     return {total:0,parts:[],provisional:true,issues:['Awaiting game schedule; no explicit bye is recorded']};
   }
-  const fact=state.stats.find(s=>s.gameId===game.id&&s.playerId===playerId),issues:string[]=[];
-  if(!fact)issues.push('Awaiting player statistics or explicit inactive record');
+  const fact=state.stats.find(s=>s.gameId===game.id&&s.playerId===playerId);
+  const won = !fact || fact.winBonusEligible === null ? null : fact.winBonusEligible && game.winner === player.nflTeam;
+  return scorePerformance(state.rules, player.position, fact?.stats, game.status === 'final', won);
+}
+
+/** Apply scoring rules to a single performance. Availability and elimination belong to the competition. */
+export function scorePerformance(
+  rules: Pick<LeagueRules, 'scoring' | 'fractionalYardage'>,
+  position: Position,
+  stats: StatFact['stats'] | undefined,
+  final: boolean,
+  eligibleWin: boolean | null,
+): Score {
+  const issues: string[] = [];
+  if(!stats)issues.push('Awaiting player statistics or explicit inactive record');
   let sum:Fraction=[0n,1n];const parts:ScorePart[]=[];
   for(const key of Object.keys(STAT_DEFINITIONS) as StatKey[]){
-    const rule=state.rules.scoring.positions[player.position]?.[key]||state.rules.scoring.base[key];
+    const rule=rules.scoring.positions[position]?.[key]||rules.scoring.base[key];
     if(!rule.enabled)continue;
-    let raw=fact?.stats[key]||0;
+    let raw=stats?.[key]||0;
     if(key==='nflTeamWins'){
-      if(fact?.winBonusEligible===null||!fact)issues.push('NFL win-bonus eligibility is unresolved');
-      raw=game.status==='final'&&game.winner===player.nflTeam&&fact?.winBonusEligible===true?1:0;
+      if(eligibleWin===null)issues.push('NFL win-bonus eligibility is unresolved');
+      raw=final&&eligibleWin?1:0;
     }
     if(!raw)continue;
-    const points=contribution(raw,rule,state.rules.fractionalYardage);sum=add(sum,points);
+    const points=contribution(raw,rule,rules.fractionalYardage);sum=add(sum,points);
     parts.push({key,label:STAT_DEFINITIONS[key].label,raw,value:rule.value,points:round(points)});
   }
   const total=round(sum),displayed=round(parts.reduce((sum,p)=>add(sum,fraction(p.points)),[0n,1n] as Fraction));
   const adjustment=round(add(fraction(total),fraction(-displayed)));
   if(adjustment)parts.push({key:'roundingAdjustment',label:'Rounding adjustment',raw:0,value:0,points:adjustment});
-  return {total,parts,provisional:game.status!=='final'||issues.length>0,issues};
+  return {total,parts,provisional:!final||issues.length>0,issues};
 }
 export function scoreTeam(state:LeagueState,teamId:string,roundNumber=state.round):Score {
   const team=state.teams.find(t=>t.id===teamId);

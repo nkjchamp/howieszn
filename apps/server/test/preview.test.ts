@@ -101,7 +101,7 @@ test('only the minimal health probe is public; failures do not reveal league dat
     const health = await fetch(`${app.base}/healthz`);
     assert.equal(health.status, 200); assert.deepEqual(await health.json(), { ok: true });
     const head = await fetch(`${app.base}/healthz`, { method: 'HEAD' }); assert.equal(head.status, 200); assert.equal(await head.text(), '');
-    for (const path of ['/', '/index.html', '/assets/app-a1b2c3d4.js', '/api/health', '/api/league', '/api/events', '/missing', '/healthz/../api/league']) {
+    for (const path of ['/', '/index.html', '/assets/app-a1b2c3d4.js', '/api/health', '/api/league', '/api/season', '/api/events', '/missing', '/healthz/../api/league']) {
       const response = await fetch(app.base + path);
       assert.equal(response.status, 401, path); assert.match(response.headers.get('www-authenticate')!, /^Basic /);
       const body = await response.json() as Record<string, unknown>;
@@ -113,6 +113,9 @@ test('only the minimal health probe is public; failures do not reveal league dat
       assert.equal((await response.json() as Record<string, unknown>).state, undefined);
     }
     const before = app.store.load();
+    const seasonWrite = await fetch(app.base + '/api/season', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: 0, command: { type: 'reset' } }) });
+    assert.equal(seasonWrite.status, 401);
+    assert.equal(app.store.loadSeason().revision, 0);
     const write = await fetch(`${app.base}/api/commands`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId: 'unauthenticated', expectedRevision: before.revision, command: { type: 'league.rename', name: 'Unauthorized' } }) });
     assert.equal(write.status, 401); assert.equal((await write.json() as Record<string, unknown>).state, undefined);
     const malformed = await fetch(`${app.base}/api/commands`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{broken' });

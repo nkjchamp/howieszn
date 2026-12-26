@@ -1,6 +1,11 @@
+export * from './season.ts';
+export * from './history.ts';
+export { parseYahooRecap, createYahooRecapReader } from './yahoo-recap.ts';
+export * from './roster.ts';
 export * from './types.ts';
 export * from './scoring.ts';
 export { createFixtureLeague, SLOTS } from './fixtures.ts';
+import { eligibleSlots, fitRoster } from './roster.ts';
 import { DomainError } from './types.ts';
 import type { Command, CommandContext, CorrectionMetadata, Game, LeagueRules, LeagueState, Matchup, MatchupComputation, Player, Position, Slot, StatFact, StatKey, Team } from './types.ts';
 import { copy, nflAlive, playerGame, roundLineup, scoreTeam, STAT_DEFINITIONS } from './scoring.ts';
@@ -11,13 +16,6 @@ function check(condition:unknown,code:string,message:string):asserts condition {
 const POSITIONS:Position[]=['QB','RB','WR','TE','K','DEF'];
 function team(state:LeagueState,id:string):Team {const found=state.teams.find(t=>t.id===id);if(!found)fail('NOT_FOUND','Team not found',{teamId:id});return found;}
 function player(state:LeagueState,id:string):Player {const found=state.players.find(p=>p.id===id);if(!found)fail('NOT_FOUND','Player not found',{playerId:id});return found;}
-export function eligibleSlots(p:Player):Slot[]{return p.position==='QB'?['SFLEX']:p.position==='K'||p.position==='DEF'?['DEF/K']:[p.position,'FLEX','SFLEX'];}
-export function fitRoster(players:Player[]):Partial<Record<Slot,string>>|null {
-  if(players.length>6||new Set(players.map(p=>p.id)).size!==players.length)return null;
-  const sorted=[...players].sort((a,b)=>eligibleSlots(a).length-eligibleSlots(b).length),result:Partial<Record<Slot,string>>={};
-  function visit(index:number):boolean {if(index===sorted.length)return true;for(const slot of eligibleSlots(sorted[index]))if(!result[slot]){result[slot]=sorted[index].id;if(visit(index+1))return true;delete result[slot];}return false;}
-  return visit(0)?result:null;
-}
 export function getDraftPickIndex(state:LeagueState):number{return state.draft.picks.length;}
 export function draftTeamIdAt(state:LeagueState,index:number):string|null {if(index<0||index>=96)return null;const round=Math.floor(index/16),seat=index%16;return state.draft.order[round%2?15-seat:seat];}
 export function getCurrentDraftTeam(state:LeagueState):Team|null {const id=draftTeamIdAt(state,getDraftPickIndex(state));return id?team(state,id):null;}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 218" fill="none">
+  <defs>
+    <pattern id="field" width="100" height="240" patternUnits="userSpaceOnUse">
+      <path d="M0 0V240M50 0V240" stroke="#badfa8" stroke-opacity=".16"/>
+      <path d="M0 136h100m-100 13h100m-100-79h100M0 83h100" stroke="#badfa8" stroke-width="8" stroke-dasharray="1.3 8.7" opacity=".34"/>
+    </pattern>
+    <linearGradient id="leather" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#feb183"/><stop offset=".48" stop-color="#d87449"/><stop offset="1" stop-color="#99432b"/>
+    </linearGradient>
+    <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".8" fill="#722d26" opacity=".4"/>
+      <circle cx="3" cy="3" r=".8" fill="#722d26" opacity=".4"/>
+    </pattern>
+    <path id="ball" d="M-117 0Q-117-9-96-24C-38-68 38-68 96-24Q117-9 117 0T96 24C38 68-38 68-96 24Q-117 9-117 0Z"/>
+    <clipPath id="clip"><use href="#ball"/></clipPath>
+  </defs>
+  <path fill="url(#field)" d="M0 0H440V218H0z"/>
+  <g stroke="#ddf3b8" stroke-width="3" stroke-linecap="round" opacity=".8">
+    <path d="M38 30l16 16m-16 0 16-16m254 123 16 16m0-16-16 16m85-137 16 16m-16 0 16-16"/>
+    <circle cx="56" cy="157" r="10"/><circle cx="376" cy="177" r="10"/>
+    <path d="M56 140V97Q56 65 92 65H173M376 160v-34q0-25-26-25h-43" stroke-dasharray="6 9"/>
+    <path d="M156 49l17 16-17 16"/>
+  </g>
+  <g transform="translate(223 109) rotate(-27)">
+    <use href="#ball" y="12" fill="#0e211d" opacity=".5"/>
+    <use href="#ball" fill="url(#leather)" stroke="#1b2826" stroke-width="3"/>
+    <g clip-path="url(#clip)">
+      <path fill="url(#grain)" d="M-120-57H120V57H-120z"/>
+      <path d="M-117 0Q0 64 117 0V54H-117Z" fill="#612a22" opacity=".44"/>
+      <path d="M-82-37Q-57 0-82 37M82-37Q57 0 82 37" stroke="#fbeaca" stroke-width="13"/>
+      <path d="M-117 0Q0-42 117 0M-117 0Q0 64 117 0" stroke="#512b22" stroke-width="2"/>
+      <path d="M-40-18Q0-25 40-18" stroke="#652b20" stroke-width="9" stroke-linecap="round"/>
+      <path d="M-40-19Q0-26 40-19" stroke="#fbeaca" stroke-width="5" stroke-linecap="round"/>
+      <path d="M-33-27l2 15m9-16 2 15m9-16 1 15M0-29v15m11-15-1 15m12-14-2 15m13-14-2 15" stroke="#fff6e0" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

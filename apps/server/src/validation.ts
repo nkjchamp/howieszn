@@ -1,4 +1,5 @@
-import type { Command, LeagueRules, Position, StatKey } from '@howieszn/domain';
+import { DomainError, SEASON_TEAM_COUNTS, SEASON_TEAM_COUNT_ERROR, SLOTS, validateHistoryRows } from '@howieszn/domain';
+import type { Command, LeagueRules, Position, SeasonCommand, StatKey } from '@howieszn/domain';
 
 export class RequestError extends Error {
   status: number;
@@ -10,7 +11,7 @@ export class RequestError extends Error {
 }
 
 const positions = new Set<Position>(['QB', 'RB', 'WR', 'TE', 'K', 'DEF']);
-const slots = new Set(['SFLEX', 'WR', 'RB', 'TE', 'DEF/K', 'FLEX']);
+const slots = new Set<string>(SLOTS);
 const statKeys = new Set<StatKey>(['passingYards', 'passingTouchdowns', 'interceptions', 'rushingYards', 'rushingTouchdowns', 'receptions', 'receivingYards', 'receivingTouchdowns', 'fumblesLost', 'extraPoints', 'fieldGoals', 'sacks', 'defensiveInterceptions', 'defensiveTouchdowns', 'nflTeamWins']);
 const unsafe = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -80,6 +81,58 @@ function validateRules(value: unknown): asserts value is LeagueRules {
 }
 
 export interface CommandRequest { commandId: string; expectedRevision: number; command: Command }
+
+export function validateSeasonRequest(value: unknown): { revision: number; command: SeasonCommand } {
+  rejectUnsafe(value);
+  const request = object(value, 'Request');
+  keys(request, ['revision', 'command']);
+  integer(request.revision, 'Revision');
+  const command = object(request.command, 'Season command');
+  switch (command.type) {
+    case 'history.import':
+      keys(command, ['type', 'rows']);
+      try {
+        const rows = validateHistoryRows(command.rows);
+        return { revision: request.revision, command: { type: 'history.import', rows } };
+      } catch (error) {
+        if (error instanceof DomainError) invalid(error.message);
+        throw error;
+      }
+    case 'history.undo':
+      keys(command, ['type', 'batchId']);
+      integer(command.batchId, 'Batch ID');
+      if (command.batchId === 0) invalid('Batch ID must be positive.');
+      break;
+    case 'start':
+      keys(command, ['type', 'name', 'teamName'], ['teamCount']);
+      string(command.name, 'League name', 60);
+      string(command.teamName, 'Team name', 40);
+      if (Object.hasOwn(command, 'teamCount')) {
+        integer(command.teamCount, 'Team count');
+        if (!SEASON_TEAM_COUNTS.includes(command.teamCount)) invalid(SEASON_TEAM_COUNT_ERROR);
+      }
+      // PostgreSQL JSONB cannot store NUL or unpaired UTF-16 surrogates.
+      if ([command.name, command.teamName].some(name => /[\0\ud800-\udfff]/u.test(name))) invalid('Use valid text for league and team names.');
+      break;
+    case 'pick':
+      keys(command, ['type', 'playerId']);
+      string(command.playerId, 'Player');
+      break;
+    case 'lineup': {
+      keys(command, ['type', 'lineup']);
+      const lineup = object(command.lineup, 'Lineup');
+      keys(lineup, [...slots]);
+      for (const player of Object.values(lineup)) string(player, 'Lineup player');
+      if (new Set(Object.values(lineup)).size !== slots.size) invalid('A player cannot start in two slots.');
+      break;
+    }
+    case 'autodraft': case 'simulate': case 'advance': case 'reset':
+      keys(command, ['type']);
+      break;
+    default: invalid('Unsupported season command.');
+  }
+  return { revision: request.revision, command: command as SeasonCommand };
+}
 
 export function validateCommandRequest(value: unknown): CommandRequest {
   rejectUnsafe(value);

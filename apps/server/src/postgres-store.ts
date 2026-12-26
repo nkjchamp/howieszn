@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
-import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
-import type { LeagueState } from '@howieszn/domain';
+import { applyCommand, createFixtureLeague, createSeason, getPublicView } from '@howieszn/domain';
+import type { LeagueState, SeasonState } from '@howieszn/domain';
+import { SEASON_ID } from './storage.ts';
 import { addCorrectionDefault, publicSummary, VIEWER_ID } from './store.ts';
 import type { CommandEnvelope, LeagueEnvelope, PublicEvent } from './store.ts';
 import { canonical, RequestError } from './validation.ts';
@@ -30,7 +31,7 @@ function integer(value: number | string): number {
   return result;
 }
 
-interface LeagueRow { revision: string; state_json: LeagueState }
+interface LeagueRow<T = LeagueState> { revision: string; state_json: T }
 interface ReceiptRow { payload_hash: string; revision: string }
 interface EventRow { revision: string; type: string; summary: string; at: string }
 
@@ -92,7 +93,7 @@ export class PostgresLeagueStore {
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [1, this.now()]);
       }
       if (!applied.has(2)) {
-        const leagues = await client.query<LeagueRow & { id: string }>(`SELECT id, revision, state_json FROM ${this.namespace}.leagues FOR UPDATE`);
+        const leagues = await client.query<LeagueRow & { id: string }>(`SELECT id, revision, state_json FROM ${this.namespace}.leagues WHERE id <> $1 FOR UPDATE`, [SEASON_ID]);
         for (const row of leagues.rows) {
           if (addCorrectionDefault(row.state_json)) await client.query(`UPDATE ${this.namespace}.leagues SET state_json = $1::jsonb WHERE id = $2`, [JSON.stringify(row.state_json), row.id]);
         }
@@ -100,7 +101,10 @@ export class PostgresLeagueStore {
       }
       const seed = structuredClone(initial ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
       addCorrectionDefault(seed);
-      await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`, [LEAGUE_ID, seed.revision, JSON.stringify(seed)]);
+      const season = createSeason();
+      await client.query(`INSERT INTO ${this.namespace}.leagues (id, revision, state_json)
+        VALUES ($1, $2, $3::jsonb), ($4, $5, $6::jsonb) ON CONFLICT (id) DO NOTHING`,
+        [LEAGUE_ID, seed.revision, JSON.stringify(seed), SEASON_ID, season.revision, JSON.stringify(season)]);
       await client.query('COMMIT');
     } catch (error) {
       await rollback(client);
@@ -111,6 +115,17 @@ export class PostgresLeagueStore {
   async load(): Promise<LeagueState> {
     const result = await this.pool.query<LeagueRow>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1`, [LEAGUE_ID]);
     return stateFrom(result.rows[0]);
+  }
+
+  async loadSeason(): Promise<SeasonState> {
+    const result = await this.pool.query<LeagueRow<SeasonState>>(`SELECT revision, state_json FROM ${this.namespace}.leagues WHERE id = $1`, [SEASON_ID]);
+    return stateFrom(result.rows[0]);
+  }
+
+  async saveSeason(expectedRevision: number, state: SeasonState): Promise<boolean> {
+    const update = await this.pool.query(`UPDATE ${this.namespace}.leagues SET revision = $1, state_json = $2::jsonb WHERE id = $3 AND revision = $4`,
+      [state.revision, JSON.stringify(state), SEASON_ID, expectedRevision]);
+    return update.rowCount === 1;
   }
 
   async envelope(state?: LeagueState): Promise<LeagueEnvelope> {
@@ -177,7 +192,7 @@ export class PostgresLeagueStore {
   async close(): Promise<void> { await this.pool.end(); }
 }
 
-function stateFrom(row: LeagueRow | undefined): LeagueState {
+function stateFrom<T extends LeagueState | SeasonState>(row: LeagueRow<T> | undefined): T {
   if (!row) throw new Error('PostgreSQL league is missing.');
   if (row.state_json.revision !== integer(row.revision)) throw new Error('PostgreSQL league revision does not match its snapshot.');
   return row.state_json;

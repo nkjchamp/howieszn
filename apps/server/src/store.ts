@@ -2,8 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { applyCommand, createFixtureLeague, getPublicView } from '@howieszn/domain';
-import type { LeagueState } from '@howieszn/domain';
+import { applyCommand, createFixtureLeague, createSeason, getPublicView } from '@howieszn/domain';
+import type { LeagueState, SeasonState } from '@howieszn/domain';
+import { SEASON_ID } from './storage.ts';
 import { canonical, RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 
@@ -46,23 +47,36 @@ export class LeagueStore {
     // correction window. Existing explicit values are never overwritten.
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const rows = this.db.prepare('SELECT id, state_json FROM leagues').all() as unknown as { id: string; state_json: string }[];
+      const rows = this.db.prepare('SELECT id, state_json FROM leagues WHERE id <> ?').all(SEASON_ID) as unknown as { id: string; state_json: string }[];
       for (const row of rows) {
         const state = JSON.parse(row.state_json) as LeagueState;
         if (addCorrectionDefault(state)) this.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(state), row.id);
       }
+      if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(LEAGUE_ID)) {
+        const seed = structuredClone(options.seed ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
+        addCorrectionDefault(seed);
+        this.db.prepare('INSERT INTO leagues (id, revision, state_json) VALUES (?, ?, ?)').run(LEAGUE_ID, seed.revision, JSON.stringify(seed));
+      }
+      if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(SEASON_ID)) {
+        const season = createSeason();
+        this.db.prepare('INSERT INTO leagues (id, revision, state_json) VALUES (?, ?, ?)').run(SEASON_ID, season.revision, JSON.stringify(season));
+      }
       this.db.exec('PRAGMA user_version = 2; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
-    if (!this.db.prepare('SELECT id FROM leagues WHERE id = ?').get(LEAGUE_ID)) {
-      const seed = structuredClone(options.seed ?? createFixtureLeague({ id: LEAGUE_ID, name: 'Fourth & Friends', managerCount: 4, now: this.now() }));
-      addCorrectionDefault(seed);
-      this.db.prepare('INSERT INTO leagues (id, revision, state_json) VALUES (?, ?, ?)').run(LEAGUE_ID, seed.revision, JSON.stringify(seed));
-    }
   }
-  load(): LeagueState {
-    const row = this.db.prepare('SELECT state_json FROM leagues WHERE id = ?').get(LEAGUE_ID) as { state_json: string } | undefined;
+  private snapshot<T extends LeagueState | SeasonState>(id: string): T {
+    const row = this.db.prepare('SELECT revision, state_json FROM leagues WHERE id = ?').get(id) as { revision: number; state_json: string } | undefined;
     if (!row) throw new Error('Local league is missing.');
-    return JSON.parse(row.state_json) as LeagueState;
+    const state = JSON.parse(row.state_json) as T;
+    if (state.revision !== row.revision) throw new Error('Local league revision does not match its snapshot.');
+    return state;
+  }
+  load(): LeagueState { return this.snapshot(LEAGUE_ID); }
+  loadSeason(): SeasonState { return this.snapshot(SEASON_ID); }
+  saveSeason(expectedRevision: number, state: SeasonState): boolean {
+    const result = this.db.prepare('UPDATE leagues SET revision = ?, state_json = ? WHERE id = ? AND revision = ?')
+      .run(state.revision, JSON.stringify(state), SEASON_ID, expectedRevision);
+    return result.changes === 1;
   }
   envelope(state = this.load()): LeagueEnvelope {
     return { state: getPublicView(state, VIEWER_ID), viewerId: VIEWER_ID, serverTime: this.now(), capabilities: { fixture: true, liveProvider: false, storage: 'sqlite' } };

@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { Pool } from 'pg';
 import { WebSocket } from 'ws';
 import { createFixtureLeague } from '@howieszn/domain';
+import type { SeasonCommand, SeasonState } from '@howieszn/domain';
 import { createServer, preparePreview } from '../src/server.ts';
 import type { PreviewOptions, ServerApplication } from '../src/server.ts';
 import { PostgresLeagueStore } from '../src/postgres-store.ts';
@@ -81,6 +82,13 @@ test('PostgreSQL HTTP/WS: protected writes, reconnects and restart preserve comm
       const response = await fetch(`${base}/api/commands`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId, expectedRevision, command: { type: 'league.rename', name } }) });
       return { status: response.status, body: await response.json() as Body };
     }
+    async function season(base: string, revision: number, command: SeasonCommand) {
+      const response = await fetch(base + '/api/season', {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision, command }),
+      });
+      return { status: response.status, ...await response.json() as { state: SeasonState } };
+    }
     async function counts() {
       const result = await admin.query<{ receipts: string; events: string }>(`SELECT (SELECT COUNT(*) FROM ${quoted}.command_receipts) AS receipts, (SELECT COUNT(*) FROM ${quoted}.events) AS events`);
       return { receipts: Number(result.rows[0].receipts), events: Number(result.rows[0].events) };
@@ -125,9 +133,26 @@ test('PostgreSQL HTTP/WS: protected writes, reconnects and restart preserve comm
     const missed = await command(running.base, 'pg-api-missed', second.body.state.revision, 'Recovered after restart');
     assert.equal(missed.status, 200);
     const beforeRestart = await current(running.base);
+    const row = {
+      year: 2024, week: 3, team: 'Coastal 🏈', opponent: 'Hills',
+      pointsFor: -0.125, pointsAgainst: 110.25, source: 'Fixture archive',
+    };
+    const invalid = await season(running.base, 0, { type: 'history.import', rows: [{ ...row, source: 'x\0' }] });
+    assert.equal(invalid.status, 400);
+    const imported = await season(running.base, 0, { type: 'history.import', rows: [row] });
+    assert.equal(imported.status, 200);
+    const batch = imported.state.history![0];
+    assert.deepEqual(batch.rows, [row]);
     await close(running.app);
 
     running = await open();
+    const lateUndo = await season(running.base, 0, { type: 'history.undo', batchId: batch.id });
+    assert.equal(lateUndo.status, 409);
+    assert.deepEqual(lateUndo.state, imported.state);
+    const undo = await season(running.base, imported.state.revision, { type: 'history.undo', batchId: batch.id });
+    assert.equal(undo.status, 200);
+    assert.deepEqual(undo.state.history ?? [], []);
+    assert.deepEqual(await running.app.store.loadSeason(), undo.state);
     const restored = await current(running.base);
     assert.deepEqual(restored.state, beforeRestart.state);
     const retried = await command(running.base, 'pg-api-first', initial.state.revision, 'First persisted name');

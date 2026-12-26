@@ -3,10 +3,10 @@ import type { IncomingMessage, ServerResponse, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
-import { DomainError } from '@howieszn/domain';
+import { applySeasonCommand, DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { LeagueStore } from './store.ts';
-import { RequestError, validateCommandRequest } from './validation.ts';
+import { RequestError, validateCommandRequest, validateSeasonRequest } from './validation.ts';
 import { preparePreview, previewPath, PREVIEW_CHALLENGE } from './preview.ts';
 import type { PreviewOptions } from './preview.ts';
 import type { LeagueStorage } from './storage.ts';
@@ -15,6 +15,8 @@ export type { LeagueStorage } from './storage.ts';
 export { preparePreview } from './preview.ts';
 
 const MAX_BODY = 256 * 1024;
+// A season import can include 500 rows with three Unicode labels apiece.
+const MAX_SEASON_BODY = 1024 * 1024;
 function loopbackOrigin(origin: string | undefined): boolean {
   if (!origin) return true;
   try { const url = new URL(origin); return ['http:', 'https:'].includes(url.protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname); }
@@ -30,22 +32,24 @@ function json(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(status === 413 || status === 401 ? { Connection: 'close' } : {}) });
   response.end(JSON.stringify(body));
 }
-async function readJson(request: IncomingMessage): Promise<unknown> {
+async function readJson(request: IncomingMessage, maxBytes = MAX_BODY): Promise<unknown> {
   if (!request.headers['content-type']?.toLowerCase().startsWith('application/json')) throw new RequestError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use application/json for commands.');
-  if (Number(request.headers['content-length'] ?? 0) > MAX_BODY) { request.resume(); throw new RequestError(413, 'BODY_TOO_LARGE', 'Command body exceeds 256 KiB.'); }
+  const tooLarge = () => new RequestError(413, 'BODY_TOO_LARGE', `Command body exceeds ${maxBytes / 1024} KiB.`);
+  if (Number(request.headers['content-length'] ?? 0) > maxBytes) { request.resume(); throw tooLarge(); }
   return new Promise((resolve, reject) => {
     let length = 0, finished = false;
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => {
       if (finished) return;
       length += chunk.length;
-      if (length > MAX_BODY) { finished = true; chunks.length = 0; reject(new RequestError(413, 'BODY_TOO_LARGE', 'Command body exceeds 256 KiB.')); return; }
+      if (length > maxBytes) { finished = true; chunks.length = 0; reject(tooLarge()); return; }
       chunks.push(chunk);
     });
     request.on('end', () => {
       if (finished) return;
       finished = true;
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      // Reject corrupt UTF-8 instead of substituting characters in imported team names.
+      try { resolve(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))); }
       catch { reject(new RequestError(400, 'INVALID_JSON', 'The command body must be valid JSON.')); }
     });
     request.on('error', error => { if (!finished) { finished = true; reject(error); } });
@@ -127,6 +131,18 @@ export function createServer(options: ServerOptions): ServerApplication {
         response.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS', 'Access-Control-Allow-Headers': preview ? 'Content-Type, Authorization' : 'Content-Type', 'Access-Control-Max-Age': '600' }); response.end(); return;
       }
       if (request.method === 'GET' && pathname === '/api/health') { json(response, 200, { ok: true, mode: preview ? 'protected-fixture-preview' : 'local-fixture', viewerId: 'alex', authentication: preview ? 'shared-http-basic-preview-gate' : 'fixed-local-preview-identity', liveProvider: false }); return; }
+      if (request.method === 'GET' && pathname === '/api/season') { json(response, 200, { state: await store.loadSeason() }); return; }
+      if (request.method === 'POST' && pathname === '/api/season') {
+        const { revision, command } = validateSeasonRequest(await readJson(request, MAX_SEASON_BODY));
+        let state = await store.loadSeason();
+        if (revision === state.revision) {
+          const next = applySeasonCommand(state, command);
+          if (await store.saveSeason(revision, next)) { json(response, 200, { state: next }); return; }
+          state = await store.loadSeason();
+        }
+        json(response, 409, { state, error: { code: 'REVISION_CONFLICT', message: 'The season changed. Review the latest state and try again.', details: {} } });
+        return;
+      }
       if (request.method === 'GET' && pathname === '/api/league') { json(response, 200, await store.envelope()); return; }
       if (request.method === 'GET' && pathname === '/api/events') { json(response, 200, await store.events(cursor(url.searchParams.get('since')))); return; }
       if (request.method === 'POST' && pathname === '/api/commands') {

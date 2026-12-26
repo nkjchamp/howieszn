@@ -1,0 +1,276 @@
+.game-modes {
+  display: inline-flex;
+  background: #e8ede3;
+  border-radius: 11px;
+  padding: 4px;
+  gap: 3px;
+  white-space: nowrap;
+}
+.game-modes a {
+  display: block;
+  text-decoration: none;
+  padding: 9px 15px;
+  text-align: center;
+  color: #40564b;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.game-modes a:hover { background: #f6faf2 }
+.game-modes a[aria-current] { color: white; background: var(--green) }
+.sz { font-variant-numeric: tabular-nums; --muted: #5d6d64; overflow-wrap: anywhere }
+.sz .wordmark { text-decoration: none; color: var(--ink) }
+.sz .app-header { display: grid; grid-template-columns: 1fr auto 1fr }
+.sz .connection { justify-self: end }
+.sz .global-alert { margin: 0 0 16px }
+.sz-main { max-width: 1176px; margin: auto; padding: 36px 32px }
+.sz .panel { margin: 0 }
+.sz .panel-heading { font-size: 12px }
+.sz .panel-heading > span { flex-shrink: 0 }
+.sz .app-footer { align-items: center; font-size: 12px }
+.sz .button { font-size: 13px }
+.sz-title { margin-bottom: 26px }
+.sz-history-link, .sz-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 44px;
+  text-decoration: none;
+}
+.sz-history-link:hover, .sz-return:hover { text-decoration: underline }
+.sz-history-link { float: right; margin: 10px 0 0 16px }
+.sz-return { margin: -12px 0 12px }
+@media (max-width: 740px) {
+  .sz-history-link { float: none; margin: -10px 0 6px }
+  .sz-return { margin-bottom: 6px }
+}
+.sz-setup, .sz-lineups, .sz-draft {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+.sz-setup { align-items: stretch; margin-bottom: 20px }
+.sz-setup form { padding: clamp(24px, 3vw, 40px); display: flex; flex-direction: column }
+.sz-setup h2, .sz-champion h2 { font-size: 25px; letter-spacing: -.7px; line-height: 1.2 }
+.sz-setup p { margin-top: 10px; color: var(--muted); max-width: 420px }
+.sz-size, .sz-names { min-width: 0; margin: 22px 0 0; padding: 0; border: 0; font-size: 13px; font-weight: 600 }
+.sz-size legend { padding: 0; margin-bottom: 7px }
+.sz-size > div { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px }
+@media (max-width: 470px), (min-width: 741px) and (max-width: 980px) {
+  .sz-size > div { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+}
+.sz-size label { position: relative; cursor: pointer }
+.sz-size label input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer }
+.sz-size span { display: grid; place-items: center; height: 44px; border: 1px solid #cbd4c8; border-radius: 8px; font-size: 15px }
+.sz-size label:hover span { background: #f1f6e9 }
+.sz-size input:checked + span { border-color: var(--green); background: var(--green); color: white }
+.sz-size input:focus-visible + span { outline: 3px solid #2876a0; outline-offset: 2px }
+.sz-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.sz-names label { min-width: 0 }
+.sz-names input { display: block; width: 100%; font-weight: 400; font-size: 15px; margin-top: 7px; padding: 12px }
+.sz-setup button { margin-top: 28px; min-height: 48px }
+.sz-setup button span { font-size: 18px }
+.sz-rules, .sz-turn, .sz-scoreboard, .sz-champion {
+  background: #183e34;
+  color: white;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.sz-rules { display: flex; flex-direction: column }
+.sz-rules img { background: #245745; width: 100%; height: 218px; object-fit: cover }
+.sz-rules > div { padding: 28px 36px; margin-block: auto }
+.sz-rules p, .sz-turn p, .sz-champion p, .sz-side span { color: #d3e2d9 }
+.sz-rules .eyebrow, .sz-scoreboard .eyebrow, .sz-champion .eyebrow { color: var(--lime) }
+.sz-slots { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 17px }
+.sz-slots > span { border: 1px solid #58806e; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 650 }
+.sz-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  background: #ebf1e3;
+  color: #254737;
+  width: 39px;
+  height: 43px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -.4px;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, 100% 63%, 87% 82%, 50% 100%, 13% 82%, 0 63%);
+}
+.sz-opponents ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(7, 1fr) }
+.sz-opponents li { display: grid; justify-items: center; padding: 15px 2px; gap: 6px; font-size: 13px }
+@media (min-width: 741px) {
+  .sz-opponents li:not(:nth-child(7n+1)) { border-left: 1px solid var(--line) }
+  .sz-opponents li:nth-child(n+8) { border-top: 1px solid var(--line) }
+}
+.sz-opponents small, .sz-player small { color: var(--muted); font-size: 11px; font-weight: 400 }
+.sz-opponents li[data-color="1"] .sz-badge, .sz-side:last-child .sz-badge { background: #dbeaf5; color: #2a5074 }
+.sz-opponents li[data-color="2"] .sz-badge { background: #f8e6d3; color: #764d25 }
+
+.sz-turn, .sz-between { display: flex; justify-content: space-between; align-items: center; gap: 16px }
+.sz-turn { padding: 20px 24px }
+.sz-turn p, .sz-champion p { margin-top: 4px; font-size: 13px }
+.sz-turn .button, .sz-scoreboard .button { background: var(--lime); color: var(--ink); border: none }
+.sz-turn .button:hover, .sz-scoreboard .button:hover { background: white }
+.sz-tabs { display: flex; gap: 26px; margin: 16px 0 20px; border-bottom: 1px solid var(--line) }
+.sz-tabs button { font-size: 14px; font-weight: 600; background: transparent; color: var(--muted); border: 0; border-bottom: 3px solid transparent; padding: 14px 0 }
+.sz-tabs button[aria-pressed=true] { color: var(--green); border-color: var(--green) }
+.sz-player { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; flex: 1; min-width: 0 }
+.sz-player .position { min-width: 36px; font-size: 11px; text-align: center }
+.sz-player small { margin-left: 6px }
+.sz-stat { font-size: 11px; color: var(--muted); white-space: nowrap }
+.sz-stat b { color: var(--ink); font-size: 12px }
+.sz .modal-body .sz-player { margin-bottom: 12px }
+.sz-draft { grid-template-columns: 1.7fr 1fr }
+.sz-filters { display: flex; gap: 10px; padding: 16px 20px }
+.sz-filters input { flex: 1 }
+.sz-pool { max-height: max(450px, 52dvh); overflow: auto; scrollbar-gutter: stable }
+.sz-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 7px 20px;
+  font-size: 13px;
+  border-bottom: 1px solid #e9ede6;
+}
+.sz-row:last-child { border: 0 }
+.sz-row > small { color: var(--muted); font-size: 11px; width: 45px; font-weight: 600 }
+.sz-pool .sz-row > small { width: 30px }
+.sz-pool .sz-row:hover, .sz-game:enabled:hover { background: #f7f9f4 }
+.sz-row .button { font-size: 12px; padding: 8px 12px; min-height: 35px }
+.sz-row .button:not(.primary) { background: #f1f6e9; color: var(--green); border-color: #d8e5cd }
+.sz-row .button:not(.primary):enabled:hover { background: var(--lime) }
+.sz-needs, .sz-caption { padding: 12px 20px; color: var(--muted); font-size: 12px; background: #f7f9f4; border-bottom: 1px solid var(--line) }
+.sz-needs { font-weight: 600; color: #435749 }
+.sz-caption:last-child { border: 0 }
+.sz-board, .sz-ranks { overflow-x: auto }
+.sz table { border-collapse: collapse; width: 100%; font-size: 13px }
+.sz th, .sz td { border-bottom: 1px solid var(--line); text-align: left; padding: 14px }
+.sz thead { background: #f7f9f4; color: #4e6054 }
+.sz-jump { padding: 10px 16px; border-bottom: 1px solid var(--line) }
+.sz-jump label { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600 }
+.sz-jump select { flex: 1; max-width: 270px; font-weight: 400 }
+.sz-board .sz-highlight { background: #e3eff8 }
+.sz-board table { table-layout: fixed }
+.sz-board td, .sz-board th { vertical-align: top; border-right: 1px solid var(--line); padding: 9px 6px }
+.sz-board small { color: var(--muted); font-size: 10px; display: block }
+.sz-board th { text-align: center }
+.sz .sz-board th .sz-badge { display: grid; margin: 0 auto 5px }
+.sz-board .sz-player { display: grid; gap: 5px; margin-top: 5px; line-height: 1.3; font-size: 12px }
+.sz-board .position { justify-self: start; font-size: 10px; min-width: 30px }
+.sz-board .sz-player small { display: inline-block; margin-left: 3px }
+.sz-now { background: #eef6e5; color: var(--green) }
+
+.sz-scoreboard { padding: 24px; text-align: center }
+.sz-versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 30px }
+.sz-versus > span { color: #b9cdc4; font-size: 13px; font-weight: 700 }
+.sz-side { display: flex; align-items: center; gap: 15px; text-align: left; font-size: 12px }
+.sz-side:last-child { flex-direction: row-reverse; text-align: right }
+.sz-side .sz-badge { background: var(--lime); color: var(--green); width: 52px; height: 56px; font-size: 18px }
+.sz-side h2 { font-size: 20px }
+.sz-side strong { margin-left: auto; font-size: 36px; letter-spacing: -1.5px; white-space: nowrap }
+.sz-side:last-child strong { margin-left: 0; margin-right: auto }
+.sz-next { margin-top: 15px }
+.sz-between { margin: 24px 0 14px }
+.sz-between select { max-width: 60%; font-size: 13px }
+.sz-points { flex: 1; font-size: 12px }
+.sz-points summary { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 38px; font-size: 14px }
+.sz-points summary::-webkit-details-marker { display: none }
+.sz-points summary::after { content: '+'; color: var(--green); font-size: 18px }
+.sz-points[open] summary::after { content: '−' }
+.sz-points > div { display: flex; justify-content: space-between; margin: 5px 20px 5px 0; color: var(--muted) }
+.sz-game { display: flex; align-items: center; gap: 12px; text-align: left; background: transparent; border: 0; width: 100%; border-bottom: 1px solid var(--line); padding: 14px 20px; font-size: 13px }
+.sz-game > span:first-child { width: 60px; color: var(--muted) }
+.sz-game > span:last-child { margin-left: auto; white-space: nowrap }
+.sz-game:disabled { opacity: 1; color: var(--muted) }
+.sz-game:enabled > span:last-child { color: var(--green) }
+.sz table .sz-badge, .sz-game .sz-badge { width: 26px; height: 29px; font-size: 10px; vertical-align: middle }
+.sz table .sz-badge { margin-right: 10px }
+.sz-ranks table { table-layout: fixed }
+.sz-ranks th:first-child { width: 7% }
+.sz-ranks th:nth-child(2) { width: 39% }
+.sz-ranks :is(td,th):nth-child(n+3) { text-align: right; white-space: nowrap }
+.sz-champion { padding: 24px; text-align: center }
+
+@media (max-width: 920px) {
+  .sz-main { padding: 26px 18px }
+  .sz-rules > div { padding: 24px }
+  .sz-setup,.sz-draft,.sz-lineups { gap: 14px }
+  .sz-names { grid-template-columns: 1fr }
+  .sz-draft { grid-template-columns: 1.3fr 1fr }
+  .sz-opponents li { font-size: 11px }
+  .sz-row { padding-inline: 12px; gap: 7px }
+  .sz-row > small { width: 39px }
+  .sz-player { font-size: 13px; gap: 7px }
+  .sz-player small { display: block; margin: 0 }
+  .sz-stat { text-align: right }
+  .sz-stat b { display: block }
+  .sz-versus { gap: 12px }
+  .sz-side { gap: 10px }
+  .sz-side h2 { font-size: 16px }
+  .sz-side strong { font-size: 28px }
+  .sz-side .sz-badge { width: 36px; height: 40px; font-size: 14px }
+  .sz-slots { gap: 5px }
+  .sz-slots > span { padding: 4px 7px }
+}
+@media (max-width: 740px) {
+  .page-title:has(.game-modes) { flex-direction: column-reverse; align-items: flex-start; gap: 16px; margin-bottom: 18px }
+  .game-modes a { padding: 9px 12px; font-size: 11px; flex: 1 }
+  .sz .app-header { display: flex; height: auto; padding: 12px 15px; flex-wrap: wrap; gap: 10px; position: static }
+  .sz .game-modes { width: 100%; order: 1 }
+  .page-title .game-modes { width: 100%; margin-top: 8px }
+  .sz-main { padding: 18px 14px }
+  .sz .app-footer { gap: 10px; font-size: 11px }
+  .sz .global-alert { margin-inline: 0 }
+  .sz-title { margin-bottom: 18px }
+  .sz-title h1 { font-size: 27px; text-wrap: balance }
+  .sz-setup,.sz-draft,.sz-lineups { grid-template-columns: minmax(0, 1fr) }
+  .sz-setup h2 { font-size: 21px; text-wrap: balance }
+  .sz-setup form, .sz-rules > div { padding: 20px }
+  .sz-setup input,.sz-filters input { font-size: 16px }
+  .sz-setup form button, .sz-size, .sz-names { margin-top: 16px }
+  .sz-rules img { height: auto; max-height: 220px }
+  .sz-rules p, .sz-setup p { font-size: 13px }
+  .sz-opponents ol { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .sz-opponents li { grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; padding: 10px; justify-items: start; font-size: 12px }
+  .sz-opponents ol li:nth-child(2n) { border-left: 1px solid var(--line) }
+  .sz-opponents ol li:nth-child(n+3) { border-top: 1px solid var(--line) }
+  .sz-opponents li .sz-badge { grid-column: 1; grid-row: 1 / 3; align-self: center }
+  .sz-opponents .sz-badge { width: 28px; height: 31px; font-size: 10px }
+  .sz-turn { flex-direction: column; align-items: start; gap: 10px; padding: 15px 18px }
+  .sz-turn .button { min-height: 38px; padding: 8px 12px }
+  .sz-turn h2 { font-size: 15px }
+  .sz-tabs { gap: 0; justify-content: space-between; margin: 0 0 14px }
+  .sz-tabs button { font-size: 12px }
+  .sz-filters { padding: 12px; gap: 6px }
+  .sz-filters input, .sz-filters select { padding-inline: 7px; font-size: 12px }
+  .sz-filters select { max-width: 40% }
+  .sz-needs,.sz-caption { padding: 12px; font-size: 11px }
+  .sz-pool { max-height: 52dvh }
+  .sz-row .button { min-height: 40px }
+  .sz-scoreboard { padding: 17px 12px }
+  .sz-side,.sz-side:last-child { flex-direction: column; text-align: center; gap: 6px }
+  .sz-side strong,.sz-side:last-child strong { margin: 0 }
+  .sz-side .sz-badge { flex-basis: 40px }
+  .sz-side h2 { font-size: 15px }
+  .sz-side span:not(.sz-badge) { font-size: 11px }
+  .sz-between { flex-wrap: wrap; gap: 8px; margin: 18px 0 10px }
+  .sz-between select { max-width: 100%; width: 100% }
+  .sz-ranks :is(th,td) { font-size: 11px; padding: 14px 4px }
+  .sz-ranks th:nth-child(2) { width: 32% }
+  .sz-ranks .sz-badge, .sz-game .sz-badge { display: none }
+  .sz-game { padding: 16px 10px; font-size: 12px; gap: 6px }
+  .sz-game > span:first-child { flex: none; width: 52px }
+  .sz-game > span:last-child { font-size: 11px }
+}
+
+@media (max-width: 355px) {
+  .sz-opponents li { padding-inline: 6px; column-gap: 5px }
+  .sz-opponents .sz-badge { width: 23px; height: 26px }
+  .sz-slots { gap: 3px }
+  .sz-slots > span { padding-inline: 5px }
+}

@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { WebSocket } from 'ws';
-import { computeMatchup, createFixtureLeague } from '@howieszn/domain';
-import type { LeagueState } from '@howieszn/domain';
+import { computeMatchup, createFixtureLeague, createSeason } from '@howieszn/domain';
+import type { LeagueState, SeasonState } from '@howieszn/domain';
 import { createServer } from '../src/server.ts';
 import { LeagueStore } from '../src/store.ts';
 import type { LeagueStorage } from '../src/storage.ts';
@@ -29,6 +29,222 @@ async function command(base: string, commandId: string, expectedRevision: number
   const response = await fetch(`${base}/api/commands`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId, expectedRevision, command: action }) });
   return { status: response.status, body: await response.json() as ResponseBody };
 }
+
+async function season(base: string, input?: unknown) {
+  const response = await fetch(base + '/api/season', input === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  const body = await response.json() as { state: SeasonState; error?: { code: string } };
+  return { status: response.status, ...body };
+}
+
+const historyGame = {
+  year: 2024, week: 1, team: 'Hawks 🏈', opponent: 'Foxes',
+  pointsFor: -1.125, pointsAgainst: 113.5, source: 'Fixture archive',
+};
+
+test('season history imports are atomic, independent of gameplay, and reversible after restart', async () => {
+  const app = await fixture();
+  try {
+    const playoff = app.store.load();
+    const initial = app.store.loadSeason();
+    const command = { type: 'history.import', rows: [historyGame] };
+    const saved = await season(app.base, { revision: 0, command });
+    assert.equal(saved.status, 200);
+    const batch = saved.state.history![0];
+    assert.deepEqual(batch.rows, [historyGame]);
+    assert.deepEqual(saved.state, { ...initial, history: [batch], revision: 1 });
+    const stale = await season(app.base, { revision: 0, command });
+    assert.equal(stale.status, 409);
+    assert.deepEqual(stale.state, saved.state);
+    const duplicate = await season(app.base, { revision: 1, command });
+    assert.equal(duplicate.status, 200);
+    assert.deepEqual(duplicate.state, saved.state);
+
+    const second = { ...historyGame, week: 2 };
+    const conflict = await season(app.base, { revision: 1, command: {
+      type: 'history.import', rows: [second, { ...historyGame, pointsFor: 98 }],
+    } });
+    assert.equal(conflict.status, 400);
+    assert.equal(conflict.error?.code, 'HISTORY_CONFLICT');
+    assert.deepEqual((await season(app.base)).state, saved.state);
+    const added = await season(app.base, { revision: 1, command: { type: 'history.import', rows: [second] } });
+    assert.equal(added.state.history?.length, 2);
+    await app.close();
+    const reopened = await fixture({ path: app.path });
+    try {
+      assert.deepEqual((await season(reopened.base)).state, added.state);
+      const undo = { type: 'history.undo', batchId: batch.id };
+      const lateUndo = await season(reopened.base, { revision: 1, command: undo });
+      assert.equal(lateUndo.status, 409);
+      assert.deepEqual(lateUndo.state, added.state);
+      const removed = await season(reopened.base, { revision: 2, command: undo });
+      assert.equal(removed.status, 200);
+      assert.deepEqual(removed.state.history?.map(entry => entry.rows), [[second]]);
+      assert.equal((await season(reopened.base, { revision: 3, command: undo })).status, 400);
+      assert.deepEqual((await season(reopened.base)).state, removed.state);
+      assert.deepEqual(reopened.store.load(), playoff);
+      assert.equal(reopened.store.events(-1).events.length, 0);
+    } finally { await reopened.close(); }
+  } finally { await app.cleanup(); }
+});
+
+test('season history rejects malformed batches and accepts 500 rows with Unicode labels', async () => {
+  const app = await fixture();
+  try {
+    const before = app.store.loadSeason();
+    const invalidRows = [
+      null, [], {}, [null], Array(501).fill(historyGame), [{ ...historyGame, extra: 'ignore me' }],
+      ...[
+        { year: 2023.5 }, { week: 0 }, { week: '1' }, { week: 2.5 }, { team: '' },
+        { opponent: '  ' }, { source: undefined }, { source: 'Archive\0' }, { team: 'A\ud800' },
+        { pointsFor: '1' }, { pointsAgainst: null }, { pointsFor: 1.0001 },
+      ].map(overrides => [historyGame, { ...historyGame, ...overrides }]),
+    ];
+    for (const command of [
+      ...invalidRows.map(rows => ({ type: 'history.import', rows })),
+      { type: 'history.import', rows: [historyGame], batchId: 1 },
+      ...[undefined, '1', -1, 0, 1.25].map(batchId => ({ type: 'history.undo', batchId })),
+    ]) {
+      const rejected = await season(app.base, { revision: 0, command });
+      assert.equal(rejected.status, 400);
+      assert.equal(rejected.error?.code, 'INVALID_REQUEST');
+    }
+    const corrupt = Buffer.from(JSON.stringify({ revision: 0, command: { type: 'history.import', rows: [historyGame] } }));
+    corrupt[corrupt.indexOf('Hawks')] = 0xff;
+    const malformed = await fetch(app.base + '/api/season', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corrupt,
+    });
+    assert.equal(malformed.status, 400);
+    assert.deepEqual(app.store.loadSeason(), before);
+    const label = '海'.repeat(90);
+    const rows = Array.from({ length: 500 }, (_, i) => ({
+      ...historyGame, team: label + 'A' + i, opponent: label + 'B' + i, source: label,
+    }));
+    const accepted = await season(app.base, { revision: 0, command: { type: 'history.import', rows } });
+    assert.equal(accepted.status, 200);
+    assert.deepEqual(accepted.state.history?.[0].rows, rows);
+    const oversized = await season(app.base, { revision: 1, command: { type: 'history.import', rows: ['x'.repeat(1024 * 1024)] } });
+    assert.equal(oversized.status, 413);
+    assert.equal(app.store.loadSeason().revision, 1);
+  } finally { await app.cleanup(); }
+});
+
+test('season draft, weekly results and reset persist independently from playoff data', async () => {
+  const app = await fixture();
+  try {
+    const playoff = await command(app.base, 'playoff-name', 0, { type: 'league.rename', name: 'Keep this league' });
+    const initial = await season(app.base);
+    assert.equal(initial.state.phase, 'setup');
+    assert.equal(initial.state.revision, 0);
+    assert.equal(initial.state.teams.length, 12);
+    const counts = [4, 16];
+    const starts = await Promise.all(counts.map(teamCount => season(app.base, {
+      revision: 0, command: { type: 'start', name: `League of ${teamCount}`, teamName: 'Sunday Club', teamCount },
+    })));
+    assert.deepEqual(starts.map(result => result.status).sort(), [200, 409]);
+    const accepted = starts.find(result => result.status === 200)!;
+    const stale = starts.find(result => result.status === 409)!;
+    assert.equal(stale.error?.code, 'REVISION_CONFLICT');
+    assert.deepEqual(stale.state, accepted.state);
+    const teamCount = counts[starts.indexOf(accepted)];
+    assert.equal(accepted.state.teams.length, teamCount);
+    assert.equal(accepted.state.schedule.length, 14);
+    assert.ok(accepted.state.schedule.every(week => week.length === teamCount / 2));
+    const pick = await season(app.base, { revision: 1, command: { type: 'pick', playerId: accepted.state.players[0].id } });
+    assert.equal(pick.status, 200);
+    assert.equal(pick.state.picks.length, 2 * teamCount - 1);
+    const resize = await season(app.base, { revision: 2, command: { type: 'start', name: 'Resize', teamName: 'Sunday Club', teamCount: 10 } });
+    assert.equal(resize.status, 400);
+    assert.deepEqual((await season(app.base)).state, pick.state);
+    const drafted = await season(app.base, { revision: 2, command: { type: 'autodraft' } });
+    assert.equal(drafted.state.phase, 'lineup');
+    assert.equal(drafted.state.picks.length, teamCount * 8);
+    const foreign = await season(app.base, { revision: 3, command: { type: 'lineup', lineup: drafted.state.teams[1].lineup } });
+    assert.equal(foreign.status, 400);
+    const lineup = drafted.state.teams[0].lineup;
+    const saved = await season(app.base, { revision: 3, command: { type: 'lineup', lineup } });
+    assert.equal(saved.status, 200);
+    const result = await season(app.base, { revision: 4, command: { type: 'simulate' } });
+    assert.equal(result.state.results.length, 1);
+    assert.deepEqual(result.state.results[0].lineups.alex, lineup);
+    await app.close();
+    const reopened = await fixture({ path: app.path });
+    try {
+      assert.deepEqual((await season(reopened.base)).state, result.state);
+      assert.equal(result.state.teams.length, teamCount);
+      const advanced = await season(reopened.base, { revision: 5, command: { type: 'advance' } });
+      assert.equal(advanced.state.week, 2);
+      const reset = await season(reopened.base, { revision: 6, command: { type: 'reset' } });
+      assert.equal(reset.state.phase, 'setup');
+      assert.equal(reset.state.revision, 7);
+      assert.equal(reset.state.teams.length, 12);
+      assert.equal(reset.state.picks.length, 0);
+      assert.equal(reset.state.results.length, 0);
+      assert.equal((await season(reopened.base, { revision: 0, command: { type: 'reset' } })).status, 409);
+      assert.deepEqual((await season(reopened.base)).state, reset.state);
+      assert.deepEqual((await get(reopened.base)).state, playoff.body.state);
+      assert.equal(reopened.store.events(-1).events.length, 1);
+    } finally { await reopened.close(); }
+  } finally { await app.cleanup(); }
+});
+
+test('a 32-team season saves 256 distinct picks and 16 matchups per week', async () => {
+  const app = await fixture();
+  try {
+    const start = await season(app.base, {
+      revision: 0, command: { type: 'start', name: 'Coast to Coast', teamName: 'Lions', teamCount: 32 },
+    });
+    assert.equal(start.status, 200);
+    assert.equal(start.state.teams.length, 32);
+    assert.ok(start.state.schedule.every(week => week.length === 16));
+    const draft = await season(app.base, { revision: start.state.revision, command: { type: 'autodraft' } });
+    assert.equal(draft.status, 200);
+    assert.equal(new Set(draft.state.picks).size, 256);
+    assert.deepEqual((await season(app.base)).state, draft.state);
+  } finally { await app.cleanup(); }
+});
+
+test('season starts without a team count keep the size of an older saved setup', async () => {
+  const app = await fixture();
+  try {
+    const legacy = { ...createSeason(8), revision: 1 };
+    assert.equal(app.store.saveSeason(0, legacy), true);
+    const start = await season(app.base, { revision: 1, command: { type: 'start', name: 'Returning league', teamName: 'Sunday Club' } });
+    assert.equal(start.status, 200);
+    assert.equal(start.state.teams.length, 8);
+    assert.deepEqual(start.state.schedule, legacy.schedule);
+    const draft = await season(app.base, { revision: 2, command: { type: 'autodraft' } });
+    assert.equal(draft.state.picks.length, 64);
+  } finally { await app.cleanup(); }
+});
+
+test('the season API rejects malformed input and illegal moves without changing either mode', async () => {
+  const app = await fixture();
+  try {
+    const before = await season(app.base);
+    const start = { type: 'start', name: 'Fresh season', teamName: 'Sunday Club' };
+    const lineup = { SFLEX: 'a', WR: 'b', RB: 'c', TE: 'd', 'DEF/K': 'e', FLEX: 'f' };
+    const commands = [
+      ...[0, 2, 5, 8.5, 15, 18, 30, 31, 33, '12', '32', null, false, [8], {}].map(teamCount => ({ ...start, teamCount })),
+      { type: 'reset', teamCount: 12 }, { type: 'autodraft', teamCount: 12 },
+      { ...start, teamName: '' }, { ...start, name: 'x'.repeat(61) }, { ...start, name: 'x\0' },
+      { type: 'pick', playerId: 1 }, { type: 'lineup', lineup: {} },
+      { type: 'lineup', lineup: { ...lineup, RB: 'b' } }, { type: 'lineup', lineup: { ...lineup, QB: 'g' } },
+      { type: 'reset', teamId: 'alex' }, { type: 'draft.start' },
+    ];
+    for (const input of [{ revision: -1, command: start }, { revision: 0, command: start, actorId: 'other' },
+      ...commands.map(command => ({ revision: 0, command }))]) {
+      const response = await season(app.base, input);
+      assert.equal(response.status, 400);
+      assert.equal(response.error?.code, 'INVALID_REQUEST');
+      assert.equal(response.state, undefined);
+    }
+    assert.equal((await season(app.base, { revision: 0, command: { type: 'simulate' } })).status, 400);
+    assert.deepEqual((await season(app.base)).state, before.state);
+    assert.equal(app.store.load().revision, 0);
+  } finally { await app.cleanup(); }
+});
 
 test('commands persist atomically; duplicate retries return current state across restart', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'howieszn-restart-'));
@@ -189,7 +405,7 @@ test('schema upgrade preserves an existing league and receipts while adding only
     assert.equal(renamed.status, 200);
     const legacy = app.store.load();
     delete (legacy.rules as unknown as Record<string, unknown>).correctionWindowHours;
-    app.store.db.prepare('UPDATE leagues SET state_json = ?').run(JSON.stringify(legacy));
+    app.store.db.prepare('UPDATE leagues SET state_json = ? WHERE id = ?').run(JSON.stringify(legacy), legacy.id);
     app.store.db.exec('PRAGMA user_version = 1;');
     await app.close();
     app = await fixture({ path });
@@ -318,6 +534,8 @@ function deferred<T = void>() {
 function asynchronous(local: LeagueStore): LeagueStorage {
   return {
     async load() { await nextTurn(); return local.load(); },
+    async loadSeason() { await nextTurn(); return local.loadSeason(); },
+    async saveSeason(revision, state) { await nextTurn(); return local.saveSeason(revision, state); },
     async envelope(state) { await nextTurn(); return local.envelope(state); },
     async command(input) { await nextTurn(); return local.command(input); },
     async events(since, limit) { await nextTurn(); return local.events(since, limit); },
