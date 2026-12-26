@@ -45,7 +45,7 @@ export function SeasonDraftRoom(props: Props) {
   }
   return <section className="sd-room">
     <div className="sd-header">
-      <p className="eyebrow">{groupName} · {game(season)} {season.year}</p>
+      <p className="eyebrow">{groupName && groupName + ' · '}{game(season)} {season.year}</p>
       <h1>{season.name} <span className="tag">Rehearsal</span></h1>
     </div>
     {error && <div className="inline-error" role="alert">{error}</div>}
@@ -297,7 +297,7 @@ function Board(props: Props & { draft: SeasonDraft }) {
     {review && <Modal title={review.asset ? 'Review pick' : 'Review autopick'} onClose={() => setReview(undefined)}>
       <div className="modal-body sd-fields">
         <div>
-          <p className="eyebrow">{groupName} · {game(season)} {season.year}</p>
+          <p className="eyebrow">{groupName && groupName + ' · '}{game(season)} {season.year}</p>
           <h2>{season.name}</h2>
         </div>
         <p>Pick #{review.number} for <b>{name(review.turn)}</b></p>

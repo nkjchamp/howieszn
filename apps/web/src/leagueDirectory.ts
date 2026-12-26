@@ -2,6 +2,10 @@ import { useRef, useState } from 'react';
 
 export type Season = {
   id: string;
+  leagueId: string;
+  open?: boolean;
+  friendName?: string;
+  finals?: number;
   mode: 'playoffs' | 'bracket' | 'season-long';
   name: string;
   year: number | null;
@@ -13,13 +17,16 @@ export type Season = {
   members?: { id: string; name: string }[];
   inviteExpiresAt?: number;
 };
-export type Group = { id: string; name: string; seasons: Season[] };
+export type Group = { id: string; name: string; social?: boolean; friendName?: string; joined?: boolean; seasons: Season[] };
+export type Opening = Pick<Season, 'id' | 'leagueId' | 'year' | 'mode' | 'count' | 'capacity' | 'name'>
+  & { groupId: string; groupName: string };
 export type Directory = {
   role: 'commissioner' | 'manager' | 'guest' | 'signed-out';
   name?: string;
   groups: Group[];
+  openings?: Opening[];
 };
-export type Preview = Pick<Season, 'mode' | 'name' | 'year' | 'capacity' | 'count'> & { groupName: string; joined: boolean };
+export type Preview = Pick<Season, 'mode' | 'name' | 'year' | 'capacity' | 'count'> & { groupName: string; joined: boolean; social?: boolean };
 export const games = { playoffs: 'Fantasy Playoff Absorption', bracket: 'Fantasy Bracket', 'season-long': 'Season Long' };
 
 let viewerTag = '';

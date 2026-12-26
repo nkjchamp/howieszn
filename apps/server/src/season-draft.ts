@@ -20,7 +20,7 @@ function conflict(message: string): never {
 export type SampleScoreCommand = SampleResult & { type: 'result'; revision: number; rules: SampleRules };
 // v8 snapshots without a scorebook remain valid. The first accepted final
 // fixes the rules for that season. Never put a sample score in the NFL store.
-type SavedDraft = SeasonDraft & { scorebook?: { rules: SampleRules; results: SampleResult[] } };
+export type SavedDraft = SeasonDraft & { scorebook?: { rules: SampleRules; results: SampleResult[] } };
 
 function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
@@ -130,6 +130,7 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
           if (seats.length !== Number(row.capacity)) conflict('Fill all manager spots before starting.');
           draft = startSeasonDraft(row.mode as SeasonDraftMode, members, cmd, now);
           yield query('UPDATE platform_seasons SET invite_hash=NULL,invite_expires=NULL WHERE id=$1', id);
+          yield query('DELETE FROM friend_openings WHERE season_id=$1', id);
         } else {
           if (!draft) conflict('Wait for the commissioner to start the draft.');
           if (cmd.type === 'result') {

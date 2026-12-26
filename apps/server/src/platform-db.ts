@@ -49,3 +49,20 @@ export const seasonDraftSchema = [
     PRIMARY KEY (season_id,actor_id,command_id)
   )`,
 ];
+
+// A legacy storage group (including any rooted in an NFL room) conveys no
+// social permissions. Only explicitly created groups acquire a row here.
+export const friendSchema = [
+  `CREATE TABLE IF NOT EXISTS friend_groups (
+    group_id TEXT PRIMARY KEY REFERENCES platform_groups(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS group_friends (
+    id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES friend_groups(group_id),
+    account_id TEXT NOT NULL REFERENCES platform_accounts(id), name TEXT NOT NULL,
+    UNIQUE(account_id,group_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS friends_by_group ON group_friends(group_id,account_id)`,
+  `CREATE TABLE IF NOT EXISTS friend_openings (
+    season_id TEXT PRIMARY KEY REFERENCES platform_seasons(id)
+  )`,
+];

@@ -6,7 +6,8 @@ Domain model v0.2. This describes the wider product; the [shared local rules imp
 
 | Concept | Meaning and boundary |
 | --- | --- |
-| League | Persistent community and identity across seasons and platforms |
+| [Friend group](21-friend-groups.md) | Optional circle of friends across leagues, with shared history and rivalries |
+| League | Persistent identity for one game mode across seasons |
 | Season | Competition with defined participants, schedule, rules, and results |
 | Franchise | Competitive identity that may persist across seasons; continuity is commissioner-confirmed |
 | Season team | A franchise's display name, roster, and results for one season |
@@ -19,7 +20,7 @@ Domain model v0.2. This describes the wider product; the [shared local rules imp
 | Engagement activity and point award | League-scoped participation and any resulting currency ledger entry; separate from fantasy scoring |
 | Historical record | Imported official fact or archive item with source, completeness, and review status |
 
-One league has seasons; each season has teams and rules. A franchise may have many season teams and ownership tenures. Names alone never establish identity. Provider IDs are mapped to internal sports identities; external league/team IDs are scoped to source and season.
+A manager can play in several leagues through one account. Each league has seasons with their own teams and rules. A franchise may have many season teams and ownership tenures. Names alone never establish identity. Provider IDs are mapped to internal sports identities; external league/team IDs are scoped to source and season.
 
 ## Compose a league
 

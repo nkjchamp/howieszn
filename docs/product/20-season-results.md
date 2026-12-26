@@ -6,7 +6,7 @@
 
 ## Try the first two games
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. Both seasons start with completed sample drafts. Choose **Play a bracket game**. Keep **Spread** selected and try the presets. Read the projected result before selecting **Apply final**.
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. The 2027 seasons start with completed sample drafts. Choose **Play a bracket game**. Keep **Spread** selected and try the presets. Read the projected result before selecting **Apply final**.
 
 | Score with Cedar Heights favored by 6 | Team that advances | Who controls it in the next round |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Reload the standalone example to start over. Choose **Outright** before the firs
 
 ## Try a football season
 
-As **Lee**, open **Fall football**. Choose **Tie → Apply final**. Both teams should have one tie and 105 points. Expand a team under **Standings** to see its three drafted players. Record a win in another week, then check that neither team lost players. Choose **Back to league** to switch games without resetting scores.
+As **Lee**, open **Fall Football**. Choose **Tie → Apply final**. Both teams should have one tie and 105 points. Expand a team under **Standings** to see its three drafted players. Record a win in another week, then check that neither team lost players. Choose **Back to league** to switch games without resetting scores.
 
 The sample has 12 managers, 14 weeks and 84 matchups. Teams rotate through their opponents before repeating. Odd-sized groups have byes. Standings order uses win percentage with half a win per tie, followed by points and original seat order. Sample scores are entered as team totals. Player statistics, keepers, real league records and postseason rules are outside this rehearsal.
 
@@ -28,6 +28,6 @@ The sample has 12 managers, 14 weeks and 84 matchups. Teams rotate through their
 
 After all picks are complete, choose **My leagues → season → View matchups**. Use separate browser profiles for the commissioner, a returning football manager and a guest. Only the commissioner should see **Apply final**. Members can review results and rosters. A guest who joined just the bracket cannot read the football season. Removing a member ends read access without changing prior picks or results.
 
-The [server](../../apps/server/src/season-draft.ts) saves each final in its own season's v8 draft snapshot with a command receipt in the same transaction. Existing v8 saves start with no results. Replaying the same final cannot award a team twice. A different score for a settled game is rejected. Score correction and an official data feed need separate decisions before live use.
+The [server](../../apps/server/src/season-draft.ts) saves each final in its own season's v8 draft snapshot with a command receipt in the same transaction. Draft snapshots made before score entry was introduced start with no results. [Group records](21-friend-groups.md) read the same finals. Replaying the same final cannot award a team twice. A different score for a settled game is rejected. Score correction and an official data feed need separate decisions before live use.
 
 The [rules](../../packages/domain/src/rehearsalResults.ts) derive standings and next-round ownership from the original picks and finals. [Domain tests](../../packages/domain/test/rehearsalResults.test.ts) cover both paths to a champion, a full 14-week schedule and out-of-order games. [Integration tests](../../apps/server/test/platform.test.ts) cover overlapping game IDs across years, concurrent submissions, restart, removal and guest access on SQLite and PostgreSQL. The private sample and multiplayer builds share these rules. Only the multiplayer build persists scores across reloads.

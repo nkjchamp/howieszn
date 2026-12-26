@@ -1,11 +1,11 @@
 // Entry for the standalone review file only. No service calls, cookies or saved accounts.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  actSeasonDraft, advanceSeasonDraft, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
-  type SeasonDraft, type SeasonDraftCommand, type SeasonDraftMode, type SampleResult, type SampleRules,
+  actSeasonDraft, advanceSeasonDraft, friendHistory, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
+  type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
-import { CalendarDays, GitFork, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/barlow-semi-condensed/latin-800.css';
 import '@howieszn/tokens/web.css';
@@ -15,47 +15,39 @@ import './navigation.css';
 import './leagues.css';
 import './draftPreview.css';
 import { Brand } from './Brand';
-import { Trophy } from './TrophyArt';
-import { Button, Panel } from './controls';
+import { Button } from './controls';
 import { SeasonDraftRoom } from './SeasonDraftRoom';
-import { games } from './leagueDirectory';
-
-const groupName = 'Fourth & Friends';
-const people = ['Lee', 'Morgan', 'Jordan', 'Casey', 'Alex', 'Drew', 'Robin', 'Avery', 'Riley', 'Taylor', 'Jamie', 'Sky', 'Chris'];
-function sample(mode: SeasonDraftMode, name: string) {
-  const names = mode === 'bracket' ? people.slice(0, 4) : people.filter(n => n !== 'Morgan');
-  const members = names.map(name => ({ name, id: mode + '-' + name }));
-  return { id: mode, mode, year: 2027, name, members, capacity: members.length };
-}
-const rooms = [sample('bracket', 'Spring Invitational'), sample('season-long', 'Fall football')];
-type Room = typeof rooms[number];
-type Drafts = Record<string, SeasonDraft | null>;
-type Scores = Partial<Record<SeasonDraftMode, { results: SampleResult[]; rules: SampleRules }>>;
-function start(r: Room) {
-  return startSeasonDraft(r.mode, r.members,
-    { type: 'start', style: 'snake', seconds: 0, deadline: null, autoFinish: true }, Date.now());
-}
-function finish(draft: SeasonDraft) {
-  let next = advanceSeasonDraft(draft, Date.now());
-  while (next.status === 'running') {
-    next = actSeasonDraft(next, { type: 'auto', revision: next.revision }, null, Date.now());
-  }
-  return next;
-}
-function fresh(): Drafts {
-  return Object.fromEntries(rooms.map(r => [r.id, finish(start(r))]));
-}
+import { LeagueHome } from './LeagueHome';
+import { Rejected, type Season } from './leagueDirectory';
+import {
+  examples, finish, fresh, groupName, opening, pastScores, people, sampleHistory, start, summer,
+  type Room, type Scores,
+} from './sampleLeagues';
 
 function Preview() {
   const [all, setAll] = useState(fresh);
-  const [scores, setScores] = useState<Scores>({});
+  const [scores, setScores] = useState<Scores>(pastScores);
+  const [rooms, setRooms] = useState(examples);
+  const [sharing, setSharing] = useState([0, 2, 3, 4, 5, 6]);
   const [role, setRole] = useState('Lee');
   const [room, setRoom] = useState<Room>();
   const [now, time] = useState(Date.now);
   const [error, report] = useState('');
   const admin = role === 'Commissioner';
-  const choices = rooms.filter(r => admin || r.members.some(m => m.name === role));
-  const member = room?.members.find(m => m.name === role)?.id ?? null;
+  const player = people.indexOf(role);
+  const choices = rooms.filter(r => admin || r.members.some(m => m.player === player));
+  const member = room?.members.find(m => m.player === player)?.id ?? null;
+  const joined = sharing.includes(player);
+  const history = useMemo(() => !room && (admin || joined) ? sampleHistory(rooms, all, scores, sharing) : friendHistory([]),
+    [room, admin, joined, rooms, all, scores, sharing]);
+  const feature = history.all.rivalries[0];
+  const available = joined && !rooms.some(r => r.id === opening.id);
+  const season = (r: Room): Season => {
+    const d = all[r.id];
+    return { ...r, count: r.capacity, phase: r.year < 2027 ? 'archived' : d?.status ?? 'setup',
+      friendName: role, finals: scores[r.id]?.results.length,
+      yourPick: d?.status === 'running' && r.members.some(m => m.player === player && m.id === seasonDraftTurn(d)) };
+  };
   const draft = room && all[room.id];
   const key = room?.id;
   useEffect(() => {
@@ -123,9 +115,9 @@ function Preview() {
     </header>
     <main className="ld-main demo-main" style={{ maxWidth: 1100 }}>
       {room ? <>
-        <SeasonDraftRoom key={room.id + role} groupName={groupName} season={room} memberId={member}
+        <SeasonDraftRoom key={room.id + role} groupName={room.social ? groupName : ''} season={room} memberId={member}
           draft={draft ? seasonDraftView(draft, member) : null} now={now} busy={false} error={error}
-          solo results={scores[room.id]?.results} rules={scores[room.id]?.rules} onRecord={record}
+          solo results={scores[room.id]?.results} rules={scores[room.id]?.rules} onRecord={room.year < 2027 ? undefined : record}
           onCommand={command} onExit={() => change()} />
         {draft?.status === 'running' && <div className="demo-finish">
           <p>{admin ? 'Use Autopick to advance a turn.' : 'Other managers pick automatically while you’re here.'}</p>
@@ -133,47 +125,42 @@ function Preview() {
         </div>}
         <p className="small demo-note">Sample data · Return to the league to switch views. Reloading restarts the preview.</p>
       </> : <>
-        <section className="ld-banner">
-          <div>
-            <h1>My leagues</h1>
-            <p>{groupName} · {choices.length} {choices.length === 1 ? 'season' : 'seasons'}</p>
-            <div className="ld-links">
-              <Button variant="accent" onClick={() => change(choices[0])}>{all.bracket?.status === 'complete' ? 'Play a bracket game' : 'Open bracket draft'}</Button>
-            </div>
-          </div>
-          <svg viewBox="0 0 420 184" aria-hidden><Trophy /></svg>
-        </section>
-        <div className="ld-controls">
-          <h2>View as</h2>
-          <select aria-label="View as" value={role} onChange={e => setRole(e.target.value)}>
+        <LeagueHome key={role} directory={{
+          role: admin ? 'commissioner' : role === 'Lee' ? 'manager' : 'guest', name: role,
+          groups: [
+            { id: 'friends', name: groupName, social: true, joined, friendName: joined ? role : undefined,
+              seasons: choices.filter(r => r.social).map(season) },
+            ...choices.filter(r => !r.social).map(r => ({ id: r.id, name: r.name, seasons: [season(r)] })),
+          ],
+          openings: available ? [opening] : [],
+        }}
+          actions={<Button variant="accent" onClick={() => change(examples[0])}>
+            {all[examples[0].id]?.status === 'complete' ? 'Play a bracket game' : 'Open bracket draft'}
+          </Button>}
+          toolbar={<select aria-label="View as" value={role} onChange={e => setRole(e.target.value)}>
             <option value="Lee">Lee · Manager</option>
             <option value="Morgan">Morgan · Bracket guest</option>
             <option>Commissioner</option>
-          </select>
-        </div>
-        <Panel title="Seasons" className="ld-group">
-          {choices.map(r => {
-            const d = all[r.id];
-            const yours = d?.status === 'running' && seasonDraftTurn(d) === r.id + '-' + role;
-            const Icon = r.mode === 'bracket' ? GitFork : CalendarDays;
-            const finals = scores[r.id]?.results.length ?? 0;
-            return <div key={r.id} className="demo-season"><button className="ld-season" onClick={() => change(r)}>
-              <span className="ld-icon"><Icon size={21} /></span>
-              <span className="ld-season-name"><strong>{r.name}</strong><small>{r.year} · {games[r.mode]}</small></span>
-              <span className="ld-count">{r.capacity} managers{finals > 0 && ' · ' + finals + (finals === 1 ? ' final' : ' finals')}</span>
-              <span className={yours ? 'tag ld-turn' : 'tag'}>{!d ? 'Setup' : d.status === 'running'
-                ? yours ? 'Your pick' : 'Drafting'
-                : d.status === 'paused' ? 'Paused' : d.status === 'complete' ? 'Matchups' : 'Closed'}</span>
-            </button>
-            <Button variant="quiet" onClick={() => newDraft(r)} aria-label={'Start new draft for ' + r.name}>
-              <RotateCcw size={15} />New draft
-            </Button></div>;
-          })}
-        </Panel>
-        <div className="ld-stack" style={{ margin: '20px 0', maxWidth: 570 }}>
+          </select>}
+          open={id => change(choices.find(r => r.id === id))}
+          extra={s => s.phase !== 'archived' && <Button variant="quiet" onClick={() => newDraft(choices.find(r => r.id === s.id)!)}
+            aria-label={'Start new draft for ' + s.name}><RotateCcw size={15} />New draft</Button>}
+          spotlight={feature && feature.a.name + ' vs ' + feature.b.name + '  ·  ' + feature.aWins + '–' + feature.bWins
+            + (feature.ties ? '–' + feature.ties : '') + ' in ' + feature.meetings.length + ' meetings'}
+          history={history}
+          follow={async () => setSharing(joined ? sharing.filter(id => id !== player) : [...sharing, player])}
+          enroll={async (_, name) => {
+            if (!available || !name || people.slice(2,5).some(n => n.toLowerCase() === name.toLowerCase()))
+              throw new Rejected('Choose a different display name.', 409);
+            const added = summer(player, name);
+            setRooms([...rooms, added]);
+            setAll({ ...all, [added.id]: finish(start(added)) });
+            change(added);
+          }} />
+        <div className="ld-stack demo-hint">
           <p>{admin ? 'Use New draft to try the clock and deadline settings.'
-            : role === 'Morgan' ? 'Morgan joined only the bracket. Try a score to see who takes control of the winning team.'
-              : 'The sample teams are already drafted. Try a final score to see who advances, or start a new draft to make your own picks.'}</p>
+            : role === 'Morgan' && !joined ? 'Morgan joined only the bracket. Try Groups to see what changes when a guest opts in.'
+              : 'Open Groups to compare friends across seasons. Try a final score in a 2027 matchup, then check the rivalry again.'}</p>
           <p className="small">Solo rehearsal with fictional data. Changes stay in this tab until you reload.</p>
         </div>
       </>}

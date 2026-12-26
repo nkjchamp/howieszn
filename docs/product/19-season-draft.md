@@ -6,10 +6,10 @@
 
 ## Try both games by yourself
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html` in a browser. It contains the draft room, rules, fonts and sample data. It makes no network requests. Reloading resets both boards.
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html` in a browser. It contains the draft room, rules, fonts and sample data. It makes no network requests. Reloading resets the sample.
 
-1. Both seasons open with completed sample drafts so you can [try a matchup](20-season-results.md) immediately. To draft as **Lee**, select **New draft** for Spring Invitational. Confirm the league, game, year and team. Other managers pick automatically while you are in the room.
-2. Go **Back to league** and start a new draft in Fall football. Return to Spring Invitational and check **Picks** and **Rosters**. Use **Finish draft automatically** to fill the remaining spots. Open **Draft recap** to revisit the draft.
+1. The 2027 seasons open with completed sample drafts so you can [try a matchup](20-season-results.md) immediately. To draft as **Lee**, select **New draft** for Spring Invitational. Confirm the league, game, year and team. Other managers pick automatically while you are in the room.
+2. Go **Back to league** and start a new draft in Fall Football. Return to Spring Invitational and check **Picks** and **Rosters**. Use **Finish draft automatically** to fill the remaining spots. Open **Draft recap** to revisit the draft.
 3. Switch **View as** to **Morgan** to see the bracket guest's directory. Select **Commissioner → New draft** for setup and clock controls.
 
 Role switching, simulated opponents and the reset buttons belong to this file only. The multiplayer branch verifies account access on the server.

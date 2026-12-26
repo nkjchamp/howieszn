@@ -8,6 +8,7 @@ The first audience is established friends leagues with unusual rules. Mobile web
 
 | Artifact | Purpose |
 | --- | --- |
+| [21 — My leagues and friend groups](21-friend-groups.md) | Choose a season, join friends without another invite and compare head-to-head records across games |
 | [20 — Season results](20-season-results.md) | Follow a winning team through a spread decision or check a 14-week football schedule and standings with fictional data |
 | [19 — Shared draft rehearsal](19-season-draft.md) | Practice picking tournament slots or football players, run two drafts independently and test interrupted picks |
 | [18 — My leagues](18-league-membership.md) | Web review branch. Private season invitations, returning football managers, guest access and the database upgrade |

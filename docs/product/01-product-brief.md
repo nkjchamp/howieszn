@@ -6,6 +6,8 @@ Working draft v0.1. Read with the [decision register](06-decisions.md). Requirem
 
 Commissioners can create the league they imagine, preserve its past, and run it with confidence. Members can understand its rules, manage their teams easily, and trust every result.
 
+[My leagues](21-friend-groups.md) brings a manager’s leagues together across game modes. Each league has one mode and many seasons. Optional friend groups carry social history across leagues. A manager can see who leads a rivalry, revisit how a win changed hands and join another game with the same friends. This continuity is a core reason to return, even when a particular sport is between seasons.
+
 The product is a fantasy platform with football as the first sport. Customization, migration, and everyday play are all adoption requirements. A long settings menu alone does not demonstrate success.
 
 ## Audience and jobs

@@ -40,7 +40,7 @@ function Invitation({ token, directory, submit, disabled }: {
   if (!invite) return <p role="status">Checking the invitation…</p>;
   return <>
     <div>
-      <div className="eyebrow">{invite.groupName}</div>
+      {invite.social && <div className="eyebrow">{invite.groupName}</div>}
       <h1>{invite.name}</h1>
       <p className="muted">{games[invite.mode]} · {invite.year} · {invite.count} of {invite.capacity} joined</p>
     </div>
@@ -51,6 +51,7 @@ function Invitation({ token, directory, submit, disabled }: {
         <label>Display name<input className="hz-input" maxLength={32} autoComplete="nickname" value={name} required
           onChange={e => setName(e.target.value)} placeholder="Your name" disabled={disabled} /></label>
         <p className="small">Join this season only. Other members can see your name. The draft uses fictional examples.</p>
+        {invite.social && <p className="small">Joining the friend group is optional. If you already joined {invite.groupName}, your results against other friends and any bracket title will appear in group records.</p>}
         <Button type="submit" variant="primary" disabled={disabled || !name.trim()}>Join season <ArrowRight size={17} /></Button>
       </form>}
   </>;

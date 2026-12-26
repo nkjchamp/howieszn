@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ChevronRight, GitFork, KeyRound, LogOut, Plus, RefreshCw, Trophy, UsersRound } from 'lucide-react';
+import { ChevronRight, KeyRound, LogOut, Plus, RefreshCw } from 'lucide-react';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/barlow-semi-condensed/latin-800.css';
 import '@howieszn/tokens/web.css';
@@ -9,32 +9,16 @@ import './foundation.css';
 import './navigation.css';
 import './leagues.css';
 import { Brand } from './Brand';
-import { Trophy as TrophyArt } from './TrophyArt';
-import { Button, Modal, Panel } from './controls';
-import { games, message, platform, useAction, type Directory, type Season } from './leagueDirectory';
+import { LeagueHome } from './LeagueHome';
+import type { FriendHistory } from '@howieszn/domain';
+import { Button, Modal } from './controls';
+import { message, platform, useAction, type Directory, type Group } from './leagueDirectory';
 import { CopyValue, LeagueAccess, Problem } from './LeagueAccess';
 import { CreateSeason, SeasonLobby } from './LeagueSeasons';
 import { SeasonDraftLive } from './SeasonDraftLive';
 
-const phaseLabels: Record<string, string> = {
-  setup: 'Setting up', draft: 'Drafting', active: 'In play', archived: 'Season complete', lobby: 'Lobby',
-  running: 'Drafting', paused: 'Paused', complete: 'Matchups', closed: 'Closed',
-};
-const icons = { playoffs: Trophy, bracket: GitFork, 'season-long': CalendarDays };
-
-function SeasonRow({ season, open }: { season: Season; open: () => void }) {
-  const Icon = icons[season.mode];
-  const row = <>
-    <span className="ld-icon" aria-hidden><Icon size={21} /></span>
-    <span className="ld-season-name"><strong>{season.name}</strong>
-      <small>{season.year && season.year + ' · '}{season.mode === 'playoffs' ? 'NFL playoffs' : games[season.mode]}</small>
-    </span>
-    <span className="ld-count"><UsersRound size={15} aria-hidden />{season.count} of {season.capacity} joined</span>
-    <span className={season.yourPick ? 'tag ld-turn' : 'tag'}>{season.yourPick ? 'Your pick' : phaseLabels[season.phase] ?? season.phase}</span>
-    <ChevronRight size={19} aria-hidden />
-  </>;
-  return season.href ? <a className="ld-season" href={season.href}>{row}</a>
-    : <button className="ld-season" onClick={open} aria-haspopup="dialog">{row}</button>;
+function loadHistory(group: Group) {
+  return platform<FriendHistory>({ action: 'history', groupId: group.id });
 }
 
 function GuestAccount({ signOut, close }: { signOut: boolean; close: () => void }) {
@@ -86,7 +70,6 @@ function Leagues() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const [dialog, setDialog] = useState('');
-  const [filter, setFilter] = useState('');
   const sequence = useRef(0);
   const load = useCallback(async (joining: boolean, next?: string) => {
     const current = ++sequence.current;
@@ -96,12 +79,7 @@ function Leagues() {
       const data = await platform<Directory>(undefined, joining);
       if (current !== sequence.current) return;
       setDirectory(data);
-      if (next !== undefined) {
-        setDialog(next);
-        setFilter('');
-      } else {
-        setFilter(id => data.groups.some(g => g.id === id) ? id : '');
-      }
+      if (next !== undefined) setDialog(next);
     } catch (error) {
       if (current !== sequence.current) return;
       setFailure(message(error, 'Couldn’t load your leagues. Check your connection and reload.'));
@@ -126,7 +104,7 @@ function Leagues() {
 
   const commissioner = directory?.role === 'commissioner';
   const groups = directory?.groups ?? [];
-  const total = groups.reduce((n, g) => n + g.seasons.length, 0);
+  const renew = groups.flatMap(g => g.seasons).find(s => dialog === 'renew-' + s.id);
   const current = groups.find(g => g.seasons.some(s => s.id === dialog));
   const selected = current?.seasons.find(s => s.id === dialog);
   const draftId = new URLSearchParams(location.search).get('draft');
@@ -155,38 +133,29 @@ function Leagues() {
       <Problem error={failure} retry={() => location.reload()} />
       {!directory ? busy && <p role="status">Loading your leagues…</p>
         : token || directory.role === 'signed-out' ? <LeagueAccess token={token} directory={directory} finish={finish} />
-        : draftId !== null ? league && season ? <SeasonDraftLive key={season.id} groupName={league.name} season={season} />
+        : draftId !== null ? league && season ? <SeasonDraftLive key={season.id} groupName={league.social ? league.name : ''} season={season} />
           : <p role="alert">This draft isn’t available to your account. <a href="/leagues.html">Back to my leagues</a></p>
         : <>
-          <section className="ld-banner">
-            <div>
-              <h1>My leagues</h1>
-              <p>{groups.length} {groups.length === 1 ? 'league' : 'leagues'} · {total} {total === 1 ? 'season' : 'seasons'}</p>
-              {commissioner && <div className="ld-links">
-                <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New season</Button>
-                <a href="/">Football home <ChevronRight size={15} /></a>
-              </div>}
-              {directory.role === 'guest' && <div className="ld-links">
-                <Button variant="accent" onClick={() => setDialog('backup')} aria-haspopup="dialog">
-                  <KeyRound size={17} aria-hidden />Backup code
-                </Button>
-              </div>}
-            </div>
-            <svg viewBox="0 0 420 184" aria-hidden><TrophyArt /></svg>
-          </section>
-          <div className="ld-controls">
-            {groups.length > 1 ? <select aria-label="Filter leagues" onChange={e => setFilter(e.target.value)} value={filter}>
-              <option value="">All leagues</option>
-              {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select> : <h2>Seasons</h2>}
-            <Button variant="quiet" disabled={busy} onClick={() => load(false)}><RefreshCw size={15} />{busy ? 'Refreshing…' : 'Refresh'}</Button>
-          </div>
-          {!groups.length && <p className="callout">{commissioner ? 'Create your first season to invite members.'
-            : 'You have no active memberships. Open an invitation from your commissioner to join a season.'}</p>}
-          {groups.filter(g => !filter || g.id === filter).map(g => <Panel key={g.id} title={g.name} className="ld-group">
-            {g.seasons.map(s => <SeasonRow key={s.id} season={s} open={() => setDialog(s.id)} />)}
-          </Panel>)}
-          {commissioner && dialog === 'create' && <CreateSeason groups={groups} filter={filter} close={close} refresh={refresh} />}
+          <LeagueHome directory={directory} open={setDialog}
+            renew={commissioner ? season => setDialog('renew-' + season.id) : undefined}
+            actions={commissioner ? <>
+              <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
+              <a href="/">Football home <ChevronRight size={15} /></a>
+            </> : directory.role === 'guest' && <Button variant="accent" onClick={() => setDialog('backup')} aria-haspopup="dialog">
+              <KeyRound size={17} aria-hidden />Backup code
+            </Button>}
+            toolbar={<Button variant="quiet" disabled={busy} onClick={() => load(false)}><RefreshCw size={15} />{busy ? 'Refreshing…' : 'Refresh'}</Button>}
+            history={loadHistory}
+            follow={async group => {
+              await platform(group.joined ? { action: 'unfollow', groupId: group.id } : { action: 'follow', seasonId: group.seasons[0].id });
+              await refresh();
+            }}
+            enroll={async (opening, name) => {
+              await platform({ action: 'enroll', seasonId: opening.id, name });
+              await refresh(opening.id);
+            }} />
+          {commissioner && (dialog === 'create' || renew) &&
+            <CreateSeason groups={groups.filter(g => g.social)} latest={renew} close={close} refresh={refresh} />}
           {directory.role === 'guest' && (dialog === 'signout' || dialog === 'backup') &&
             <GuestAccount signOut={dialog === 'signout'} close={close} />}
           {current && selected && <SeasonLobby key={selected.id} group={current} season={selected} commissioner={commissioner}

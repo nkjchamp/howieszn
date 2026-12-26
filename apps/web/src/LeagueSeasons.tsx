@@ -6,19 +6,22 @@ import { games, platform, useAction, type Group, type Season } from './leagueDir
 
 type Changes = { close: () => void; refresh: (seasonId?: string) => Promise<void> };
 
-export function CreateSeason({ groups, filter, close, refresh }: Changes & { groups: Group[]; filter: string }) {
-  const [group, setGroup] = useState(filter || groups[0]?.id || '');
-  const [mode, setMode] = useState<'bracket' | 'season-long'>('bracket');
+export function CreateSeason({ groups, latest, close, refresh }: Changes & { groups: Group[]; latest?: Season }) {
+  const [group, setGroup] = useState('');
+  const [mode, setMode] = useState<'bracket' | 'season-long'>(latest?.mode === 'season-long' ? latest.mode : 'bracket');
   const [groupName, setGroupName] = useState('');
   const [name, setName] = useState('');
-  const [year, setYear] = useState(String(new Date().getFullYear()));
-  const [capacity, setCapacity] = useState('16');
+  const [year, setYear] = useState(String(latest?.year ? latest.year + 1 : new Date().getFullYear()));
+  const [capacity, setCapacity] = useState(String(latest?.capacity ?? 16));
   const { busy, disabled, error, uncertain, run } = useAction();
   function create() {
     void run(async () => {
-      const result = await platform<{ seasonId: string }>({
-        action: 'create', mode, name: name.trim(), year: Number(year), capacity: Number(capacity),
-        ...(group ? { groupId: group } : { groupName: groupName.trim() }),
+      const settings = { year: Number(year), capacity: Number(capacity) };
+      const result = await platform<{ seasonId: string }>(latest ? {
+        action: 'renew', leagueId: latest.leagueId, ...settings,
+      } : {
+        action: 'create', mode, name: name.trim(), ...settings,
+        ...(group === 'new' ? { friendGroupName: groupName.trim() } : group ? { groupId: group } : {}),
       });
       await refresh(result.seasonId);
     });
@@ -26,23 +29,18 @@ export function CreateSeason({ groups, filter, close, refresh }: Changes & { gro
   function dismiss() {
     if (busy) return;
     if (uncertain) refresh();
-    else if (!(groupName || name) || window.confirm('Discard this new season?')) close();
+    else if (!(groupName || name || latest && (Number(year) !== Number(latest.year) + 1 || Number(capacity) !== latest.capacity)) || window.confirm('Discard this new season?')) close();
   }
-  return <Modal title="New season" className="ld-modal" onClose={dismiss}>
+  return <Modal title={latest ? 'New season' : 'New league'} className="ld-modal" onClose={dismiss}>
     <form onSubmit={event => { event.preventDefault(); create(); }}>
       <div className="modal-body ld-stack">
-        {!!groups.length && <label>League
-          <select disabled={disabled} value={group} onChange={e => setGroup(e.target.value)}>
-            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-            <option value="">New standalone league</option>
-          </select>
-        </label>}
-        {!group && <label>New league name
-          <input required className="hz-input" maxLength={64} value={groupName} disabled={disabled}
-            onChange={e => setGroupName(e.target.value)} placeholder="Sunday Crew" />
-        </label>}
+        {latest ? <div><h3>{latest.name}</h3><p>{games[latest.mode]}</p></div> : <>
+        <label>League name
+          <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
+            onChange={e => setName(e.target.value)} placeholder={mode === 'bracket' ? 'Spring Invitational' : 'Sunday League'} />
+        </label>
         <fieldset className="ld-games" disabled={disabled}>
-          <legend>Game</legend>
+          <legend>Game mode</legend>
           {(['bracket', 'season-long'] as const).map(value => {
             const Icon = value === 'bracket' ? GitFork : CalendarDays;
             return <label key={value}><input type="radio" name="mode" checked={mode === value}
@@ -51,11 +49,19 @@ export function CreateSeason({ groups, filter, close, refresh }: Changes & { gro
             </label>;
           })}
         </fieldset>
-        <label>Competition name
-          <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
-            onChange={e => setName(e.target.value)} placeholder={mode === 'bracket' ? 'Bracket Challenge' : 'Sunday League'} />
-          <span className="small">Use the same name and game each year to keep seasons together.</span>
+        <label>Friend group (optional)
+          <select disabled={disabled} value={group} onChange={e => setGroup(e.target.value)}>
+            <option value="">Standalone league</option>
+            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <option value="new">New group</option>
+          </select>
         </label>
+        {group === 'new' && <label>Group name
+          <input required className="hz-input" maxLength={64} value={groupName} disabled={disabled}
+            onChange={e => setGroupName(e.target.value)} placeholder="Fourth & Friends" />
+        </label>}
+        {group && <p className="small">Players can join the group to share results across leagues. You decide which seasons to open to friends.</p>}
+        </>}
         <div className="ld-pair">
           <label>Season year<input required type="number" min={2000} max={2100} value={year} disabled={disabled}
             onChange={e => setYear(e.target.value)} /></label>
@@ -70,8 +76,8 @@ export function CreateSeason({ groups, filter, close, refresh }: Changes & { gro
       </div>
       <div className="modal-actions">
         <Button disabled={busy} onClick={dismiss}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={disabled || (!group && !groupName.trim()) || !name.trim()}>
-          {busy ? 'Creating…' : 'Create season'}
+        <Button type="submit" variant="primary" disabled={disabled || group === 'new' && !groupName.trim() || !latest && !name.trim()}>
+          {busy ? 'Creating…' : latest ? 'Create season' : 'Create league'}
         </Button>
       </div>
     </form>
@@ -92,6 +98,12 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
   const full = season.count >= season.capacity;
   const started = season.phase !== 'lobby';
 
+  function changeAccess() {
+    void run(async () => {
+      await platform({ action: season.open ? 'close' : 'open', seasonId: season.id });
+      await refresh(season.id);
+    });
+  }
   function update(change: Confirm) {
     setNotice('');
     void run(async () => {
@@ -119,7 +131,7 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
   return <Modal title={season.name} className="ld-modal" onClose={dismiss}>
     <div className="modal-body ld-stack">
       <div>
-        <div className="eyebrow">{group.name}</div>
+        {group.social && <div className="eyebrow">{group.name}</div>}
         <h2>{games[season.mode]} · {season.year}</h2>
       </div>
       {confirm ? <div className="ld-stack">
@@ -146,6 +158,13 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
           </div>
           {notice && <p role="status">{notice}</p>}
         </section>}
+        {commissioner && group.social && !started && <section className="ld-invites ld-stack">
+          <h3><UsersRound size={18} aria-hidden />{group.name}</h3>
+          <p>{season.open ? 'Group members can see this opening and join without a link until the draft starts or the season fills up.'
+            : 'Open this season to let group members find and join it without an invitation link.'}</p>
+          <div><Button disabled={disabled || !season.open && full} onClick={changeAccess}>{season.open ? 'Close to friends' : 'Open to friends'}</Button></div>
+        </section>}
+        {!commissioner && group.social && !group.joined && <p className="small">To share results and see openings in {group.name}, choose Groups on My leagues.</p>}
         <section className="ld-members">
           <h3><UsersRound size={18} aria-hidden />Members <span>{season.count} / {season.capacity}</span></h3>
           {!season.count && <p className="small">No one has joined yet.</p>}

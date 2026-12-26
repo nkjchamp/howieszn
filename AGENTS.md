@@ -10,11 +10,11 @@ Use this guidance for every mode, shared feature and new project in this reposit
 
 ## Review the change from three perspectives
 
-**Product.** Name the player or commissioner, their next action and the observable outcome. Identify which games change. Preserve the group's league history while treating participation in each season separately. Distinguish confirmed decisions, proposals and open questions.
+**Product.** Name the player or commissioner, their next action and the observable outcome. Identify which games change. Follow [Repo C54–C55](docs/product/21-friend-groups.md). My leagues lists each league independently. Each league uses one game mode across multiple seasons. Friend groups are optional and can connect leagues. Keep group sharing voluntary, use stable identities and verify season access separately. Distinguish confirmed decisions, proposals and open questions.
 
 **Engineering.** Reuse shared access, recovery and timing behavior where the rules agree. Keep the game format separate from live, rehearsal or sample data. Season Long manages a season roster. Fantasy Playoff Absorption transfers eligible players. The fantasy bracket transfers control of the actual winning team. Its name is open. Spread Madness and Bracket Takeover are working names for the same game. Keep mode-specific eligibility, deadlines and settlement explicit. For shared state changes, test old saves, access boundaries, reconnects and duplicate submissions across competitions.
 
-**Design.** Reuse the existing web controls and tokens. Show the group, game and season where context matters. Keep the primary action visible on phone and desktop. Protect pending edits when switching games. Make provisional, accepted and corrected outcomes understandable with text. Explain who won, what changed hands and why.
+**Design.** Reuse the existing web controls and tokens. Show the league, game and season. Show group context only where relevant. Keep the primary action visible on phone and desktop. Protect pending edits when switching games. Make provisional, accepted and corrected outcomes understandable with text. Explain who won, what changed hands and why.
 
 ## Review on demand and at handoffs
 

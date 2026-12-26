@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Pool } from 'pg';
 import { WebSocket } from 'ws';
-import { sampleBoard, type SampleResult, type SampleRules, type SeasonDraft, type SeasonDraftCommand } from '@howieszn/domain';
+import { sampleBoard, type FriendHistory, type SampleResult, type SampleRules, type SeasonDraft, type SeasonDraftCommand } from '@howieszn/domain';
 import { fallbackField } from '../src/nfl-field.ts';
+import { query, type Steps } from '../src/platform-db.ts';
 import { PostgresLeagueStore } from '../src/postgres-store.ts';
 import type { SampleScoreCommand } from '../src/season-draft.ts';
 import { createServer, type ServerApplication } from '../src/server.ts';
@@ -31,11 +32,12 @@ type DraftView = {
 };
 type Link = { token: string; expiresAt: number };
 type Game = {
-  yourPick?: boolean;
+  yourPick?: boolean; leagueId: string; year: number; open?: boolean; friendName?: string;
   id: string; name: string; mode: string; phase: string; count: number; href?: string;
   members?: { id: string; name: string }[]; inviteExpiresAt?: number;
 };
-type View = { role: string; name?: string; groups: { id: string; name: string; seasons: Game[] }[] };
+type View = { role: string; name?: string; openings?: { id: string }[];
+  groups: { id: string; name: string; social?: boolean; joined?: boolean; friendName?: string; seasons: Game[] }[] };
 
 async function body<T>(response: Response, status = 200): Promise<T> {
   assert.equal(response.status, status, response.url);
@@ -180,6 +182,18 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
   return {
     admin, signIn, request, post, view, create, invite, enroll, guest, football, noFootball, room,
     restart: async () => { await app.close(); await open(); },
+    upgradeFromV8: async () => {
+      // Only this fixture's disposable database. Retain every v8 table and
+      // row, including active guest sessions, NFL links and saved drafts.
+      await app.store.platformTransaction!((function* (): Steps<void> {
+        yield query('DROP TABLE friend_openings');
+        yield query('DROP TABLE group_friends');
+        yield query('DROP TABLE friend_groups');
+        yield query(postgres ? 'DELETE FROM schema_migrations WHERE version=9' : 'PRAGMA user_version=8');
+      })());
+      await app.close();
+      await open();
+    },
     advance: (ms: number) => { time += ms; },
   };
 }
@@ -187,6 +201,177 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
 for (const postgres of [false, true]) {
   const engine = postgres ? 'PostgreSQL' : 'SQLite';
   const options = { skip: postgres && !databaseUrl ? 'Set TEST_DATABASE_URL for PostgreSQL.' : false };
+
+  test(engine + ' v9 migration preserves v8 seats, drafts and links without inferring a friend group', options, async t => {
+    const { admin, football, create, invite, guest, enroll, view, post, room, upgradeFromV8 } = await fixture(t, { postgres });
+    const { id: groupId, manager } = await football();
+    const seasonId = await create({ ...season, capacity: 2, groupId });
+    const { token } = await invite(seasonId);
+    await body(await enroll(token, 'Lee', manager));
+    const { cookie } = await guest(token, 'Kim', seasonId);
+    const { draft } = await room(seasonId, admin).submit('start', begin);
+    const other = await create({ ...tournament, groupId });
+    const preview = { action: 'preview', token: (await invite(other)).token };
+    const players = await Promise.all([view(manager), view(cookie)]);
+    await upgradeFromV8();
+    assert.deepEqual(await Promise.all([view(manager), view(cookie)]), players);
+    assert.deepEqual((await room(seasonId, admin).view()).draft, draft);
+    assert.deepEqual(await body(await post(preview)), { groupName: 'Sundays', ...tournament, count: 0, joined: false });
+    await denied(await post({ action: 'follow', seasonId }, manager), 403);
+    await denied(await post({ action: 'history', groupId }, admin), 403);
+    await denied(await post({ action: 'open', seasonId: other }, admin), 404);
+  });
+
+  test(engine + ' league renewal keeps a single game and private history without requiring a friend group', options, async t => {
+    const { admin, football, create, invite, guest, view, post, restart } = await fixture(t, { postgres });
+    const legacy = await football();
+    assert.equal(games(await view(legacy.manager))[0].leagueId, legacy.id);
+    const seasonId = await create(tournament);
+    const { cookie } = await guest((await invite(seasonId)).token, 'Jo', seasonId);
+    const [group] = (await view(cookie)).groups;
+    const [{ leagueId }] = group.seasons;
+    assert.ok(leagueId && leagueId !== group.id && leagueId !== seasonId);
+    assert.equal(group.social, undefined);
+    await denied(await post({ action: 'follow', seasonId }, cookie), 403);
+    await denied(await post({ action: 'open', seasonId }, admin), 404);
+    await denied(await post({ action: 'history', groupId: group.id }, admin), 403);
+    const renewal = { action: 'renew', leagueId, capacity: 8, year: 2028 };
+    await denied(await post(renewal, cookie), 403);
+    await denied(await post({ ...renewal, mode: 'season-long' }, admin), 400);
+    await denied(await post({ ...renewal, capacity: 3 }, admin), 400);
+    await denied(await post({ ...renewal, leagueId: legacy.id }, admin), 404);
+    await denied(await post({ ...renewal, leagueId: seasonId }, admin), 404);
+    const attempts = await Promise.all([post(renewal, admin), post(renewal, admin)]);
+    assert.deepEqual(attempts.map(result => result.status).sort(), [200, 409]);
+    await restart();
+    assert.deepEqual(games(await view(admin)).filter(g => g.leagueId === leagueId).map(g => [g.year, g.mode, g.count]),
+      [[2028, 'bracket', 0], [2027, 'bracket', 1]]);
+    assert.deepEqual(games(await view(cookie)).map(g => g.id), [seasonId]);
+    assert.equal((await view(cookie)).openings, undefined);
+  });
+
+  test(engine + ' opt-in friends can join an opened lobby once without exposing a roster, other groups or removed seats', options, async t => {
+    const { admin, create, invite, guest, view, room, post, restart } = await fixture(t, { postgres });
+    const groupName = 'Friends';
+    const first = await create({ ...tournament, friendGroupName: groupName });
+    const { token } = await invite(first);
+    const { cookie } = await guest(token, 'Jo', first);
+    const { cookie: kim } = await guest(token, 'Kim', first);
+    const { cookie: sam } = await guest(token, 'Sam', first);
+    const [group] = (await view(cookie)).groups;
+    const groupId = group.id;
+    assert.equal(group.social, true);
+    assert.equal(group.joined, false);
+    assert.equal(group.seasons[0].friendName, 'Jo');
+    await denied(await post({ action: 'create', ...tournament, groupId, name: ' MARCH  Bracket ', year: 2028 }, admin), 409);
+    await denied(await post({ action: 'create', ...tournament, groupId, friendGroupName: 'Ambiguous' }, admin), 400);
+    const seasonId = await create({ ...season, groupId, capacity: 2 });
+    const unrelated = await create({ ...season, friendGroupName: groupName });
+    const follow = { action: 'follow', seasonId: first };
+    const enroll = { action: 'enroll', seasonId, name: 'Jo B' };
+    const open = { action: 'open', seasonId };
+    await denied(await post(follow), 403);
+    await denied(await post(follow, admin), 403);
+    await denied(await post(open, cookie), 403);
+    await denied(await post({ action: 'follow', seasonId }, cookie), 403);
+    await body(await post(follow, cookie));
+    await body(await post(follow, cookie));
+    await denied(await post(enroll, cookie), 403);
+    await body(await post({ ...open, seasonId: unrelated }, admin));
+    await body(await post(open, admin));
+    await body(await post(open, admin));
+    assert.equal(games(await view(admin)).find(game => game.id === seasonId)?.open, true);
+    await restart();
+    const before = await view(cookie);
+    assert.equal(before.groups[0].joined, true);
+    assert.equal(before.groups[0].friendName, 'Jo');
+    assert.deepEqual(before.openings, [{ id: seasonId, groupId, groupName, ...season, capacity: 2, count: 0,
+      leagueId: games(await view(admin)).find(game => game.id === seasonId)!.leagueId }]);
+    assert.deepEqual(games(before).map(game => game.id), [first]);
+    await denied(await room(seasonId, cookie).read(), 403);
+    await denied(await post({ ...enroll, seasonId: unrelated }, cookie), 403);
+    assert.equal((await view(kim)).openings, undefined);
+    for (const viewer of [admin, '', kim]) await denied(await post(enroll, viewer), 403);
+    await body(await post({ action: 'close', seasonId }, admin));
+    await denied(await post(enroll, cookie), 403);
+    await body(await post(open, admin));
+    const attempts = await Promise.all([post(enroll, cookie), post(enroll, cookie)]);
+    for (const response of attempts) {
+      assert.equal(response.headers.has('set-cookie'), false);
+      assert.deepEqual(await body(response), { seasonId });
+    }
+    assert.equal((await view(cookie)).openings, undefined);
+    await body(await post(follow, kim));
+    await body(await post(follow, sam));
+    await denied(await post(enroll, kim), 409);
+    const claim = (name: string, viewer: string) => post({ ...enroll, name }, viewer);
+    const seats = await Promise.all([claim('Kim', kim), claim('Sam', sam)]);
+    assert.deepEqual(seats.map(result => result.status).sort(), [200, 409]);
+    const memberId = (await room(seasonId, cookie).view()).memberId;
+    await body(await post({ action: 'remove', seasonId, memberId }, admin));
+    assert.equal((await view(cookie)).groups[0].joined, true);
+    assert.equal((await view(cookie)).openings, undefined);
+    await denied(await post(enroll, cookie), 403);
+    await denied(await room(seasonId, cookie).read(), 403);
+  });
+
+  test(engine + ' shared records use consenting group identities and withdraw immediately without altering results', options, async t => {
+    const { admin, create, invite, guest, football, enroll, view, room, advance, post, restart } = await fixture(t, { postgres });
+    const { manager } = await football();
+    const first = await create({ ...season, capacity: 2, friendGroupName: 'Friends' });
+    const { token } = await invite(first);
+    await body(await enroll(token, 'Lee', manager));
+    advance(1);
+    const { cookie } = await guest(token, 'Kim', first);
+    const [group] = (await view(cookie)).groups;
+    const groupId = group.id;
+    const shared = { action: 'history', groupId };
+    const results = async (actor: string) => body<FriendHistory>(await post(shared, actor));
+    const follow = { action: 'follow', seasonId: first };
+    const second = (await body<{ seasonId: string }>(await post({ action: 'renew', leagueId: group.seasons[0].leagueId,
+      year: 2028, capacity: 2 }, admin))).seasonId;
+    await body(await post({ action: 'open', seasonId: second }, admin));
+    await body(await post(follow, manager));
+    await body(await post(follow, cookie));
+    await body(await post({ action: 'enroll', seasonId: second, name: 'Other Lee' }, manager));
+    await body(await post({ action: 'enroll', seasonId: second, name: 'Other Kim' }, cookie));
+    const third = await create({ ...tournament, groupId });
+    const { cookie: outsider } = await guest((await invite(third)).token, 'Lee', third);
+    await denied(await post(shared, outsider), 403);
+    await denied(await post(shared), 403);
+    for (const id of [first, second]) await room(id, admin).submit('start', { ...begin, deadline: start + 5000 });
+    await denied(await post({ action: 'open', seasonId: second }, admin), 409);
+    await denied(await post({ action: 'enroll', seasonId: second, name: 'Lee' }, manager), 403);
+    advance(5000);
+    for (const id of [first, second]) {
+      const host = room(id, admin);
+      await host.submit('final', { type: 'result', rules: 'outright', revision: (await host.view()).draft!.revision,
+        gameId: 'week-1-1', homeScore: 105, awayScore: 92 });
+    }
+    const before = await results(manager);
+    assert.deepEqual(before.all.records.map(row => row.name).sort(), ['Kim', 'Lee']);
+    assert.deepEqual(before.all.rivalries[0].meetings.map(game => game.year), [2028, 2027]);
+    const text = JSON.stringify(before);
+    assert.doesNotMatch(text, /Other Lee|Other Kim|queues|picks|account|session|invite|memberId/);
+    for (const id of [first, second]) assert.ok(!text.includes((await room(id, cookie).view()).memberId!));
+    await restart();
+    assert.deepEqual(await results(cookie), before);
+    assert.deepEqual(await results(admin), before);
+    await body(await post({ action: 'unfollow', groupId }, cookie));
+    await denied(await post(shared, cookie), 403);
+    assert.deepEqual((await results(manager)).all.records.map(row => row.name), ['Lee']);
+    assert.deepEqual((await results(manager)).all.rivalries, []);
+    await body(await post(follow, cookie));
+    for (const id of [first, second]) {
+      const memberId = (await room(id, cookie).view()).memberId;
+      await body(await post({ action: 'remove', seasonId: id, memberId, draftStarted: true }, admin));
+      assert.equal((await room(id, manager).view()).results!.length, 1);
+      if (id === first) assert.equal((await results(cookie)).all.rivalries[0].meetings.length, 1);
+    }
+    await denied(await post(shared, cookie), 403);
+    assert.deepEqual((await results(manager)).all.rivalries, []);
+  });
+
   test(engine + ' a pick retry after switching games and reconnecting stays in its original season', options, async t => {
     const { admin, football, create, invite, enroll, guest, request, noFootball, room, restart, advance } =
       await fixture(t, { postgres });
