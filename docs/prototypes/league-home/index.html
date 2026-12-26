@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fourth &amp; Friends · Howieszn design study</title>
+<style>
+/* Mirror the Howieszn web foundations here to keep the study usable offline. */
+:root {
+  --ink:#202b29; --muted:#576761; --paper:#f6f7f3; --line:#dce2da;
+  --green:#23614c; --lime:#ddf3b8; --white:#fff; --danger:#9e3e2f; --warning:#805616;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:16px; --radius-xl:20px;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif }
+h1,h2,h3,p { margin:0 }
+h1,h2,h3 { line-height:1.13; letter-spacing:-.04em }
+h1 { font-size:clamp(31px,3.3vw,44px) }
+h2 { font-size:21px }
+h3 { font-size:17px }
+p { text-wrap:pretty }
+small,.sub { font-size:13px; color:var(--muted) }
+button,input,select { color:inherit; font:inherit }
+button { background:transparent; padding:0; border:none; cursor:pointer; min-height:44px; font-weight:600; font-size:14px }
+button:hover { color:var(--green) }
+:focus-visible { outline:3px solid #3283ac; outline-offset:3px }
+button:disabled { cursor:default; opacity:.55 }
+.row,nav,.brand,.btn,.avatar,.bar,.teams,.tag { display:flex; align-items:center; gap:12px }
+.between { justify-content:space-between }
+.wrap { flex-wrap:wrap }
+.frame { width:min(1140px,92%); margin:auto }
+header { border-bottom:1px solid var(--line); background:white }
+.bar { min-height:74px; gap:44px }
+.brand { font-size:21px; font-weight:800; letter-spacing:-1px; gap:9px }
+.brand b { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; background:var(--ink); color:var(--lime) }
+nav { gap:4px }
+nav button { color:var(--muted); padding:0 15px; border-radius:var(--radius-sm) }
+nav [aria-current] { color:var(--green); background:#edf3e6 }
+.user { margin-left:auto }
+.avatar { justify-content:center; width:37px; height:37px; font-size:13px; font-weight:700; background:#e2ecda; border-radius:50%; flex:none }
+.heading { margin:34px 0 26px }
+.heading .sub { margin-top:6px }
+.btn { background:white; border:1px solid var(--line); padding:10px 17px; border-radius:10px; justify-content:center }
+.btn:hover { border-color:var(--green) }
+.primary { background:var(--green); border-color:var(--green); color:white }
+.primary:hover { background:#194b3a; color:white }
+.columns { display:grid; grid-template-columns:minmax(0,1.88fr) minmax(310px,1fr); gap:22px; align-items:start }
+.stack { display:grid; min-width:0; gap:20px }
+.panel,.hero { border:1px solid var(--line); border-radius:var(--radius-lg); background:white; overflow:hidden }
+.hero { background:#183e34; color:white; position:relative; padding:31px; border:none; isolation:isolate }
+.hero h2 { margin:17px 0 7px; font-size:clamp(28px,3vw,38px); max-width:68% }
+.hero p { color:#d0e0d9; font-size:14px }
+.label { color:var(--green); font-size:11px; font-weight:750; letter-spacing:.12em; text-transform:uppercase }
+.hero .label { color:var(--lime) }
+.hero button { margin-top:24px; background:var(--lime); border:none; color:#19382f }
+.hero button:hover { background:white }
+.art { position:absolute; right:0; top:0; height:100%; width:48%; z-index:-1 }
+.pad { padding:22px 24px }
+.head { padding:16px 24px; min-height:70px; border-bottom:1px solid var(--line) }
+.link { font-weight:650; color:var(--green); white-space:nowrap; font-size:13px }
+.link:hover { text-decoration:underline }
+.tag { font-size:12px; font-weight:650; color:var(--green); background:#ecf4e7; padding:5px 10px; border-radius:30px; gap:6px; white-space:nowrap }
+.tag::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+.teams { display:grid; grid-template-columns:minmax(0,1fr) auto auto; font-size:17px; gap:17px }
+.teams .row { min-width:0 }
+.teams strong { display:block; font-size:28px; font-variant-numeric:tabular-nums; letter-spacing:-.04em }
+.teams small { display:block; font-weight:400 }
+.teams .line { font-weight:600; font-size:15px; font-variant-numeric:tabular-nums; text-align:right }
+.shirt { border-radius:12px; height:45px; width:45px; flex:none; display:grid; place-items:center; background:#203e76; color:white; font-size:21px; font-family:Georgia,serif; font-weight:bold }
+.shirt.gold { background:#ffcf58; color:#1b3246 }
+.callout { background:#eff5ea; padding:17px 18px; margin-top:20px; border-radius:var(--radius-md); color:#214c39 }
+.callout p { margin-top:5px; font-size:14px; color:#435e51 }
+.items { padding:0 24px }
+.item { display:flex; width:100%; text-align:left; align-items:flex-start; padding:19px 0; gap:13px; font-size:14px; font-weight:400 }
+.item+.item { border-top:1px solid var(--line) }
+.item small,.item b { display:block }
+.item small { margin-top:4px }
+.item .arrow { align-self:center; margin-left:auto; color:var(--green); font-size:18px }
+.icon { display:grid; place-items:center; width:36px; height:36px; flex:none; color:var(--green); background:#edf3e8; border-radius:10px }
+.icon svg { width:20px; height:20px }
+footer { padding:22px 0 34px; font-size:12px; color:var(--muted) }
+dialog { width:min(530px,94%); max-height:92dvh; overscroll-behavior:contain; padding:0; border-radius:var(--radius-lg); border:none; color:var(--ink); box-shadow:0 20px 70px #0c211d33 }
+dialog::backdrop { background:#13292388 }
+dialog .head { padding-block:10px; position:sticky; top:0; background:white; z-index:2 }
+dialog h2 { font-size:22px }
+.close { font-size:24px; min-width:44px; margin-right:-10px }
+.fields { display:grid; gap:17px }
+.fields>label,fieldset { display:grid; gap:6px; font-size:14px; font-weight:650 }
+fieldset { padding:0; margin:0; border:0 }
+legend { margin-bottom:6px; padding:0 }
+select,input:not([type=checkbox]) { width:100%; min-height:44px; border:1px solid #becdc3; padding:8px 10px; border-radius:var(--radius-sm); background:white; font-weight:400; font-size:16px; min-width:0 }
+input { accent-color:var(--green) }
+.guest { font-weight:400; display:flex; align-items:center; min-height:44px; gap:5px }
+.guest input { width:18px; height:18px; margin:0 }
+fieldset small { font-weight:400 }
+.actions { padding-top:6px; justify-content:flex-end; flex-wrap:wrap }
+.fields .callout { margin:0 }
+.segment { display:flex; gap:6px; flex-wrap:wrap }
+.segment button { flex:auto; font-size:13px; padding:6px 10px }
+.segment [aria-pressed=true] { background:#e9f3dd; color:#194a3a; border-color:var(--green) }
+.review { font-size:14px; display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; margin:0 }
+dt { color:var(--muted) }
+dd { margin:0; text-align:right; font-weight:600; overflow-wrap:anywhere }
+@media(max-width:880px) {
+  .columns { grid-template-columns:1fr }
+  .frame { width:min(690px,92%) }
+  .bar { gap:14px }
+  nav button { padding-inline:10px }
+  .user small { display:none }
+}
+@media(max-width:620px) {
+  .bar { flex-wrap:wrap; row-gap:0; padding-top:6px }
+  .brand { font-size:19px }
+  .user small { display:block; font-size:12px }
+  nav { order:3; width:100%; padding:5px 0 8px }
+  nav button { flex:auto; padding:0 5px; font-size:13px }
+  .heading { margin:23px 0 18px; align-items:start }
+  .heading h1 { font-size:26px }
+  .heading .btn { padding-inline:11px; white-space:nowrap; font-size:13px }
+  .hero { padding:20px }
+  .hero .label { font-size:10px }
+  .hero h2 { font-size:25px; margin:11px 0 4px }
+  .hero p { font-size:12px }
+  .art { right:-10%; width:51% }
+  .hero button { margin-top:18px; min-height:44px; padding:8px 13px; font-size:13px }
+  .stack,.columns { gap:14px }
+  .head,.pad { padding:16px }
+  .head { min-height:58px; padding-block:10px }
+  .items { padding:0 16px }
+  .teams { gap:10px; font-size:16px }
+  .teams strong { font-size:24px }
+  .teams small { font-size:12px }
+  .callout { padding:13px }
+  .callout p { font-size:13px }
+  h2 { font-size:18px }
+  .tag { font-size:11px }
+  .shirt { width:36px; height:38px; font-size:17px }
+}
+@media(max-width:375px) {
+  .heading { flex-wrap:wrap }
+  .hero h2 { max-width:70%; font-size:22px }
+  .art { right:-14%; width:56%; height:160px; top:50%; transform:translateY(-50%) }
+  .hero p { max-width:68% }
+  .user small { display:none }
+  .teams .row { gap:7px }
+}
+</style>
+<link rel="stylesheet" href="./bracket.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h17m-5-5 5 5-5 5M21 17H4m5 5-5-5 5-5"/></symbol>
+  <symbol id="bracket-icon" viewBox="0 0 24 24"><path d="M2 4h6v6H2m6-3h6v10H8m-6-3h6v6H2m12-8h8"/></symbol>
+  <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0Zm0 2H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v6m-4 0h8"/></symbol>
+</defs></svg>
+<header>
+  <div class="bar frame">
+    <button class="brand" data-page="home"><b>h</b>howieszn</button>
+    <nav aria-label="Fourth &amp; Friends">
+      <button data-page="home" aria-current="page">League home</button>
+      <a href="#bracket" class="nav-board">Bracket</a>
+      <button data-page="activity">Activity</button>
+      <button data-page="history">History</button>
+    </nav>
+    <div class="row user"><small>Design preview</small><span class="avatar" aria-label="Jordan">J</span></div>
+  </div>
+</header>
+<main class="frame">
+  <section id="tournament" aria-label="Tournament bracket" hidden></section>
+  <div class="row between heading">
+    <div><h1>Fourth &amp; Friends</h1><p class="sub">8 members · Jordan, commissioner</p></div>
+    <button id="create" class="btn primary">＋ New game</button>
+  </div>
+  <div class="columns" id="home">
+    <div class="stack">
+      <section class="hero">
+        <svg class="art" viewBox="0 0 340 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+          <g fill="none" stroke="#377059" stroke-width="1.4" transform="rotate(-26 202 92)">
+            <path d="M50-90V94a141 141 0 0 0 282 0V-90M135-40V70h112V-40M135 70a56 56 0 1 0 112 0M170 4h42"/>
+            <circle cx="191" cy="19" r="13"/><path d="M135 70a56 56 0 0 1 112 0" stroke-dasharray="6 5"/>
+          </g>
+          <path d="M48 277 368-20M118 284 380 43" stroke="#275442" stroke-width="24"/>
+          <path d="M68 257 345-16M111 281 379 30" stroke="#62926e" stroke-width="1.5"/>
+          <g stroke="#152f29" stroke-width="4.3" fill="none" transform="rotate(-25 192 120)">
+            <circle cx="195" cy="129" r="80" fill="#102f28" stroke="none"/>
+            <circle cx="192" cy="120" r="80" fill="#ddf3b8"/>
+            <path d="M192 40v160M112 120h160M129 71c50 9 50 89 0 98m126-98c-50 9-50 89 0 98"/>
+            <path d="M118 132a76 76 0 0 0 153-12 80 80 0 0 1-153 12" fill="#77ac75" stroke="none"/>
+          </g>
+          <g fill="#ddf3b8"><path id="star" d="M77 38q1 14 14 15-13 1-14 15-1-14-14-15 13-1 14-15"/><use href="#star" x="215" y="122"/><circle cx="303" cy="146" r="3"/><circle cx="96" cy="35" r="3"/></g>
+        </svg>
+        <div class="label">Bracket Takeover · 2027</div>
+        <h2>March Madness</h2>
+        <p>Round of 32 · Against the spread</p>
+        <div class="hero-links"><a class="btn go-bracket" href="#bracket"><svg fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#bracket-icon"/></svg>Full bracket</a>
+        <button class="btn" id="scenario">See who advances</button></div>
+      </section>
+      <section class="panel">
+        <div class="head row between"><h2>Your matchup</h2><span class="tag">Replay · Final</span></div>
+        <div class="pad">
+          <div id="score"></div>
+          <div class="callout" id="result"></div>
+          <div class="row between wrap" style="margin-top:10px">
+            <small>Consensus line locked before tipoff</small>
+            <button class="link" id="receipt">Ownership history →</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <aside class="stack" id="side"></aside>
+  </div>
+  <section class="panel" id="listing" hidden></section>
+  <footer class="row between"><span>Fictional replay · No live data or invitations</span><button class="link" id="reset">Reset preview</button></footer>
+</main>
+<dialog aria-labelledby="title">
+  <div class="row between head"><h2 id="title"></h2><button class="close" aria-label="Close">×</button></div>
+  <div class="pad" id="body"></div>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const dialog = document.querySelector('dialog');
+function openStudy(title, html) {
+  $('title').textContent = title;
+  $('body').innerHTML = html;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  dialog.querySelector('.close').focus();
+}
+dialog.querySelector('.close').onclick = () => dialog.close();
+$('reset').onclick = () => location.reload();
+
+function scoreboard(duke, michigan) {
+  return `<div class="teams">
+    <div class="row"><span class="shirt" aria-hidden="true">D</span><b>Duke<small>Alex · No. 1 seed</small></b></div>
+    <div class="line">−6</div><strong>${duke}</strong>
+    <div class="row"><span class="shirt gold" aria-hidden="true">M</span><b>Michigan<small>You · No. 8 seed</small></b></div>
+    <div class="line">+6</div><strong>${michigan}</strong>
+  </div>`;
+}
+function outcome(duke, michigan, spread) {
+  const real = duke > michigan ? 'Duke' : 'Michigan';
+  const margin = duke - michigan;
+  const take = real === 'Duke' && spread && margin < 6;
+  const title = take ? 'You take Duke from Alex' : real === 'Duke' ? 'Alex keeps Duke' : 'You keep Michigan';
+  const why = !spread ? `${real} wins outright.` : margin === 6 ? 'The line pushes. The outright winner breaks the tie.' :
+    margin > 6 ? 'Duke wins by more than 6 and covers.' :
+    margin > 0 ? `Duke wins by ${margin}. Michigan covers at +6.` : 'Michigan wins outright and covers at +6.';
+  return `<h3>${title}</h3><p>${why} ${take || real === 'Michigan' ? 'You advance' : 'Alex advances'} with ${real} to the Sweet 16.</p>`;
+}
+$('score').innerHTML = scoreboard(80,77);
+$('result').innerHTML = outcome(80,77,true);
+$('scenario').onclick = () => {
+  openStudy('Who advances?', `<div class="fields">
+    <p>Try a different final score. These examples leave the recorded result unchanged.</p>
+    <label>Advancement<select id="mode"><option>Against the spread</option><option>Outright winner</option></select></label>
+    <div id="simScore"></div>
+    <div class="segment" role="group" aria-label="Example final scores">${['80–77','80–74','80–70','70–80'].map((v,i)=>`<button class="btn" data-sample="${i}">${v}</button>`).join('')}</div>
+    <div class="callout" aria-live="polite" id="simResult"></div></div>`);
+  let selection=0;
+  function refresh() {
+    const [a,b] = [[80,77],[80,74],[80,70],[70,80]][selection];
+    const spread=$('mode').selectedIndex===0;
+    $('simScore').innerHTML=scoreboard(a,b);
+    $('simScore').querySelectorAll('.line').forEach(el=>el.style.visibility=spread?'visible':'hidden');
+    $('simResult').innerHTML=outcome(a,b,spread);
+    dialog.querySelectorAll('[data-sample]').forEach((el,i)=>el.setAttribute('aria-pressed', i===selection));
+  }
+  dialog.querySelectorAll('[data-sample]').forEach((el,i)=>el.onclick=()=>{selection=i; refresh()});
+  $('mode').onchange = refresh;
+  refresh();
+};
+
+const activity = [
+  ['swap','You took Duke from Alex','March Madness · Round of 32','Duke won 80–77. Michigan covered at +6, so you inherited Duke.'],
+  ['bracket-icon','Casey kept Arizona','March Madness · Round of 32','Arizona beat Purdue 75–70 as a 5-point favorite. The line pushed. Casey advanced with the outright winner.'],
+  ['swap','Sam drafted an opening slot','March Madness · Draft day','Sam picked the East 16 seed before the opening game. Its winner filled that slot automatically. The game did not count toward the fantasy competition.'],
+  ['cup','Alex won Fantasy Playoffs','February 2027','Alex won the fantasy final 97–88. The fantasy score decided the matchup. Eligible players on the defeated roster moved to Alex’s winning team.']
+];
+const history = [
+  ['cup','Fantasy Playoffs','2027 · Alex won',activity[3][3]],
+  ['cup','Fantasy Football','2026 · Sam won','Sam finished the season 10–4 and won the championship. The original rosters and scores belong to the 2026 season.'],
+  ['cup','Fantasy Football','2025 · Jordan won','You won the league title in 2025. Returning managers and guests choose separately whether to join each new game.']
+];
+function items(list, count) {
+  return list.slice(0,count).map(([icon,title,info],i)=>`
+    <button class="item" data-index="${i}" data-list="${list===history?'history':'activity'}">
+      <span class="icon"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><use href="#${icon}"/></svg></span>
+      <span><b>${title}</b><small>${info}</small></span><span class="arrow" aria-hidden="true">→</span>
+    </button>`).join('');
+}
+const pages={activity:['League activity',activity], history:['Past seasons',history]};
+function panel(page,limit) {
+  const [title, list]=pages[page];
+  return `<div class="head row between"><h2>${title}</h2>${limit? `<button class="link" aria-label="View all ${title.toLowerCase()}" data-page="${page}">View all</button>`:''}</div>
+    <div class="items">${items(list,limit)}</div>`;
+}
+$('side').innerHTML=`<section class="panel">${panel('activity',3)}</section><section class="panel">${panel('history',2)}</section>`;
+function showReceipt() {
+  openStudy('How Duke changed hands',`<div class="stack">
+    <p class="label">March Madness · Round of 32</p>
+    ${scoreboard(80,77)}
+    <div class="callout" style="margin:0">${outcome(80,77,true)}</div>
+    <dl class="review"><dt>Drafted by</dt><dd>Alex</dd><dt>At tipoff</dt><dd>Alex · Duke −6</dd><dt>Cover</dt><dd>Jordan · Michigan +6</dd><dt>Next round</dt><dd>Jordan · Duke</dd></dl>
+    <p class="sub">Michigan is out. The draft record still belongs to Alex. This transfer affects March Madness only.</p></div>`);
+}
+$('receipt').onclick = showReceipt;
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button');
+  if (!button) return;
+  const {page,list,index}=button.dataset;
+  if (page) {
+    $('home').hidden=page!=='home';
+    $('listing').hidden=page==='home';
+    if(page!=='home') $('listing').innerHTML=panel(page);
+    document.querySelectorAll('nav button').forEach(b=>{
+      if(b.dataset.page===page) b.setAttribute('aria-current','page');
+      else b.removeAttribute('aria-current');
+    });
+    const nav=document.querySelector('nav [aria-current]');
+    if(button!==nav) nav.focus();
+    window.scrollTo(0,0);
+  }
+  if (list) {
+    if (list==='activity' && index==='0') return showReceipt();
+    const [,title,info,description]=pages[list][1][index];
+    openStudy(title,`<div class="fields"><p class="label">${info}</p><p>${description}</p>
+      <button class="btn primary" id="again">Start a bracket with this group</button></div>`);
+    $('again').onclick=startSetup;
+  }
+});
+
+const friends=['Alex','Casey','Sam','Morgan','Jamie','Quinn','Lee'];
+function startSetup() {
+  openStudy('New Bracket Takeover game', `
+    <form class="fields" id="setup">
+      <p class="sub">Rehearse setup for the March 2027 tournament. This preview sends no invites.</p>
+      <label>Group<select id="scope"><option>Fourth &amp; Friends</option><option>Start a new league</option></select></label>
+      <label id="fresh" hidden>League name<input id="league" required maxlength="45" placeholder="College friends"></label>
+      <label>Managers<select id="size">${[2,4,8,16,32,64].map(n=>`<option value="${n}" ${n===8?'selected':''}>${n} managers · ${64/n} ${n===64?'team':'teams'} each</option>`).join('')}</select></label>
+      <fieldset id="returning"><legend>Invite back</legend><div class="row wrap">${friends.map((f,i)=>`<label class="guest"><input type="checkbox" value="${f}" ${i<3?'checked':''}>${f}</label>`).join('')}</div></fieldset>
+      <p class="sub" id="seats" aria-live="polite"></p>
+      <label>Advancement<select id="scoring"><option>Against the spread</option><option>Outright winner</option></select></label>
+      <label>Team allocation<select id="allocation"><option>Draft</option><option>Random assignment</option></select></label>
+      <label id="draftRow">Draft style<select id="style"><option>Timed</option><option>Slow</option><option>Offline</option></select></label>
+      <label id="timedRow">Pick clock<select id="timed"><option>30 seconds</option><option selected>60 seconds</option><option>90 seconds</option><option>2 minutes</option></select></label>
+      <label id="slowRow">Time per pick<select id="slow"><option>2 hours</option><option>4 hours</option><option>8 hours</option><option>No clock · send reminders</option></select></label>
+      <label id="nightRow">Overnight clock<select id="night"><option>Run all night</option><option>Pause 11 pm to 8 am Eastern</option></select></label>
+      <label id="offlineRow">Record results<select id="entry"><option>Final rosters</option><option>Pick by pick</option></select></label>
+      <label id="lockRow">If unfinished at lock<select id="lock"><option>Auto-pick remaining teams</option><option>Require manual completion</option></select></label>
+      <p class="sub" id="policy"></p>
+      <button class="btn primary" id="review" type="submit">Review game</button>
+    </form>
+    <div id="summary" class="fields" hidden>
+      <div class="label">March Madness · 2027</div>
+      <dl id="values" class="review"></dl>
+      <div class="callout" id="example"></div>
+      <p class="sub" id="boundary"></p>
+      <div class="actions row"><button class="btn" id="back">Edit settings</button><button class="btn primary" id="done">Finish preview</button></div>
+    </div>`);
+  const value=id=>$(id).value;
+  const newLeague=()=>$('scope').selectedIndex===1;
+  const selected=()=>newLeague()?[]:Array.from($('returning').querySelectorAll('input:checked'),input=>input.value);
+  const draft=()=>$('allocation').selectedIndex===0;
+  function sync() {
+    $('returning').hidden=newLeague();
+    $('fresh').hidden=!newLeague();
+    $('league').disabled=!newLeague();
+    $('league').setCustomValidity(value('league').trim()?'':'Enter a league name.');
+    const left=Number(value('size'))-1-selected().length;
+    $('seats').textContent=left<0?'Select fewer friends or increase the manager count.':
+      `Your seat + ${selected().length} returning invitations + ${left} open seats. Each invitee must accept. A guest can join this game only.`;
+    $('seats').style.color=left<0?'var(--danger)':'';
+    $('review').disabled=left<0;
+    const style=value('style');
+    $('draftRow').hidden=!draft();
+    $('timedRow').hidden=!draft()||style!=='Timed';
+    $('slowRow').hidden=!draft()||style!=='Slow';
+    $('nightRow').hidden=$('slowRow').hidden||$('slow').selectedIndex===3;
+    $('offlineRow').hidden=!draft()||style!=='Offline';
+    $('lockRow').hidden=!draft()||style==='Offline';
+    const policy=!draft()?'Assign all 64 slots equally when everyone has joined.':
+      style==='Offline'?'Validate and publish all results before lock.':
+      $('lock').selectedIndex?'You must finish manually before lock.':'You can finish manually or auto-pick the rest before lock.';
+    $('policy').textContent=policy+' Incomplete games cannot start. Allocation locks before the first game on March 18.';
+  }
+  $('setup').onchange=sync;
+  $('league').oninput=sync;
+  sync();
+  $('setup').onsubmit=e=>{
+    e.preventDefault();
+    const choices=[
+      ['League',newLeague()?value('league').trim():value('scope')],
+      ['Managers',value('size')+' · '+64/Number(value('size'))+' per manager'],
+      ['Invite back',selected().join(', ')||'None'],
+      ['Open seats',Number(value('size'))-selected().length-1],
+      ['Advancement',value('scoring')],['Allocation',draft()?value('style')+' draft':value('allocation')]
+    ];
+    for(const [row,label,id] of [['timedRow','Pick clock','timed'],['slowRow','Time per pick','slow'],['nightRow','Overnight','night'],['offlineRow','Entry','entry'],['lockRow','At lock','lock']]){
+      if(!$(row).hidden) choices.push([label,value(id)]);
+    }
+    $('values').replaceChildren();
+    choices.forEach(([key,v])=>{
+      const dt=document.createElement('dt'),dd=document.createElement('dd');
+      dt.textContent=key; dd.textContent=v; $('values').append(dt,dd);
+    });
+    const spread=$('scoring').selectedIndex===0;
+    $('example').innerHTML='<div class="label" style="margin-bottom:8px">Example · Duke 80–77 Michigan</div>'+
+      '<p>Alex owns Duke. You own Michigan.</p><br>'+outcome(80,77,spread)+
+      (spread?'<p>The consensus line locks before tipoff. On a push, the outright winner’s manager advances.</p>':'');
+    $('boundary').textContent=$('policy').textContent+' Invitations and draft results stay separate from earlier seasons. No changes are saved in this preview.';
+    $('setup').hidden=true;
+    $('summary').hidden=false;
+    $('title').textContent='Review game';
+    dialog.scrollTop=0;
+    dialog.querySelector('.close').focus();
+  };
+  $('back').onclick=()=>{
+    $('title').textContent='New Bracket Takeover game';
+    $('summary').hidden=true;
+    $('setup').hidden=false;
+    $('scope').focus();
+    dialog.scrollTop=0;
+  };
+  $('done').onclick=()=>dialog.close();
+}
+$('create').onclick=startSetup;
+</script>
+<script src="./bracket-data.js"></script>
+<script src="./bracket.js"></script>
+</body>
+</html>
