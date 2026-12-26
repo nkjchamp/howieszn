@@ -1,49 +1,54 @@
-# League and rules model
+# Leagues, competitions, seasons, and rules
 
-Domain model v0.2. This describes the wider product; the [shared local rules implementation](../../packages/domain/src/index.ts) and [working React app](../../apps/web/src/App.tsx) implement a bounded subset. Policy choices are proposed unless explicitly confirmed here or in the [decision register](06-decisions.md).
+This model describes the wider product. The [shared local rules](../../packages/domain/src/index.ts) and [working React app](../../apps/web/src/App.tsx) implement a subset. Policy choices are proposed unless explicitly confirmed here or in the [decision register](06-decisions.md).
 
 ## Stable vocabulary
 
 | Concept | Meaning and boundary |
 | --- | --- |
-| League | Persistent community and identity across seasons and platforms |
-| Season | Competition with defined participants, schedule, rules, and results |
-| Franchise | Competitive identity that may persist across seasons; continuity is commissioner-confirmed |
+| League | Persistent community with a shared identity and history across competitions and seasons |
+| Competition | A game a group runs, such as playoff roster absorption or Bracket Takeover |
+| Season | One instance of a competition with its own participants, rules, schedule, assignments, and results |
+| Franchise | Competitive identity whose continuity across seasons the commissioner confirms |
 | Season team | A franchise's display name, roster, and results for one season |
-| Bracket team | A distinct competing team; one manager may control several, with configurable team-owned rosters or a manager-owned pool |
-| Person and membership | A participant and their season/league permissions; an imported historical person need not have an account |
+| Bracket team | A fantasy roster in playoff absorption or an actual tournament team in Bracket Takeover. One manager can control several teams |
+| Person and membership | A participant and their permissions in the relevant league, competition, or season. A historical participant may have no account |
 | Ownership tenure | Who controlled a franchise during a period, including co-managers and replacements |
 | Ruleset version | Published rules with explicit applicability and effective boundaries |
 | Sports event and fact | Provider-identified game, player, stat, result, or status, with revisions and provenance |
-| League event | Recorded pick, roster action, scoring adjustment, governance action, or modifier resolution |
-| Engagement activity and point award | League-scoped participation and any resulting currency ledger entry; separate from fantasy scoring |
+| League or competition event | Recorded pick, assignment, ownership transfer, roster action, scoring adjustment, governance action, or modifier resolution |
+| Engagement activity and point award | League participation and any resulting currency ledger entry, recorded separately from fantasy scoring |
 | Historical record | Imported official fact or archive item with source, completeness, and review status |
 
-One league has seasons; each season has teams and rules. A franchise may have many season teams and ownership tenures. Names alone never establish identity. Provider IDs are mapped to internal sports identities; external league/team IDs are scoped to source and season.
+A league can run several competitions. Its members can invite the same friends to a new game, with independent participants, rules, and records. Anyone can also start a standalone competition with its own league and invite friends. Each competition can have multiple seasons. For example, a group's 2027 and 2028 men's basketball tournaments can be successive seasons of its Bracket Takeover competition.
 
-## Compose a league
+A franchise may have many season teams and ownership tenures. Names alone never establish identity. Map provider IDs to internal sports identities and scope external league and team IDs to their source and season.
+
+## Configure a competition
 
 | Dimension | Examples | Compatibility questions |
 | --- | --- | --- |
 | Roster lifecycle | Redraft, keeper, dynasty | What survives rollover? Who owns future draft picks? |
-| Acquisition | Snake, auction, waivers, FAAB, trades | When do players lock and budgets settle? |
-| Competition | Head-to-head, points, guillotine | How are ties, eliminations, and playoff qualification resolved? |
-| Scoring | Stat rates, thresholds, position bonuses, team outcomes | Which facts qualify and when are points final? |
+| Allocation and acquisition | Draft, random assignment, auction, waivers, FAAB, trades | Who selects what, and when do selections lock? |
+| Format | Head-to-head, points, guillotine, bracket | How are ties, eliminations, and playoff qualification resolved? |
+| Scoring and advancement | Stat rates, thresholds, position bonuses, outright winners, spread outcomes | Which facts determine the winner and when is the result final? |
 | Optional mechanics | Currency, shops, power-ups | Eligibility, timing, stacking, counterplay, and correction behavior? |
 
-Templates are named configurations of these dimensions. Each selected module needs a declared compatibility contract. Unsupported combinations should be explained before publication; a selectable setting is a promise the product can enforce.
+Templates are named configurations of these dimensions. Explain unsupported combinations before publication. Offer only settings the product can enforce together.
 
-The [playoff roster-absorption format](07-playoff-absorption.md) makes roster ownership and draft destination independent settings. Its selected defaults are team-owned rosters and drafting per team; a commissioner can instead enable a shared draft pool followed by assignment into team-owned rosters, or ongoing manager-owned pools. Reserve allocation is commissioner-configurable: team-owned mode defaults to each team's specific bench; manager-owned mode defaults to the manager's shared bench. **Capture follows bench allocation, not ownership mode:** a team-specific bench transfers with the entire defeated roster; with a shared manager bench, only the losing team's starters transfer and reserves stay with the manager. Manager-owned round rosters must be set before the first game by default; within-team lineup edits still follow player game locks. Commissioners can permit later inter-team moves for unstarted players; detailed movement overrides remain to specify.
+In [playoff roster absorption](07-playoff-absorption.md), managers draft players. Team-owned rosters and drafting per team are the selected defaults. Commissioners can enable a shared draft pool followed by assignment into team-owned rosters or ongoing manager-owned pools. Team-owned rosters default to team benches and manager-owned pools to a shared bench. Commissioners can change bench allocation. With team benches the entire defeated roster transfers. With a shared bench only the defeated starters transfer. Manager-owned round rosters lock at the first game by default. Within-team changes follow individual player locks. Commissioners may permit later inter-team moves for unstarted players. Detailed movement overrides remain open.
+
+In [Bracket Takeover](16-bracket-takeover.md), managers draft or receive tournament teams. The team that wins on the court advances. The competition's spread or outright rule determines who controls it next. Both games share [draft options](16-bracket-takeover.md#drafts-in-both-games), and each enforces its own eligibility and ownership rules.
 
 League chat/discussion supports community regardless of whether the league enables engagement rewards. Selecting a shop does not silently enable engagement-based earning, and disabling the economy does not remove social participation.
 
 ## Season lifecycle and authority
 
-Proposed lifecycle: **setup → rules published → draft → active competition → settlement → archived**. Offseason and multiseason rollover need additional definition before keeper/dynasty scope is approved. Returning to setup or reopening settlement is an explicit, logged action.
+The proposed season lifecycle is **setup → rules published → draft or assignment → active play → settlement → archived**. Offseason and multiseason rollover need additional definition before keeper/dynasty scope is approved. Returning to setup or reopening settlement is an explicit, logged action.
 
-Draft configurations are editable. Commissioners must be able to enable, disable, and adjust supported mechanics and fantasy-scoring settings, including choices that change strategy. Published versions are retained. Proposed change handling: a new version with a diff, effective boundary, audience notification, and any league-required approval. Prospective rule changes are a proposed default; rule-change powers, voting thresholds, and appeal windows remain open. Official-stat corrections to playoff results and captures follow the confirmed cutoff policy below rather than an unrestricted retroactive-change permission.
+Commissioners can configure the draft, mechanics, and scoring during setup. Retain published versions. For later changes, the proposed default is a new version showing what changed, when it takes effect, who receives notice, and any required approval. Rule-change powers, voting thresholds, and appeal windows remain open. Official stat corrections for playoff roster absorption follow the confirmed cutoff policy below.
 
-Members act on their own teams within league policy. Commissioners administer league operations. Co-commissioner, co-manager, and spectator permissions need an explicit capability matrix before implementation. Commissioner interventions record actor, reason, before/after state, and affected outcomes; historical facts are not silently rewritten.
+Members act on their own teams within the season's rules. Commissioners administer league and competition operations. Co-commissioner, co-manager, and spectator permissions need an explicit capability matrix before implementation. Record each intervention's actor, reason, before and after state, and affected outcomes.
 
 ## A rule's product contract
 
@@ -101,7 +106,7 @@ Proposed scoring order: **normalize source facts → calculate base stat points 
 
 Use fixed inputs and versions to reproduce an explanation. Distinguish projected, live/provisional, settled, and corrected results. Official game finality is separate from fantasy-week settlement.
 
-**Confirmed playoff correction policy:** automatic reversal/recomputation of a published winner and capture requires processing the correction strictly before both cutoffs: the configured 24–48-hour deadline measured from completed NFL-round time, and the first NFL kickoff of the next round. The working local setting is 48 hours within that configurable range; it is not a universal product default. Unknown completion/schedule facts cannot establish automatic eligibility.
+**Playoff roster absorption** has a confirmed correction policy. Automatically reversing or recomputing a published winner and capture requires processing the correction strictly before both the configured 24–48-hour deadline measured from NFL-round completion and the first NFL kickoff of the next round. The working local setting is 48 hours. Unknown completion or schedule facts cannot establish automatic eligibility.
 
 Inside both gates, apply the corrected winner and bench-based transfer atomically and retain the original result/transfer record. Clear affected next-round lineup slots whose players are no longer owned, flag the lineup for review, and never choose replacement starters or optimize a lineup after the fact.
 

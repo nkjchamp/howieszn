@@ -1,6 +1,18 @@
 # Core experiences and prototype plan
 
-Prototype these experiences before implementation. Related: [product brief](01-product-brief.md), [league rules model](02-league-rules-model.md), [history migration](04-history-migration.md), [pilot backlog](05-pilot-backlog.md), and [decisions](06-decisions.md).
+Use the [navigation and design guide](17-navigation-and-design.md) to apply these journeys across games. See the [product brief](01-product-brief.md), [league model](02-league-rules-model.md), [history migration](04-history-migration.md), [delivery plan](05-pilot-backlog.md) and [decisions](06-decisions.md).
+
+## The same group plays in March
+
+Try the [league home study](../prototypes/league-home/index.html). Start from a football season in History and choose **Start a bracket with this group**. Keep the original season openable after leaving setup.
+
+| Journey | What changes for March | Acceptance |
+| --- | --- | --- |
+| J1 · Set up | Select returning friends or start a new group. Choose equal shares, allocation and scoring. Preview who would advance. | Before inviting anyone, the commissioner can explain who gets access, how an unresolved slot works and what happens at lock. |
+| J2 · Draft | Choose teams and unresolved slots. Follow [the draft controls](16-bracket-takeover.md#drafts-in-both-games) or skip the draft for a random draw. | A returning owner sees the same slot fill automatically. No new turn or change of owner occurs when the opening game ends. |
+| J3 · Follow play | Open a live matchup, predict the next owner and check the settled transfer from activity. | Managers can explain a cover in a loss, an outright win and a push. A later transfer preserves the earlier record. |
+
+After the final, check whether the group can find its champion and start another competition with a different mix of managers. March tests focus on desktop and mobile web. Continue testing the football journeys below, including migration and native recovery, independently.
 
 ## Constraints and working recommendations
 
@@ -52,7 +64,7 @@ Acceptance: the commissioner can complete league setup on desktop, including his
 
 ## J2: Draft in a desktop-optimized room, participate fully on mobile, and recover across devices
 
-Detailed design artifact: [draft-room walkthrough and prototype](09-draft-room-walkthrough.md).
+Use the [current draft hierarchy](15-draft-room-hierarchy.md) for screen layout. The [earlier walkthrough](09-draft-room-walkthrough.md) illustrates the initial interaction studies.
 
 **Scenarios:** A member prepares for and completes the entire draft on desktop. A second member drafts entirely on mobile. Either can disconnect near a turn and resume on the other device. Desktop drafting is a primary journey for all members, independent of cross-device recovery. Snake and auction require distinct picking and bidding interactions. Auction is design exploration, not committed pilot scope.
 
@@ -79,13 +91,13 @@ Desktop / React web:
 
 ```text
 League • Turn / timer • Connection • Pause status
-Draft board | Searchable players | Queue + roster
-            | Selection / bid    | Budget if auction
+Searchable players | Selected player + pick | Queue + roster
+Next picks         | View full board        | Budget if auction
 Player detail / comparison stays beside the selection
 Room history: accepted picks, pauses, corrections
 ```
 
-Desktop interaction requirements: at the agreed laptop and larger-screen sizes, keep turn/clock status visible alongside the draft board, player pool, queue, and roster. Use the available width with legible information density and independently scrollable panels. Support keyboard navigation, predictable focus, and queue reordering without drag-only controls. Searching or inspecting a player must preserve filters, scroll positions, and pick context. Make the selection and confirmation target explicit to prevent accidental picks. Commissioners have clearly distinguished room controls. Exact breakpoints and panel sizing remain design work.
+Keep the turn, pick action, pool, queue and roster visible on laptops. Show recent and upcoming picks in a compact strip. Let managers open the full board without losing their place. Support keyboard navigation, predictable focus and queue reordering without drag-only controls. Preserve filters, scroll positions and pick context. Distinguish commissioner controls from the current manager's actions.
 
 Required states: waiting, on deck, active turn, pending submission, accepted, rejected, reconnecting, stale, paused, completed. Auction additionally distinguishes nomination, leading bid, outbid, and settled purchase. Show the accepted pick or winning bid once, including after a retry.
 
@@ -93,7 +105,7 @@ Postseason multi-team extension: follow the selected [ownership and draft destin
 
 For manager-owned round preparation, show the sixteen teams grouped by manager, the round-assignment deadline, and each team's eligible roster. After the first NFL game starts, the default UI locks cross-team assignment while retaining within-team starter/bench changes for unlocked players. A commissioner-selected later-transfer policy must show its actual eligibility instead. Display configured tiebreak criteria with matchup results; do not label stat-correction settlement complete merely because a tie was resolved.
 
-Acceptance: a member can research, queue, select, and complete a draft entirely on desktop without a phone or losing the visible turn context. Test laptop and larger desktop layouts with mouse and keyboard, including simultaneous board/player/queue/roster use. A member can also complete the draft entirely on mobile. Switching devices preserves confirmed queue order and draft state. A timeout cannot create a false success. A corrected pick visibly updates the board, roster, and history. Managers can distinguish a paused room from a lost connection.
+Acceptance: a member can research, queue, select, and complete a draft entirely on desktop without a phone or losing the visible turn context. Test laptop and larger desktop layouts with mouse and keyboard, including board inspection while preserving player, queue and roster context. A member can also complete the draft entirely on mobile. Switching devices preserves confirmed queue order and draft state. A timeout cannot create a false success. A corrected pick visibly updates the board, roster, and history. Managers can distinguish a paused room from a lost connection.
 
 ## J3: Understand a live score and apply an optional modifier
 

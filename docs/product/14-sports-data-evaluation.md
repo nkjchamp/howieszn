@@ -1,10 +1,26 @@
 # Sports-data evaluation and procurement checklist
 
-Status: research prepared; official-page access blocked. No vendor has been selected, contacted, licensed, or purchased. No key has been requested or tested. This evaluation supports the user's instruction to compare providers and pricing before choosing.
+**Decision pending.** No vendor has been selected, contacted, licensed, or purchased. No key has been requested or tested. March basketball and NFL football require separate coverage and budget decisions.
 
-## Evidence and access limitation
+## March 2027 · Bracket Takeover
 
-This session attempted ordinary HTTPS reads through the inherited cloud proxy. The running environment reported current observations and an enforced restricted network policy. All five requests below failed at the proxy CONNECT stage with HTTP 403 and curl exit 56; no vendor page body was received. The policy denial establishes an environment access restriction, not vendor availability or the content of a pricing page.
+The [NCAA schedule](https://www.ncaa.com/news/basketball-men/article/2026-05-07/2027-march-madness-mens-ncaa-tournament-schedule-dates) puts 76 teams in the men's tournament. On March 14, verify 52 named teams and 12 unresolved slots against the published bracket. Match each March 16–17 winner to its slot without changing the manager. Only the 63 games from March 18 through April 5 determine [fantasy advancement](16-bracket-takeover.md).
+
+Public documentation reviewed December 23, 2026. These are published capabilities and prices. Live delivery, tournament completeness and suitability for Howieszn still need validation.
+
+| Candidate | Evidence | Cost and remaining work |
+| --- | --- | --- |
+| The Odds API | [College basketball](https://the-odds-api.com/sports/ncaab-odds.html) scores and spreads from multiple books. [Terms](https://the-odds-api.com/terms-and-conditions.html) allow display and derived values in user-facing apps and restrict raw data redistribution. | [USD 30/month for 20,000 credits or USD 59/month for 100,000](https://the-odds-api.com/#get-access). Verify event matching, source the bracket and seeds separately, and test a reproducible consensus calculation. |
+| SportsDataIO | [Live scores and tournament hierarchy](https://sportsdata.io/developers/api-documentation/ncaa-basketball). The [dictionary](https://sportsdata.io/developers/data-dictionary/ncaa-basketball) describes a consensus line at game start and still references the First Four. | [Custom license quote](https://sportsdata.io/pricing). Verify availability **before** tipoff and mapping for all 12 opening games. |
+| Sportradar | [Opening round and bracket progression](https://developer.sportradar.com/basketball/docs/ncaamb-ig-march-madness-concepts) and [live tournament coverage](https://developer.sportradar.com/basketball/v4/reference/ncaamb-faq). | No production price verified. Confirm the pregame spread package, usage rights and total license cost. |
+
+**Sizing example.** Across 12 game days, assume one shared feed running 12 hours a day for all leagues. Using [v4 quota costs](https://the-odds-api.com/liveapi/guides/v4/), score polling every 30 seconds including completed games uses 34,560 credits. One spread market in one region every minute adds 8,640. The resulting 43,200 credits fit the USD 59 tier in one billing cycle before rehearsals, retries, additional markets and out-of-window polling. Verify actual counters and billing dates before budgeting.
+
+**Decision gate.** Rehearse simultaneous games, rescheduled starts, missing lines, overtime, duplicate finals and corrections. Compare the same timestamped pre-tip consensus across leagues and hold uncertain results for review. Verify permission for public signup, private competition display, notifications and retained history. Bring the coverage comparison, license terms and total operating costs for approval before committing funds. A basketball trial cannot validate football player stats.
+
+## NFL research · original access limitation
+
+The original NFL research attempted ordinary HTTPS reads through the inherited cloud proxy. All five requests below failed at the proxy CONNECT stage with HTTP 403 and curl exit 56. This records a past environment constraint. Later basketball research above used public web documentation.
 
 | Candidate | Official URL attempted | Result |
 | --- | --- | --- |
@@ -14,16 +30,14 @@ This session attempted ordinary HTTPS reads through the inherited cloud proxy. T
 | SportsDataIO | [Pricing](https://sportsdata.io/pricing) | Proxy denied `sportsdata.io` |
 | Stats Perform / Opta | [American football](https://www.statsperform.com/sports/american-football/) | Proxy denied `www.statsperform.com` |
 
-These are investigation destinations, not verified statements that a particular URL currently contains the expected product or pricing. No network setting was changed. Required access additions for these exact investigations are `developer.sportradar.com`, `sportradar.com`, `sportsdata.io`, and `www.statsperform.com`; additional redirect/API domains should be added only after observing them.
+## NFL candidate comparison
 
-## Candidate comparison
-
-All current commercial facts below remain **unverified**. Even a free trial or accessible endpoint would not establish rights to operate a consumer fantasy product.
+Current NFL pricing and rights remain **unverified**. Even a free trial or accessible endpoint would not establish rights to operate a consumer fantasy product.
 
 | Candidate | Reason to investigate | Public current price | Contract-only status | NFL fantasy redistribution rights | Technical coverage |
 | --- | --- | --- | --- | --- | --- |
 | Sportradar | User has prior experience; candidate for detailed football facts and live delivery | Unknown: page unreadable | Unknown | Unverified for this product | Unverified |
-| SportsDataIO | Alternative NFL documentation and commercial offering to compare | Unknown: page unreadable | Unknown | Unverified for this product | Unverified |
+| SportsDataIO | Alternative NFL documentation and commercial offering to compare | [Custom pricing](https://sportsdata.io/pricing), NFL amount unknown | License terms pending | Unverified for this product | Unverified |
 | Stats Perform / Opta | Third professional-data licensing candidate | Unknown: page unreadable | Unknown | NFL coverage and applicable rights both require verification | Unverified |
 
 There is no evidence-backed winner yet. Request comparable written offers after public documentation and rights checks. Do not infer that Stats Perform supplies the needed NFL package, or that any listed vendor's general license includes our use case.
@@ -83,10 +97,10 @@ Use the same scope for each quote: development plus an invited January playoff p
 
 Request itemized base/license minimums, NFL/postseason coverage, realtime tier, historical access, calls/connections and overages, derived-score/fanout rights, media assets, test environments, support/SLA, and contract duration/termination. Some lines may be included or inapplicable; obtain explicit confirmation. Separate provider charges from our hosting, storage, notifications, and app-distribution costs.
 
-No dollar estimate or “quote-only” label is defensible from this session's blocked access. Once evidence is available, compare total pilot cost, annual minimum commitment, rights fit, core/advanced fact coverage, correction behavior, latency, and integration effort. A cheaper feed that cannot legally or technically support the selected rules is not an equivalent offer.
+The public basketball comparison does not establish an NFL license cost. Once evidence is available, compare total pilot cost, annual minimum commitment, rights fit, core/advanced fact coverage, correction behavior, latency, and integration effort. A cheaper feed that cannot legally or technically support the selected rules is not an equivalent offer.
 
 ## Next actions and decision gate
 
-Continue local replay work without choosing a vendor. Restore authorized access to the listed public destinations or obtain official documentation/quotes through the user's existing relationships. Then verify sample responses and licensing terms, complete this matrix with source links and dates, and select a provider only after budget and rights are understood. No supplier contact, credential entry, purchase, or environment-policy mutation is authorized by this document.
+Continue local replay work without choosing a vendor. Verify the NFL documentation and pricing through authorized public sources or approved vendor contacts. Then verify sample responses and licensing terms, complete this matrix with source links and dates, and select a provider only after budget and rights are understood. No supplier contact, credential entry, purchase, or environment-policy mutation is authorized by this document.
 
 Related: [technical plan](11-technical-plan.md), [scoring model](02-league-rules-model.md), [migration requirements](04-history-migration.md), and [decisions](06-decisions.md).

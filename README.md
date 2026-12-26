@@ -1,6 +1,8 @@
 # Howieszn
 
-Commissioner-first fantasy football, with React web and Expo/React Native clients sharing a TypeScript rules engine. Local development uses SQLite; the protected hosted preview uses PostgreSQL. Both use fictional NFL fixtures and a fixed commissioner identity, Alex. There is no live sports feed or production manager authentication.
+Howieszn is a commissioner-first fantasy platform for friends who play together across seasons. The working football preview has React web and Expo/React Native clients sharing a TypeScript rules engine. Local development uses SQLite and the protected hosted preview uses PostgreSQL. Both use fictional NFL fixtures and a fixed commissioner identity, Alex. There is no live sports feed or production manager authentication.
+
+Explore the [league home design study](docs/prototypes/league-home/index.html) by opening the HTML file locally. It illustrates how a football group can start a March tournament and follow team transfers. The [Bracket Takeover specification](docs/product/16-bracket-takeover.md), [design guide](docs/product/17-navigation-and-design.md) and [roadmap](docs/product/05-pilot-backlog.md) describe planned work.
 
 ## Run locally
 
@@ -75,4 +77,4 @@ Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stal
 
 Start with the [product index](docs/product/README.md), [technical plan](docs/product/11-technical-plan.md), and [current build status](docs/product/13-build-status-and-decisions.md). The larger scoring catalog, imports, social features, engagement currency, power-ups, invitations, auth, operational draft timers, production hosting, and live provider integration remain future work.
 
-Provider selection is deliberately open. The [evaluation matrix](docs/product/14-sports-data-evaluation.md) records blocked official-page access and the evidence needed to compare coverage, rights, and pricing.
+Provider selection is open. The [evaluation matrix](docs/product/14-sports-data-evaluation.md) separates March basketball pricing and coverage research from the earlier NFL access limitations. No provider has been licensed.

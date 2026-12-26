@@ -1,6 +1,8 @@
 # Product foundation
 
-Working product foundation. These documents guide product decisions, design exploration, and the user-authorized local implementation. Target: ready before the 2027 NFL season, with an optional January 2027 NFL playoffs pilot if ready. Exact release dates and delivery estimates remain unset; quality gates govern release. See the [repository README](../../README.md) to run the working local app.
+Howieszn keeps a group of friends together across games. Start with the [product brief](01-product-brief.md), try the [interactive league home](../prototypes/league-home/index.html), then review the [parallel workstreams](05-pilot-backlog.md). The upcoming targets are Bracket Takeover for the March 2027 men's tournament and season-long football before leagues draft in 2027. The January football pilot remains optional.
+
+The [running app](../../README.md) covers a football preview with fixtures. The March release plan, individual accounts, multi-game navigation and shared draft extensions are product and design work. No live launch has occurred.
 
 The first audience is established friends leagues with unusual rules. Native mobile is the daily experience. Desktop web is a first-class experience for commissioner league setup, draft day for every member, and game-day power use. Its draft client must be designed specifically for desktop. League history is a migration requirement.
 
@@ -8,9 +10,9 @@ The first audience is established friends leagues with unusual rules. Native mob
 | --- | --- |
 | [01 — Product brief](01-product-brief.md) | Audience, product promise, platform responsibilities, and success |
 | [02 — League and rules model](02-league-rules-model.md) | Vocabulary, composition, lifecycle, and worked rule examples |
-| [03 — Core experiences](03-core-experiences.md) | Three journeys, low-fidelity layouts, and failure states |
+| [03 — Core experiences](03-core-experiences.md) | How setup, drafting and game day change across competitions |
 | [04 — History migration](04-history-migration.md) | Coverage investigation, paper import prototype, and per-league acceptance |
-| [05 — Pilot backlog](05-pilot-backlog.md) | Ordered discovery work, proposed implementation scope, and acceptance criteria |
+| [05 — Delivery roadmap](05-pilot-backlog.md) | Parallel platform, March and football work, dependencies and release gates |
 | [06 — Decisions and questions](06-decisions.md) | Confirmed requirements, recommendations, uncertainties, and next decisions |
 | [07 — Playoff roster absorption](07-playoff-absorption.md) | Selected template defaults, commissioner options, and unresolved bracket/ownership boundaries |
 | [08 — Commissioner setup walkthrough](08-commissioner-setup-walkthrough.md) | Seven setup screens, sample league, interactive design prototype, and review tasks |
@@ -19,10 +21,10 @@ The first audience is established friends leagues with unusual rules. Native mob
 | [11 — Technical plan](11-technical-plan.md) | Shared domain, React/React Native clients, commands, persistence, and production boundaries |
 | [12 — Lineups and absorption](12-lineups-and-absorption.md) | Game-day design study and its relationship to current rules |
 | [13 — Build status and decisions](13-build-status-and-decisions.md) | Implemented behavior, validation evidence, limitations, and next gates |
-| [14 — Sports-data evaluation](14-sports-data-evaluation.md) | Provider evidence, pricing/rights comparison requirements, and blocked official-page access |
+| [14 — Sports-data evaluation](14-sports-data-evaluation.md) | March supplier comparison, cost assumptions, rights and NFL research |
 | [15 — Draft room hierarchy](15-draft-room-hierarchy.md) | Current React draft layout, team scope, mobile workspaces, and interaction validation |
-
-Start with the brief, then review the worked QB rule and import prototype. Those make the product's hardest decisions concrete. Review the backlog after those decisions; it is not a promise to build every listed capability.
+| [16 — Bracket Takeover](16-bracket-takeover.md) | Game specification, shared draft styles, ownership examples and open policies |
+| [17 — Navigation and design](17-navigation-and-design.md) | League home, returning groups, permission boundaries, device layouts and shared design patterns |
 
 ## Status language
 

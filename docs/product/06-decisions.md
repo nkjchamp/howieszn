@@ -1,6 +1,6 @@
 # Decisions, assumptions, and open questions
 
-Working draft v0.1. Confirmed means explicitly requested by the user; proposed means a recommendation still subject to review. This register should change as evidence arrives.
+Working register v0.2. Confirmed decisions record product intent. Proposed choices remain subject to review. See the [build report](13-build-status-and-decisions.md) for implementation evidence.
 
 ## Confirmed product requirements
 
@@ -34,6 +34,14 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C26 | Evaluate data providers and pricing before selecting a provider | User's explicit answer; no existing Sportradar contract assumed |
 | C27 | Prepare a protected hosted preview reachable from the user's browser | User selected hosted preview after this chat's cloud viewer proved inaccessible; no current hosting account, prior Vercel experience. Hosting charges and account access remain external prerequisites |
 | C28 | Use Render with managed PostgreSQL for the first lasting cloud environment, initially serving React and the API together | User approved the architecture after comparing setup effort and future needs. The local SQLite workflow remains available; hosting account connection and displayed charges are user steps |
+| C29 | Keep the league as the friends group across competitions. Allow a new standalone game or a new competition with selected returning members and guests. Each has independent rules, results and participation. | Approved year-round product direction. The group keeps its history. [Model](02-league-rules-model.md) |
+| C30 | Offer Bracket Takeover inside Howieszn. Anyone can create a private competition and invite friends with individual accounts on desktop and mobile web. Target a live March 2027 men's tournament. | User selected an integrated public launch. Preserve the separate 2027 football commitment. [Roadmap](05-pilot-backlog.md) |
+| C31 | Allocate 64 equal-share slots from Selection Sunday. The 12 opening winners fill their existing slots. Start scoring in the round of 64. | User selected early drafting to allow several days to organize. [Rules](16-bracket-takeover.md) |
+| C32 | Offer draft or random allocation independently of spread or outright advancement. The covering manager gets the actual winner. Use one pre-tip consensus across leagues and give pushes to the outright winner's manager. | User resolved the conflicting win-and-cover example and selected a single line and push policy. [Rules](16-bracket-takeover.md) |
+| C33 | Share timed, slow and offline drafts across games. Slow supports a clock with optional quiet hours or no clock. Offline accepts final assignments or pick history. | Commissioner needs different ways to run the same game. [Shared drafting](16-bracket-takeover.md) |
+| C34 | A commissioner can finish online picks manually or auto-pick the remainder. Default to automatic completion at lock, with a manual-only option. Incomplete competitions cannot start. | User selected deadline behavior for the short window before tipoff. Per-turn timing is separate. |
+| C35 | Share navigation, draft interactions, status language and result explanations. Tailor the main workspace to the selected game, device and phase. | Approved product direction. [Interaction guide](17-navigation-and-design.md) |
+| C36 | Use automatic scores and spreads for March. Compare suppliers, usage rights and total costs for approval before committing. | User selected live play and retained the purchase decision. [Provider review](14-sports-data-evaluation.md) |
 
 ## Proposed decisions
 
@@ -50,6 +58,8 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | P9 | Reward bounded meaningful participation, with caps and an explainable ledger, rather than unlimited message volume | Encourage engagement without spam incentives; exact policy and balance need validation |
 | P10 | In the team-owned draft concept, use sixteen team seats, six snake rounds, per-team queues, and queue-first eligible autopick | Proposed draft interaction design in [09](09-draft-room-walkthrough.md); draft order, timeout policy, and roster/pass rules need commissioner validation |
 | P11 | Use 48 hours as the local correction-window default, editable from 24 to 48 before drafting | Working default within C25's selected range; window starts at the final NFL game's completion and closes strictly at the earlier of its deadline or next-round kickoff |
+| P13 | Use Bracket Takeover as the working name, allow two-manager games, use a randomized snake order and default to 60 seconds in timed drafts | The product direction leaves branding, minimum group size and timer presets open. Test these choices with commissioners. |
+| P14 | Start with passwordless email sign-in, one private competition per fresh league creation and explicit invitations to reuse a group | Test shared-device, guest and returning-member flows before launch. |
 
 ## Open decisions, ordered by impact
 
@@ -71,7 +81,8 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | O15 | How are reserve limits, unassigned shared-reserve eligibility, movement override details, initial shared-draft assignment, and in-competition rule changes resolved? | Round-start assignment and bench-based capture are selected; walk through remaining policies in [07](07-playoff-absorption.md) |
 | O16 | What are the survival measurement time, cumulative-point scopes, later tiebreak priority/fallback, and available commissioner remedies for a late correction? | Correction gates are selected in C25. The local slice supports an attributed keep-published decision; late override/appeal powers require further design |
 | O17 | Which design-system foundations and libraries fit our visual direction, accessibility requirements, React Native, and React web? | Evaluate user-supplied references in the [product brief](01-product-brief.md) alongside core journey designs before adoption |
-| O18 | What draft seat allocation, queue defaults, timer policy, legal-pick/pass rules, and undo/dependent-pick behavior should the operational draft support? | Validate the proposed team-owned experience in [09](09-draft-room-walkthrough.md); shared-manager-pool drafting remains a later design |
+| O18 | Which clock presets, queue tie breaks, football pass rules and undo policies should be available within the confirmed draft styles? | Test C33–34 in both games, including simultaneous expiry and submission. |
+| O19 | How should the consensus calculation, book eligibility, lock instant, missing lines and late score corrections work for live games? | Confirm provider behavior with [14](14-sports-data-evaluation.md), rehearse disputes and publish one policy before managers commit. |
 
 ## Resolved questions
 

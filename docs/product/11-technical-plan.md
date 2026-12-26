@@ -1,74 +1,64 @@
-# Technical plan and first implementation boundary
+# Technical plan for year-round leagues
 
-Working implementation plan. React Native mobile and React web are confirmed, and the local foundation is implemented. The user subsequently selected Render with managed PostgreSQL for a protected hosted preview. Its adapter and deployment recipe are implemented and tested locally; account connection and live provisioning remain pending. Validation results belong in the implementation report. Nothing here establishes production launch, native-store distribution, purchased infrastructure, or live provider access.
+Howieszn has a [working football preview](13-build-status-and-decisions.md) on Render with managed PostgreSQL. The user verified sign-in, two-tab updates and persistence after reload. The [preview](../deployment/hosted-preview.md) uses shared credentials, a fixed commissioner and fictional NFL data. Individual accounts, multiple live competitions, automated sports data and operational draft clocks are planned.
 
-Read with the [rules model](02-league-rules-model.md), [playoff format](07-playoff-absorption.md), [draft walkthrough](09-draft-room-walkthrough.md), and [decision register](06-decisions.md).
+The first public target is [Bracket Takeover](16-bracket-takeover.md) on desktop and mobile web in March 2027. The [delivery plan](05-pilot-backlog.md) tracks its release alongside football migration and the full-season rehearsal. The engineering choices below are proposals where the [decision register](06-decisions.md) leaves implementation open.
 
-## Selected local structure and production direction
+## Shared application and game rules
 
-Use a TypeScript modular monolith with two clients. The local manifests select React 19.3, Vite 8.3.8 with its React plugin 6.3.0, Expo 58.0.24, and React Native 0.88.1. These are reversible engineering selections, not a vendor or hosting commitment. Vite keeps the authenticated web client straightforward; public content/server rendering could justify Next.js later. A production background worker remains part of the operational design.
+Keep a TypeScript modular monolith. The current clients use React 19.3 with Vite 8.3.8 on web and Expo 58.0.24 with React Native 0.88.1 on mobile. Follow [navigation and design](17-navigation-and-design.md) for shared patterns and platform-specific layouts.
 
-| Boundary | Responsibility |
+| Boundary | Planned responsibility |
 | --- | --- |
-| `apps/native` | Native navigation, touch interactions, notifications, foreground recovery |
-| `apps/web` | Commissioner setup, desktop drafting, dense game-day workspaces |
-| `apps/server` | Local HTTP/WebSocket commands, subscriptions, persistence, fixture/replay ingestion; production authentication remains pending |
-| `packages/domain` | Pure rules, roster eligibility, draft transitions, scoring explanations, settlement validation, and shared domain types |
-| `packages/client` | Typed command/snapshot/recovery client shared by web and native |
-| `packages/tokens` | Semantic visual tokens and shared vocabulary, with platform-specific components |
+| `apps/web` | Account access, league and competition navigation, commissioner setup, desktop draft room and complete mobile web play |
+| `apps/native` | Native navigation, touch interaction, notifications and foreground recovery. Validate on devices before distribution. |
+| `apps/server` | Identity, permissions, HTTP commands, WebSockets, storage and background work for deadlines, feeds and event delivery |
+| `packages/domain` | Pure rules with explicit time, rule versions and facts. Separate football players and rosters from bracket slots and tournament teams. |
+| `packages/client` | Shared typed transport, game-specific snapshot validation, command recovery and subscription cursors |
+| `packages/tokens` | Semantic visual foundations for both clients |
 
-Domain functions receive explicit inputs, rule versions, and authoritative facts; they do not read browser state, wall clocks, secrets, or network APIs. Shared business behavior does not require identical screens. Existing HTML prototypes remain interaction references.
+Model [league, competition and season](02-league-rules-model.md) separately. A standalone competition creates its own league. Reusing friends in an existing league offers invitations. Each season has its own participants, rules, assignments, ownership history and results. Keep the published rules and original settlement evidence with each season.
 
-## Commands and durable state
+## Production access and storage
 
-The local adapter uses Node 24's SQLite support for league snapshots, command receipts, and a durable public event log, committed in one transaction. The hosted adapter uses PostgreSQL JSONB snapshots and async storage calls, preserving the same command contract. Both retain history and explicit settings through non-destructive migrations. A real PostgreSQL 18 instance validated hosted persistence, concurrent commands, retries, and rollback. A managed cloud database has not yet been provisioned.
+- **Separate deployments.** Keep local SQLite and the protected Render preview intact. Propose a dedicated production Render service and private PostgreSQL database with a separate startup command. Validate credentials, exact HTTPS origin and database configuration before startup. Exclude fixture identities, replay controls and demo seeds from production.
+- **Public registration, private games.** Propose managed passwordless email sign-in with recovery, secure HTTP-only cookies and rate limits. Validate request origins and protect writes against cross-site requests. Redeem expiring, revocable invitations transactionally. Derive the actor from the session and enforce membership, role and seat permissions on reads, commands and subscriptions. Revoke access on removal or session expiry.
+- **Durable changes.** The current adapters commit snapshot, command receipt and event together. PostgreSQL uses a row lock for writes and a schema advisory lock for migrations. Extend this pattern to season-scoped transactions with actor-scoped command IDs, expected revisions and typed targets. Check existing receipts after authorization and before stale revisions. Reject changed payloads for a reused ID. Return a conflict with current authorized state on stale submissions.
+- **Reliable updates.** Commit the new revision and delivery record before broadcasting. Current preview broadcasts are process-local. Relay committed events across workers and API instances with retries and deduplication. Resume at the last applied cursor or fetch a fresh authorized snapshot after a gap. Separate member activity from private queues. On reconnect or foreground, confirm pending commands using their original ID and revision before enabling more consequential actions.
 
-PostgreSQL is the selected durable cloud store. Its commands acquire a league row lock, check existing receipts before stale revisions, and atomically write the next snapshot, receipt, and event. A schema-scoped advisory lock serializes migrations and seed creation across processes. Operational outbox delivery and shared fanout remain future work; current WebSocket broadcasts are process-local, so the preview runs one API instance. Redis may later support presence/fanout and must not be the only record of an accepted pick or ownership transfer.
+Keep credentials in environment bindings. Use explicit, non-destructive migrations and reproducible fixture seeds. The SQLite and PostgreSQL preview stores must preserve accepted drafts and rules across upgrades. An existing untimed draft must never acquire a deadline as a side effect of an upgrade.
 
-Every mutation carries a command ID, expected version, and typed payload with its target. The local server selects a fixed fixture identity; production must derive the actor from authentication. Validate permissions/rules and record one outcome. Retries return the accepted receipt without another mutation; a reused ID with a different payload is rejected. A stale version returns a conflict and current state reference.
+Include server time, version and a stream cursor in snapshots. Give events a stream ID, sequence, version and payload. Scope private queue streams to the owner. The server checks the recipient’s season membership on every subscription and when rights change. Recheck permission before delivering links to earlier seasons.
 
-The local transaction commits state, receipt, and public event before broadcasting. Responses identify the committed revision. Reconnect can recover from durable revisions rather than relying on a previous broadcast. The production outbox must provide reliable delivery/retry across process failure. Consumers deduplicate; a timeout never proves a pick failed.
+## Draft and assignment
 
-## Draft and realtime contract
+Share turn order, deadlines, pause and resume, queue handling, pick receipts and offline entry across games. Football validates player availability, destination and complete SFLEX/FLEX roster matching. Bracket Takeover validates unique tournament slots and equal allocations. A random bracket deal persists the full allocation atomically so a retry cannot reshuffle teams.
 
-The local domain enforces turn, team destination, player availability, and roster fit. Operational timing must also be server-authoritative. A pick references its displayed turn/destination; it cannot redirect when that context changes. Roster inspection and queue editing have separate targets. Validate complete SFLEX/FLEX matching rather than greedy placement.
+Support timed and slow drafts, including hours per pick, quiet hours and no clock. Offline commissioners can enter complete rosters or record picks individually. Validate both against the same eligibility rules. Keep search, queue and roster inspection independent of the confirmed turn and destination. See the [current hierarchy](15-draft-room-hierarchy.md) and [cross-game options](16-bracket-takeover.md#drafts-in-both-games).
 
-Production timer expiry and manager picks must compete through that transaction boundary. A worker resumes deadlines after restart; pause/resume stores authoritative remaining time. Clients display a deadline/clock offset and never award picks from their own timer. A local manual-autopick control does not prove this timer service exists.
+Store server deadlines, time zone, quiet hours and remaining time on pause. Serialize expiry, user picks and completion against the same draft revision. A worker resumes overdue work after restarts. Show server time and the final lock even without a pick clock. Online drafts default to automatic completion at lock. Incomplete manual-only drafts prevent the season from starting. Notifications link to the current action and confer no authority to act after expiry.
 
-Use authenticated HTTP commands and WebSocket subscriptions for updates. Snapshots include entity versions, server time, and subscription cursors. Events include stream ID, sequence, entity version, and payload. Reconnect requests events after the last applied cursor; expired history requires a fresh snapshot. Apply duplicates once and detect gaps. Separate public league streams from manager-private queue streams so subscriptions cannot expose another manager's queue.
+## Sports facts and settlement
 
-Native apps may be suspended. On foreground, reconcile pending command receipts and obtain current versions before enabling consequential actions. Push notifications link to the underlying object and cannot authorize an expired action. Offline research and clearly marked queue drafts can continue; picks and locked roster changes require server confirmation.
+Compare [providers](14-sports-data-evaluation.md) for rights, applicable competitions, pricing, coverage, latency, revision history and retention before seeking price approval. Provider choice is open. Normalize stable identities, schedules, status, source revisions, timestamps and corrections. Keep provenance, distinguish cumulative totals from deltas and deduplicate deliveries. Show missing or delayed data explicitly. Exercise the same contract with labeled replay fixtures.
 
-## Rules, sports facts, and scoring
+### Bracket Takeover
 
-Define a provider adapter for stable identities, schedules/status, stat revisions, participation facts, and NFL outcomes. A replay adapter emits the same normalized contract from fixtures. Sportradar is a candidate; coverage, transport, latency, historical rights, and redistribution costs remain unverified.
+Ingest tournament facts once and apply them to each affected season under its own rules. Verify the 64-slot field before allocation. Resolve opening-round placeholders to the winning teams while preserving draft receipts and ownership. Protect the first scored game deadline separately from each game's spread lock.
 
-Retain source revision/provenance and ingestion time. Deduplicate deliveries and distinguish cumulative snapshots from stat deltas. Corrections supersede facts without erasing the audit trail. Unknown or delayed facts remain unknown; they are not zero.
+Freeze one pre-tip consensus line per game across leagues with its source and timestamp. Outright play uses the actual winner. Spread play awards control to the covering side's manager, with the actual winner prevailing on a push. Resolve [open policies](16-bracket-takeover.md) for missing lines, rescheduling and corrections before live use. In one transaction record the result, advance the actual winning team, assign its next owner and publish the explanation. Preserve prior ownership and correction history.
 
-A scoring calculation references a published ruleset, applicable position rules, player identity, game facts, lineup snapshot, and calculation revision. Natural position determines QB/RB/WR/TE/K/DEF scoring; SFLEX/FLEX remain lineup slots. Untouched rules inherit Base; the current prototype's position override snapshots that rule's value and enabled state. Reset restores inheritance. Explicit reception premiums stack once.
+### Football
 
-Use decimal or scaled-integer arithmetic with a defined rounding boundary. Generate totals and explanations together. NFL team-win eligibility for different positions, measurement times, rounding policies, and settlement remain product decisions. Unsupported configured rules produce an actionable configuration error; an optional unresolved module need not block the default team-owned development slice.
+Calculate totals and explanations together from published rules, facts, lineup snapshots and revisions using decimal or scaled-integer arithmetic. Score by natural position. Overrides snapshot the base rule's value and enabled state, reset restores inheritance and reception premiums apply once. NFL team-win points start disabled and are configurable across positions. Reject unsupported combinations before publication.
 
-## Lineups, settlement, and absorption
+Check ownership, lineup eligibility, uniqueness, game locks and rule versions atomically. Store lineup revisions and lock evidence. Distinguish manager-owned round assignments from later starter changes. For [playoff absorption](07-playoff-absorption.md), validate tiebreak evidence, dependencies and transfer scope. Advance the winner and record transfers together. Team-specific benches move with defeated rosters. Only defeated starters transfer from shared benches.
 
-Represent ownership, reserve allocation, round eligibility, and starting slots separately. Commands check ownership, slot eligibility, player uniqueness, game locks, and ruleset applicability atomically. The default manager-owned round-assignment deadline is distinct from subsequent within-team lineup changes. Store lock facts and lineup revisions for replay.
+Automatic reversal requires reliable timing evidence, receipt before the configured 24–48-hour deadline from round completion and receipt before next-round kickoff. The fixture default is 48 hours. Otherwise preserve publication, flag the commissioner and track dependencies. Final tie fallback and additional late-review powers remain open.
 
-Settlement validates result/ruleset revisions, tiebreak evidence, transfer scope, and dependencies. Capture is now selected independently of roster ownership: a team-specific bench transfers with the defeated team's whole roster; a shared manager bench transfers only that team's round starters. Non-starting shared reserves remain with their manager. In one transaction, advance the winner, transfer eligible assets, record provenance, and emit state. Retry cannot duplicate assets; partial transfers are never visible.
+## Delivery checks and later work
 
-The selected correction direction permits automatic affected-result/transfer updates only inside the configured 24–48-hour cutoff **and before next-round kickoff**. The local fixture uses 48 hours as its working default. Beyond either boundary, preserve the published outcome and route the correction to commissioner review. Keep publication snapshots separate from newly corrected facts. Track the affected dependency chain; never silently rewrite later usage of captured players. Exact cutoff timestamps and review powers require a documented contract. The final tiebreak fallback remains open.
-
-## Supporting modules and data protection
-
-Authentication and authorization are server-side. Treat manager identity, league membership, ownership tenure, and commissioner powers separately. A local fixture identity is not production authentication. Validate subscription membership, invitation acceptance, uploads, and role changes. Keep credentials in environment bindings; never save secret values in fixtures or setup instructions.
-
-Schema changes use explicit migrations and reproducible fixture seeds. Imported history remains staged until reviewed, with source identifiers, mappings, completeness, and batch receipts. Reimport updates records idempotently and retains revisions. Published official seasons do not recalculate under today's scoring rules.
-
-Chat, engagement awards, and currency have independent permissions and ledgers. An award references its activity/rule version; retries cannot grant another credit. Currency spending and inventory resolution must be transactional before power-ups affect scores. Moderation and reversal rules require separate product decisions.
-
-## Delivery and validation
-
-The implemented team-owned slice covers configuration → deterministic draft → lineup lock → replayed scoring → explained result → reviewed absorption → next-round roster. Both SQLite and PostgreSQL persistence, concurrent clients, protected HTTPS/WSS, and restart recovery have been exercised locally. Follow the [hosted deployment guide](../deployment/hosted-preview.md) for Render account handoff and live acceptance. Keep unresolved policies explicit, validate native devices, and integrate authorized sports-data and migration sources before a real pilot.
-
-Meaningful checks include golden scoring examples; overlapping-slot roster matching; duplicate/stale commands; simultaneous picks; expiry/pause races; process restart recovery; private subscription access; correction replay; and atomic absorption retries. Browser/device tests must exercise complete tasks. Set measurable freshness, recovery, and draft timing budgets before live acceptance; no performance result is claimed.
-
-External prerequisites are provider access/licensing, authorized migration samples, pilot commissioners/rules, production identity configuration, and native distribution accounts. Provider/pricing comparison is required before selection; see [sports-data evaluation](14-sports-data-evaluation.md). Independent domain/replay work proceeds with labeled fixtures. A successful replay, local WebSocket, or native build does not establish a live-sports-ready platform.
+- Before public registration, test private invitations, simultaneous seat claims, unauthorized HTTP and WebSocket access, removal, session expiry and two competitions with overlapping friends. Verify migrations, backup restoration, worker restart and rollback against isolated PostgreSQL.
+- Before live play, test complete desktop and mobile web journeys, duplicate and late picks, lost acknowledgements, deadline races, quiet hours, delayed feeds, changed results and atomic transfers. Measure draft timing, feed freshness and recovery under expected load. Alert on stalled jobs, stale lines and failed settlements.
+- For football, retain scoring examples, overlapping-slot tests, correction boundaries and cross-device checks. Stage authorized history imports with source IDs, mappings, completeness and batch receipts. Publish after review, preserve official scores and make reimport idempotent. Test native suspension, resume and notification links on selected devices.
+- March activity comes from competition events. Future chat, engagement awards and currency need separate permissions, moderation and reversal policies. Tie awards to versioned activity, deduplicate credits and transact spending and inventory before applying power-ups.
