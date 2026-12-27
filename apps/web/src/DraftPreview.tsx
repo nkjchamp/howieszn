@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  actSeasonDraft, advanceSeasonDraft, friendHistory, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
+  actSeasonDraft, advanceSeasonDraft, changeArchive, friendHistory, type LeagueArchive, type ArchiveChange, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
   type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
 import { RotateCcw } from 'lucide-react';
@@ -17,6 +17,7 @@ import './draftPreview.css';
 import { Brand } from './Brand';
 import { Button } from './controls';
 import { SeasonDraftRoom } from './SeasonDraftRoom';
+import { SeasonArchive } from './SeasonArchive';
 import { LeagueHome } from './LeagueHome';
 import { Rejected, type Season } from './leagueDirectory';
 import {
@@ -31,6 +32,21 @@ function Preview() {
   const [sharing, setSharing] = useState([0, 2, 3, 4, 5, 6]);
   const [role, setRole] = useState('Lee');
   const [room, setRoom] = useState<Room>();
+  const [archive, showArchive] = useState<Season>();
+  const [saved, save] = useState<Record<string, LeagueArchive>>({});
+  const current = archive && saved[archive.leagueId];
+  async function editArchive(update: ArchiveChange) {
+    if (!archive) return false;
+    try {
+      const next = changeArchive(current ?? { revision: 0, batches: [] }, update);
+      save({ ...saved, [archive.leagueId]: next });
+      report('');
+      return true;
+    } catch (e) {
+      report(e instanceof Error ? e.message : 'Check the import.');
+      return false;
+    }
+  }
   const [now, time] = useState(Date.now);
   const [error, report] = useState('');
   const admin = role === 'Commissioner';
@@ -114,7 +130,10 @@ function Preview() {
       </div>
     </header>
     <main className="ld-main demo-main" style={{ maxWidth: 1100 }}>
-      {room ? <>
+      {admin && archive ? <SeasonArchive key={archive.leagueId} leagueName={archive.name} batches={current?.batches ?? []}
+        demo busy={false} error={error} onImport={rows => editArchive({rows})} onUndo={batchId => editArchive({batchId})}
+        onExit={() => { showArchive(undefined); report(''); window.scrollTo(0,0); }} />
+      : room ? <>
         <SeasonDraftRoom key={room.id + role} groupName={room.social ? groupName : ''} season={room} memberId={member}
           draft={draft ? seasonDraftView(draft, member) : null} now={now} busy={false} error={error}
           solo results={scores[room.id]?.results} rules={scores[room.id]?.rules} onRecord={room.year < 2027 ? undefined : record}
@@ -143,6 +162,7 @@ function Preview() {
             <option>Commissioner</option>
           </select>}
           open={id => change(choices.find(r => r.id === id))}
+          archive={s => { showArchive(s); report(''); window.scrollTo(0,0); }}
           extra={s => s.phase !== 'archived' && <Button variant="quiet" onClick={() => newDraft(choices.find(r => r.id === s.id)!)}
             aria-label={'Start new draft for ' + s.name}><RotateCcw size={15} />New draft</Button>}
           spotlight={feature && feature.a.name + ' vs ' + feature.b.name + '  ·  ' + feature.aWins + '–' + feature.bWins
@@ -158,7 +178,7 @@ function Preview() {
             change(added);
           }} />
         <div className="ld-stack demo-hint">
-          <p>{admin ? 'Use New draft to try the clock and deadline settings.'
+          <p>{admin ? 'Open League history in Fall Football to review a sample import. Use New draft to try the clock and deadline settings.'
             : role === 'Morgan' && !joined ? 'Morgan joined only the bracket. Try Groups to see what changes when a guest opts in.'
               : 'Open Groups to compare friends across seasons. Try a final score in a 2027 matchup, then check the rivalry again.'}</p>
           <p className="small">Solo rehearsal with fictional data. Changes stay in this tab until you reload.</p>

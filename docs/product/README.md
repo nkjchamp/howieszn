@@ -8,6 +8,7 @@ The first audience is established friends leagues with unusual rules. Mobile web
 
 | Artifact | Purpose |
 | --- | --- |
+| [22 — Game handoffs](22-game-handoffs.md) | Follow a drafted team through its region and review a Season Long league archive |
 | [21 — My leagues and friend groups](21-friend-groups.md) | Choose a season, join friends without another invite and compare head-to-head records across games |
 | [20 — Season results](20-season-results.md) | Follow a winning team through a spread decision or check a 14-week football schedule and standings with fictional data |
 | [19 — Shared draft rehearsal](19-season-draft.md) | Practice picking tournament slots or football players, run two drafts independently and test interrupted picks |
@@ -40,7 +41,7 @@ Start with the brief, then review the worked QB rule and import prototype. Those
 - **Open:** a decision still needed.
 - **Unverified:** a factual capability or assumption that needs evidence.
 
-The import prototype uses fictional data; no importer has been implemented. The hosted service reads ESPN and nflverse data. See the [private league guide](16-nfl-leagues.md) for verification and operating limits. No customer interviews, usability sessions, migration execution, production performance test, or physical-native-device interaction test has been conducted. WTII's actual rules have not been supplied. The linked Reddit discussion was inaccessible during the earlier planning session; no ideas here are attributed to it.
+The [Season Long importer](22-game-handoffs.md#commissioner-import-on-the-multiplayer-branch) is on the web review branch. Validation on this branch uses fictional data. The hosted service reads ESPN and nflverse data. See the [private league guide](16-nfl-leagues.md) for verification and operating limits. No customer interviews, usability sessions, migration execution, production performance test, or physical-native-device interaction test has been conducted. Exact league rules still need commissioner verification. The linked Reddit discussion was inaccessible during the earlier planning session; no ideas here are attributed to it.
 
 ## Working practice
 

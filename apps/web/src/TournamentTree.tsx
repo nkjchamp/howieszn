@@ -1,0 +1,133 @@
+import { useId, useState, type KeyboardEvent } from 'react';
+import type { SampleBoard, SampleGame, SeasonDraft } from '@howieszn/domain';
+import { ArrowRightLeft, Check, Trophy } from 'lucide-react';
+import { regions, stages, tournamentModel, type TreeMatch } from './tournamentModel';
+import './tournamentTree.css';
+
+type Props = {
+  board: SampleBoard;
+  draft: SeasonDraft;
+  memberId: string | null;
+  selected: string;
+  busy: boolean;
+  onOpen: (game: SampleGame) => void;
+};
+
+const pairs = ['64 & 32', '32 & 16', '16 & 8'];
+const count = (n: number) => n === 1 ? '1 team' : n + ' teams';
+
+export function TournamentTree({ board, draft, memberId, selected, busy, onOpen }: Props) {
+  const { rounds, remaining } = tournamentModel(board);
+  const chosen = rounds.flat().find(m => m.id === selected)!;
+  const [view, setView] = useState<{ selected: string; region: number; pair: number }>();
+  const { region, pair } = view?.selected === selected ? view : {
+    region: chosen.region, pair: Math.min(2, chosen.game!.round - 1),
+  };
+  const [managers, showManagers] = useState(false);
+  const [following, follow] = useState(memberId ?? '');
+  const uid = useId();
+  const final = region === 4;
+  const columns = final ? rounds.slice(4) : rounds.slice(0, 4).map(list => list.filter(m => m.region === region));
+  const names = new Map(draft.members.map(m => [m.id, m.name]));
+  const owners = new Map(draft.picks.map(p => [p.assetId, p.memberId]));
+  const name = (id: string) => names.get(id) ?? 'Unknown manager';
+  const completed = columns.flat().filter(m => m.advancing).length;
+  const held = remaining.filter(s => s.memberId === following).length;
+  function go(index: number) {
+    setView({ selected, region: index, pair: 0 });
+  }
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    const next = { ArrowRight: (region + 1) % regions.length, ArrowLeft: (region + regions.length - 1) % regions.length,
+      Home: 0, End: regions.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    go(next);
+    event.currentTarget.querySelectorAll('button')[next].focus();
+  }
+
+  function card(match: TreeMatch) {
+    const { game, advancing } = match;
+    const transfer = game?.reason === 'transfer';
+    const status = transfer ? 'Transfer' : game?.reason === 'push' ? 'Push'
+      : advancing ? 'Final' : game ? 'Ready' : 'Waiting';
+    const title = 'Game ' + match.number + ' · ' + match.slots.map(s => 'side' in s
+      ? s.side.name + ' (' + name(s.side.memberId) + ')' : s.awaiting).join(' vs ') + ' · ' + status
+      + (advancing ? ' · ' + game!.result!.homeScore + '–' + game!.result!.awayScore + ' · '
+        + advancing.name + (match.number === 63 ? ' wins with ' : ' advances with ') + name(advancing.memberId) : '');
+    return <div className="tt-node" key={match.id}>
+      <button type="button" className="tt-game" aria-label={title}
+        aria-current={selected === match.id ? 'true' : undefined} disabled={!game || busy}
+        onClick={() => game && onOpen(game)}>
+        <span className="tt-meta" data-transfer={transfer}>
+          <span>Game {match.number}</span>
+          <b>{transfer && <ArrowRightLeft size={12} aria-hidden />}{status}</b>
+        </span>
+        {match.slots.map((slot, i) => {
+          if ('awaiting' in slot) return <span className="tt-side tt-wait" key={i}>{slot.awaiting}</span>;
+          const { side } = slot;
+          const winner = advancing?.id === side.id;
+          const owner = name(side.memberId);
+          const score = game?.result ? (i ? game.result.awayScore : game.result.homeScore) : null;
+          const original = owners.get(side.id);
+          const seed = side.detail.match(/^No\. (\d+)/)?.[1];
+          return <span key={side.id} className="tt-side" data-follow={following === side.memberId}
+            title={side.name + ' · ' + owner + (original && original !== side.memberId ? ' · Drafted by ' + name(original) : '')}>
+            <span className="tt-entry">
+              <b>{managers ? owner : side.name}</b>
+              <small>{seed && '#' + seed + ' · '}{managers ? side.name : owner}</small>
+            </span>
+            {score !== null && <strong>{winner && <Check size={14} aria-label="Won" />}{score}</strong>}
+          </span>;
+        })}
+        {transfer && advancing && <span className="tt-transfer">{name(advancing.memberId)} takes control</span>}
+      </button>
+    </div>;
+  }
+
+  return <section className="tt panel" aria-label="Tournament bracket">
+    <div className="tt-heading">
+      <div>
+        <p className="eyebrow">Fantasy Bracket · {board.games[0].line === null ? 'Outright' : 'Spread'}</p>
+        <h2>{board.champion ? <><Trophy aria-hidden size={24} /> {name(board.champion.memberId)} wins with {board.champion.name}</>
+          : count(remaining.length) + ' left'}</h2>
+      </div>
+      <div className="tt-follow">
+        <select value={following} aria-label="Follow manager" onChange={e => follow(e.target.value)}>
+          <option value="">All managers</option>
+          {draft.members.map(m => <option key={m.id} value={m.id}>{m.name}{m.id === memberId && ' · You'}</option>)}
+        </select>
+        {following && <span role="status">{count(held)} left</span>}
+      </div>
+    </div>
+    <div className="tt-tools">
+      <div role="tablist" aria-label="Bracket region" className="tt-regions" onKeyDown={navigate}>
+        {regions.map((label, i) => <button key={label} type="button" role="tab" id={uid + i}
+          aria-controls={uid} aria-selected={region === i} tabIndex={region === i ? 0 : -1} onClick={() => go(i)}>
+          {label}
+        </button>)}
+      </div>
+      <div className="tt-toggle" role="group" aria-label="Bracket labels">
+        <button type="button" aria-pressed={!managers} onClick={() => showManagers(false)}>Teams</button>
+        <button type="button" aria-pressed={managers} onClick={() => showManagers(true)}>Managers</button>
+      </div>
+    </div>
+    <div id={uid} role="tabpanel" aria-labelledby={uid + region}>
+      <div className="tt-caption">
+        <b>{completed} of {final ? 3 : 15} final</b>
+        <span>Open a matchup for scores and control changes.</span>
+      </div>
+      {!final && <div className="tt-toggle tt-pairs" role="group" aria-label="Rounds to show">
+        {pairs.map((label, i) => <button key={i} type="button" aria-pressed={pair === i} onClick={() => setView({ selected, region, pair: i })}>
+          {label}
+        </button>)}
+      </div>}
+      <div className={final ? 'tt-tree tt-final' : 'tt-tree'}>
+        {columns.map((list, i) => <div className="tt-column" key={i} data-compact={final || i === pair || i === pair + 1}
+          data-start={i === pair}>
+          <h3>{stages[final ? 4 + i : i]}</h3>
+          {list.map(card)}
+        </div>)}
+      </div>
+    </div>
+  </section>;
+}

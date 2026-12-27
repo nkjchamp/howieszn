@@ -45,7 +45,7 @@ Schema v9 adds separate tables for opted-in groups, participating friends and op
 - [History tests](../../packages/domain/test/friendHistory.test.ts) cover duplicate inputs, transfers, self-matchups and identities. [Directory tests](../../apps/web/test/leagueList.test.ts) cover repeated seasons, equal names, opt-out, the sample rivalry and standalone isolation.
 - Chromium checks on the multiplayer app used separate 1280, 390 and 360 pixel profiles. A football manager returned for a second year without a new link, a guest opted in, a commissioner posted a transfer, the guest left the group and the original football seat still worked.
 
-**Remaining work** · Attach an existing standalone league to a group with informed consent, connect verified NFL and imported results, test archive coverage and settle account recovery across independent football rooms. The current group view recomputes from complete rehearsal drafts on demand. Measure response size and latency before enabling large archives. The first two mode prototypes still require integration checks.
+**Remaining work** · Attach an existing standalone league to a group with informed consent, connect verified NFL and imported results, test archive coverage and settle account recovery across independent football rooms. The current group view recomputes from complete rehearsal drafts on demand. Measure response size and latency before enabling large archives. The [game handoff review](22-game-handoffs.md) covers the integrated bracket and league archives. Imported results stay private to the commissioner.
 
 ## Power-ups and social play
 

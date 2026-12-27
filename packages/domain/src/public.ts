@@ -4,3 +4,6 @@ export * from './bracketLabels.ts';
 export * from './seasonDraft.ts';
 export * from './rehearsalResults.ts';
 export * from './friendHistory.ts';
+export * from './history.ts';
+export * from './yahoo-recap.ts';
+export * from './leagueArchive.ts';

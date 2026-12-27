@@ -182,14 +182,24 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
   return {
     admin, signIn, request, post, view, create, invite, enroll, guest, football, noFootball, room,
     restart: async () => { await app.close(); await open(); },
+    upgradeFromV9: async () => {
+      // Disposable fixture with active group permissions on the v9 platform.
+      await app.store.platformTransaction!((function* (): Steps<void> {
+        yield query('DROP TABLE league_archives');
+        yield query(postgres ? 'DELETE FROM schema_migrations WHERE version=10' : 'PRAGMA user_version=9');
+      })());
+      await app.close();
+      await open();
+    },
     upgradeFromV8: async () => {
       // Only this fixture's disposable database. Retain every v8 table and
       // row, including active guest sessions, NFL links and saved drafts.
       await app.store.platformTransaction!((function* (): Steps<void> {
+        yield query('DROP TABLE league_archives');
         yield query('DROP TABLE friend_openings');
         yield query('DROP TABLE group_friends');
         yield query('DROP TABLE friend_groups');
-        yield query(postgres ? 'DELETE FROM schema_migrations WHERE version=9' : 'PRAGMA user_version=8');
+        yield query(postgres ? 'DELETE FROM schema_migrations WHERE version>=9' : 'PRAGMA user_version=8');
       })());
       await app.close();
       await open();
@@ -202,7 +212,62 @@ for (const postgres of [false, true]) {
   const engine = postgres ? 'PostgreSQL' : 'SQLite';
   const options = { skip: postgres && !databaseUrl ? 'Set TEST_DATABASE_URL for PostgreSQL.' : false };
 
-  test(engine + ' v9 migration preserves v8 seats, drafts and links without inferring a friend group', options, async t => {
+  test(engine + ' league archives survive v9 upgrade, renewal and restart, while staying private to the commissioner', options, async t => {
+    const { admin, create, view, invite, guest, post, restart, upgradeFromV9, football } = await fixture(t, { postgres });
+    const original = await football();
+    const seasonId = await create({ ...season, friendGroupName: 'Friends' });
+    const group = (await view(admin)).groups.find(g => g.social)!;
+    const leagueId = group.seasons[0].leagueId;
+    const otherId = await create({ ...season, name: 'Other', groupId: group.id });
+    const bracketId = await create({ ...tournament, groupId: group.id });
+    const manager = (await guest((await invite(seasonId)).token, 'Jules', seasonId)).cookie;
+    const visitor = (await guest((await invite(bracketId)).token, 'Taylor', bracketId)).cookie;
+    await body(await post({ action: 'follow', seasonId }, manager));
+    await body(await post({ action: 'open', seasonId: otherId }, admin));
+    await upgradeFromV9();
+    assert.equal((await view(manager)).openings?.[0].id, otherId);
+    const list = games(await view(admin));
+    const other = list.find(s => s.id === otherId)!.leagueId;
+    const bracket = list.find(s => s.id === bracketId)!.leagueId;
+    const row = { team: 'Badgers', opponent: 'Falcons', year: 2025, week: 3, pointsFor: 80.135, pointsAgainst: 83, source: 'Archive 2025' };
+    const read = {action:'archive', leagueId};
+    const save = {action:'archive-import', leagueId, revision:0, rows:[row]};
+    const undo = {action:'archive-undo', leagueId, revision:1, batchId:1};
+    const empty = { revision: 0, batches: [] };
+    const saved = { revision: 1, batches: [{id:1, rows:[row]}] };
+    for (const id of [bracket, original.id, seasonId]) {
+      await denied(await post({...read, leagueId:id}, admin), 404);
+      await denied(await post({...save, leagueId:id}, admin), 404);
+    }
+    await denied(await post({...save, rows:[{...row, rawHtml:'not a score'}]}, admin), 400);
+    await denied(await post({...save, revision:'0'}, admin), 400);
+    await denied(await post({...save, accountId:'unknown'}, admin), 400);
+    assert.deepEqual(await body(await post(read, admin)), empty);
+    const attempts = await Promise.all([post(save, admin), post(save, admin)]);
+    assert.deepEqual(attempts.map(r => r.status).sort(), [200,409]);
+    assert.deepEqual(await body(attempts.find(r=>r.ok)!), saved);
+    await body(await post({action:'renew', leagueId, year:2028, capacity:12}, admin));
+    await restart();
+    for (const cookie of [visitor, manager, original.manager]) {
+      for (const command of [read, save, undo]) await denied(await post(command, cookie), 403);
+      assert.doesNotMatch(JSON.stringify(await view(cookie)), /Badgers|Archive 2025/);
+    }
+    const social = await body<FriendHistory>(await post({action:'history', groupId:group.id}, manager));
+    assert.deepEqual(social.all, {records:[], rivalries:[], titles:[]});
+    assert.deepEqual(await body(await post({...read, leagueId:other}, admin)), empty);
+    const duplicate = {...save, revision:1};
+    assert.deepEqual(await body(await post(duplicate, admin)), saved);
+    await denied(await post({...duplicate, rows:[{...row, week:4}, {...row, pointsAgainst:90}]}, admin), 409);
+    assert.deepEqual(await body(await post(read, admin)), saved);
+    await denied(await post({...undo, batchId:2}, admin), 409);
+    assert.deepEqual(await body(await post(undo, admin)), {revision:2, batches:[]});
+    await denied(await post(save, admin), 409);
+    await denied(await post(undo, admin), 409);
+    await restart();
+    assert.deepEqual(await body(await post(read, admin)), {revision:2, batches:[]});
+  });
+
+  test(engine + ' v10 migration preserves v8 seats, drafts and links without inferring a friend group', options, async t => {
     const { admin, football, create, invite, guest, enroll, view, post, room, upgradeFromV8 } = await fixture(t, { postgres });
     const { id: groupId, manager } = await football();
     const seasonId = await create({ ...season, capacity: 2, groupId });

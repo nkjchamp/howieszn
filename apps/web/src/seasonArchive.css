@@ -1,0 +1,70 @@
+.sa-archive {
+  --sa-pad: clamp(14px, 2.5vw, 22px);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sa-archive > .button { padding-inline: 0; margin-bottom: 8px; }
+.sa-heading, .sa-actions, .sa-save, .sa-imports > div, .sa-filters {
+  display: flex; gap: 10px 16px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+}
+.sa-heading .tag { font-size: 12px; }
+.sa-intro { max-width: 74ch; color: var(--muted); margin: 10px 0 20px; }
+.sa-archive .button { min-height: 44px; }
+.sa-receipt, .sa-actions h2, .sa-template a {
+  display: flex; align-items: center; gap: 8px; color: var(--green); font-weight: 650;
+}
+.sa-receipt svg, .sa-actions h2 svg { flex: none; }
+.sa-actions { justify-content: flex-start; padding: var(--sa-pad); gap: 8px; }
+.sa-actions h2 { margin-right: auto; }
+.sa-actions input[hidden] { display: none; }
+.sa-import > .inline-error { margin: 0 var(--sa-pad) var(--sa-pad); }
+.sa-archive summary { padding: 14px var(--sa-pad); font-weight: 640; color: var(--green); outline-offset: -4px; }
+.sa-template { border-top: 1px solid var(--line); }
+.sa-template p { color: var(--muted); margin-inline: var(--sa-pad); }
+.sa-template code {
+  white-space: pre-wrap; background: var(--paper); color: var(--forest); display: block;
+  margin: 12px var(--sa-pad) 4px; padding: 12px; font-size: 13px; border-radius: var(--radius-sm); line-height: 1.65;
+}
+.sa-template a { width: fit-content; min-height: 44px; margin: 0 var(--sa-pad) 8px; font-size: 13px; }
+.sa-review-top, .sa-filters, .sa-caption { padding: var(--sa-pad); }
+.sa-review-top h3 { font-size: 16px; margin-block: 8px; }
+.sa-review-top .inline-error { max-height: 220px; overflow: auto; margin-bottom: 0; }
+.sa-review-top .inline-error p { margin-top: 8px; }
+.sa-filters { justify-content: start; align-items: end; }
+.sa-filters label { font-size: 13px; font-weight: 620; min-width: 0; }
+.sa-filters label:nth-child(2) { flex: 1; max-width: 310px; }
+.sa-filters select { display: block; width: 100%; font-size: 16px; font-weight: 420; margin-top: 6px; text-overflow: ellipsis; }
+.sa-filters .status-pill { margin-left: auto; align-self: center; font-size: 12px; }
+.sa-caption { background: var(--forest); color: white; }
+.sa-caption p { margin-top: 6px; font-size: 13px; color: #ceded7; }
+.sa-caption dl { display: flex; flex-wrap: wrap; gap: 12px clamp(16px,5vw,46px); margin: 14px 0 12px; }
+.sa-caption dt, .sa-games small, .sa-source { font-size: 13px; }
+.sa-caption dd { font: 700 26px/1.15 var(--display); margin: 2px 0; color: var(--lime); }
+.sa-games { padding: 0; margin: 0; list-style: none; }
+.sa-games li {
+  display: grid; grid-template-columns: 134px minmax(0,1.5fr) minmax(0,1fr); align-items: center;
+  gap: 24px; padding: 15px var(--sa-pad); border-top: 1px solid var(--line);
+}
+.sa-review .sa-games { max-height: 52vh; overflow: auto; }
+.sa-games small { display: block; color: var(--muted); }
+.sa-date strong { font-weight: 600; }
+.sa-new { color: var(--green); }
+.sa-conflict { color: var(--danger); }
+.sa-pair { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; }
+.sa-pair b { text-align: right; color: var(--green); }
+.sa-source { border-left: 1px solid var(--line); padding-left: 20px; }
+.sa-save, .sa-imports > div { border-top: 1px solid var(--line); padding: 14px var(--sa-pad); }
+.sa-save { background: var(--soft); color: var(--forest); }
+@media(max-width: 780px) {
+  .sa-actions h2 { width: 100%; margin-bottom: 6px; }
+  .sa-actions .button { flex: auto; }
+  .sa-filters { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px; }
+  .sa-filters label:nth-child(2) { max-width: none; }
+  .sa-filters .status-pill { grid-column: 1 / -1; margin: 0; justify-self: start; }
+  .sa-games li { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .sa-date, .sa-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .sa-date { justify-content: space-between; }
+  .sa-source { border: none; padding: 0; color: var(--muted); }
+  .sa-save .button { flex: auto; }
+}

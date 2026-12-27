@@ -5,6 +5,8 @@ import {
 } from '@howieszn/domain';
 import { Check, ChevronDown, Trophy } from 'lucide-react';
 import { Button, Panel } from './controls';
+import { TournamentTree } from './TournamentTree';
+import { stages } from './tournamentModel';
 import './sampleGames.css';
 
 type Props = {
@@ -18,7 +20,6 @@ type Props = {
   onDirty?: (dirty: boolean) => void;
 };
 
-const stages = ['Round of 64', 'Round of 32', 'Round of 16', 'Quarterfinals', 'Semifinals', 'Final'];
 const stage = (bracket: boolean, n: number) => bracket ? stages[n - 1] : 'Week ' + n;
 const involves = (g: SampleGame, id: string | null) => g.home.memberId === id || g.away?.memberId === id;
 
@@ -84,6 +85,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
   const spread = scoring === 'spread';
   const board = sampleBoard(draft, results, scoring);
   const { games, champion } = board;
+  const [tree, setTree] = useState(false);
   const [selected, setSelected] = useState(() => results.at(-1)?.gameId ?? initialGame(games, memberId).id);
   const game = games.find(g => g.id === selected) ?? initialGame(games, memberId);
   const { home, away, result, round } = game;
@@ -107,7 +109,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     if (!list || !row) return;
     const item = row.getBoundingClientRect(), region = list.getBoundingClientRect();
     if (item.bottom > region.bottom || item.top < region.top) list.scrollTop += item.top - region.top;
-  }, [selected]);
+  }, [selected, tree]);
   useEffect(() => {
     onDirty?.(dirty);
     if (!dirty) return;
@@ -122,20 +124,28 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
   const next = open.find(g => g.round === round) ?? open[0];
   const name = (id: string) => draft.members.find(m => m.id === id)?.name;
   function show(g: SampleGame) {
-    if (busy || g.id === selected || (dirty && !window.confirm('Discard your edited score?'))) return;
-    setScores(null);
-    setSelected(g.id);
-    focus.current?.focus({ preventScroll: true });
-    focus.current?.scrollIntoView({ block: 'nearest' });
+    if (busy) return;
+    if (g.id !== selected) {
+      if (dirty && !window.confirm('Discard your edited score?')) return;
+      setScores(null);
+      setSelected(g.id);
+    }
+    setTree(false);
+    requestAnimationFrame(() => {
+      focus.current?.focus({ preventScroll: true });
+      focus.current?.scrollIntoView({ block: 'nearest' });
+    });
   }
   function team(side: SampleSide, index: 0 | 1) {
     const winner = side.id === game.winnerId;
+    const original = bracket && draft.picks.find(pick => pick.assetId === side.id)?.memberId;
     return <div className="sg-team">
       <div>
         <div className="sg-detail">{bracket ? side.detail : index ? 'Away' : 'Home'}
           {spread && <b>{index ? '+' : '−'}{Math.abs(game.line!)}</b>}</div>
         <strong id={'sg-side-' + index}>{side.name}</strong>
         <span>{bracket && result && 'At tipoff · '}{bracket ? name(side.memberId) : side.detail}{side.memberId === memberId && ' · You'}</span>
+        {original && original !== side.memberId && <span>Drafted by {name(original)}</span>}
       </div>
       {input ? <input type="text" inputMode="numeric" aria-label={index ? 'Away score' : 'Home score'}
         aria-describedby={'sg-side-' + index} disabled={busy} value={index ? right : left} maxLength={3}
@@ -147,7 +157,12 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
   const names = (g: SampleGame) => [g.home, g.away].map((side,i) =>
     <span key={i}><b>{side?.name ?? 'Bye'}</b>
       {g.result && <strong>{i ? g.result.awayScore : g.result.homeScore}</strong>}</span>);
-  return <div className="sg-layout">
+  return <>
+    {bracket && <div className="sd-tabs tt-switch" role="group" aria-label="Tournament view">
+      <button type="button" aria-pressed={!tree} onClick={() => setTree(false)}>Matchups</button>
+      <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>Bracket</button>
+    </div>}
+    <div className="sg-layout" hidden={tree}>
     <div>
       {champion && <div className="sg-champion"><Trophy size={26} aria-hidden="true" />
         <div><b>{champion.name} wins the tournament</b><p>Champion · {name(champion.memberId)}</p></div></div>}
@@ -213,5 +228,9 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
       </Panel>
     </div>
     {!bracket && <Standings board={board} draft={draft} memberId={memberId} />}
-  </div>;
+    </div>
+    {bracket && <div hidden={!tree}>
+      <TournamentTree board={board} draft={draft} memberId={memberId} selected={game.id} busy={busy} onOpen={show} />
+    </div>}
+  </>;
 }

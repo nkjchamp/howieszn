@@ -4,6 +4,8 @@
 
 [Bracket score entry](../validation/season-results/sg-host.png) · [Manager view after a transfer](../validation/season-results/sg-transfer.png) · [Football standings and roster](../validation/season-results/sg-table.png)
 
+[Follow an advancing team](22-game-handoffs.md#follow-an-advancing-team) · [Review a Season Long archive](22-game-handoffs.md#review-a-league-archive)
+
 ## Try the first two games
 
 Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. The 2027 seasons start with completed sample drafts. Choose **Play a bracket game**. Keep **Spread** selected and try the presets. Read the projected result before selecting **Apply final**.

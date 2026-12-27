@@ -9,7 +9,7 @@ import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts'
 import type { CommandRequest } from './validation.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
-import { platformSchema, seasonDraftSchema, friendSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
 export const VIEWER_ID = 'alex';
 
@@ -170,7 +170,7 @@ export class LeagueStore {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-      if (version.user_version > 9) throw new Error('Local database schema is newer than this application.');
+      if (version.user_version > 10) throw new Error('Local database schema is newer than this application.');
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS command_receipts (
@@ -219,6 +219,7 @@ export class LeagueStore {
       }
       if (version.user_version < 8) for (const statement of seasonDraftSchema) this.db.exec(statement);
       if (version.user_version < 9) for (const statement of friendSchema) this.db.exec(statement);
+      if (version.user_version < 10) this.db.exec(archiveSchema);
       // Preserve existing fixture history and explicit settings when adding correction defaults.
       const rows = this.db.prepare(`SELECT id, state_json FROM leagues
         WHERE json_extract(state_json, '$.fixture') = 1
@@ -243,7 +244,7 @@ export class LeagueStore {
           league.publish(state, event.type, event.at);
         }
       }
-      this.db.exec('PRAGMA user_version = 9; COMMIT;');
+      this.db.exec('PRAGMA user_version = 10; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
   }
   listLeagues(): LeagueSummary[] {

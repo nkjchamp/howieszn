@@ -66,3 +66,10 @@ export const friendSchema = [
     season_id TEXT PRIMARY KEY REFERENCES platform_seasons(id)
   )`,
 ];
+
+// One private, independently versioned archive per Season Long league.
+// Stored separately from drafts, social records and the legacy football pilot.
+export const archiveSchema = `CREATE TABLE IF NOT EXISTS league_archives (
+  competition_id TEXT PRIMARY KEY REFERENCES platform_competitions(id),
+  revision INTEGER NOT NULL, batches_json TEXT NOT NULL
+)`;

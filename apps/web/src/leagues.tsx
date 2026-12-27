@@ -15,6 +15,7 @@ import { Button, Modal } from './controls';
 import { message, platform, useAction, type Directory, type Group } from './leagueDirectory';
 import { CopyValue, LeagueAccess, Problem } from './LeagueAccess';
 import { CreateSeason, SeasonLobby } from './LeagueSeasons';
+import { ArchiveLive } from './ArchiveLive';
 import { SeasonDraftLive } from './SeasonDraftLive';
 
 function loadHistory(group: Group) {
@@ -107,7 +108,11 @@ function Leagues() {
   const renew = groups.flatMap(g => g.seasons).find(s => dialog === 'renew-' + s.id);
   const current = groups.find(g => g.seasons.some(s => s.id === dialog));
   const selected = current?.seasons.find(s => s.id === dialog);
-  const draftId = new URLSearchParams(location.search).get('draft');
+  const query = new URLSearchParams(location.search);
+  const draftId = query.get('draft');
+  const archiveId = query.get('archive');
+  const archivedLeague = commissioner && archiveId
+    ? groups.flatMap(g => g.seasons).find(s => s.leagueId === archiveId && s.mode === 'season-long') : undefined;
   const league = groups.find(g => g.seasons.some(s => s.id === draftId && s.mode !== 'playoffs'));
   const season = league?.seasons.find(s => s.id === draftId);
   function close() { setDialog(''); }
@@ -125,7 +130,7 @@ function Leagues() {
         <span className="wordmark on-dark"><Brand /></span>
         {directory && directory.role !== 'signed-out' && <>
           <span className="ld-user">{directory.name || (commissioner ? 'Commissioner' : 'Member')}</span>
-          {directory.role === 'guest' && !token && draftId === null && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
+          {directory.role === 'guest' && !token && draftId === null && archiveId === null && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
         </>}
       </div>
     </header>
@@ -133,10 +138,14 @@ function Leagues() {
       <Problem error={failure} retry={() => location.reload()} />
       {!directory ? busy && <p role="status">Loading your leagues…</p>
         : token || directory.role === 'signed-out' ? <LeagueAccess token={token} directory={directory} finish={finish} />
+        : archiveId !== null ? archivedLeague
+          ? <ArchiveLive key={archivedLeague.leagueId} leagueId={archivedLeague.leagueId} leagueName={archivedLeague.name} />
+          : <p role="alert">This archive isn’t available to your account. <a href="/leagues.html">Back to my leagues</a></p>
         : draftId !== null ? league && season ? <SeasonDraftLive key={season.id} groupName={league.social ? league.name : ''} season={season} />
           : <p role="alert">This draft isn’t available to your account. <a href="/leagues.html">Back to my leagues</a></p>
         : <>
           <LeagueHome directory={directory} open={setDialog}
+            archive={season => location.assign('/leagues.html?archive=' + encodeURIComponent(season.leagueId))}
             renew={commissioner ? season => setDialog('renew-' + season.id) : undefined}
             actions={commissioner ? <>
               <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>

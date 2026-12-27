@@ -3,6 +3,7 @@ import { query, type Steps } from './platform-db.ts';
 import { catchUpDraft, forgetDraftQueue, seasonDraftRequest } from './season-draft.ts';
 import { followGroup, leaveGroup, revokeIfLast, friendOpenings, opening, setOpening, sharedHistory } from './friends.ts';
 import { RequestError } from './validation.ts';
+import { leagueArchive } from './archive.ts';
 import { DEFAULT_LEAGUE_ID } from './store.ts';
 
 const DAY = 86_400_000;
@@ -317,6 +318,23 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
     throw new RequestError(409, 'VIEWER_CHANGED', 'Your sign-in changed. Reload and check your account before continuing.');
   }
   switch (body.action) {
+    case 'archive':
+    case 'archive-import':
+    case 'archive-undo': {
+      if (actor.role !== 'commissioner') throw new RequestError(403, 'FORBIDDEN', 'Only commissioners can review league archives.');
+      const id = identifier(body.leagueId);
+      if (body.action === 'archive') {
+        requireFields(body, 'leagueId');
+        return { data: yield* leagueArchive(id) };
+      }
+      const undo = body.action === 'archive-undo';
+      requireFields(body, 'leagueId', 'revision', undo ? 'batchId' : 'rows');
+      const { revision, batchId } = body;
+      if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) invalid();
+      if (undo && (typeof batchId !== 'number' || !Number.isSafeInteger(batchId) || batchId < 1)) invalid();
+      const change = undo ? { batchId: Number(batchId) } : { rows: body.rows };
+      return { data: yield* leagueArchive(id, { revision, change }) };
+    }
     case 'draft':
       return { data: yield* seasonDraftRequest(identifier(body.seasonId), actor.role === 'commissioner', actor.account, body, now) };
     case 'preview':

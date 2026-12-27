@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronRight, GitFork, Layers, Plus, Trophy, UsersRound } from 'lucide-react';
+import { Archive, CalendarDays, ChevronRight, GitFork, Layers, Plus, Trophy, UsersRound } from 'lucide-react';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal, Panel } from './controls';
 import { Trophy as TrophyArt } from './TrophyArt';
@@ -23,12 +23,13 @@ type Props = {
   open: (id: string) => void;
   extra?: (season: Season) => ReactNode;
   renew?: (latest: Season) => void;
+  archive?: (season: Season) => void;
   history: FriendHistory | ((group: Group) => Promise<FriendHistory>);
   follow: (group: Group) => Promise<void>;
   enroll: (opening: Opening, name: string) => Promise<void>;
 };
 
-function LeagueRow({ league, open, renew, extra, visit }: Pick<Props, 'open' | 'renew' | 'extra'> & {
+function LeagueRow({ league, open, renew, archive, extra, visit }: Pick<Props, 'open' | 'renew' | 'extra' | 'archive'> & {
   league: League; visit: (group: Group) => void;
 }) {
   const { name, seasons, group } = league;
@@ -58,6 +59,8 @@ function LeagueRow({ league, open, renew, extra, visit }: Pick<Props, 'open' | '
         {seasons.map(s => <option value={s.id} key={s.id}>{s.year} season{s.yourPick ? ' · Your pick' : ''}</option>)}
       </select> : season.year && <span>{season.year} season</span>}
       {group && <Button variant="quiet" onClick={() => visit(group)}><UsersRound size={15} />{group.name}</Button>}
+      {archive && season.mode === 'season-long' && <Button variant="quiet" onClick={() => archive(season)}
+        aria-label={'League history for ' + name}><Archive size={16} />League history</Button>}
       {renew && !football && <Button variant="quiet" onClick={() => renew(seasons[0])} aria-label={'New season for ' + name}>
         <Plus size={16} />New season</Button>}
       {extra?.(season)}
@@ -119,7 +122,7 @@ function GroupDecision({ group, opening, close, follow, enroll, directory }: Pic
   </Modal>;
 }
 
-export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew, extra, history, follow, enroll }: Props) {
+export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew, archive, extra, history, follow, enroll }: Props) {
   const [section, setSection] = useState('leagues');
   const [mode, setMode] = useState('');
   const [choice, choose] = useState('');
@@ -200,7 +203,7 @@ export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew
       </div>}
       {!leagues.length ? <p className="callout">{admin ? 'Create a league to invite members.'
         : 'Open an invitation from your commissioner to join a season.'}</p>
-        : <Panel>{visible.map(league => <LeagueRow key={league.id} league={league} open={open} renew={renew} extra={extra} visit={visit} />)}</Panel>}
+        : <Panel>{visible.map(league => <LeagueRow key={league.id} league={league} open={open} renew={renew} archive={admin ? archive : undefined} extra={extra} visit={visit} />)}</Panel>}
     </>}
     {decision && <GroupDecision {...decision} directory={directory} follow={follow} enroll={enroll} close={() => decide(undefined)} />}
   </>;

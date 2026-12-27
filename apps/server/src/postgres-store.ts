@@ -9,9 +9,9 @@ import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './s
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
-import { platformSchema, seasonDraftSchema, friendSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -168,6 +168,11 @@ export class PostgresLeagueStore {
         await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
         for (const statement of friendSchema) await client.query(statement);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [9, this.now()]);
+      }
+      if (!applied.has(10)) {
+        await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
+        await client.query(archiveSchema);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [10, this.now()]);
       }
       await client.query('COMMIT');
     } catch (error) {
