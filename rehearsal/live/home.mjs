@@ -4,8 +4,8 @@ import { createPushHandler } from './server.mjs';
 
 const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/pitch.svg']);
 
-export function createPushHome(store, handlers) {
-  const handle = createPushHandler({ store, handlers, combined: true });
+export function createPushHome(store, handlers, origin) {
+  const handle = createPushHandler({ store, handlers, origin, combined: true });
   return {
     async serve(request, response, path, resolveSeat) {
       let target;

@@ -14,7 +14,8 @@ const legacy = ['schema_migrations', 'leagues', 'events', 'command_receipts', 'm
   'commissioner_sessions', 'group_invites'];
 const additions = ['platform_accounts', 'platform_groups', 'platform_competitions', 'platform_seasons',
   'platform_memberships', 'season_drafts', 'season_draft_receipts', 'friend_groups', 'group_friends',
-  'friend_openings', 'league_archives', 'season_progress'];
+  'friend_openings', 'league_archives', 'season_progress', 'platform_credentials', 'platform_sessions',
+  'league_organizers', 'platform_push_links'];
 
 function check(ok, message) {
   if (!ok) throw new Error(message);

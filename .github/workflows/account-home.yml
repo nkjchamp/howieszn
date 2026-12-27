@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.1'
@@ -50,3 +51,17 @@ jobs:
           npm test --workspace @howieszn/web
           node --test rehearsal/live/*.test.mjs
           node --test scripts/preview.test.mjs scripts/hosted-build.test.mjs
+      - name: Verify backup and restore with disposable football data
+        if: success() || failure()
+        run: |
+          node scripts/check-football-continuity.mjs
+          docker build --quiet -t local/football-drill - <<'DOCKERFILE'
+          FROM node:24-bookworm AS runtime
+          FROM postgres:18-bookworm
+          COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
+          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends git tar
+          USER postgres
+          ENTRYPOINT ["node"]
+          DOCKERFILE
+          mkdir -p .local
+          docker run --rm --network none --read-only --tmpfs /tmp --tmpfs /repo/.local:mode=1777 --mount type=bind,source="$PWD",target=/repo,readonly -w /repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo local/football-drill scripts/check-postgres-rollout.mjs

@@ -24,8 +24,9 @@ let server,store,push;
 const base='http://127.0.0.1:4337', password=randomBytes(24).toString('hex');
 async function start(){
   push=await openStore(db);
+  await assert.rejects(PostgresLeagueStore.open(db,{schema:'mistaken_home'}),/cannot host the platform tables/);
   store=await PostgresLeagueStore.open(database,{schema:'home_qa'});
-  server=createServer({store,port:4337,host:'127.0.0.1',preview:{username:'preview',password:randomBytes(32).toString('hex'),staticDir:resolve('apps/web/dist'),allowedOrigins:[base]},push:createPushHome(push,league)});
+  server=createServer({store,port:4337,host:'127.0.0.1',preview:{username:'preview',password:randomBytes(32).toString('hex'),staticDir:resolve('apps/web/dist'),allowedOrigins:[base]},push:createPushHome(push,league,base)});
   await server.listen();
 }
 async function stop(){await server?.close();await push?.close();server=push=null}

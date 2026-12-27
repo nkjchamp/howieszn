@@ -27,7 +27,10 @@ const preview = {
 };
 // Reject an absent gate, unsafe origin, or missing build before connecting to
 // PostgreSQL or performing any migration. Server validation repeats this gate.
-preparePreview(preview);
+const assets = preparePreview(preview);
+if (process.env.PUSH_DATABASE_URL && !assets.directoryAsset('/leagues.html')) {
+  throw new Error('Build the My leagues entry point before connecting the account home.');
+}
 let store;
 let pushStore;
 let app;
@@ -45,7 +48,7 @@ try {
     const { openStore } = await import('../rehearsal/live/store.mjs');
     const { createPushHome } = await import('../rehearsal/live/home.mjs');
     pushStore = await openStore(pushUrl);
-    push = createPushHome(pushStore);
+    push = createPushHome(pushStore, undefined, origin);
   }
   store = await PostgresLeagueStore.open(databaseUrl, { schema: process.env.HOWIESZN_DB_SCHEMA || 'howieszn' });
   app = createServer({ nfl, store, push, port, host: process.env.HOST || '0.0.0.0', preview });

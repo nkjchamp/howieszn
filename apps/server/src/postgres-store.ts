@@ -75,6 +75,12 @@ export class PostgresLeagueStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // A pooler or DNS alias can make two URLs refer to the same pilot.
+      // Coordinate with its first-boot check and stop before any platform DDL.
+      await client.query('SELECT pg_advisory_xact_lock(71017, 1)');
+      const pilot = await client.query(`SELECT 1 WHERE to_regclass('public.howie_push_rooms_v1') IS NOT NULL
+        OR to_regclass('public.howie_push_seats_v1') IS NOT NULL`);
+      if (pilot.rowCount) throw new Error('The Playoff Push database cannot host the platform tables.');
       // Serialize boot migrations and first seed across independent API processes.
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`howieszn:migrations:${schema}`]);
       await client.query(`CREATE SCHEMA IF NOT EXISTS ${this.namespace}`);
