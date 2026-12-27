@@ -1,6 +1,8 @@
 # Playoff Push · League setup
 
-**December 27, 2026 · Review build**  
+These screens show the earlier setup. See the [three-step flow](../push-commissioner/README.md) for the latest review.
+
+**December 27, 2026 · Earlier build**
 These are Chrome captures of the app using a disposable database and sample NFL data. The schedule and player count shown here belong to the test fixture.
 
 [Phone home](home-phone.jpg) · [Phone setup](create-phone.jpg) · [Manager limit](settings-phone.jpg) · [Desktop home](home-desktop.jpg) · [Desktop setup](create-desktop.jpg)

@@ -269,7 +269,7 @@ test('a join invalidates a pending start and every saved seat reopens in the res
     async fetchWeek(period) { return { period, asOf: now, games }; },
     async fetchPool() {
       return Array.from({ length: 256 }, (_, i) => ({
-        name: 'Player ' + i, rank: i + 1, id: 'espn-' + i, team: clubs[i % clubs.length], inactive: false,
+        name: 'Player ' + i, rank: i + 1, id: 'espn-' + i, team: clubs[i % clubs.length], inactive: false, position: 'WR',
       }));
     },
   }, () => now);

@@ -423,3 +423,9 @@ tr.cut td {
   #room details .grid { grid-template-columns: minmax(0,1fr) }
 }
 .hero.compact:has(+ .layout) { margin-bottom: var(--gap) }
+
+.hero.compact:has(+ #settings) { margin-bottom: var(--gap) }
+.edit-rules { margin: 0 0 12px }
+.exclude { display: flex; align-items: center; gap: 8px; margin-top: 0; min-height: 44px; cursor: pointer }
+.exclude input { flex: none; margin: 0 }
+#eligibility-help { margin: 0 0 14px; font-size: .82rem }

@@ -62,8 +62,8 @@ test('a failed provider cannot substitute rehearsal players or a partial league'
   await assert.rejects(createProvider({ request: async () => { throw Error('Offline'); } }).fetchWeek(17));
 });
 
-test('the official field waits for every club to finish Week 18 and follows seeds, not row order', async () => {
-  const board = {
+function standings() {
+  return {
     season: { year: 2026 },
     children: [afc, nfc].map((group, i) => ({
       abbreviation: i ? 'NFC' : 'AFC',
@@ -77,6 +77,10 @@ test('the official field waits for every club to finish Week 18 and follows seed
       },
     })),
   };
+}
+
+test('the official field waits for every club to finish Week 18 and follows seeds, not row order', async () => {
+  const board = standings();
   const last = board.children[1].standings.entries[0].stats;
   let time = start;
   const { fetchField } = createProvider({ request: async () => json(board), now: () => time });
@@ -88,6 +92,76 @@ test('the official field waits for every club to finish Week 18 and follows seed
   time += 31_000;
   last[3].value = 1;
   await assert.rejects(fetchField());
+});
+
+const out = { name: 'clincher', displayValue: 'e', description: 'Eliminated from Playoff Contention' };
+const clinched = { name: 'clincher', displayValue: 'x', description: 'Clinched Playoff Berth' };
+
+test('draft filtering uses explicit ESPN eliminations even while playoff seeds are unsettled', async () => {
+  const data = standings();
+  const [afcEntries, nfcEntries] = data.children.map(c => c.standings.entries);
+  afcEntries[0].stats[2].value = 0; // An unfinished regular season.
+  afcEntries[0].stats.push(out, { name: 'eliminatedDate', displayValue: '2026-12-21' });
+  nfcEntries[1].stats.push(out);
+  nfcEntries.at(-1).stats.push(clinched);
+  let time = start, hits = 0;
+  const provider = createProvider({ now: () => time, request: async url => {
+    assert.ok(url.endsWith('/standings?season=2026&seasontype=2'));
+    hits++;
+    return json(data);
+  } });
+  const [eliminated, field] = await Promise.all([provider.fetchEliminated(), provider.fetchField()]);
+  assert.equal(field, null);
+  assert.deepEqual(eliminated, [afc[15], nfc[14]]);
+  assert.equal(hits, 1);
+  afcEntries[8].stats.push(out); // Seed eight was still alive at first.
+  assert.deepEqual(await provider.fetchEliminated(), eliminated);
+  time += 31_000;
+  assert.deepEqual(await provider.fetchEliminated(), [afc[15], afc[7], nfc[14]]);
+  assert.equal(hits, 2);
+});
+
+test('missing or conflicting elimination metadata never excludes an unverified club', async () => {
+  const data = standings();
+  const read = () => createProvider({ request: async () => json(data) }).fetchEliminated();
+  const entries = data.children[0].standings.entries;
+  assert.equal(await read(), null);
+  entries.at(-1).stats.push(clinched);
+  assert.deepEqual(await read(), []);
+  const checkUnavailable = async (entry, ...flags) => {
+    entry.stats.push(...flags);
+    assert.equal(await read(), null);
+    entry.stats.splice(-flags.length);
+  };
+  await checkUnavailable(entries[0], { name: 'eliminatedDate', displayValue: '2026-12-21' });
+  await checkUnavailable(entries[0], { ...out, description: 'Eliminated from division race' });
+  await checkUnavailable(entries[0], { ...out, displayValue: '?' });
+  await checkUnavailable(entries[0], out, clinched);
+  await checkUnavailable(entries[0], out, { name: 'clinchPlayoffDate', displayValue: '2026-12-20' });
+  await checkUnavailable(entries.at(-2), out); // A seeded contender cannot also be eliminated.
+});
+
+test('draft elimination data requires both complete current-season tables and tolerates outages', async () => {
+  for (const change of [
+    data => { data.season.year--; },
+    data => { data.children[0].standings.seasonType = 3; },
+    data => { data.children[1].standings.entries.pop(); },
+    data => { data.children[0].standings.entries[0].team.abbreviation = nfc[0]; },
+  ]) {
+    const data = standings();
+    data.children[0].standings.entries[0].stats.push(out);
+    change(data);
+    await assert.rejects(createProvider({ request: async () => json(data) }).fetchEliminated());
+  }
+  let offline = true, time = start;
+  const data = standings();
+  data.children[0].standings.entries[0].stats.push(out);
+  const provider = createProvider({ now: () => time, request: async () =>
+    offline ? new Response('', { status: 503 }) : json(data) });
+  await assert.rejects(provider.fetchEliminated());
+  offline = false;
+  time += 5_001;
+  assert.deepEqual(await provider.fetchEliminated(), [afc[15]]);
 });
 
 function board(week, type, count, state = 'pre', headline = '') {

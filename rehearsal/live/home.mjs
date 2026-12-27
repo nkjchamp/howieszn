@@ -2,7 +2,7 @@
 // Preserve the original request URL for account checks and access logging.
 import { createPushHandler } from './server.mjs';
 
-const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/pitch.svg']);
+const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/roster.mjs', '/setup.mjs', '/setup.css', '/pitch.svg']);
 
 export function createPushHome(store, handlers, origin) {
   const handle = createPushHandler({ store, handlers, origin, combined: true });
@@ -13,6 +13,11 @@ export function createPushHome(store, handlers, origin) {
         target = '/';
       } else if (assets.has(path)) {
         target = path;
+      } else if (['/api/status', '/api/create', '/api/act', '/api/state'].includes(path)
+          || (path === '/api/join' && request.headers.authorization?.startsWith('Claim '))) {
+        // Keep already-open pilot tabs working after the account home goes live.
+        // Classic football joins without a Push claim still use the football API.
+        target = request.url;
       } else if (path.startsWith('/push/api/')) {
         target = request.url.slice('/push'.length);
       } else {

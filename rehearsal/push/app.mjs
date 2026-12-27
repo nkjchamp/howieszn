@@ -38,7 +38,7 @@ function setup(){
     '<div class="call" id="math"></div>'+
     '<details><summary>Commissioner settings</summary>'+
     select('Qualification','method',option('points','Total starter points',true)+option('record','Head-to-head record'))+
-    select('Second draft','format',option('team','Pick for individual teams',true)+option('pool','Pool picks, then arrange teams'))+
+    select('Playoff draft','format',option('team','Pick for individual teams',true)+option('pool','Pool picks, then arrange teams'))+
     select('Draft order','style',option('snake','Snake',true)+option('linear','Linear'))+
     '<p>Four starters in qualifying. Six starters and two reserves per playoff team. All positions are flexible. A club missing the playoffs costs you a spot and scores zero.</p></details>')+
     '<button class="primary wide" type="submit">'+(joining?'Join room':'Create room')+' &rarr;</button>'+
@@ -54,7 +54,7 @@ function refreshMath(){
   if(+advance.value>+count.value)advance.value=Array.from(advance.options).filter(o=>!o.disabled).at(-1).value;
   const weeks=19-Number(week.value),n=+advance.value, spots=128/n-Number(size.value);
   document.querySelector('#math').innerHTML='<b>'+weeks+' week'+(weeks===1?'':'s')+' to qualify · '+(16/n)+' playoff team'+(n===16?'':'s')+' each</b><br>'+
-    (spots?size.value+' keepers + '+spots+' new picks per finalist.':'All slots filled. Reduce roster size for a second draft.')+
+    (spots?size.value+' keepers + '+spots+' new picks per finalist.':'All slots filled. Reduce roster size for a playoff draft.')+
     (method.value==='record'&&weeks<Number(count.value)-1?'<br>Short schedule. Total points gives everyone the same number of scoring weeks.':'');
 }
 function rules(){
@@ -149,7 +149,7 @@ function keepers(){
   if(mine)info+=small('You keep all '+c.size+' players. '+own.roster.filter(id=>!g.field.includes(players[id].club)).length+' missed the playoffs. Those players occupy a slot and score zero.');
   const choice=g.teams.map((t,i)=>({...t,i})).filter(t=>t.seat===me);
   let body=panel(mine?'You made the cut':'Your season is complete',
-    small(mine?(per?'Review your keepers before the second draft.':'All playoff seats are filled by keepers.'):host?'You can still run the draft and playoffs as commissioner.':'Follow the remaining teams through the Super Bowl.')+info+
+    small(mine?(per?'Review your keepers before the playoff draft.':'All playoff seats are filled by keepers.'):host?'You can still run the draft and playoffs as commissioner.':'Follow the remaining teams through the Super Bowl.')+info+
     advance(per?'Start playoff draft':'Open Wild Card'));
   if(mine)body+=panel('Your keepers',small(c.format==='team'?'Each keeper costs the last available pick on its team.':'Your keepers use your final '+c.size+' turns. You can rearrange teams before the first game.')+
     choice.map(t=>'<h3>'+team(t.i)+' · '+t.keepers.length+' / 8</h3>'+t.keepers.map(id=>{

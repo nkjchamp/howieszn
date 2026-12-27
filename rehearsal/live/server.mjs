@@ -10,6 +10,9 @@ const files = new Map([
   ['/index.html', ['index.html', 'text/html']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/field.mjs', ['field.mjs', 'text/javascript']],
+  ['/roster.mjs', ['roster.mjs', 'text/javascript']],
+  ['/setup.mjs', ['setup.mjs', 'text/javascript']],
+  ['/setup.css', ['setup.css', 'text/css']],
   ['/pitch.svg', ['pitch.svg', 'image/svg+xml']],
   ['/style.css', ['style.css', 'text/css']],
 ]);
@@ -109,6 +112,11 @@ export function dispatcher(store, handlers, probe = false) {
     catch {
       // Don't lose a newly issued code if an external feed fails after commit.
       view = { ...game, providerUnavailable: true };
+      if (game.managers) view.managers = game.managers.map((member, i) => {
+        if (i === seat) return member;
+        const { excludeEliminated, ...publicMember } = member;
+        return publicMember;
+      });
     }
     if (typeof poolVersion === 'string' && poolVersion && poolVersion === view.poolVersion) {
       const { players, ...rest } = view;

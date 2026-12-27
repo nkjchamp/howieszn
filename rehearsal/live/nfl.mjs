@@ -75,9 +75,10 @@ function rank(rows, stats) {
   return players.map(({ total, ...player }, index) => ({ ...player, rank: index + 1 }));
 }
 
-function finalField(board) {
+function playoffPicture(board) {
   check(board.season?.year === season);
   const teams = [], byes = [], seen = new Set();
+  const entries = [];
   let finished = true;
   for (const conference of ['AFC', 'NFC']) {
     const table = board.children.find(c => c.abbreviation === conference)?.standings;
@@ -95,12 +96,38 @@ function finalField(board) {
       check(clubs.has(code) && !seen.has(code) && !ordered.has(seed) && seed >= 1 && seed <= 16 && games <= 17);
       seen.add(code);
       ordered.set(seed, code);
+      entries.push({ code, seed, stats: entry.stats });
       if (games < 17) finished = false;
     }
     for (let seed = 1; seed <= 7; seed++) teams.push(ordered.get(seed));
     byes.push(ordered.get(1));
   }
-  return finished ? { teams, byes } : null;
+  return { field: finished ? { teams, byes } : null, entries };
+}
+
+// In ESPN's regular-season standings, a club can be seeded eighth or
+// lower and still be alive. Only an explicit elimination can hide it.
+// A missing or contradictory status feed must leave the full pool visible.
+function eliminated({ entries }) {
+  const out = [];
+  let hasStatus = false;
+  for (const { code, seed, stats } of entries) {
+    const flags = stats.filter(s => s.name === 'clincher');
+    if (flags.length > 1) return null;
+    const flag = flags[0];
+    if (flag?.displayValue !== 'e') {
+      if (stats.some(s => s.name === 'eliminatedDate')) return null;
+      if (!flag) continue;
+      if (!flag.description?.startsWith('Clinched ')) return null;
+      hasStatus = true;
+      continue;
+    }
+    if (seed <= 7 || flag.description !== 'Eliminated from Playoff Contention' ||
+        stats.some(s => s.name === 'clinchPlayoffDate' || s.name === 'clinchDivisionDate')) return null;
+    hasStatus = true;
+    out.push(code);
+  }
+  return hasStatus ? out : null;
 }
 
 function pointsFor(summary) {
@@ -158,8 +185,16 @@ export function createProvider({ request = fetch, now = Date.now } = {}) {
     });
   }
 
-  function fetchField() {
-    return cached('field', () => 30_000, async deadline => finalField(await read(standings, deadline)));
+  function picture() {
+    return cached('standings', () => 30_000, async deadline => playoffPicture(await read(standings, deadline)));
+  }
+
+  async function fetchField() {
+    return (await picture()).field;
+  }
+
+  async function fetchEliminated() {
+    return eliminated(await picture());
   }
 
   async function loadSchedule(period, deadline, time) {
@@ -246,7 +281,7 @@ export function createProvider({ request = fetch, now = Date.now } = {}) {
     deadline => week(period, deadline));
   }
 
-  return { fetchPool, fetchWeek, fetchField };
+  return { fetchPool, fetchWeek, fetchField, fetchEliminated };
 }
 
-export const { fetchPool, fetchWeek, fetchField } = createProvider();
+export const { fetchPool, fetchWeek, fetchField, fetchEliminated } = createProvider();

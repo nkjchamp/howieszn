@@ -2,8 +2,9 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts} from './field.mjs';
+import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity} from './field.mjs';
 import * as nfl from './nfl.mjs';
+import {rosterSpec, normalizeRoster, rosterSize, fitLine, bestLine, createEligibility, canFill} from './roster.mjs';
 
 function check(ok,why='That move is unavailable. Refresh the room and try again.') {
   if(!ok) throw Object.assign(new Error(why),{public:true});
@@ -24,14 +25,47 @@ function init(config={},name='Coach') {
   const {count:legacyLimit=managerLimit,maxManagers=legacyLimit}=config;
   const count=number(maxManagers,2,managerLimit);
   const {advance=count<4?2:4,week=17,size=6,method='points',format='team',style='snake'}=config;
-  number(week,17,18); number(size,4,8);
+  number(week,17,18);
+  if(config.roster===undefined)number(size,4,8);
   check(playoffCuts.includes(advance) && advance<=count,'Choose a playoff cut within your manager limit.');
   check(['points','record'].includes(method) && ['team','pool'].includes(format) && ['snake','linear'].includes(style));
   const label=nameOK(config.label??'Playoff Push');
   const managers=seats(count).map(i=>({name:'Bot '+(i+1),bot:true,roster:[],line:[],w:0,l:0,t:0,best:null,total:0}));
   const g={label,config:{count,maxManagers,advance,week,size,method,format,style},managers,week,phase:'lobby',
     weeks:[],picks:[],turns:[],finalists:[],teams:[],round:0,draw:[],history:[],season:2026};
+  if(config.roster!==undefined) {
+    g.config.roster=normalizeRoster(config.roster);
+    g.config.size=rosterSize(g.config.roster);
+  }
+  if(config.playoffRoster!==undefined)g.config.playoffRoster=normalizeRoster(config.playoffRoster);
+  check(g.config.size<=rosterSize(rosterSpec(g.config,true))*16/advance,
+    'Your keepers need more room. Add playoff slots or reduce the opening roster or playoff cut.');
   return join(g,name);
+}
+
+// The field isn't known yet. Size against the smallest possible 14-club pool.
+// Dead keepers are still owned and can only increase the number of distinct players.
+function checkCapacity(config,players,joined) {
+  const safe=playoffCapacity(players);
+  if(config.playoffRoster)check(rosterSize(config.playoffRoster)<=safe,
+    'The current player pool supports up to '+safe+' spots per playoff team across all 16 teams. Reduce the playoff roster.');
+  check(canFill(rosterSpec(config),seats(Math.max(joined,2)).map(()=>[]),Object.keys(players),players),
+    'There aren’t enough players at those positions for the managers who joined. Try fewer slots or more superflex.');
+}
+
+function configure(g,patch) {
+  check(patch && typeof patch==='object' && !Array.isArray(patch)
+    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster'].includes(k)),
+    'Choose a league setting to update.');
+  const members=lobbyMembers(g);
+  const options={...g.config,...patch,label:g.label};
+  check(options.maxManagers===undefined||options.maxManagers>=members.length,'The manager limit must include everyone who joined.');
+  const proposed=init(options,members[0].name);
+  checkCapacity(proposed.config,g.players,members.length);
+  // Never renumber real seats. Existing invite, recovery and account links survive.
+  g.managers=[...members,...proposed.managers.slice(members.length)];
+  g.config=proposed.config;
+  g.week=g.config.week;
 }
 function join(game,name){
   check(game.phase==='lobby','This draft has started.');
@@ -42,12 +76,25 @@ function join(game,name){
   seat.bot=false; seat.name=name;
   return g;
 }
-function suggest(g,t,count) {
-  t.line=t.roster.filter(id=>eligible(g,id)).sort((a,b)=>Number(g.players[a].inactive)-Number(g.players[b].inactive)||g.players[a].rank-g.players[b].rank).slice(0,count);
+function suggest(g,t) {
+  const sorted=t.roster.filter(id=>eligible(g,id)).sort((a,b)=>Number(g.players[a].inactive)-Number(g.players[b].inactive)||g.players[a].rank-g.players[b].rank);
+  t.line=bestLine(rosterSpec(g.config,!!g.field),sorted,g.players);
 }
-function pick(g,id) {
+function pick(g,id,automatic=false) {
   const turn=g.turns[g.picks.length];
+  check(turn);
+  const fits=createEligibility(g);
+  const hide=g.phase==='draft' && g.managers[turn.seat].excludeEliminated;
+  const allowed=id=>!hide||!g.eliminated?.includes(g.players[id].team);
+  if(id===undefined){
+    id=g.available.find(x=>fits(x)&&allowed(x));
+    // The global deadline cannot stall the draft when only eliminated clubs remain.
+    if(!id&&automatic)id=g.available.find(fits);
+    check(id,'No eligible players match. Turn off the elimination filter to see the remaining players.');
+  }
   check(turn && g.available.includes(id),'This player is no longer available.');
+  check(automatic||allowed(id),'This club has been eliminated. Turn off the elimination filter first.');
+  check(fits(id),'That pick would leave a required position empty. Choose a player who fits the remaining slots.');
   const holder=turn.team===undefined ? g.managers[turn.seat] : g.teams[turn.team];
   holder.roster.push(id);
   g.available.splice(g.available.indexOf(id),1);
@@ -57,15 +104,15 @@ function completeTurns(g,all=false) {
   while(g.picks.length<g.turns.length){
     const turn=g.turns[g.picks.length];
     if(!all && !g.managers[turn.seat].bot) return;
-    pick(g,g.available[0]);
+    pick(g,undefined,true);
   }
   g.available=[];
   if(g.phase==='draft'){
-    g.managers.forEach(m=>suggest(g,m,4));
+    g.managers.forEach(m=>suggest(g,m));
     g.phase='week';
   }else{
     g.phase='playoff';
-    g.teams.forEach(t=>suggest(g,t,6));
+    g.teams.forEach(t=>suggest(g,t));
   }
 }
 function lockEntries(g,action){
@@ -90,6 +137,7 @@ function start(g){
   g.turns=seats(count*size).map(i=>({seat:draftSeatIndex(i,count,style),round:Math.floor(i/count)+1}));
   g.available=ranked(g);
   check(g.available.length>=g.turns.length,'Waiting for enough distinct NFL players to fill every roster.');
+  checkCapacity(g.config,g.players,count);
   completeTurns(g);
 }
 
@@ -124,23 +172,25 @@ function supplemental(g,latest) {
   const {advance,format,style}=g.config;
   const pooled=format==='pool';
   const base=fixtureSeats(advance);
-  const layout={...base,rules:{benchSpots:2,draftStyle:style,draftDestination:pooled?'pool':'team',benchAllocation:'team'}};
+  const spec=rosterSpec(g.config,true), size=rosterSize(spec);
+  // The classic layout supplies the pick rotation. Shorter lineups use its prefix.
+  const layout={...base,rules:{benchSpots:Math.max(0,size-6),draftStyle:style,draftDestination:pooled?'pool':'team',benchAllocation:'team'}};
   g.openingPicks=g.picks;
   g.turns=[];g.picks=[];g.reserved=[];
   for(const t of g.teams) t.roster=t.keepers.slice();
   const held=new Set(g.teams.flatMap(t=>t.roster));
   g.available=ranked(g).filter(id=>latest[id]&&!held.has(id));
   // Reserve the last turns of the chosen team or the manager's single column.
-  const remaining=g.teams.map(t=>8-t.roster.length);
+  const remaining=g.teams.map(t=>size-t.roster.length);
   const costs=g.teams.map(t=>t.keepers.slice());
   const byOwner=g.managers.map((m,i)=>g.finalists.includes(i)?m.roster.slice():[]);
-  for(const index of seats(128)){
+  for(const index of seats(size*16)){
     const dest=base.teams.findIndex(t=>t.id===draftTeamIdAt(layout,index));
     const seat=g.teams[dest].seat;
     const round=Math.floor(index/(pooled?advance:16))+1;
     const item={seat,team:dest,round};
     const list=pooled?byOwner[seat]:costs[dest];
-    if(pooled ? round>128/advance-g.config.size : !remaining[dest]){
+    if(pooled ? round>size*16/advance-g.config.size : !remaining[dest]){
       const id=list.shift();
       const team=pooled?g.teams.findIndex(t=>t.keepers.includes(id)):dest;
       g.reserved.push({...item,team,id}); continue;
@@ -150,6 +200,9 @@ function supplemental(g,latest) {
     check(remaining[item.team]>0);remaining[item.team]--;g.turns.push(item);
   }
   check(g.available.length>=g.turns.length,'The current NFL pool cannot fill every roster. No picks have changed.');
+  // Retained players occupy real spots, including players who missed the field.
+  // A previously valid keeper can leave a slot unfillable in a new format.
+  g.shortHanded=!canFill(spec,g.teams.map(t=>t.roster),g.available,g.players);
   g.phase='supplemental';completeTurns(g);
 }
 function advanceRound(g){
@@ -177,7 +230,7 @@ function advanceRound(g){
   g.alive=[...byes,...winnersNFL];
   check(new Set(g.alive).size===[8,4,2][g.round],'Waiting for the complete next field.');
   g.round++;
-  for(const t of g.teams) if(!t.out) suggest(g,t,6);
+  for(const t of g.teams) if(!t.out) suggest(g,t);
 }
 
 function validateSlate(feed,p){
@@ -194,12 +247,14 @@ function playerMap(players){
 function timedOut(g,now){
   if(['draft','supplemental'].includes(g.phase)&&now>=g.deadline)completeTurns(g,true);
 }
-function toClient(g,live,now){
+function toClient(g,live,now,seat){
   if(g.phase==='lobby'){
     g.managers=lobbyMembers(g);
     g.config.maxManagers??=g.config.count;
     g.config.count=g.managers.length;
   }
+  // A personal draft preference should never appear on someone else's roster.
+  g.managers.forEach((manager,i)=>{if(i!==seat)delete manager.excludeEliminated;});
   g.now=now;
   g.live=null;
   if(live){
@@ -224,6 +279,14 @@ function verifyFinal(g){
     'A starter has no verified game. Review the schedule before posting results.');
 }
 export function handlers(source,clock=Date.now){
+  async function latestEliminations(g) {
+    // Only carry forward verified exclusions for this season. Elimination is final.
+    try {
+      const out=await source.fetchEliminated?.();
+      if(Array.isArray(out))return out.slice();
+    } catch { /* A standings outage must never block the draft. */ }
+    return g.eliminated;
+  }
   async function slate(p){
     let feed;
     try {feed=await source.fetchWeek(p);}catch{}
@@ -251,18 +314,26 @@ export function handlers(source,clock=Date.now){
     const [players,week]=await Promise.all([pool(),slate(g.week)]);
     g.deadline=getDeadline(week,clock());
     g.players=players;g.poolVersion=randomUUID();g.createdAt=clock();
+    if(g.config.roster||g.config.playoffRoster)checkCapacity(g.config,players,2);
     return g;
   }
   async function joinGame(game,name){
     check(clock()<game.deadline,'League entry closed at kickoff.');
-    return join(game,name);
+    const joined=join(game,name);
+    if(joined.config.roster)checkCapacity(joined.config,joined.players,lobbyMembers(joined).length);
+    return joined;
   }
-  async function viewGame(game){
+  async function viewGame(game,seat){
     const g=structuredClone(game);
     timedOut(g,clock());
-    const live=g.phase==='champion'?null:await slate(period(g)).catch(()=>null);
-    timedOut(g,clock());
-    return toClient(g,live,clock());
+    const [live,out]=await Promise.all([g.phase==='champion'?null:slate(period(g)).catch(()=>null),
+      g.phase==='draft' && latestEliminations(g)]);
+    // Preserve the committed list at kickoff. A poll that crosses the
+    // deadline must show the same auto-picks as a subsequent write.
+    const now=clock();
+    timedOut(g,now);
+    if(g.phase==='draft' && out)g.eliminated=out;
+    return toClient(g,live,now,seat);
   }
   async function applyAction(game,seat,a){
   const g=structuredClone(game);
@@ -279,18 +350,42 @@ export function handlers(source,clock=Date.now){
     check(a.period===period(g),'The scoring week changed. Refresh your league.');
   }
   switch(a.type){
+    case 'settings':{
+      host();
+      check(g.phase==='lobby'&&clock()<g.deadline,'Settings lock when drafting starts or at kickoff.');
+      const prior=g.deadline;
+      configure(g,a.config);
+      const feed=await slate(g.week);
+      check(clock()<prior,'The original draft deadline has passed.');
+      g.deadline=getDeadline(feed,clock());
+      break;
+    }
     case 'start':{
       host();check(g.phase==='lobby');
       lockEntries(g,a);
-      g.players=await pool();g.poolVersion=randomUUID();
+      [g.players,g.eliminated]=await Promise.all([pool(),latestEliminations(g)]);
+      g.poolVersion=randomUUID();
       g.deadline=getDeadline(g.live,clock());
       start(g);break;
     }
+    case 'exclude-eliminated':{
+      check(g.phase==='draft'&&typeof a.enabled==='boolean');
+      if(a.enabled){
+        g.eliminated=await latestEliminations(g);
+        check(Array.isArray(g.eliminated),'Elimination status is unavailable. Try again shortly.');
+      }
+      check(clock()<g.deadline,'The opening draft has ended.');
+      m.excludeEliminated=a.enabled;
+      break;
+    }
     case 'pick':case 'auto':case 'finish':{
       check(['draft','supplemental'].includes(g.phase));
+      if(g.phase==='draft'&&(m.excludeEliminated||a.type==='finish'))g.eliminated=await latestEliminations(g);
+      check(clock()<g.deadline,'The draft has ended. Refresh your league.');
       if(a.type==='finish'){host();completeTurns(g,true);break;}
       check(g.turns[g.picks.length].seat===seat,'Wait for your turn.');
-      pick(g,a.type==='auto'?g.available[0]:a.id);completeTurns(g);break;
+      check(a.type==='auto'||typeof a.id==='string','Choose a player.');
+      pick(g,a.type==='auto'?undefined:a.id);completeTurns(g);break;
     }
     case 'swap':{
       const weekly=g.phase==='week';
@@ -300,15 +395,16 @@ export function handlers(source,clock=Date.now){
       check(!locked(g,a.id,clock()) && (!t.line.includes(a.out)||!locked(g,a.out,clock())),
         'That player has locked at kickoff. Pick a player who has not started.');
       const at=t.line.indexOf(a.out);
-      if(at<0){check(t.line.length<(weekly?4:6)); t.line.push(a.id);}
+      if(at<0){check(a.out===undefined); t.line.push(a.id);}
       else t.line[at]=a.id;
+      check(fitLine(rosterSpec(g.config,!weekly),t.line,g.players),'This player cannot fill the selected lineup slot.');
       break;
     }
     case 'move':{
       check(g.phase==='cut' && g.config.format==='team' && owns(a.from) && owns(a.to) && a.from!==a.to);
       getDeadline(g.live,clock());
       const from=g.teams[a.from].keepers,to=g.teams[a.to].keepers;
-      check(from.includes(a.id)&&to.length<8);
+      check(from.includes(a.id)&&to.length<rosterSize(rosterSpec(g.config,true)));
       from.splice(from.indexOf(a.id),1);to.push(a.id);break;
     }
     case 'trade':{
@@ -318,7 +414,7 @@ export function handlers(source,clock=Date.now){
       check(x.roster.includes(a.id)&&y.roster.includes(a.other));
       x.roster[x.roster.indexOf(a.id)]=a.other;
       y.roster[y.roster.indexOf(a.other)]=a.id;
-      suggest(g,x,6);suggest(g,y,6);break;
+      suggest(g,x);suggest(g,y);break;
     }
 
     case 'advance':{

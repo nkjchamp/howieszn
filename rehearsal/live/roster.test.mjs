@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  positions, normalizeRoster, rosterSpec, starters, rosterSize,
+  fitLine, bestLine, canFill, createEligibility,
+} from './roster.mjs';
+
+const players = Object.fromEntries(['QB','RB','WR','TE'].flatMap(position =>
+  [1,2,3,4].map(i => [position[0]+i,{position}])));
+
+test('each stage has a separate canonical roster and old drafts retain their original sizes', () => {
+  assert.deepEqual(positions,['QB','RB','WR','TE','FLEX','SUPERFLEX','BN']);
+  assert.deepEqual(rosterSpec({size:7}),{QB:0,RB:0,WR:0,TE:0,FLEX:0,SUPERFLEX:4,BN:3});
+  assert.deepEqual(rosterSpec({size:4},true),normalizeRoster({SUPERFLEX:6,BN:2}));
+  const config = {roster:{QB:1,FLEX:2,BN:2},playoffRoster:{WR:2,TE:1,BN:1}};
+  assert.equal(starters(rosterSpec(config)),3);
+  assert.equal(rosterSize(rosterSpec(config)),5);
+  assert.equal(rosterSize(rosterSpec(config,true)),4);
+  assert.equal(rosterSize(normalizeRoster({SUPERFLEX:1,BN:31})),32);
+  for (const raw of [null,[],{},false,{BN:2},{QB:'1'},{QB:1,WR:undefined},{QB:1,BN:null},
+      {QB:true},{QB:0.5},{QB:1,FLEX:-1},{QB:1,BN:32},{QB:33},{TE:1,K:0},{QB:Infinity}]) {
+    assert.throws(() => normalizeRoster(raw),{public:true});
+  }
+});
+
+test('line labels preserve input order, use narrow slots first and keep bench picks out', () => {
+  const spec = normalizeRoster({QB:1,RB:1,FLEX:1,SUPERFLEX:1,BN:2});
+  const initial = ['W1','Q1','Q2','R1'];
+  assert.deepEqual(fitLine(spec,initial,players),['FLEX','QB','SUPERFLEX','RB']);
+  assert.equal(fitLine(spec,['Q1','Q2','Q3'],players),null);
+  assert.equal(fitLine(spec,['Q1','Q1'],players),null);
+  assert.equal(fitLine(spec,['missing'],players),null);
+  assert.equal(fitLine(spec,[...initial,'T1'],players),null);
+  assert.deepEqual(fitLine(spec,['T1','T2'],players),['FLEX','SUPERFLEX']);
+  const ranked = ['W1','W1','Q1','Q2','T1','Q3','R1','R2'];
+  assert.deepEqual(bestLine(spec,ranked,players),initial);
+  assert.deepEqual(bestLine(spec,['Q1','Q2','Q3'],players),['Q1','Q2']);
+  assert.deepEqual(bestLine(rosterSpec({size:6}),ranked,players),['W1','Q1','Q2','T1']);
+  assert.equal(spec.FLEX,1);
+});
+
+test('aggregate supply covers mandatory positions, non-QB FLEX and distinct bench players', () => {
+  const spec = normalizeRoster({TE:1,FLEX:1,BN:1});
+  const rosters = [['Q1'],['T1']];
+  assert.ok(canFill(spec,rosters,['T2','W1','R1','Q2'],players));
+  assert.ok(!canFill(spec,rosters,['W1','W2','R1','Q2'],players));
+  assert.ok(!canFill(spec,rosters,['T2','W1','Q2','Q3'],players));
+  assert.ok(!canFill(spec,rosters,['T2','W1','R1','R1','Q1'],players));
+  assert.ok(!canFill(spec,[['Q1','Q2'],['T1']],['T2','W1','R1','T3'],players));
+  assert.ok(canFill(rosterSpec({size:4}),[[]],['Q1','W1','Q2','W2'],players));
+});
+
+function draft(roster, rows, available, turns) {
+  return {
+    config:{roster}, players, managers:rows.map(ids => ({roster:ids})),
+    picks:[], turns:turns.map(seat => ({seat})), available,
+  };
+}
+
+test('an opening pick may not exhaust another team’s strict position or FLEX supply', () => {
+  const g = draft({TE:1,FLEX:1,BN:1},[['T1','W1'],['Q1']],['Q2','T2','R1'],[0,1,1]);
+  const original = structuredClone(g);
+  assert.deepEqual(g.available.filter(createEligibility(g)),['Q2']);
+  assert.deepEqual(g,original);
+  assert.equal(createEligibility(g)('T1'),false);
+  assert.equal(createEligibility(g)('missing'),false);
+  // Reversing the next owner changes the outcome. Check the actual next
+  // turn after an earlier pick, including the team's remaining turn count.
+  g.turns = [{seat:0},{seat:1},{seat:1},{seat:0}];
+  g.picks = [{seat:0,id:'T1'}];
+  assert.deepEqual(g.available.filter(createEligibility(g)),['T2','R1']);
+  g.turns.pop();
+  assert.deepEqual(g.available.filter(createEligibility(g)),['T2','R1']);
+  g.turns.pop();
+  assert.deepEqual(g.available.filter(createEligibility(g)),[]);
+  g.picks = g.turns.slice();
+  assert.equal(createEligibility(g)('T2'),false);
+});
+
+for (const format of ['team','pool']) test(format+' picks protect the assigned playoff team and count keepers once', () => {
+  const g = {
+    config:{format,playoffRoster:{QB:1,FLEX:1}},
+    // Keeper Q1 missed the NFL playoffs. It still consumes a QB draft spot.
+    players:{...players,Q1:{position:'QB',team:'OUT'}}, field:['IN'],
+    teams:[{seat:0,roster:['W1'],keepers:['W1']},{seat:0,roster:['Q1'],keepers:['Q1']}],
+    picks:[],turns:[{seat:0,team:1},{seat:0,team:0}],available:['Q2','R1','Q1'],
+  };
+  assert.deepEqual(g.available.filter(createEligibility(g)),['R1']);
+  g.turns.reverse();
+  assert.deepEqual(g.available.filter(createEligibility(g)),['Q2']);
+});
+
+test('short-handed playoffs preserve maximum achievable coverage and still finish the draft', () => {
+  const g = {
+    config:{playoffRoster:{TE:1,QB:1}},players,
+    teams:[{seat:0,roster:['W1']},{seat:1,roster:['Q1']}],
+    picks:[], turns:[{seat:0,team:0},{seat:1,team:1}],available:['T1','Q2','R1'],
+  };
+  assert.deepEqual(g.available.filter(createEligibility(g)),[]);
+  g.shortHanded = true;
+  assert.deepEqual(g.available.filter(createEligibility(g)),['Q2']);
+  g.teams[0].roster.push('Q2');
+  g.picks.push({seat:0,team:0,id:'Q2'});
+  g.available = ['T1','R1'];
+  assert.deepEqual(g.available.filter(createEligibility(g)),['T1']);
+  g.available = ['R1'];
+  assert.deepEqual(g.available.filter(createEligibility(g)),['R1']);
+  const opening = draft({QB:1},[[]],['R1'],[0]);
+  assert.equal(createEligibility(opening,true)('R1'),false);
+});

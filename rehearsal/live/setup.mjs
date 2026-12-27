@@ -1,0 +1,189 @@
+import {managerLimit, playoffCapacity, playoffCuts} from './field.mjs';
+import {canFill, positions, rosterSize, starters} from './roster.mjs';
+
+const slots = {
+  QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
+  FLEX: 'RB, WR or TE', SUPERFLEX: 'QB, RB, WR or TE', BN: 'Any position',
+};
+const phases = {roster:'Regular season', playoffRoster:'Playoffs'};
+const phaseByDraft = new WeakMap();
+const count = (n, name) => n + ' ' + name + (n === 1 ? '' : 's');
+
+function setting(draft, key, label, choices, minimum = 0){
+  // Choice labels and values come from fixed lists, never manager input.
+  const options = choices.map(([id, name]) =>
+    '<option value="'+id+'"'+(draft[key]===id?' selected':'')+(id<minimum?' disabled':'')+'>'+name+'</option>');
+  return '<label>'+label+'<select name="'+key+'" id="setting-'+key+'">'+options.join('')+'</select></label>';
+}
+
+function rules(g, draft){
+  const joined = g.managers.filter(m => !m.bot).length;
+  const limits = Array.from({length:managerLimit-1}, (_,i) => [i+2,i+2]);
+  return '<div class="grid">'+
+    setting(draft,'week','Start week',[[17,'Week 17'],[18,'Week 18']])+
+    setting(draft,'maxManagers','Manager limit',limits,joined)+'</div>'+
+    '<p class="hint"><span data-joined>'+joined+'</span> joined. The limit includes you.</p>'+
+    '<div class="grid">'+
+    setting(draft,'advance','Playoff cut',playoffCuts.map(n => [n,'Top '+n]))+
+    setting(draft,'method','Qualify by',[['points','Total points'],['record','Head-to-head']])+'</div>'+
+    '<p class="hint" data-hint="method"></p>'+
+    setting(draft,'style','Draft order',[['snake','Snake'],['linear','Linear']])+
+    '<p class="hint" data-hint="style"></p>'+
+    setting(draft,'format','Playoff draft',[['team','Draft for each team'],['pool','One pool per manager']])+
+    '<p class="hint" data-hint="format"></p>';
+}
+
+function slotRow(draft, phase, key){
+  const name = key==='SUPERFLEX'?'Superflex':key==='FLEX'?'Flex':key==='BN'?'Bench':key;
+  const id = phase+'-'+key;
+  const amount = Number(draft[phase][key] ?? 0);
+  return '<div class="slot-row"><label for="'+id+'">'+name+'<small>'+slots[key]+'</small></label>'+
+    '<div class="slot-count">'+
+      '<button type="button" data-delta="-1" aria-label="Remove '+name+' slot">−</button>'+
+      '<input type="number" inputmode="numeric" min="0" max="32" step="1" required id="'+id+'" name="'+phase+'.'+key+'" value="'+amount+'">'+
+      '<button type="button" data-delta="1" aria-label="Add '+name+' slot">+</button>'+
+    '</div></div>';
+}
+
+function lineupEditor(draft){
+  const keys = Object.keys(phases);
+  const selected = phaseByDraft.get(draft) ?? 'roster';
+  return '<div class="phase-switch" role="group" aria-label="Roster to edit">'+
+    keys.map(k => '<button type="button" data-phase="'+k+'" aria-controls="'+k+'-editor" aria-pressed="'+(k===selected)+'">'+phases[k]+'</button>').join('')+
+    '</div>'+keys.map(k =>
+      '<div id="'+k+'-editor"'+(k===selected?'':' hidden')+'>'+
+      '<div class="line-stat" aria-live="polite" data-size="'+k+'"></div>'+
+      positions.map(key => slotRow(draft,k,key)).join('')+'</div>').join('');
+}
+
+export function setupPanel(g, draft, section, wizard){
+  const roster = section === 'roster';
+  const label = roster ? 'Roster settings' : 'Commissioner settings';
+  const action = wizard ? (roster?'Save &amp; finish':'Save &amp; continue') : 'Save changes';
+  const progress = wizard ? '<div class="setup-progress">Step '+(roster?3:2)+' of 3 · '+(roster?'League settings saved':'League created')+'</div>' : '';
+  return '<form id="settings" aria-labelledby="setup-title">'+
+    '<section>'+progress+'<h2 id="setup-title">'+label+'</h2>'+
+      (roster?lineupEditor(draft):rules(g,draft))+'</section>'+
+    '<aside><section class="setup-preview"><h3>After Week 18</h3>'+
+      '<div class="setup-summary" aria-live="polite"></div>'+
+      '<p>Players who miss the NFL playoffs keep their spots and score zero in the bracket.</p>'+
+      '</section>'+
+      '<div class="setup-footer"><p role="alert" hidden></p><div>'+
+        '<button type="button" data-act="cancel-settings">'+(wizard?'Skip to lobby':'Cancel')+'</button>'+
+        '<button type="submit" class="primary">'+action+'</button>'+
+      '</div></div></aside></form>';
+}
+
+function preview(draft, roster, g){
+  const cut = Number(draft.advance);
+  const teams = 16 / cut;
+  const keepers = rosterSize(draft.roster);
+  const perTeam = rosterSize(draft.playoffRoster);
+  const picks = teams * perTeam - keepers;
+  const issue = Object.keys(phases).find(k => starters(draft[k]) < 1 || rosterSize(draft[k]) > 32);
+  let problem = '';
+  if(g&&draft.maxManagers<g.managers.length) problem = 'Increase the manager limit to include the '+g.managers.length+' managers who have joined.';
+  else if(issue) problem = 'Choose at least one starter and at most 32 players for '+phases[issue].toLowerCase()+'.';
+  else if(picks < 0){
+    const minimum = Math.ceil(keepers/teams);
+    problem = roster ? 'To fit all '+keepers+' keepers, raise the playoff roster to '+minimum+' per team or reduce the regular season roster.'
+      : 'The playoff cut leaves too few keeper spots. Choose fewer finalists or increase the playoff roster to '+minimum+' per team first.';
+  }else if(roster && g?.players){
+    const limit = playoffCapacity(g.players);
+    const joined = Math.max(2,g.managers.filter(m => !m.bot).length);
+    const available = Object.keys(g.players);
+    if(perTeam > limit){
+      problem = 'The current NFL pool allows up to '+limit+' players per playoff team. Remove '+count(perTeam-limit,'spot')+'.';
+    }else if(keepers*joined > available.length){
+      problem = 'With '+joined+' managers, reduce the regular season roster to '+Math.floor(available.length/joined)+' players or fewer.';
+    }else if(!canFill(draft.roster,Array.from({length:joined},()=>[]),available,g.players)){
+      problem = 'The NFL pool can’t fill these positions for '+joined+' managers. Try fewer position slots or more superflex.';
+    }
+  }
+  const summary = '<strong>Top '+cut+' advance</strong>'+
+    '<div class="row">Teams per finalist<b>'+teams+'</b></div>'+
+    '<div class="row">Spots per team<b>'+perTeam+'</b></div>'+
+    '<div class="line-stat">'+count(keepers,'keeper')+' + '+count(Math.max(0,picks),'pick')+' per finalist</div>'+
+    (picks===0 ? '<p class="hint">Keepers fill every spot. Add playoff spots to draft again.</p>' : '');
+  return {summary,problem};
+}
+
+export function bindSetup(form, draft, section, g){
+  const roster = section === 'roster';
+  const fields = form.elements;
+  const find = selector => form.querySelector(selector);
+  const hint = (key, copy) => { find('[data-hint="'+key+'"]').textContent = copy; };
+  function refresh(){
+    if(roster){
+      for(const phase of Object.keys(phases)){
+        const line = draft[phase];
+        const size = rosterSize(line);
+        const label = count(size,'player')+(phase==='roster'?' per manager':' per team');
+        find('[data-size="'+phase+'"]').textContent = label+' · '+count(starters(line),'starter')+' · '+(line.BN??0)+' bench';
+      }
+      for(const input of form.querySelectorAll('input')){
+        input.previousElementSibling.disabled = input.valueAsNumber <= 0;
+        input.nextElementSibling.disabled = input.valueAsNumber >= 32;
+      }
+    }else{
+      for(const option of fields.advance.options) option.disabled = Number(option.value) > draft.maxManagers;
+      if(draft.advance > draft.maxManagers){
+        draft.advance = playoffCuts.filter(n => n<=draft.maxManagers).at(-1);
+        fields.advance.value = String(draft.advance);
+      }
+      hint('method',draft.method==='points' ?
+        (draft.week===17 ? 'Rank by total starter points in Weeks 17 and 18.' : 'Rank by Week 18 starter points.') :
+        'Rank by win percentage, then points. Total points alone works well for a short season.');
+      hint('style',draft.style==='snake' ? 'Reverse the pick order each round.' : 'Keep the same pick order each round.');
+      hint('format',draft.format==='team' ? 'Assign keepers and draft for each playoff team separately.' :
+        'Draft together for all your teams, then divide your players before kickoff.');
+    }
+    const {summary,problem} = preview(draft,roster,g);
+    find('.setup-summary').innerHTML = summary;
+    const warning = find('[role="alert"]');
+    warning.textContent = problem;
+    warning.hidden = !problem;
+    find('[type="submit"]').disabled = !!problem;
+  }
+  function update(event){
+    const field = event.target;
+    if(field.matches('select')){
+      draft[field.name] = ['maxManagers','week','advance'].includes(field.name) ? Number(field.value) : field.value;
+    }else if(field.matches('input') && field.validity.valid){
+      const [phase,key] = field.name.split('.');
+      draft[phase][key] = field.valueAsNumber;
+    }else return;
+    refresh();
+  }
+  form.addEventListener('change',update);
+  form.addEventListener('input',update);
+  form.addEventListener('click',event => {
+    const button = event.target.closest('button');
+    if(!button) return;
+    const {phase,delta} = button.dataset;
+    if(phase){
+      if(!form.reportValidity()) return;
+      phaseByDraft.set(draft,phase);
+      for(const tab of form.querySelectorAll('[data-phase]')){
+        const active = tab.dataset.phase === phase;
+        tab.setAttribute('aria-pressed',String(active));
+        find('#'+tab.dataset.phase+'-editor').hidden = !active;
+      }
+    }else if(delta){
+      const input = button.parentElement.querySelector('input');
+      if(Number(delta)>0) input.stepUp(); else input.stepDown();
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  });
+  refresh();
+  return fresh=>{
+    if(g.managers.length===fresh.managers.length && g.poolVersion===fresh.poolVersion)return;
+    g=fresh;
+    const joined=g.managers.filter(m=>!m.bot).length;
+    if(!roster){
+      find('[data-joined]').textContent=joined;
+      for(const opt of fields.maxManagers.options)opt.disabled=+opt.value<joined;
+    }
+    refresh();
+  };
+}

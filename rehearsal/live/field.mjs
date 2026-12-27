@@ -64,6 +64,13 @@ export function opponent(g,seat,week){
 export const managerLimit=32;
 export const playoffCuts=[2,4,8,16];
 
+// Size for any 14 qualifying clubs, even before the field is confirmed.
+export function playoffCapacity(players){
+  const teams=new Map();
+  for(const p of Object.values(players))teams.set(p.team,(teams.get(p.team)||0)+1);
+  return Math.floor([...teams.values()].sort((a,b)=>a-b).slice(0,14).reduce((n,x)=>n+x,0)/16);
+}
+
 // Lobby seat numbers also identify the saved credentials. Only the unclaimed
 // suffix can be dropped. Keep all historical seats once a draft has started.
 export function lobbyMembers(game) {

@@ -10,13 +10,24 @@ The pilot home (`/`) shows **My leagues** on this browser, interrupted claims an
 
 ## For commissioners
 
-1. Choose **Create league**, check the start week and playoff cut, then invite friends with the private room link. The league accepts up to 32 managers including you. Optionally set a lower maximum in **Commissioner settings**. Save your own recovery code separately in League. Anyone with that code controls the seat. Avoid sharing it.
-2. Start with any 2–32 joined managers within your limit. Starting closes invitations and sets the draft order by join time. Empty spots disappear. If fewer managers join than your playoff cut requires, wait or confirm a smaller cut before starting. A new arrival during confirmation requires a fresh review. Start before the first kickoff. At kickoff, outstanding picks fill by season production. A room that never started closes.
-3. Check starter status against current injury news. Draft-day status comes from the player pool. Four flex starters score each qualifying week. Each locks independently. Points are the recommended short-season setting. Head-to-head ranks by win percentage, skips byes and counts ties as half a win.
-4. After every score is final, the commissioner posts the week. Review the results before posting. The pilot does not revise posted results automatically. Week 18 also waits for verified playoff seeding.
-5. Set keepers, then open the second draft before Wild Card kickoff. Eliminated managers release their rosters. Only players on playoff clubs enter that draft. Retained players who miss the playoffs still occupy a slot and earn zero. The field always has 16 fantasy teams. The pilot supports 2, 4, 8 or 16 qualifying managers and 2–32 opening managers.
-6. Post each final round to absorb defeated rosters. Six flex starters score per playoff team. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. If the commissioner misses the January draft deadline, the pilot cannot backdate it.
-7. Download history from League before the database expires. The JSON file preserves a readable record. A recovery code and an active database are still required to resume play. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
+The [setup walkthrough](../../docs/validation/push-commissioner/README.md) covers the review branch. Check the hosted revision before using these directions in a real league.
+
+1. **Create league** with your league name, nickname and start week. The league is saved immediately. The default limit is 32, including you.
+2. In **Commissioner settings**, set the manager limit, qualifying cut, start week, total points or head-to-head ranking, snake or linear order and playoff draft format. Save to continue.
+3. In **Roster settings**, set QB, RB, WR, TE, Flex (RB/WR/TE), Superflex (also QB) and bench counts separately for the regular season and each playoff team. Review the keeper and pick totals before saving. Existing defaults are four Superflex plus two bench spots in qualifying weeks and six Superflex plus two bench spots per playoff team.
+4. Skip either screen to keep its saved values. Reopen either editor from **Lobby** or **League** before the opening draft or kickoff, whichever comes first. Share only the invitation link. Save your recovery code privately in League. Anyone with the code controls the seat.
+5. Start with 2–32 joined managers within the limit. Invitations close and draft order follows join time. Empty spots disappear. If fewer managers join than the cut requires, wait or confirm a smaller cut. A new arrival during confirmation requires a fresh review. A room that never started closes at kickoff.
+6. Check your starters against injury news before kickoff. The pilot locks each player at their own kickoff. Total points works well for a short season. Head-to-head ranks by win percentage, skips byes and counts ties as half a win.
+7. Post each week when all box scores are final. The pilot does not revise posted results automatically. Week 18 also requires verified NFL seeding.
+8. Set keepers and open the **playoff draft** before Wild Card kickoff. Eliminated managers release their rosters. Only players on playoff clubs enter that draft. Kept players who miss the playoffs occupy a spot and score zero. The 16 fantasy teams are divided among 2, 4, 8 or 16 qualifiers. If every spot is taken by keepers, proceed straight to Wild Card.
+9. Post each final round to absorb defeated rosters. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. The pilot cannot backdate a missed January draft deadline.
+10. Download history from League before the database expires. The JSON file preserves a readable record. A recovery code and an active database are still required to resume play. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
+
+## Personal draft filter
+
+During the opening draft, turn on **Exclude eliminated teams** to hide players from your list and Best available. This preference stays with your seat. Other managers can still select those players. The pilot requires an explicit mathematical elimination in the ESPN standings. A low seed alone never hides a team. During a standings outage the pilot retains previously verified exclusions or shows the full list with the switch disabled if none were verified.
+
+The draft checks remaining positions across all managers before accepting a pick. Turn off the filter to see all legal choices. When the commissioner chooses **Finish draft** or kickoff arrives, automatic picks honor the filter where possible and can use an eliminated club if required to fill a legal slot.
 
 ## Existing leagues
 
@@ -44,4 +55,4 @@ Use the Blueprint in this directory. Keep automatic deploys and Blueprint sync o
 - GET /api/status checks nflverse rosters and production plus ESPN schedule coverage. During Week 16 the probe measures matched real players from ESPN box scores. Confirm provider readiness, 32 clubs, 16 Week 17 games and the correct first kickoff before opening invitations.
 - Live scores refresh from ESPN while the app is open. Provider responses are cached. Each new summary replaces the prior stat line. A delayed feed can show incomplete scores. Partial or unverified final data prevents posting. The server checks lineup locks on every edit.
 - For a release check use separate browsers for two managers. Confirm guest access without a host invite control, take consecutive picks, reload with a saved seat, switch a starter, then check the same revision on a new server process. At narrow phone width check long names, a focused search field and lower roster controls. On desktop check the pick panel alongside the player pool.
-- Treat the January transition as unverified until the final NFL seeds, schedule and postseason box scores have been observed. A previously verified pool can supply the second draft during a roster outage. The current postseason field still gates eligibility.
+- Treat the January transition as unverified until the final NFL seeds, schedule and postseason box scores have been observed. A previously verified pool can supply the playoff draft during a roster outage. The current postseason field still gates eligibility.
