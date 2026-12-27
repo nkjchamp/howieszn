@@ -1,9 +1,9 @@
 // This drill never connects to a supplied server. The only optional input is a
-// trusted, local, schema-scoped custom archive. See docs/deployment/rollout.md.
+// trusted custom dump or extracted Render database directory. See docs/deployment/rollout.md.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { Client } from 'pg';
@@ -129,26 +129,43 @@ async function withCluster(work) {
 }
 
 async function rehearse(input) {
+  const directory = input && (await lstat(input)).isDirectory();
   if (input) {
-    const file = await open(input, 'r');
+    // Accept only the extracted database folder. Never unpack tar files here.
+    if (directory) {
+      const entries = await readdir(input, { withFileTypes: true });
+      check(entries.every(entry => entry.isFile()), 'Expected a flat PostgreSQL dump');
+    }
+    const header = directory ? join(input, 'toc.dat') : input;
+    check((await lstat(header)).isFile(), 'Expected a regular file');
+    const file = await open(header, 'r');
     try {
-      check((await file.stat()).isFile(), 'Expected a regular file');
       const { buffer } = await file.read(Buffer.alloc(5));
-      check(buffer.toString() === 'PGDMP', 'Expected a trusted custom-format archive');
+      check(buffer.toString() === 'PGDMP', 'Expected a PostgreSQL archive');
     } finally { await file.close(); }
   }
   await withCluster(async ({dir, url, command}) => {
     const schema = input ? 'howieszn' : 'howieszn_check_' + randomBytes(12).toString('hex');
     const archive = input ?? join(dir, 'before.dump');
+    const folder = input ?? join(dir, 'export');
     let baseline;
-    const restore = name => command('pg_restore', name, ['--no-owner', '--no-privileges', '--single-transaction',
-      '--exit-on-error', archive]);
+    const restore = async name => {
+      // A Render export covers the whole database. Select only the application
+      // schema. pg_restore --schema excludes CREATE SCHEMA, so create it first.
+      const fromFolder = input ? directory : name === 'rollback';
+      if (fromFolder) {
+        await connected(url(name), db => db.query('CREATE SCHEMA "' + schema + '"'));
+      }
+      command('pg_restore', name, ['--no-owner', '--no-privileges', '--single-transaction', '--exit-on-error',
+        ...(fromFolder ? ['--format=directory', '--schema', schema, '--strict-names', folder] : [archive])]);
+    };
     const afterSeed = async () => {
       baseline = await inspect(url('fixture'), schema, 6);
       if (!input) {
         command('pg_dump', 'fixture', ['--schema', schema, '--format=custom', '--file', archive]);
+        command('pg_dump', 'fixture', ['--format=directory', '--file', folder]);
       }
-      restore('candidate');
+      await restore('candidate');
       const target = url('candidate');
       compare(baseline, await inspect(target, schema, 6));
       for (let i = 0; i < 2; i++) {
@@ -159,14 +176,14 @@ async function rehearse(input) {
       console.log('PASS · v6 restored, upgraded to v11 and reopened with unchanged football data and event sequence');
     };
     const afterUpgrade = async () => {
-      restore('rollback');
+      await restore('rollback');
       const restored = url('rollback');
       compare(baseline, await inspect(restored, schema, 6));
       return restored;
     };
     if (input) {
       // Never start a web server, a game timer or a feed on real backup data.
-      restore('fixture');
+      await restore('fixture');
       await afterSeed();
       const restored = await afterUpgrade();
       await withV6(async ({ PostgresLeagueStore: Previous }) => {
@@ -201,7 +218,7 @@ async function rehearse(input) {
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--archive' || !args[1])) {
-  console.error('Usage: node scripts/check-postgres-rollout.mjs [--archive /private/path/to/trusted-v6.dump]');
+  console.error('Usage: node scripts/check-postgres-rollout.mjs [--archive PATH_TO_DUMP_OR_DATABASE_DIRECTORY]');
   process.exitCode = 1;
 } else {
   // Never expose a real dump's contents, file path or connection material.

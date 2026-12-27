@@ -8,7 +8,7 @@
 | Candidate | [50d370b](https://github.com/nkjchamp/howieszn/commit/50d370b) with database version 11 | Review only |
 | Continuity | A manager retried accepted commands, recovered the same football, bracket and Season Long seats with one backup code and completed a paused draft. A bracket guest received no private football data. | Passed on synthetic SQLite and PostgreSQL |
 | Scoring | A 128-pick league kept its starters and changed from 18.00 to 22.00 points on the next simulated feed update after reconnecting. Restored v6 reproduced the result. | Passed with synthetic stats |
-| Backup | A PostgreSQL 18 custom dump from v6 was restored separately for upgrade and rollback. Old code refused v11. The original application opened the separate v6 restore. Partial migration history and malformed input were rejected. | Passed with disposable databases |
+| Backup | Synthetic PostgreSQL 18 custom and directory dumps from v6 were restored separately for upgrade and rollback. Old code refused v11. The original application opened the separate v6 restore. Partial migration history and malformed input were rejected. | Passed with disposable databases |
 | Web access | Fifteen public directory assets loaded and 34 football entry routes retained their sign-in gate. The signed-out directory contained no private rooms. | Passed on a local build |
 | Target data and devices | Verify a recent Render backup, the exact last backup before cutover, the existing operator account and returning managers on their devices. | Outstanding |
 
@@ -25,11 +25,15 @@ The [web check](../../scripts/hosted-build.test.mjs) rebuilds the candidate via 
 ## Verify a trusted backup
 
 1. Keep the database private. From an authorized private environment, confirm the current service, database, schema and backup timestamp. Check that the host has a restorable recovery point. Confirm resources and cost before provisioning anything.
-2. Use a trusted PostgreSQL 18 custom-format dump of the application's `howieszn` schema at version 6. For a provider backup in another format, use an isolated provider restore first and export from that copy. A suitable export uses `pg_dump --format=custom --schema=howieszn --no-owner --no-privileges` with a protected destination and the database selected through the operator's normal private configuration. Never post database URLs, dumps or session data to a chat, repo or issue.
+2. Use a trusted PostgreSQL 18 custom dump of the application's `howieszn` schema at version 6, or a [Render logical export](https://render.com/docs/postgresql-backups#logical-backups). For a Render export, unpack the trusted `.dir.tar.gz` in a private directory outside the checkout. Select the database folder containing `toc.dat` under the export timestamp. The drill restores only `howieszn` from that folder. A separate hosted database is unnecessary for this offline check. Keep the dump and any credentials out of chat, source control and issue trackers.
 3. Compare the [read-only inventory](../../scripts/football-inventory.sql) from the same source snapshot with the restored counts. With writes in progress these can change, so take the final inventory and backup with all writers stopped. A matching count alone cannot prove a backup is current.
-4. In an isolated trusted environment, with the dump outside the checkout, run the command below. Keep sufficient private storage for three restores. Only use an archive produced by a trusted operator. PostgreSQL archives can execute SQL during restore.
+4. In an isolated trusted environment, with the dump outside the checkout, run the matching command below. Keep sufficient private storage for three restores. Only use an archive produced by a trusted operator. PostgreSQL archives can execute SQL during restore.
 
 ```sh
+# Render directory export
+node scripts/check-postgres-rollout.mjs --archive /private/path/to/timestamp/howieszn_preview
+
+# Custom dump with data from pg_dump --format=custom --schema=howieszn
 node scripts/check-postgres-rollout.mjs --archive /private/path/to/trusted-v6.dump
 ```
 
