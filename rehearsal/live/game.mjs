@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally} from './field.mjs';
+import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts} from './field.mjs';
 import * as nfl from './nfl.mjs';
 
 function check(ok,why='That move is unavailable. Refresh the room and try again.') {
@@ -19,13 +19,17 @@ const nameOK = name => {
 };
 function init(config={},name='Coach') {
   check(config && typeof config==='object');
-  const {count=7, advance=4, week=17, size=6, method='points', format='team', style='snake'}=config;
-  number(count,2,32); number(week,17,18); number(size,4,8);
-  check([2,4,8,16].includes(advance) && advance<=count,'Choose a playoff field no larger than your league.');
+  // Older clients send count. The invitation store still reserves slots up to
+  // that limit and allocates each claim in order, under a revision check.
+  const {count:legacyLimit=managerLimit,maxManagers=legacyLimit}=config;
+  const count=number(maxManagers,2,managerLimit);
+  const {advance=count<4?2:4,week=17,size=6,method='points',format='team',style='snake'}=config;
+  number(week,17,18); number(size,4,8);
+  check(playoffCuts.includes(advance) && advance<=count,'Choose a playoff cut within your manager limit.');
   check(['points','record'].includes(method) && ['team','pool'].includes(format) && ['snake','linear'].includes(style));
   const label=nameOK(config.label??'Playoff Push');
   const managers=seats(count).map(i=>({name:'Bot '+(i+1),bot:true,roster:[],line:[],w:0,l:0,t:0,best:null,total:0}));
-  const g={label,config:{count,advance,week,size,method,format,style},managers,week,phase:'lobby',
+  const g={label,config:{count,maxManagers,advance,week,size,method,format,style},managers,week,phase:'lobby',
     weeks:[],picks:[],turns:[],finalists:[],teams:[],round:0,draw:[],history:[],season:2026};
   return join(g,name);
 }
@@ -64,11 +68,28 @@ function completeTurns(g,all=false) {
     g.teams.forEach(t=>suggest(g,t,6));
   }
 }
+function lockEntries(g,action){
+  const joined=lobbyMembers(g);
+  const count=joined.length;
+  check(count>=2,'At least two managers must join before drafting.');
+  // An older page may have promised automatic teams. Ask for a fresh confirmation.
+  check(!('fill' in action) || count===g.managers.length,
+    'Refresh to start with joined managers only. Empty seats no longer become automated teams.');
+  const planned=g.config.advance;
+  const cut=action.advance===undefined?planned:action.advance;
+  check(playoffCuts.includes(cut) && cut<=count && (cut===planned || planned>count),
+    'Wait for more managers or confirm a smaller playoff cut before drafting.');
+  g.config.maxManagers??=g.config.count;
+  g.config.count=count;
+  g.config.advance=cut;
+  g.managers=joined;
+}
 function start(g){
   g.phase='draft';
   const {count,size,style}=g.config;
   g.turns=seats(count*size).map(i=>({seat:draftSeatIndex(i,count,style),round:Math.floor(i/count)+1}));
   g.available=ranked(g);
+  check(g.available.length>=g.turns.length,'Waiting for enough distinct NFL players to fill every roster.');
   completeTurns(g);
 }
 
@@ -174,6 +195,11 @@ function timedOut(g,now){
   if(['draft','supplemental'].includes(g.phase)&&now>=g.deadline)completeTurns(g,true);
 }
 function toClient(g,live,now){
+  if(g.phase==='lobby'){
+    g.managers=lobbyMembers(g);
+    g.config.maxManagers??=g.config.count;
+    g.config.count=g.managers.length;
+  }
   g.now=now;
   g.live=null;
   if(live){
@@ -255,7 +281,7 @@ export function handlers(source,clock=Date.now){
   switch(a.type){
     case 'start':{
       host();check(g.phase==='lobby');
-      check(g.managers.every(m=>!m.bot)||a.fill===true,'Wait for friends or explicitly fill vacancies with automatic teams.');
+      lockEntries(g,a);
       g.players=await pool();g.poolVersion=randomUUID();
       g.deadline=getDeadline(g.live,clock());
       start(g);break;

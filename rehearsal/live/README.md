@@ -2,15 +2,23 @@
 
 This pilot is isolated from the simulated Push rehearsal, Classic and the shared product database. It covers the 2026 regular season from Week 17 or 18 through the playoff bracket. A seat belongs to one private league. My leagues is a list on this device. A saved recovery code can reopen a seat on a second device. Shared platform accounts, cross-league history and automatic stat corrections after posting remain outside this pilot.
 
+## Open a league
+
+The pilot home (`/`) shows **My leagues** on this browser, interrupted claims and recovery. **Create league** opens `/?create=1`. A private invitation opens the join form directly, even for returning managers. The home lists Playoff Push seats saved on this device only.
+
 ## For commissioners
 
-1. Create a league, check its start week and invite friends with the private room link. Save your own recovery code separately in League. Anyone with that code controls the seat. Avoid sharing it.
-2. Confirm everyone has joined before starting. Empty spots become automated teams. Draft order follows joining order. Start before the first kickoff. At kickoff, outstanding picks fill by season production. A room that never started closes.
+1. Choose **Create league**, check the start week and playoff cut, then invite friends with the private room link. The league accepts up to 32 managers including you. Optionally set a lower maximum in **Commissioner settings**. Save your own recovery code separately in League. Anyone with that code controls the seat. Avoid sharing it.
+2. Start with any 2–32 joined managers within your limit. Starting closes invitations and sets the draft order by join time. Empty spots disappear. If fewer managers join than your playoff cut requires, wait or confirm a smaller cut before starting. A new arrival during confirmation requires a fresh review. Start before the first kickoff. At kickoff, outstanding picks fill by season production. A room that never started closes.
 3. Check starter status against current injury news. Draft-day status comes from the player pool. Four flex starters score each qualifying week. Each locks independently. Points are the recommended short-season setting. Head-to-head ranks by win percentage, skips byes and counts ties as half a win.
 4. After every score is final, the commissioner posts the week. Review the results before posting. The pilot does not revise posted results automatically. Week 18 also waits for verified playoff seeding.
 5. Set keepers, then open the second draft before Wild Card kickoff. Eliminated managers release their rosters. Only players on playoff clubs enter that draft. Retained players who miss the playoffs still occupy a slot and earn zero. The field always has 16 fantasy teams. The pilot supports 2, 4, 8 or 16 qualifying managers and 2–32 opening managers.
 6. Post each final round to absorb defeated rosters. Six flex starters score per playoff team. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. If the commissioner misses the January draft deadline, the pilot cannot backdate it.
 7. Download history from League before the database expires. The JSON file preserves a readable record. A recovery code and an active database are still required to resume play. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
+
+## Existing leagues
+
+An earlier waiting room keeps its chosen number as the limit. Its invited managers keep the same seat numbers. A stale page asking to fill empty seats must be refreshed. Drafts already underway retain all existing turns and teams, including automated teams from earlier releases. The database layout, invitations and recovery codes are unchanged.
 
 ## Verification and operations
 
