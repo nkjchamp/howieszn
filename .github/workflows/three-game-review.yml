@@ -1,0 +1,24 @@
+name: Three-game web review
+on:
+  push:
+    branches: [review/three-game-ux]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - run: npm ci --include=dev
+      - run: npm run build
+      - run: npm test --workspace @howieszn/web
+      - run: npm test --workspace @howieszn/domain
+      - run: npm run preview:draft
