@@ -217,6 +217,7 @@ function rosterText(playoff=false){
 function settingsDraft(config){
   const {maxManagers,advance,week,method,format,style}=config;
   return {maxManagers,advance,week,method,format,style,
+    matchRegularSeason:config.matchRegularSeason===true,
     roster:rosterSpec(config),playoffRoster:rosterSpec(config,true)};
 }
 function beginEdit(section,config,wizard=false){
@@ -228,8 +229,8 @@ function submitSettings(form){
   const {section,draft,original}=editor;
   // Joins change the room revision. Only ask about a conflicting edit to the rules.
   if(original!==JSON.stringify(settingsDraft(c))&&!confirm('Settings changed on another device. Replace the saved '+(section==='roster'?'rosters':'rules')+' with your edits?'))return;
-  const {roster,playoffRoster,...rules}=draft;
-  const config=section==='roster'?{roster,playoffRoster}:rules;
+  const {roster,playoffRoster,matchRegularSeason,...rules}=draft;
+  const config=section==='roster'?{roster,playoffRoster,matchRegularSeason}:rules;
   form.inert=true;
   const submit=form.querySelector('[type=submit]'),label=submit.textContent;
   submit.textContent='Saving…';

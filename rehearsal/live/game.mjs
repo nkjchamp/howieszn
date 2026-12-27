@@ -14,6 +14,7 @@ function number(n,low,high) {
   return n;
 }
 const seats = n => Array.from({length:n},(_,i)=>i);
+const defaultRoster = {QB:0,RB:1,WR:1,TE:1,FLEX:1,SUPERFLEX:1,BN:2};
 const nameOK = name => {
   check(typeof name==='string' && name.trim() && name.length<=32 && !/[\u0000-\u001f\u007f]/.test(name),'Use a name of 1–32 characters.');
   return name.trim();
@@ -37,7 +38,12 @@ function init(config={},name='Coach') {
     g.config.roster=normalizeRoster(config.roster);
     g.config.size=rosterSize(g.config.roster);
   }
-  if(config.playoffRoster!==undefined)g.config.playoffRoster=normalizeRoster(config.playoffRoster);
+  if(config.matchRegularSeason!==undefined){
+    check(typeof config.matchRegularSeason==='boolean','Choose whether playoffs match the regular season.');
+    g.config.matchRegularSeason=config.matchRegularSeason;
+  }
+  if(config.matchRegularSeason)g.config.playoffRoster=rosterSpec(g.config);
+  else if(config.playoffRoster!==undefined)g.config.playoffRoster=normalizeRoster(config.playoffRoster);
   check(g.config.size<=rosterSize(rosterSpec(g.config,true))*16/advance,
     'Your keepers need more room. Add playoff slots or reduce the opening roster or playoff cut.');
   return join(g,name);
@@ -55,10 +61,12 @@ function checkCapacity(config,players,joined) {
 
 function configure(g,patch) {
   check(patch && typeof patch==='object' && !Array.isArray(patch)
-    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster'].includes(k)),
+    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster','matchRegularSeason'].includes(k)),
     'Choose a league setting to update.');
   const members=lobbyMembers(g);
   const options={...g.config,...patch,label:g.label};
+  // Earlier editors send both rosters without a matching preference.
+  if(patch.playoffRoster!==undefined && patch.matchRegularSeason===undefined)options.matchRegularSeason=false;
   check(options.maxManagers===undefined||options.maxManagers>=members.length,'The manager limit must include everyone who joined.');
   const proposed=init(options,members[0].name);
   checkCapacity(proposed.config,g.players,members.length);
@@ -309,7 +317,13 @@ export function handlers(source,clock=Date.now){
       probe:probe?{week:16,asOf:probe.asOf,games:probe.games.length,scored:Object.keys(probe.points).length,
         matched:Object.keys(probe.points).filter(id=>players?.[id]).length,partial:probe.partial}:null};
   }
-  async function createGame(config,name){
+  async function createGame(config={},name){
+    // Only new leagues get these defaults. Size-only clients and existing
+    // rooms keep their original Superflex rules, even after settings edits.
+    if(config && typeof config==='object' && config.size===undefined){
+      const {roster=defaultRoster,playoffRoster=roster,matchRegularSeason=config.playoffRoster===undefined}=config;
+      config={...config,roster,playoffRoster,matchRegularSeason};
+    }
     const g=init(config,name);
     const [players,week]=await Promise.all([pool(),slate(g.week)]);
     g.deadline=getDeadline(week,clock());

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handlers } from './game.mjs';
 import { eligible, lineScore, opponent, pointValue } from './field.mjs';
+import { fitLine, normalizeRoster, rosterSpec } from './roster.mjs';
 
 const clubs = 'DEN NE JAX PIT HOU BUF LAC SEA CHI PHI CAR LAR SF WSH IND BAL MIA CIN KC CLE LV NYJ TEN GB MIN DET TB ATL DAL NO NYG ARI'.split(' ');
 const hour = 3_600_000;
@@ -63,6 +64,70 @@ const finish = { type: 'finish' };
 const advance = period => ({ type: 'advance', period });
 const settings = config => ({ type: 'settings', config });
 const filter = enabled => ({ type: 'exclude-eliminated', enabled });
+
+test('skipping setup uses the same five starters and two reserves in both drafts', async () => {
+  const api = setup();
+  const defaults = { QB: 0, RB: 1, WR: 1, TE: 1, FLEX: 1, SUPERFLEX: 1, BN: 2 };
+  let g = await api.createGame({ label: 'Sunday crew', week: 17 });
+  assert.equal(g.config.size, 7);
+  assert.equal(g.config.matchRegularSeason, true);
+  assert.deepEqual(g.config.roster, defaults);
+  assert.deepEqual(g.config.playoffRoster, defaults);
+  for (const name of ['Sam', 'Taylor', 'Alex', 'Drew']) g = await api.joinGame(g, name);
+  g = await api.applyAction(g, 0, start);
+  g = await api.applyAction(g, 0, finish);
+  for (const m of g.managers) {
+    assert.equal(m.roster.length, 7);
+    assert.equal(m.line.length, 5);
+    assert.ok(fitLine(defaults, m.line, g.players));
+  }
+  for (const p of [17, 18]) {
+    api.clock.now = kickoff(p) + 5 * hour;
+    g = await api.applyAction(g, 0, advance(p));
+  }
+  g = await api.applyAction(g, 0, advance(19));
+  assert.equal(g.reserved.length, 4 * 7);
+  assert.equal(g.turns.length, 4 * 21);
+  g = await api.applyAction(g, 0, finish);
+  assert.equal(g.phase, 'playoff');
+  assert.ok(g.teams.every(t => t.roster.length === 7 && fitLine(defaults, t.line, g.players)));
+});
+
+test('playoffs follow regular slots across saves until customized and can be linked again', async () => {
+  const api = setup();
+  const initial = await api.createGame({ roster: { WR: 1, BN: 1 } });
+  assert.deepEqual(initial.config.playoffRoster, initial.config.roster);
+  const room = await api.joinGame(initial, 'Friend');
+  const edit = (g, patch) => api.applyAction(JSON.parse(JSON.stringify(g)), 0, settings(patch));
+  const linked = await edit(room, { roster: { RB: 1, SUPERFLEX: 1, BN: 2 } });
+  assert.deepEqual(linked.config.playoffRoster, linked.config.roster);
+  const separate = await edit(linked, { matchRegularSeason: false });
+  const edited = await edit(separate, { roster: { WR: 3 } });
+  assert.deepEqual(edited.config.playoffRoster, linked.config.roster);
+  const relinked = await edit(edited, { matchRegularSeason: true });
+  const saved = await edit(relinked, { week: 18 });
+  const viewed = await api.viewGame(saved, 1);
+  assert.equal(viewed.config.matchRegularSeason, true);
+  assert.deepEqual(viewed.config.playoffRoster, normalizeRoster({ WR: 3 }));
+  const oldEditor = await edit(saved, { playoffRoster: { TE: 2 } });
+  assert.equal(oldEditor.config.matchRegularSeason, false);
+  assert.deepEqual(oldEditor.config.playoffRoster, normalizeRoster({ TE: 2 }));
+  await assert.rejects(edit(room, { matchRegularSeason: 'false' }), { public: true });
+  await assert.rejects(edit(room, { roster: { WR: 1, BN: 14 } }), /playoff team/);
+  await assert.rejects(api.applyAction(room, 1, settings({ matchRegularSeason: false })), /commissioner/);
+});
+
+test('editing legacy lobbies preserves implicit Superflex rules and independently saved equal rosters', async () => {
+  const api = setup();
+  const room = await lobby(api);
+  const old = await api.applyAction(room, 0, settings({ style: 'linear' }));
+  assert.deepEqual(rosterSpec(old.config), normalizeRoster({ SUPERFLEX: 4, BN: 2 }));
+  assert.deepEqual(rosterSpec(old.config, true), normalizeRoster({ SUPERFLEX: 6, BN: 2 }));
+  const same = normalizeRoster({ RB: 1, WR: 2 });
+  Object.assign(old.config, { roster: same, playoffRoster: same, size: 3 });
+  const edited = await api.applyAction(old, 0, settings({ roster: { QB: 1 } }));
+  assert.deepEqual(edited.config.playoffRoster, same);
+});
 
 test('new leagues default to one pool per manager and saved per-team leagues keep their format', async () => {
   const api = setup();
@@ -243,7 +308,7 @@ test('an optional cap counts the host and only joined managers enter the draft',
   assert.equal(draft.config.advance, 2);
   assert.equal(draft.config.count, 2);
   assert.equal(draft.config.maxManagers, 32);
-  assert.equal(draft.turns.length, 12);
+  assert.equal(draft.turns.length, 14);
   assert.deepEqual(draft.managers.map(m => m.name), ['Casey', 'Taylor']);
   assert.equal(two.config.advance, 4);
   await assert.rejects(api.joinGame(draft, 'Late'));
@@ -261,7 +326,7 @@ test('custom caps reject excess entrants and support odd head-to-head schedules'
   g = await api.joinGame(g, 'Sam');
   await assert.rejects(api.joinGame(g, 'Morgan'));
   g = await api.applyAction(g, 0, start);
-  assert.equal(g.turns.length, 18);
+  assert.equal(g.turns.length, 21);
   assert.equal(g.managers.length, 3);
   assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 17)), [null, 2, 1]);
   assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 18)), [2, null, 0]);
@@ -273,7 +338,7 @@ test('custom caps reject excess entrants and support odd head-to-head schedules'
   g = await api.applyAction(g, 0, advance(18));
   assert.deepEqual(g.managers.map(m => m.t), [1, 1, 2]);
   assert.equal(g.finalists.length, 2);
-  assert.equal(g.released.length, 6);
+  assert.equal(g.released.length, 7);
   assert.ok(g.teams.every(t => g.finalists.includes(t.seat)));
 });
 
@@ -288,12 +353,12 @@ test('an undersubscribed cut requires explicit confirmation of a supported field
   assert.equal(draft.config.count, 5);
   assert.equal(draft.config.maxManagers, 12);
   assert.equal(draft.config.advance, 4);
-  assert.equal(draft.turns.length, 30);
+  assert.equal(draft.turns.length, 35);
 });
 
 test('old lobbies preserve seats while new drafts ignore their vacant slots', async () => {
   const api = setup();
-  const host = await api.createGame({ count: 7, advance: 2 }, 'Casey');
+  const host = await api.createGame({ count: 7, advance: 2, size: 6 }, 'Casey');
   assert.equal(host.config.maxManagers, 7);
   const old = JSON.parse(JSON.stringify(host));
   delete old.config.maxManagers;

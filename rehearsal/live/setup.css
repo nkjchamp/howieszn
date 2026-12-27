@@ -59,6 +59,15 @@
 #settings .phase-switch button { border-color: transparent; padding: 6px; min-height: 44px }
 #settings .phase-switch button[aria-pressed=false] { background: transparent }
 #settings .phase-switch button[aria-pressed=true] { color: var(--lime); background: var(--forest) }
+#settings .match-roster {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  cursor: pointer;
+}
+#settings .match-roster input { flex: none; margin-right: 10px }
+#settings .match-roster + .line-stat { margin-top: 4px }
 #settings .slot-row {
   display: flex;
   flex-wrap: wrap;
@@ -95,6 +104,19 @@
 #settings .slot-count input::-webkit-inner-spin-button,
 #settings .slot-count input::-webkit-outer-spin-button { appearance: none; margin: 0 }
 #settings .slot-count button { font-size: 1.25rem; color: var(--green); border-color: var(--line) }
+#settings .slot-row:has(input:disabled) label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+}
+#settings .slot-count:has(input:disabled) button { display: none }
+#settings .slot-count input:disabled {
+  min-height: 36px;
+  color: var(--ink);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
 @media (min-width: 860px) and (max-height: 575px) {
   #settings aside { position: static }
 }

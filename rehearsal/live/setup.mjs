@@ -52,6 +52,8 @@ function lineupEditor(draft){
     keys.map(k => '<button type="button" data-phase="'+k+'" aria-controls="'+k+'-editor" aria-pressed="'+(k===selected)+'">'+phases[k]+'</button>').join('')+
     '</div>'+keys.map(k =>
       '<div id="'+k+'-editor"'+(k===selected?'':' hidden')+'>'+
+      (k==='playoffRoster'?'<label class="match-roster"><input type="checkbox" name="matchRegularSeason"'+
+        (draft.matchRegularSeason?' checked':'')+'>Match regular season</label>':'')+
       '<div class="line-stat" aria-live="polite" data-size="'+k+'"></div>'+
       positions.map(key => slotRow(draft,k,key)).join('')+'</div>').join('');
 }
@@ -93,7 +95,8 @@ function preview(draft, roster, g){
     const joined = Math.max(2,g.managers.filter(m => !m.bot).length);
     const available = Object.keys(g.players);
     if(perTeam > limit){
-      problem = 'The current NFL pool allows up to '+limit+' players per playoff team. Remove '+count(perTeam-limit,'spot')+'.';
+      problem = 'The current NFL pool allows up to '+limit+' players per playoff team. Remove '+count(perTeam-limit,'spot')+
+        (draft.matchRegularSeason?' or turn off Match regular season in Playoffs to set a smaller roster.':'.');
     }else if(keepers*joined > available.length){
       problem = 'With '+joined+' managers, reduce the regular season roster to '+Math.floor(available.length/joined)+' players or fewer.';
     }else if(!canFill(draft.roster,Array.from({length:joined},()=>[]),available,g.players)){
@@ -115,15 +118,20 @@ export function bindSetup(form, draft, section, g){
   const hint = (key, copy) => { find('[data-hint="'+key+'"]').textContent = copy; };
   function refresh(){
     if(roster){
+      if(draft.matchRegularSeason) draft.playoffRoster = {...draft.roster};
       for(const phase of Object.keys(phases)){
         const line = draft[phase];
         const size = rosterSize(line);
         const label = count(size,'player')+(phase==='roster'?' per manager':' per team');
         find('[data-size="'+phase+'"]').textContent = label+' · '+count(starters(line),'starter')+' · '+(line.BN??0)+' bench';
-      }
-      for(const input of form.querySelectorAll('input')){
-        input.previousElementSibling.disabled = input.valueAsNumber <= 0;
-        input.nextElementSibling.disabled = input.valueAsNumber >= 32;
+        const linked = phase==='playoffRoster' && draft.matchRegularSeason;
+        for(const key of positions){
+          const input = fields.namedItem(phase+'.'+key);
+          if(linked) input.value = line[key];
+          input.disabled = linked;
+          input.previousElementSibling.disabled = linked || input.valueAsNumber <= 0;
+          input.nextElementSibling.disabled = linked || input.valueAsNumber >= 32;
+        }
       }
     }else{
       for(const option of fields.advance.options) option.disabled = Number(option.value) > draft.maxManagers;
@@ -149,7 +157,9 @@ export function bindSetup(form, draft, section, g){
     const field = event.target;
     if(field.matches('select')){
       draft[field.name] = ['maxManagers','week','advance'].includes(field.name) ? Number(field.value) : field.value;
-    }else if(field.matches('input') && field.validity.valid){
+    }else if(field.name==='matchRegularSeason'){
+      draft.matchRegularSeason = field.checked;
+    }else if(field.matches('input[type=number]') && !field.disabled && field.validity.valid){
       const [phase,key] = field.name.split('.');
       draft[phase][key] = field.valueAsNumber;
     }else return;

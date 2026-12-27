@@ -269,7 +269,8 @@ test('a join invalidates a pending start and every saved seat reopens in the res
     async fetchWeek(period) { return { period, asOf: now, games }; },
     async fetchPool() {
       return Array.from({ length: 256 }, (_, i) => ({
-        name: 'Player ' + i, rank: i + 1, id: 'espn-' + i, team: clubs[i % clubs.length], inactive: false, position: 'WR',
+        name: 'Player ' + i, rank: i + 1, id: 'espn-' + i, team: clubs[i % clubs.length], inactive: false,
+        position: ['QB', 'RB', 'WR', 'TE'][Math.floor(i / clubs.length) % 4],
       }));
     },
   }, () => now);
@@ -280,7 +281,7 @@ test('a join invalidates a pending start and every saved seat reopens in the res
   await assert.rejects(send('/api/act', command(first.revision), bearer(host.token)), { status: 409 });
   const draft = await send('/api/act', command(second.revision), bearer(host.token));
   assert.equal(draft.game.config.maxManagers, 32);
-  assert.equal(draft.game.turns.length, 18);
+  assert.equal(draft.game.turns.length, 21);
   await assert.rejects(send('/api/join', { invite: host.invite, name: 'Late' }), { status: 409 });
   const reopen = dispatcher(store, api);
   for (const [seat, claim] of [host, first, second].entries()) {

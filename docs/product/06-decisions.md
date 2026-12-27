@@ -69,6 +69,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C61 | Creating or joining a league while signed in always saves it to that account across devices. There is no save checkbox. | Explicit product direction. Existing guest seats require proof before linking. Never treat the same nickname, a copied URL or an invitation as proof of account ownership. |
 | C62 | Use the verified account username as the commissioner name in newly created leagues. Never ask a signed-in creator for a separate nickname. | Explicit product direction. Apply to Playoff Push, Fantasy Bracket and Season Long. Preserve old league history and invited managers’ chosen names. |
 | C63 | Default the Playoff Push playoff draft to **One pool per manager** for new leagues. | Explicit product direction. Keep **Draft for each team** available to commissioners. Preserve the format saved in existing leagues. |
+| C64 | Start new Playoff Push leagues with one RB, WR, TE, Flex and Superflex, two bench spots and no dedicated QB. Each playoff team follows the regular-season roster by default. | Explicit product direction. A QB can start in Superflex. Commissioners can turn off **Match regular season** to customize playoff slots or turn it back on to resume matching. Preserve existing rosters. This applies to Playoff Push only. |
 
 ## Postseason priority · December 27, 2026
 
