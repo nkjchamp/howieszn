@@ -23,6 +23,9 @@ function memory() {
       return true;
     },
     async invitation(room) { return structuredClone(rooms.get(room)); },
+    async commissionerSeats() {
+      return [...seats].filter(([, entry]) => entry.seat === 0).map(([hash, { room }]) => ({ room, hash }));
+    },
     async seat(token) {
       const entry = seats.get(token);
       return entry && { ...entry, ...structuredClone(rooms.get(entry.room)) };
@@ -202,7 +205,7 @@ test('authenticated check-ins are room-specific, expire independently and never 
   assert.deepEqual((await state(other)).game.readySeats, []);
   const linked = await send('/api/state', second, undefined, () => hash('seat', host.token));
   assert.deepEqual(linked.game.readySeats, [0, 1]);
-  assert.ok(!linked.token && !linked.invite);
+  assert.ok(!linked.token && linked.invite && linked.invite !== host.invite);
   assert.deepEqual((await connect()('/api/state', {}, bearer(host))).game.readySeats, []);
   clock.now += 12_000;
   await state(host, second);

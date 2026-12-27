@@ -74,9 +74,10 @@ export async function preparePushClaim(transact: Transact, identity: Identity, v
   return { username, save: async () => transact(attach(identity, viewer, clock(), hash, room)) };
 }
 
-function* detach(identity: Identity, viewer: string, now: number, id: string): Steps<Result> {
+function* detach(identity: Identity, viewer: string, now: number, id: string, hash: string, room: string): Steps<Result> {
   const { account } = yield* owner(identity, viewer, now);
-  const [deleted] = yield query('DELETE FROM platform_push_links WHERE account_id=$1 AND id=$2 RETURNING id', account, id);
+  const [deleted] = yield query(`DELETE FROM platform_push_links
+    WHERE account_id=$1 AND id=$2 AND seat_hash=$3 AND room_hash=$4 RETURNING id`, account, id, hash, room);
   if (!deleted) denied();
   return { data: { ok: true } };
 }
@@ -85,20 +86,25 @@ export async function changePushLink(push: PushHome | undefined, transact: Trans
   viewer: string | undefined, clock: () => number, input: unknown): Promise<Result> {
   if (!push || !viewer) denied();
   const body = input as Record<string, unknown>;
-  if (body.action === 'unlink-push' && typeof body.id === 'string') {
-    return transact(detach(identity, viewer, clock(), body.id));
-  }
-  if (body.action !== 'link-push' || typeof body.code !== 'string' || !/^[\w-]{43}$/.test(body.code)) {
+  const unlinkId = body.action === 'unlink-push' && typeof body.id === 'string' ? body.id : undefined;
+  if ((body.action !== 'link-push' && !unlinkId) ||
+      typeof body.code !== 'string' || !/^[\w-]{43}$/.test(body.code)) {
     throw new RequestError(400, 'INVALID_CODE', 'Enter the private recovery code from Playoff Push.');
   }
-  await transact(owner(identity, viewer, clock()));
   const hash = createHash('sha256').update('seat:' + body.code).digest('hex');
+  // Account access alone may be the manager's only way back into a league.
+  // Require a working, independent credential for this exact seat before unlinking.
+  if (unlinkId) {
+    const expected = await transact(resolveSeat(identity, viewer, clock(), unlinkId));
+    if (hash !== expected) throw new RequestError(400, 'INVALID_CODE', 'Enter the recovery code for this league and seat.');
+  } else await transact(owner(identity, viewer, clock()));
   // Separately verify the pilot's own seat credential. Never hold a transaction
   // while waiting on the other database. Authenticate again at commit.
   const seat = await push.lookup(hash);
   if (!seat || seat.game.managers[seat.seat]?.bot !== false) {
     throw new RequestError(404, 'INVALID_CODE', 'Check your Playoff Push recovery code and try again.');
   }
+  if (unlinkId) return transact(detach(identity, viewer, clock(), unlinkId, hash, seat.room));
   const id = await transact(attach(identity, viewer, clock(), hash, seat.room));
   return { data: { ok: true, id } };
 }

@@ -16,10 +16,13 @@ test('account creation uses the verified username with no nickname and ignores a
     async seat(hash) { return saved?.hash === hash ? saved : null; },
   };
   const push = createPushHome(store, {
-    createGame: (config, name) => ({ label: config.label, managers: [{ name, bot: false }] }),
+    createGame: (config, name) => ({ phase: 'lobby', label: config.label, managers: [{ name, bot: false }] }),
     viewGame: game => game,
   });
   const prepareClaim = async viewer => {
+    if (viewer === 'expiredDuringSave') return { username: 'coach_23', save: async () => {
+      throw Object.assign(new Error(), { status: 403 });
+    } };
     if (viewer !== 'creator') throw Object.assign(new Error(), { status: 403 });
     return { username: 'coach_23', save: async () => 'verified-link' };
   };
@@ -30,17 +33,25 @@ test('account creation uses the verified username with no nickname and ignores a
   const origin = 'http://127.0.0.1:' + app.address().port;
   const authorization = 'Claim ' + randomBytes(32).toString('base64url');
   const create = (viewer, name) => fetch(origin + '/push/api/create', {
-    method: 'POST', body: JSON.stringify({ name, config: { label: 'Sunday' } }),
+    method: 'POST', body: JSON.stringify({ name, config: { label: 'Sunday' }, accountSession: true }),
     headers: { 'Content-Type': 'application/json', Origin: origin, authorization,
       ...(viewer && { 'X-Howieszn-Viewer': viewer }) },
   });
   assert.equal((await create(undefined, 'Guest')).status, 403);
   assert.equal((await create('expired', 'Wrong user')).status, 403);
   assert.equal(saved, undefined);
+  const interrupted = await create('expiredDuringSave');
+  assert.equal(interrupted.status, 401);
+  assert.deepEqual(Object.keys(await interrupted.json()), ['error']);
+  let firstInvite;
   for (const name of [undefined, 'Old alias']) {
     const response = await create('creator', name);
     assert.equal(response.status, 200);
-    const { game, linkId } = await response.json();
+    const { game, linkId, invite, token } = await response.json();
+    assert.equal(token, undefined);
+    assert.match(invite, /^[\w-]{43}$/);
+    firstInvite ??= invite;
+    assert.equal(invite, firstInvite);
     assert.equal(game.managers[0].name, 'coach_23');
     assert.equal(game.label, 'Sunday');
     assert.equal(linkId, 'verified-link');
@@ -58,6 +69,7 @@ test('an open pilot tab keeps its draft across the account rollout and ordinary 
     },
     async seat(hash) { return seats.has(hash) && { ...current, seat: seats.get(hash) }; },
     async invitation(room) { return current.room === room && current; },
+    async commissionerSeats() { return [{ room: current.room, hash: seats.keys().next().value }]; },
     async save(room, revision, game, claim) {
       assert.equal(room, current.room);
       assert.equal(revision, current.revision);

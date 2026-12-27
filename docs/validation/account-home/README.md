@@ -12,7 +12,7 @@ You can now open the same league list in two browsers and switch games without r
 1. At the combined host’s root, choose **Create account**. Use a unique password. An existing guest can choose the same action from My leagues to keep their verified memberships.
 2. Select **New league** and choose a mode. Bracket and Season Long automatically seat the creator and give them commissioner tools for their own league. The commissioner can add seasons. A friend can join the invited season without joining a group.
 3. For Push, check the username shown on the new seat. Both creation and accepting an invitation save to the signed-in account automatically. For an existing seat, choose **My account → Link Playoff Push** and select the seat saved on that browser. On a different browser or host, enter the private recovery code from the original seat. An invitation lets someone join, but cannot prove ownership of an existing seat.
-4. On a second device, sign in with the same username and password. Open a league from the list. Choose your username to save a backup code or sign out on just that device.
+4. On a second device, sign in with the same username and password. Open a league from the list. In an open Playoff Push lobby, the commissioner can [copy the invitation](../primary-home/README.md#commissioner-access-on-another-device) on either device. Choose your username to save a backup code or sign out on just that device.
 5. Sign in as someone else to verify their list is separate. A copied league URL cannot grant access to the first account’s linked seat.
 
 ## What was verified
@@ -38,5 +38,5 @@ Keep the original host when switching the pilot to preserve browser-local access
 ## Remaining limits
 
 - Existing Classic football accounts keep their own sign-in and verified memberships. Independent accounts are not automatically merged. Personal accounts cover Playoff Push, Fantasy Bracket and Season Long.
-- Account sign-out leaves local Push recovery credentials intact. Use a trusted browser for a device-only seat. A commissioner sharing a Push invitation needs their original local seat or recovery code. The linked session never receives that code.
+- Newly linked sessions use the account immediately. Signing out leaves previously saved independent guest or legacy recovery codes intact. Use a trusted browser for those seats. To avoid losing access, unlinking requires a working recovery code for that exact seat. Keep account-only leagues linked.
 - Bracket and Season Long still use sample game data. A Push account link cannot preserve a league beyond the lifetime of its dedicated database. Plan storage for the entire postseason.

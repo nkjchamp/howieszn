@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer as httpServer } from 'node:http';
+import { createPushHome } from './home.mjs';
 import test from 'node:test';
 import { createServer, dispatcher, verifyStore } from './server.mjs';
 import { handlers as gameHandlers } from './game.mjs';
@@ -36,6 +39,9 @@ function memory() {
       return true;
     },
     async invitation(room) { return structuredClone(rooms.get(room)); },
+    async commissionerSeats() {
+      return [...seats].filter(([, entry]) => entry.seat === 0).map(([hash, { room }]) => ({ room, hash }));
+    },
     async seat(hash) {
       const entry = seats.get(hash);
       return entry && { ...entry, ...await this.invitation(entry.room) };
@@ -94,6 +100,82 @@ test('a new dispatcher restores only the bearer’s seat, with no plaintext code
   await assert.rejects(read('/api/act', command(2), bearer(host.token)), { status: 409 });
   await assert.rejects(join('Late'), { status: 409 });
   assert.equal((await read('/api/state', {}, bearer(other.token))).revision, 0);
+});
+
+test('a linked commissioner can invite from a fresh session without transferring control or changing old links', async t => {
+  const store = memory();
+  const before = dispatcher(store, handlers);
+  const host = await before('/api/create', { ...create, config: { count: 4 } });
+  const [{ hash, room }] = await store.commissionerSeats();
+  const hostId = randomUUID(), memberId = randomUUID();
+  const links = new Map([['owner', { id: hostId, hash }]]);
+  const resolve = async (id, viewer) => {
+    const link = links.get(viewer);
+    return link?.id === id ? link.hash : undefined;
+  };
+  const prepare = async (viewer, hash, id) => {
+    assert.equal(id, room);
+    if (links.has(viewer) && links.get(viewer).hash !== hash) throw Object.assign(Error(), { status: 409 });
+    return { username: viewer, save: async () => {
+      links.set(viewer, { id: memberId, hash });
+      return memberId;
+    } };
+  };
+  const push = createPushHome(store, handlers);
+  const app = httpServer((req, res) => push.serve(req, res, req.url, resolve, prepare));
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => app.close());
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  const request = async (path, body, viewer, id, proof, expected = 200) => {
+    const r = await fetch(origin + '/push/api/' + path, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { origin, 'Content-Type': 'application/json', ...(viewer && { 'X-Howieszn-Viewer': viewer }),
+        ...(id && { 'X-Push-Link': id }), ...(proof && { authorization: proof }) },
+    });
+    assert.equal(r.status, expected);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    return r.json();
+  };
+  const claim = () => 'Claim ' + randomBytes(32).toString('base64url');
+  const linked = await request('state', { poolVersion: 'pool-1' }, 'owner', hostId);
+  const { invite } = linked;
+  assert.match(invite, /^[\w-]{43}$/);
+  assert.ok(invite !== host.invite && !linked.token && !linked.game.players);
+  for (const secret of [hash, room, host.token, host.invite]) assert.ok(!JSON.stringify(linked).includes(secret));
+  assert.ok(!JSON.stringify(linked.game).includes(invite));
+  assert.equal((await dispatcher(store, handlers)('/api/state', {}, undefined, () => hash)).invite, invite);
+  await request('state', {}, 'other', hostId, undefined, 403);
+  await request('state', {}, 'owner', hostId, bearer(host.token), 403);
+  await request('state', {}, undefined, undefined, bearer(invite), 404);
+  const input = { name: 'Friend', invite, accountSession: true };
+  await request('join', input, 'owner', undefined, claim(), 409);
+  const proof = claim();
+  for (const link of [invite, host.invite]) {
+    const result = await request('join', { ...input, invite: link }, 'member', undefined, proof);
+    assert.equal(result.seat, 1);
+    assert.equal(result.linkId, memberId);
+    assert.ok(!result.token && !result.invite);
+  }
+  await request('join', { ...input, name: 'Again' }, 'member', undefined, claim(), 409);
+  const member = await request('state', { seat: 0 }, 'member', memberId);
+  assert.ok(member.seat === 1 && !member.invite && !member.token);
+  await request('act', command(1), 'member', memberId, undefined, 400);
+  const guest = await request('join', { name: 'Guest', invite });
+  assert.ok(guest.seat === 2 && guest.token && !guest.invite);
+  const started = await request('act', command(2), 'owner', hostId);
+  assert.ok(started.game.phase === 'draft' && !started.token && !started.invite);
+  await request('join', { name: 'Late', invite }, undefined, undefined, undefined, 409);
+  assert.equal(store.seats.size, 3);
+});
+
+test('signing out while loading a lobby withholds the linked invitation', async () => {
+  const store = memory();
+  await dispatcher(store, handlers)('/api/create', create);
+  const [{ hash }] = await store.commissionerSeats();
+  let viewer = hash;
+  const read = dispatcher(store, { ...handlers, viewGame(game) { viewer = null; return game; } });
+  await assert.rejects(read('/api/state', {}, undefined, () => viewer), { status: 403 });
 });
 
 test('concurrent last-seat claims grant exactly one credential and a failed view still returns that code', async () => {
@@ -227,6 +309,17 @@ test('Postgres commits the winning write and a second pool can recover both seat
         second = await openStore(process.env.PUSH_TEST_DATABASE_URL);
         return second;
       });
+      const host = await dispatcher(first, handlers, true)('/api/create', create);
+      const hash = createHash('sha256').update('seat:' + host.token).digest('hex');
+      const { room } = await first.seat(hash);
+      try {
+        const { invite } = await dispatcher(first, handlers)('/api/state', {}, undefined, () => hash);
+        const guest = await dispatcher(second, handlers)('/api/join', { invite, name: 'Guest' });
+        assert.equal(guest.seat, 1);
+        assert.equal((await first.invitation(room)).revision, 1);
+      } finally {
+        await first.discardProbe(room);
+      }
     } finally {
       await second?.close();
       await first.close();

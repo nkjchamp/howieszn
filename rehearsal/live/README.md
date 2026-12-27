@@ -8,6 +8,14 @@ At the combined root, creating or joining while signed in automatically saves th
 
 The isolated server below is for local engineering checks. It uses device seats without platform accounts. It covers the 2026 regular season from Week 17 or 18 through the playoff bracket. Classic football data stays separate.
 
+## Invitations across devices
+
+Open **My leagues → your league → Lobby → Copy invite** while the league has space and the opening draft is still open. The commissioner can do this on any signed-in device. **Share** is also available on supported devices. Earlier invitations continue to work. Only share the private invitation with people you want to join.
+
+The account host resolves the verified membership on each request. In the lobby the server can issue a stable join link from the commissioner's server-side credential hash, including for pre-existing rooms. Both invitation formats resolve to the same room before account and retry checks. This uses the pilot’s bounded set of commissioner rows only during joins. Revisit that lookup before raising the 64-room limit. The invitation stays outside the game, history export and league directory. No database migration or room rewrite is needed.
+
+New signed-in sessions use account permissions as soon as membership saves. Guests should keep a private recovery code. Anyone with that code controls the seat. Previously saved codes continue to work independently of signing out. Only unlink a seat if you have its working recovery code.
+
 ## For commissioners
 
 The [setup walkthrough](../../docs/validation/push-commissioner/README.md) covers the review branch. Check the hosted revision before using these directions in a real league.
@@ -15,13 +23,13 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 1. **Create league** with your league name and start week. The server uses the signed-in username for the commissioner. Invited managers still choose how their names appear. The league is saved immediately. The default limit is 32, including you.
 2. In **Commissioner settings**, set the manager limit, qualifying cut, start week, total points or head-to-head ranking and playoff draft format. New leagues default to **One pool per manager**. Choose **Draft for each team** to assign picks separately. Use **Edit draft** for [order and timing](#draft-controls) and **Edit scoring** for [point values](#league-scoring). Each editor saves separately and returns here with other pending edits intact. Save to continue.
 3. New leagues start with one RB, WR, TE, Flex (RB/WR/TE) and Superflex (also QB), plus two bench spots. There is no dedicated QB by default. In **Roster settings**, changes to regular-season positions also apply to each playoff team. For a separate lineup, open **Playoffs** and clear **Match regular season**. Turning it back on copies the current regular-season roster and keeps future edits in sync. Review keeper and pick totals before saving. Existing leagues keep their saved rosters.
-4. Skip either screen to keep its saved values. Reopen settings from **Lobby** or **League** before the opening draft or kickoff, whichever comes first. Share only the invitation link. Save your recovery code privately in League. Anyone with the code controls the seat.
+4. Skip either screen to keep its saved values. Reopen settings from **Lobby** or **League** before the opening draft or kickoff, whichever comes first. Use **Lobby → Copy invite** to invite managers.
 5. Start with 2–32 joined managers within the limit. Invitations close and the saved order takes effect. Empty spots disappear. If fewer managers join than the cut requires, wait or confirm a smaller cut. A new arrival during confirmation requires a fresh review. A room that never started closes at kickoff.
 6. Check your starters against injury news before kickoff. The pilot locks each player at their own kickoff. Total points works well for a short season. Head-to-head ranks by win percentage, skips byes and counts ties as half a win.
 7. Post each week when all box scores are final. The pilot does not revise posted results automatically. Week 18 also requires verified NFL seeding.
 8. Set keepers and open the **playoff draft** before Wild Card kickoff. Eliminated managers release their rosters. Only players on playoff clubs enter that draft. Kept players who miss the playoffs occupy a spot and score zero. The 16 fantasy teams are divided among 2, 4, 8 or 16 qualifiers. If every spot is taken by keepers, proceed straight to Wild Card.
 9. Post each final round to absorb defeated rosters. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. The pilot cannot backdate a missed January draft deadline.
-10. Download history from League before the database expires. The JSON file preserves a readable record. A recovery code and an active database are still required to resume play. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
+10. Download history from League before the database expires. The JSON file preserves a readable record. Resuming play requires an active database and your account or a guest recovery code. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
 
 ## Draft controls
 

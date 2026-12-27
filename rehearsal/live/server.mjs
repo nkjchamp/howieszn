@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
@@ -80,8 +80,7 @@ function handle(value) {
   return name;
 }
 
-// A private random seat token doubles as a durable recovery code. Only the
-// host can recompute the independent invite after a restart. Postgres sees hashes only.
+// Preserve links already shared by a commissioner with a recovery code.
 const inviteFor = token => createHmac('sha256', token).update('push-invite-v1').digest('base64url');
 const digest = (kind, value) => createHash('sha256').update(kind + ':' + value).digest('hex');
 // A client can save a fresh, random receipt BEFORE joining. If the response
@@ -93,6 +92,21 @@ function receiptToken(authorization) {
 }
 const roomKey = invite => digest('room', invite);
 const seatKey = token => digest('seat', token);
+// An account session proves ownership without the raw recovery code. Give
+// the commissioner a stable, join-only alias using the server-private hash
+// of their random seat credential. Neither credential is in the resulting URL.
+const accountInvite = (room, hash) => createHmac('sha256', Buffer.from(hash, 'hex'))
+  .update('push-account-invite-v1:' + room).digest('base64url');
+async function invitedRoom(store, invite) {
+  if (typeof invite !== 'string' || !/^[\w-]{43}$/.test(invite)) throw new Problem(404, 'This invitation is unavailable.');
+  // At most 64 pilot rooms. Resolve once on join, never on ordinary polling.
+  // Both link formats must use the same room for duplicate checks and retries.
+  const supplied = Buffer.from(invite);
+  for (const { room, hash } of await store.commissionerSeats()) {
+    if (timingSafeEqual(supplied, Buffer.from(accountInvite(room, hash)))) return room;
+  }
+  return roomKey(invite);
+}
 const unavailable = () => new Problem(404, 'This recovery code is unavailable.');
 const stale = () => new Problem(409, 'The room changed. Refresh and try again.');
 
@@ -181,7 +195,8 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
 
   // A linked seat can only come from the server's authenticated account
   // resolver. Its digest never travels in an HTTP header or request body.
-  return async (path, data, authorization, linkedSeat) => {
+  return async (path, data, authorization, linkedSeat, preparedRoom) => {
+    const joinRoom = path === '/api/join' ? preparedRoom ?? await invitedRoom(store, data.invite) : undefined;
     let reserved, existing;
     if (authorization?.startsWith('Claim ') && ['/api/create', '/api/join', '/api/state'].includes(path)) {
       reserved = receiptToken(authorization);
@@ -189,7 +204,7 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
       if (existing) {
         const { game, seat, room } = existing;
         if (path !== '/api/state' && (game.managers[seat].name !== handle(data.name)
-          || (path === '/api/create' ? seat !== 0 : seat === 0 || typeof data.invite !== 'string' || roomKey(data.invite) !== room))) {
+          || (path === '/api/create' ? seat !== 0 : seat === 0 || joinRoom !== room))) {
           throw stale();
         }
       } else if (path === '/api/state') throw new Problem(404, 'No seat found yet. Check again before rejoining.');
@@ -206,16 +221,14 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
       return state({ room, game, revision: 0, seat: 0 }, token, true);
     }
     if (!existing && path === '/api/join') {
-      const missing = new Problem(404, 'This invitation is unavailable.');
-      if (typeof data.invite !== 'string' || !/^[\w-]{43}$/.test(data.invite)) throw missing;
-      const room = roomKey(data.invite);
+      const room = joinRoom;
       const name = handle(data.name);
       const token = reserved ?? secret();
       // Two simultaneous joins can claim different seats. Re-read winners
       // before assigning the next seat or reporting a full or closed room.
       for (let attempt = 0; attempt < 32; attempt++) {
         const snapshot = await store.invitation(room);
-        if (!snapshot) throw missing;
+        if (!snapshot) throw new Problem(404, 'This invitation is unavailable.');
         const { game, revision } = snapshot;
         if (game.phase !== 'lobby') throw new Problem(409, 'This game has already started.');
         const seat = game.managers.findIndex(m => m.bot);
@@ -295,8 +308,12 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const result = await state(session, token, !!reserved, path === '/api/state' ? data.poolVersion : undefined);
       if (await expire()) continue;
+      // A session can end while the NFL feed is loading.
+      await authorize();
+      if (linkedSeat && session.seat === 0 && session.game.phase === 'lobby') {
+        result.invite = accountInvite(session.room, hash);
+      }
       if (update && waiting(session.game.phase)) {
-        await authorize();
         result.game.readySeats = attendance(session, update);
       }
       return result;
@@ -449,19 +466,28 @@ export function createPushHandler({
         if (request.headers['x-push-link'] !== undefined || typeof prepareClaim !== 'function'
             || typeof viewer !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(viewer) || !auth?.startsWith('Claim ')) throw denied();
         const token = receiptToken(auth);
-        const invitation = creating ? inviteFor(token) : data.invite;
-        if (typeof invitation !== 'string' || !/^[\w-]{43}$/.test(invitation)) throw new Problem(404, 'This invitation is unavailable.');
+        const room = creating ? roomKey(inviteFor(token)) : await invitedRoom(store, data.invite);
         let claim;
-        try { claim = await prepareClaim(viewer, seatKey(token), roomKey(invitation)); }
+        try { claim = await prepareClaim(viewer, seatKey(token), room); }
         catch (error) {
           if (error?.status === 409) throw new Problem(409, 'You already joined. Open this league in My leagues.');
           if ([401, 403].includes(error?.status)) throw denied();
           throw error;
         }
-        const result = await dispatch(path, creating ? { ...data, name: claim.username } : data, auth);
+        const result = await dispatch(path, creating ? { ...data, name: claim.username } : data, auth, undefined, room);
         // Finish the account write even when the browser closes during setup.
         // If it fails, preserve the committed seat so the client can retry.
-        try { result.linkId = await claim.save(); } catch { result.linkPending = true; }
+        try {
+          result.linkId = await claim.save();
+          // Only older tabs still require a bearer after successful linking.
+          if (data.accountSession === true) delete result.token;
+          if (creating && result.game.phase === 'lobby') result.invite = accountInvite(room, seatKey(token));
+        } catch (error) {
+          // The Push seat was already committed. Retain its pending receipt
+          // for a retry, but do not send private data after sign-out.
+          if ([401, 403].includes(error?.status)) throw new Problem(401, 'Sign in again to finish saving your league.');
+          result.linkPending = true;
+        }
         return reply(response, 200, result);
       }
       const linkedSeat = combined ? accountSeat(request, path, resolveSeat) : undefined;

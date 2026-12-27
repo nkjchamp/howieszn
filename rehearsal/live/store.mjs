@@ -89,6 +89,10 @@ export async function openStore(url) {
       const result = await pool.query(`SELECT game, revision FROM ${rooms} WHERE room = $1`, [room]);
       return result.rows[0];
     },
+    async commissionerSeats() {
+      const result = await pool.query(`SELECT room, token_hash AS hash FROM ${seats} WHERE seat = 0`);
+      return result.rows;
+    },
     async seat(hash) {
       const result = await pool.query(`SELECT room, seat, game, revision FROM ${rooms}
         JOIN ${seats} USING (room) WHERE token_hash = $1`, [hash]);

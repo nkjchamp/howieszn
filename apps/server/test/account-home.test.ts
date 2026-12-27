@@ -67,8 +67,8 @@ function fixture(t: TestContext) {
   }
   const link = (who: Identity, code: string, viewer = tag(who)) =>
     changePushLink(push, tx, who, viewer, now, { action: 'link-push', code });
-  const unlink = (who: Identity, id: string) =>
-    changePushLink(push, tx, who, tag(who), now, { action: 'unlink-push', id });
+  const unlink = (who: Identity, id: string, code?: unknown, viewer = tag(who)) =>
+    changePushLink(push, tx, who, viewer, now, { action: 'unlink-push', id, code });
   const access = (who: Identity, id: string, viewer = tag(who)) => tx(resolveSeat(who, viewer, now(), id));
   return { tx, send, tag, account, room, push, home, link, unlink, access, down, seats, now,
     expire: () => { time += GUEST_SECONDS * 1000; } };
@@ -183,19 +183,63 @@ test('each account can link one distinct seat per room and only its owner can op
   assert.throws(() => access(b, id), denied);
   assert.throws(() => access(a, randomUUID()), denied);
   assert.throws(() => access(a, id, tag(b)), denied);
-  await assert.rejects(unlink(b, id), denied);
+  await assert.rejects(unlink(b, id, host), denied);
   await assert.rejects(link(b, host), duplicate);
   await assert.rejects(link(a, friend), duplicate);
   await link(b, friend);
   const [other] = (await home(b)).groups;
   assert.notEqual(other.id, id);
-  await unlink(a, id);
+  await unlink(a, id, host);
   assert.deepEqual((await home(a)).groups, []);
   assert.throws(() => access(a, id), denied);
   assert.equal(access(b, other.id), seatHash(friend));
   await link(a, host);
   assert.notEqual((await home(a)).groups[0].id, id);
   assert.throws(() => access(a, id), denied);
+});
+
+test('unlink requires the working private code for the exact account, room and seat', async t => {
+  const { account, room, home, tx, tag, now, access, unlink, seats, link } = fixture(t);
+  const owner = await account('casey')(), other = await account('robin')();
+  const league = room('Office');
+  const [code, friend] = league.codes;
+  const hash = seatHash(code);
+  const id = await (await preparePushClaim(tx, owner, tag(owner), now, hash, league.room)).save();
+  const second = room('Office').codes[0];
+  await link(owner, second);
+  await assert.rejects(unlink(owner, id, code, tag(other)), denied);
+  for (const wrong of [undefined, null, false, '', 'bad', secret(), friend, second, hash]) {
+    await assert.rejects(unlink(owner, id, wrong), { status: 400, code: 'INVALID_CODE' });
+    assert.equal(access(owner, id), hash);
+  }
+  const stored = seats.get(hash)!;
+  seats.delete(hash);
+  await assert.rejects(unlink(owner, id, code), { status: 404, code: 'INVALID_CODE' });
+  assert.equal(access(owner, id), hash);
+  seats.set(hash, stored);
+  const result = await unlink(owner, id, code);
+  assert.deepEqual(result.data, { ok: true });
+  assert.throws(() => access(owner, id), denied);
+  assert.equal((await home(owner)).groups.length, 1);
+  assert.equal(seats.get(hash), stored);
+  await link(owner, code);
+  assert.equal((await home(owner)).groups.length, 2);
+});
+
+test('signing out during recovery verification leaves the account link intact', async t => {
+  const { account, room, home, link, push, send, unlink, access } = fixture(t);
+  const login = account('morgan');
+  const phone = await login(), desktop = await login('login');
+  const code = room('Private league').codes[0];
+  await link(phone, code);
+  const [{ id }] = (await home(phone)).groups;
+  const lookup = push.lookup;
+  push.lookup = async hash => {
+    send(phone, { action: 'sign-out' });
+    return lookup(hash);
+  };
+  await assert.rejects(unlink(phone, id, code), denied);
+  assert.equal(access(desktop, id), seatHash(code));
 });
 
 test('login is checked again after pilot lookup, at sign-out and when the session expires', async t => {

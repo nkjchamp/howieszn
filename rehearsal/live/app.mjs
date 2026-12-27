@@ -20,7 +20,7 @@ const combined=document.documentElement.hasAttribute('data-push-home');
 const pushPath=combined?'/push':'/';
 const apiPath=combined?'/push/api/':'/api/';
 const links=combined&&location.pathname==='/push'?new URLSearchParams(location.search).getAll('seat'):[];
-const linked=links.length>0;
+let linked=links.length>0;
 let viewer='', hiddenAt=-1, ended=false;
 let invite=location.hash.slice(1),current=null,credential='',view='play',filter='',search='',limit=16;
 let savedRows=[],unfinished=[],editor=null;
@@ -35,18 +35,18 @@ function saved(){
   try{return JSON.parse(localStorage.getItem(key)||'[]').filter(x=>valid(x.token));}catch{return [];}
 }
 const pendingKey=key+'.pending.';
-function beginClaim(name){
+function beginClaim(name,username){
   const key=pendingKey+crypto.randomUUID();
   const bytes=crypto.getRandomValues(new Uint8Array(32));
   const proof=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-  const claim={key,proof,name};
-  try{localStorage.setItem(key,JSON.stringify({proof,name}));}catch{}
+  const claim={key,proof,name,username};
+  try{localStorage.setItem(key,JSON.stringify({proof,name,username}));}catch{}
   return claim;
 }
 function interrupted(){
   try{return Object.keys(localStorage).filter(k=>k.startsWith(pendingKey)).map(key=>{
-    const {name,proof}=JSON.parse(localStorage.getItem(key));
-    return {key,name,proof};
+    const {name,proof,username}=JSON.parse(localStorage.getItem(key));
+    return {key,name,proof,username};
   }).filter(row=>valid(row.proof));}catch{return [];}
 }
 function clearClaim(claim){
@@ -121,7 +121,7 @@ function setup(){
 // Bind the submitted form to the account that the manager actually saw.
 // Existing local seats and interrupted claims never inherit a different login.
 const formViewers=new WeakMap();
-let linkStatus='',linkConfirmed=false;
+let linkStatus='';
 async function checkAccount(form){
   const submit=form.querySelector('button[type="submit"]');
   form.dataset.checkingAccount='true';
@@ -154,37 +154,38 @@ async function checkAccount(form){
     submit.before(retry);
   }
 }
-async function saveAccountSeat(tag,code,stored,id){
+async function saveAccountSeat(tag,data,claim){
   // Normally the same request has already saved both records. Recover a
   // partially committed claim or an older server response using seat proof.
-  let ok=validLink(id);
-  if(!ok)try{
+  let id=data.linkId;
+  if(!validLink(id)&&valid(data.token))try{
     const r=await fetch('/api/platform',{method:'POST',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/json','X-Howieszn-Viewer':tag},
-      body:JSON.stringify({action:'link-push',code}),signal:AbortSignal.timeout(15000)});
+      body:JSON.stringify({action:'link-push',code:data.token}),signal:AbortSignal.timeout(15000)});
+    if([401,403].includes(r.status))return endLinked('Sign in again and check your interrupted setup.');
     if(r.ok){
       const result=await r.json();
-      id=result.id;
-      ok=result.ok===true&&validLink(id);
+      if(result.ok===true)id=result.id;
     }
   }catch{/* Keep the seat and its recovery code even when linking fails. */}
-  if(credential!==code)return;
-  linkConfirmed=ok;
-  if(ok&&validLink(id)){
-    // Reopening a linked league always requires the signed-in account.
-    // Keep the commissioner's existing invite in this tab only, never in the seat URL.
-    if(host&&valid(current?.invite))try{sessionStorage.setItem(key+'.invite.'+id,current.invite);}catch{}
-    history.replaceState(null,'',pushPath+'?seat='+id);
+  if(ended)return;
+  if(!validLink(id)){
+    linkStatus='Seat saved. Choose My account → Link Playoff Push to finish linking.';
+    return;
   }
-  linkStatus=ok?'Saved to My leagues.':'Seat saved. Choose My account → Link Playoff Push to finish linking.';
-  const status=root.querySelector('[data-link-status]');
-  if(status)status.innerHTML=linkSummary();
-  if(stored&&!notice.textContent)toast(linkStatus,!ok);
+  // Stay in the setup wizard, but from this response onward use exactly the
+  // same authenticated path as a second device opening the league from home.
+  links[0]=id;
+  viewer=tag;
+  linked=true;
+  invite=credential='';
+  delete data.token;
+  clearClaim(claim);
+  history.replaceState(null,'',pushPath+'?seat='+id);
 }
 function linkSummary(){
-  return (linkStatus?small(esc(linkStatus)):'')+(linkConfirmed?
-    '<a class="link" href="/">My leagues</a>':
-    '<a class="link" href="/?linkPush=1">Link this league to my account</a>');
+  return (linkStatus?small(esc(linkStatus)):'')+
+    '<a class="link" href="/?linkPush=1">Link this league to my account</a>';
 }
 async function checkSchedule(editWeek=null){
   const el=root.querySelector('#feed');
@@ -271,10 +272,9 @@ function access(){
 function entryControls(n){
   if(g.now>=g.deadline)return small('Kickoff passed. This draft is closed.');
   if(!host)return small('Waiting for the commissioner to start. This page updates automatically.');
-  let invitation=current.invite;
-  if(linked)try{invitation=sessionStorage.getItem(key+'.invite.'+links[0]);}catch{}
+  const invitation=current.invite;
   const inviteControls=n>=c.maxManagers?'':!valid(invitation)?
-    small('To invite friends, <a href="/push">open your saved seat</a> on the original device.') :
+    small('Couldn’t load the invitation. Refresh this page to try again.') :
     '<label>Private invitation<input readonly id="invite" value="'+esc(location.origin+pushPath+'#'+invitation)+'"></label><div class="buttons">'+
     button('Copy invite','copy','primary')+(navigator.share?button('Share','share'):'')+'</div>';
   if(n<2)return inviteControls+small('Invite at least one more manager to start drafting.');
@@ -290,8 +290,10 @@ function entryControls(n){
 }
 function lobby(){
   const n=g.managers.length;
+  const controls=settingsButtons()+attendance(g,me)+(host?supplyNotice(c.roster,players,c.maxManagers):'');
+  const entry=entryControls(n);
   return layout(panel(n+' joined · '+c.maxManagers+' max',
-    settingsButtons()+attendance(g,me)+(host?supplyNotice(c.roster,players,c.maxManagers):'')+entryControls(n))+draftActivity(g)+access(),
+    host&&n===1?entry+controls:controls+entry)+draftActivity(g)+access(),
     panel('Draft before kickoff','<b>'+esc(time(g.deadline))+'</b>'+
     summary('Start','Week '+c.week)+summary('Draft order',c.style==='snake'?'Snake':'Linear')+
     summary('Qualify by',c.method==='points'?'Total points':'Head-to-head')+summary('Playoff cut','Top '+c.advance)+
@@ -498,7 +500,7 @@ function league(){
   const controls=host&&drafting(g)?button('Go to draft controls','play','wide'):draftControls(g,host);
   return layout(panel('League access',settingsButtons()+summary('Playing as',manager(me))+summary('Commissioner',manager(0))+
     summary(g.field?'Playoff draft':'Opening draft',draftSummary(g))+controls+
-    small(linked||linkConfirmed?'This league is saved to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
+    small(linked?'This league is saved to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
     panel('Save league history',small('Storage runs through Jan 25, 2027. Includes nicknames, rosters, picks and results. Keep the file private. Recovery codes are excluded.')+
       button('Download league data','export','wide')),
     draftActivity(g)+rules()+scoring()+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
@@ -594,7 +596,10 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     }else{
       if(credential&&(route==='act'||route==='state'))headers.Authorization='Bearer '+credential;
       if(claim)headers.Authorization='Claim '+claim.proof;
-      if(linkTag&&claim&&(route==='create'||route==='join'))headers['X-Howieszn-Viewer']=linkTag;
+      if(linkTag&&claim&&(route==='create'||route==='join')){
+        headers['X-Howieszn-Viewer']=linkTag;
+        body.accountSession=true;
+      }
     }
     if(route==='state'&&current){
       body.poolVersion=g.poolVersion;
@@ -610,10 +615,14 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       if(linked&&(!current||root.hidden))return endLinked('Could not reopen this seat. Reload the page to try again.');
       if(r.status===409&&route==='act')setTimeout(()=>request('state',{},true),50);
       if(claim&&route!=='state'){
-        if(r.status<500)clearClaim(claim);
+        if(r.status<500&&r.status!==401)clearClaim(claim);
         else showInterrupted(claim);
       }
       toast(data.error||'Could not save that action.',true);return;
+    }
+    if(combined&&claim&&linkTag){
+      await saveAccountSeat(linkTag,data,claim);
+      if(ended||stamp!==seq)return;
     }
     if(linked){
       if(stamp>hiddenAt&&!document.hidden)root.hidden=false;
@@ -678,9 +687,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       const stored=remember();
       if(stored)clearClaim(claim);
       else toast('Storage is blocked. Save your recovery code in League now.',true);
-      if(combined&&claim&&linkTag&&(route==='create'||route==='join')&&valid(data.token)){
-        await saveAccountSeat(linkTag,data.token,stored,data.linkId);
-      }
+      if(stored&&linkStatus)toast(linkStatus,true);
     }
   }catch(error){
     if(stamp!==seq)return;
@@ -700,6 +707,19 @@ function showInterrupted(claim){
   root.insertAdjacentHTML('afterbegin',panel('Did your seat save?',button('Check seat','resume-claim','primary wide','data-i="'+i+'"')));
   window.scrollTo(0,0);
 }
+async function resumeClaim(claim){
+  if(!claim.username)return request('state',{},false,claim);
+  // Keep a lost signed-in response out of the guest recovery flow. The
+  // receipt still proves seat ownership, and linking verifies this session.
+  try{
+    const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+    const tag=r.headers.get('X-Howieszn-Viewer');
+    if(!r.ok||!tag||(await r.json()).username!==claim.username){
+      return toast('Sign in with the account that started this setup.',true);
+    }
+    if(!current&&!ended)await request('state',{},false,claim,tag);
+  }catch{toast('Couldn’t check your account. Try again.',true);}
+}
 root.addEventListener('submit',e=>{
   e.preventDefault();
   if(pending||e.target.dataset.checkingAccount||e.target.dataset.closed)return;
@@ -713,12 +733,12 @@ root.addEventListener('submit',e=>{
   const {name,...config}=data;
   const account=formViewers.get(e.target);
   const linkTag=account?.tag;
-  if(invite) request('join',{invite,name},false,beginClaim(name),linkTag);
+  if(invite) request('join',{invite,name},false,beginClaim(name,account?.username),linkTag);
   else{
     config.week=Number(config.week);
-    // The username here only labels an interrupted setup on this device.
+    // The username here identifies an interrupted setup on this device.
     // The server assigns the commissioner's name from the verified session.
-    request('create',combined?{config}:{name,config},false,beginClaim(account?.username??name),linkTag);
+    request('create',combined?{config}:{name,config},false,beginClaim(account?.username??name,account?.username),linkTag);
   }
 });
 root.addEventListener('change',e=>{
@@ -758,7 +778,7 @@ root.addEventListener('click',async e=>{
   if(type==='check'){checkSchedule();return;}
   if(type==='home'){location.assign('/');return;}
   if(type==='open'){credential=savedRows[+b.dataset.i]?.token;request('state');return;}
-  if(type==='resume-claim'){request('state',{},false,unfinished[+b.dataset.i]);return;}
+  if(type==='resume-claim')return resumeClaim(unfinished[+b.dataset.i]);
   if(type==='dismiss'){
     if(confirm('Forget this interrupted setup? You will lose this way to recover that seat.')){
       clearClaim(unfinished[+b.dataset.i]);setup();
@@ -869,14 +889,15 @@ setInterval(()=>{
 function poll(){
   tick();setTimeout(poll,g&&(waiting(g)||drafting(g))?4500:16000);
 }
-if(linked){
-  // Never bootstrap an account session from a previously saved local credential.
+if(combined){
+  // Include tabs that switch to account access during creation or join.
   try{
     const sessions=new BroadcastChannel('howieszn-session');
-    sessions.onmessage=event=>{if(event.data==='changed')endLinked();};
+    sessions.onmessage=event=>{if(linked&&event.data==='changed')endLinked();};
   }catch{/* Session changes are also checked on every poll and tab return. */}
-  window.addEventListener('pagehide',()=>{root.hidden=true;});
-  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
-  openLinked();
-}else setup();
+  window.addEventListener('pagehide',()=>{if(linked)root.hidden=true;});
+  window.addEventListener('pageshow',event=>{if(linked&&event.persisted)location.reload();});
+}
+if(linked)openLinked();
+else setup();
 setTimeout(poll,4500);

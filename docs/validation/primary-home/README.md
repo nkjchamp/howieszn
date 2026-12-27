@@ -1,6 +1,6 @@
 # One home for product testing
 
-[Repo C58–C67](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+[Repo C58–C68](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
 
 Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
 
@@ -9,11 +9,20 @@ Start at **My leagues** on the combined account host listed in the private produ
 ## Check the full flow
 
 1. Open the root in a clean browser. Create an account and select **New league → Playoff Push → Set up Playoff Push**.
-2. Enter the league name and choose the start week. The commissioner name comes from the signed-in username shown below those fields. A signed-out creation bookmark returns to the account home. Signed-in creation and joining always save to that account on every device. Use a trusted device. Signing out of the account does not erase local recovery credentials.
-3. Confirm **One pool per manager** and check [the matching playoff roster](matched-roster.png). Both tabs start with one RB, WR, TE, Flex and Superflex plus two bench spots. Increase a regular-season slot and confirm the playoff count follows. Clear **Match regular season** to try a separate playoff roster. Save and refresh the lobby, then turn matching back on and check both rosters on another device. Save your personal recovery code privately from League before leaving the original device session.
+2. Enter the league name and choose the start week. The commissioner name comes from the signed-in username shown below those fields. A signed-out creation bookmark returns to the account home. Signed-in creation and joining save to that account on every device.
+3. Confirm **One pool per manager** and check [the matching playoff roster](matched-roster.png). Both tabs start with one RB, WR, TE, Flex and Superflex plus two bench spots. Increase a regular-season slot and confirm the playoff count follows. Clear **Match regular season** to try a separate playoff roster. Save and refresh the lobby, then turn matching back on and check both rosters on another device.
 4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
-5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. Invitations are available from the original commissioner tab or by opening the local seat on the original device.
+5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. As commissioner, use **Lobby → Copy invite** on either device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
+
+## Commissioner access on another device
+
+The [phone lobby](commissioner-invite.png) shows a fictional league on a second device. The private link is masked.
+
+1. Start with an existing account-linked Playoff Push lobby and an unused invitation from the previous build. Sign in as its commissioner on a fresh browser with no saved league data. Open the league in **My leagues**. Before anyone else joins, the invitation appears above the settings.
+2. Choose **Copy invite**, reload and repeat on another device. Verify the same link after a settings change. Confirm that only the private join link is shared. The signed-in league URL and recovery code stay private.
+3. Join once as a guest and once with a separate account. Check that a previously shared link still reaches the same league, and that neither kind of link can give an existing account a second seat. Check both managers have no invitation controls. Start the draft and confirm invitations close.
+4. Sign out in another tab on the first device. The linked lobby should close there. The independent session on the second device should retain commissioner access. Test a new signed-in creation and join with local storage and session storage blocked. Check guest recovery separately.
 
 ## Commissioner draft controls
 
@@ -44,5 +53,7 @@ The local walkthrough covered both configurations at 320, 390 and 1280 pixels. T
 - Use standalone and simulated builds for focused engineering checks. Direct testers to the account home. Keep existing league access paths available and keep recovery codes, invite fragments and private test URLs out of handoffs.
 
 ## Evidence
+
+The Repo C68 walkthrough used disposable accounts and leagues created on the previous build (`a03cfd8`) and the updated combined host. Chromium at 320, 390 and 1280 CSS pixels covered commissioner invitations, joining with an account and as a guest, and separate sessions. A separate run denied both local and session storage. Tests also covered a previous invitation, account sign-out, recovery of an interrupted save, rejected unlink attempts and reconnecting with the correct code. The clipboard check used a test double. PostgreSQL checks verified the same room across independent connections.
 
 The local release combined the account host at `7198851` and the three-step setup at `5869a52`. Chromium at 320, 390 and 1280 CSS pixels exercised registration, account recovery navigation, league creation, saving two custom rosters, refreshing the same lobby, joining via an older invitation, guest recovery, automatic account saving for an invited manager and reopening the linked league on a clean desktop profile. The commissioner username persisted after refresh and matched what invited managers saw. No horizontal overflow or client errors appeared. Images show fictional test data. Hosted health and browser checks are distinct. A physical iPhone and live January scoring remain separate acceptance checks.
