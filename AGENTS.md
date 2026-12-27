@@ -2,6 +2,14 @@
 
 Use this guidance for every mode, shared feature and new project in this repository.
 
+## Put commissioners in control
+
+Howie SZN should be the place commissioners go to build the league of their dreams. Apply [Repo C1 and C14](docs/product/06-decisions.md#confirmed-product-requirements) to every game, including new ones.
+
+- When designing a rule, ask what a commissioner might want to change, combine or turn off. Keep independent choices separate. Make recommended settings easy to accept and easy to override.
+- Explain the effect of a custom rule before the commissioner commits. For incompatible choices, identify the conflict and offer the smallest change that makes the league work. Preserve the rest of their setup.
+- When a rule changes, check both the default and a custom league. Verify that the member-facing rules, game behavior and recorded results agree. Flag current implementation limits separately from deliberate game rules.
+
 ## Start from current work
 
 - Check the working tree, the relevant branch or PR, and the latest release notes. Report the revision you reviewed. A local snapshot, a prototype, a merged change and a hosted release can all differ.

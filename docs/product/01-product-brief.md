@@ -4,7 +4,9 @@ Working draft v0.1. Read with the [decision register](06-decisions.md). Requirem
 
 ## Product promise
 
-Commissioners can create the league they imagine, preserve its past, and run it with confidence. Members can understand its rules, manage their teams easily, and trust every result.
+**Howie SZN should be the place commissioners go to build the league of their dreams.** Across every game mode, a commissioner should be able to start with a template, change as much or as little as they want, preserve the league’s past and run it with confidence. Members should understand the rules, manage their teams easily and trust every result.
+
+The [commissioner principle](06-decisions.md#confirmed-product-requirements) in Repo C1 and C14 guides how we design [league rules](02-league-rules-model.md#compose-a-league). Give a commissioner a quick path through setup and a way to customize each meaningful choice. For example, a league might want weekly head-to-head rivalries while ranking teams by total points for playoff qualification. The commissioner should be able to choose those rules independently and see how the standings would work before draft day.
 
 [My leagues](21-friend-groups.md) brings a manager’s leagues together across game modes. Each league has one mode and many seasons. Optional friend groups carry social history across leagues. A manager can see who leads a rivalry, revisit how a win changed hands and join another game with the same friends. This continuity is a core reason to return, even when a particular sport is between seasons.
 
