@@ -368,7 +368,7 @@ test('PostgreSQL: fixture migration adds only missing correction defaults and re
     const duplicate = await migrated.command({ commandId: 'before-migration', expectedRevision: 0, command: { type: 'league.rename', name: 'Preserve legacy history' } });
     assert.equal(duplicate.envelope.duplicate, true);
     assert.deepEqual(await f.counts(), { receipts: 1, events: 1 });
-    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (12, $1)`, [NOW]);
+    await f.admin.query(`INSERT INTO ${f.quoted}.schema_migrations (version, applied_at) VALUES (13, $1)`, [NOW]);
     await assert.rejects(f.open(), /newer than this application/);
     assert.deepEqual(await migrated.load(), before);
   } finally { await f.cleanup(); }

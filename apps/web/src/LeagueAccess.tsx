@@ -94,7 +94,7 @@ function AccountForm({ register, onCancel, token, change, pushEnabled }: {
     });
   }}>
     <div className={onCancel ? 'modal-body ld-stack' : 'ld-stack'}>
-      {onCancel ? <p>Keep the leagues on this guest account and sign in from another device.</p> : <div>
+      {onCancel ? <p>Keep your leagues and sign in on any device. Your guest code will expire. Save a new backup code after creating your account.</p> : <div>
         <h2>{register ? 'Create your account' : 'Sign in'}</h2>
         {token && <p className="muted">You’ll return to your invitation before joining.</p>}
       </div>}

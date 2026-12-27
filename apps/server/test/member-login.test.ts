@@ -60,6 +60,9 @@ test('guest upgrade rotates that session and preserves only joined seasons on an
   const before = actor(original);
   const upgraded = guest((await form(original, register)).guestCookie);
   assert.equal(actor(original).role, 'signed-out');
+  const oldCode = (joined.data as { code: string }).code;
+  assert.ok(oldCode);
+  assert.throws(() => send(out, { action: 'recover', code: oldCode }), { status: 401 });
   assert.equal(actor(upgraded).account, before.account);
   assert.equal(actor(upgraded).name, before.name);
   await assert.rejects(form(upgraded, { ...register, username: 'another' }), { status: 409 });

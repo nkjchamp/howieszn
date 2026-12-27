@@ -120,7 +120,7 @@ function* commit(api: Platform, identity: Identity, now: number, tag: string, ac
     if (actor.account && identity.role === 'guest') {
       // Upgrade in place. Do not carry the old guest cookie forward as a login.
       const prior = digest(identity.token);
-      yield query('UPDATE platform_accounts SET session_hash=NULL,expires_at=NULL WHERE id=$1 AND session_hash=$2', id, prior);
+      yield query('UPDATE platform_accounts SET session_hash=NULL,expires_at=NULL,recovery_hash=NULL WHERE id=$1 AND session_hash=$2', id, prior);
       yield query('DELETE FROM platform_sessions WHERE account_id=$1 AND session_hash=$2', id, prior);
     }
   } else {

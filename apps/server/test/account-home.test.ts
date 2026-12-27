@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import test, { type TestContext } from 'node:test';
+import { memberLogin } from '../src/member-login.ts';
+import { GUEST_SECONDS, platformRequest, type Identity } from '../src/platform.ts';
+import { query, type Steps } from '../src/platform-db.ts';
+import { changePushLink, includePush, resolveSeat, type PushHome } from '../src/push-accounts.ts';
+import { LeagueStore } from '../src/store.ts';
+
+type Snapshot = NonNullable<Awaited<ReturnType<PushHome['lookup']>>>;
+type Directory = {
+  pushEnabled?: boolean; pushUnavailable?: boolean;
+  groups: { id: string; name: string; seasons: {
+    id: string; mode: string; phase: string; href?: string; capacity: number; count: number; yourPick?: boolean;
+  }[] }[];
+};
+
+const anonymous: Identity = { role: 'signed-out' };
+const secret = () => randomBytes(32).toString('base64url');
+const seatHash = (code: string) => createHash('sha256').update('seat:' + code).digest('hex');
+const denied = { status: 403, code: 'MEMBER_REQUIRED' };
+const duplicate = { status: 409, code: 'ALREADY_LINKED' };
+
+function fixture(t: TestContext) {
+  let time = Date.UTC(2026, 11, 27);
+  const now = () => time;
+  const db = new LeagueStore(':memory:', { now });
+  t.after(() => db.close());
+  const tx = <T>(steps: Steps<T>) => db.platformTransaction(steps);
+  const send = (who: Identity, body?: unknown) => tx(platformRequest(who, body, now));
+  const tag = (who: Identity) => send(who).viewerTag!;
+  const seats = new Map<string, Snapshot>();
+  const down = new Set<string>();
+  const push: PushHome = {
+    async serve() { throw Error('No requests to the live pilot in these tests.'); },
+    async lookup(hash) {
+      if (down.has(hash)) throw Error('Pilot unavailable');
+      return seats.get(hash) ?? null;
+    },
+  };
+  function room(label: string) {
+    const room = randomBytes(32).toString('hex');
+    const game: Snapshot['game'] = {
+      phase: 'lobby', label, season: 2026, week: 17, round: 0,
+      config: { count: 3, maxManagers: 32 }, turns: [], picks: [],
+      managers: [{ name: 'Private host', bot: false }, { name: 'Private friend', bot: false }, { name: 'Empty', bot: true }],
+    };
+    const codes = game.managers.map((_, seat) => {
+      const code = secret();
+      seats.set(seatHash(code), { room, game, seat });
+      return code;
+    });
+    return { room, game, codes };
+  }
+  function account(username: string) {
+    const password = secret();
+    return async (action: 'register' | 'login' = 'register'): Promise<Identity> => {
+      const result = await memberLogin(anonymous, { action, username, password }, now, tag(anonymous), tx);
+      return { role: 'guest', token: result.guestCookie };
+    };
+  }
+  async function home(who: Identity) {
+    const result = send(who);
+    await includePush(result, push, tx, who, now());
+    return result.data as Directory;
+  }
+  const link = (who: Identity, code: string, viewer = tag(who)) =>
+    changePushLink(push, tx, who, viewer, now, { action: 'link-push', code });
+  const unlink = (who: Identity, id: string) =>
+    changePushLink(push, tx, who, tag(who), now, { action: 'unlink-push', id });
+  const access = (who: Identity, id: string, viewer = tag(who)) => tx(resolveSeat(who, viewer, now(), id));
+  return { tx, send, tag, account, room, push, home, link, unlink, access, down, seats,
+    expire: () => { time += GUEST_SECONDS * 1000; } };
+}
+
+test('linked Push seats follow the account across devices without exposing recovery codes or private rosters', async t => {
+  const { account, room, home, send, link, access, tx } = fixture(t);
+  const signIn = account('taylor');
+  const phone = await signIn(), laptop = await signIn('login');
+  const pilot = room('January pool');
+  const [code] = pilot.codes;
+  for (const mode of ['bracket', 'season-long']) {
+    send(phone, { action: 'create', name: mode, mode, capacity: 4, year: 2027 });
+  }
+  await link(phone, code);
+  await link(laptop, code);
+  const directory = await home(laptop);
+  assert.equal(directory.pushEnabled, true);
+  assert.deepEqual(directory.groups.flatMap(g => g.seasons.map(s => s.mode)).sort(), ['bracket', 'playoffs', 'season-long']);
+  const card = directory.groups.find(g => g.name === pilot.game.label)!;
+  const [entry] = card.seasons;
+  assert.equal(entry.href, '/push?seat=' + card.id);
+  assert.equal(entry.count, 2);
+  assert.equal(entry.capacity, 32);
+  assert.equal(access(phone, card.id), seatHash(code));
+  assert.equal(access(laptop, card.id), seatHash(code));
+  const links = tx((function* (): Steps<object[]> { return yield query('SELECT * FROM platform_push_links'); })());
+  assert.equal(links.length, 1);
+  for (const value of [...pilot.codes, 'Private host', 'Private friend']) {
+    assert.ok(!JSON.stringify([links, directory]).includes(value));
+  }
+  for (const value of [pilot.room, seatHash(code)]) assert.ok(!JSON.stringify(directory).includes(value));
+
+  pilot.game.phase = 'draft';
+  pilot.game.turns = [{ seat: 0 }, { seat: 1 }];
+  const fresh = async () => (await home(laptop)).groups.find(g => g.id === card.id)!.seasons[0];
+  assert.equal((await fresh()).yourPick, true);
+  pilot.game.picks.push({ seat: 0 });
+  assert.equal((await fresh()).yourPick, false);
+  pilot.game.phase = 'champion';
+  assert.equal((await fresh()).phase, 'archived');
+});
+
+test('each account can link one distinct seat per room and only its owner can open or unlink it', async t => {
+  const { account, room, home, link, unlink, access, tag } = fixture(t);
+  const a = await account('quinn')(), b = await account('jordan')();
+  const { codes: [host, friend, empty] } = room('Invite only');
+  await assert.rejects(link(anonymous, host), denied);
+  await assert.rejects(link({ role: 'commissioner' }, host), denied);
+  await assert.rejects(link(a, host, tag(b)), denied);
+  await assert.rejects(link(a, 'bad'), { status: 400, code: 'INVALID_CODE' });
+  for (const code of [secret(), empty]) await assert.rejects(link(a, code), { status: 404, code: 'INVALID_CODE' });
+  await link(a, host);
+  const [{ id }] = (await home(a)).groups;
+  assert.deepEqual((await home(b)).groups, []);
+  assert.throws(() => access(b, id), denied);
+  assert.throws(() => access(a, randomUUID()), denied);
+  assert.throws(() => access(a, id, tag(b)), denied);
+  await assert.rejects(unlink(b, id), denied);
+  await assert.rejects(link(b, host), duplicate);
+  await assert.rejects(link(a, friend), duplicate);
+  await link(b, friend);
+  const [other] = (await home(b)).groups;
+  assert.notEqual(other.id, id);
+  await unlink(a, id);
+  assert.deepEqual((await home(a)).groups, []);
+  assert.throws(() => access(a, id), denied);
+  assert.equal(access(b, other.id), seatHash(friend));
+  await link(a, host);
+  assert.notEqual((await home(a)).groups[0].id, id);
+  assert.throws(() => access(a, id), denied);
+});
+
+test('login is checked again after pilot lookup, at sign-out and when the session expires', async t => {
+  const { account, room, home, link, push, send, access, tag, expire } = fixture(t);
+  const signIn = account('avery');
+  const phone = await signIn(), desktop = await signIn('login');
+  const code = room('Private league').codes[0];
+  const lookup = push.lookup;
+  push.lookup = async hash => {
+    send(phone, { action: 'sign-out' });
+    return lookup(hash);
+  };
+  await assert.rejects(link(phone, code), denied);
+  push.lookup = lookup;
+  assert.deepEqual((await home(desktop)).groups, []);
+  await link(desktop, code);
+  const [{ id }] = (await home(desktop)).groups;
+  const oldTag = tag(desktop);
+  assert.equal(access(desktop, id, oldTag), seatHash(code));
+  expire();
+  assert.throws(() => access(desktop, id, oldTag), denied);
+  assert.deepEqual((await home(desktop)).groups, []);
+});
+
+test('partial pilot failures leave other leagues accessible and do not discard the saved link', async t => {
+  const { account, room, home, send, link, down, seats } = fixture(t);
+  const member = await account('lee')();
+  send(member, { action: 'create', mode: 'bracket', name: 'Spring', capacity: 4, year: 2027 });
+  const code = room('Winter').codes[0], hash = seatHash(code);
+  await link(member, code);
+  await link(member, room('Office').codes[0]);
+  const before = (await home(member)).groups.find(g => g.name === 'Winter')!;
+  down.add(hash);
+  const partial = await home(member);
+  assert.equal(partial.pushUnavailable, true);
+  assert.deepEqual(partial.groups.map(g => g.name).sort(), ['Office', 'Spring']);
+  down.clear();
+  const saved = seats.get(hash)!;
+  seats.delete(hash);
+  assert.equal((await home(member)).pushUnavailable, true);
+  seats.set(hash, saved);
+  const recovered = await home(member);
+  assert.ok(!recovered.pushUnavailable);
+  assert.deepEqual(recovered.groups.find(g => g.id === before.id), before);
+});

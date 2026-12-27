@@ -36,13 +36,6 @@ jobs:
       - name: Build web
         if: success() || failure()
         run: npm run build
-      - name: Test platform, games and upgrades
-        if: success() || failure()
-        run: |
-          npm test --workspace @howieszn/server
-          npm test --workspace @howieszn/web
-          node --test rehearsal/live/*.test.mjs
-          node --test scripts/preview.test.mjs scripts/hosted-build.test.mjs
       - name: Exercise the account home in separate browser profiles
         if: success() || failure()
         run: |
@@ -50,3 +43,10 @@ jobs:
           cp scripts/account-home-review.mjs "$RUNNER_TEMP/hometest/check.mjs"
           npm install --prefix "$RUNNER_TEMP/hometest" --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
           node "$RUNNER_TEMP/hometest/check.mjs"
+      - name: Test platform, games and upgrades
+        if: success() || failure()
+        run: |
+          npm test --workspace @howieszn/server
+          npm test --workspace @howieszn/web
+          node --test rehearsal/live/*.test.mjs
+          node --test scripts/preview.test.mjs scripts/hosted-build.test.mjs

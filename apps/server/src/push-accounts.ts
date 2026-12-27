@@ -7,7 +7,7 @@ import { RequestError } from './validation.ts';
 type Snapshot = {
   room: string; seat: number;
   game: {
-    phase: string; label: string; season: number; week: number; round: number;
+    deadline?: number; phase: string; label: string; season: number; week: number; round: number;
     config: { count: number; maxManagers?: number };
     managers: { name: string; bot: boolean }[];
     turns: { seat: number }[]; picks: unknown[];
@@ -82,16 +82,17 @@ export async function changePushLink(push: PushHome | undefined, transact: Trans
   return transact(attach(identity, viewer, clock(), hash, seat.room));
 }
 
-function card(link: Link, snapshot: Snapshot) {
+function card(link: Link, snapshot: Snapshot, now: number) {
   const { game, seat } = snapshot;
   if (game.managers[seat]?.bot !== false) return;
-  const drafting = game.phase === 'draft' || game.phase === 'supplemental';
+  const closed = game.phase === 'draft' && game.deadline !== undefined && game.deadline <= now;
+  const drafting = !closed && game.phase === 'draft' || game.phase === 'supplemental';
   const id = link.id;
   const count = game.managers.filter(m => !m.bot).length;
   return { id, name: game.label, seasons: [{
     id, leagueId: id, mode: 'playoffs', name: 'Playoff Push', year: game.season,
     href: '/push?seat=' + id, footballType: 'push', week: game.week,
-    phase: game.phase === 'champion' ? 'archived' : game.phase, playoffRound: game.round + 1,
+    phase: game.phase === 'champion' ? 'archived' : closed ? 'closed' : game.phase, playoffRound: game.round + 1,
     yourPick: drafting && game.turns[game.picks.length]?.seat === seat,
     capacity: game.phase === 'lobby' ? game.config.maxManagers ?? game.config.count : count, count,
   }] };
@@ -105,7 +106,7 @@ export async function includePush(result: Result, push: PushHome, transact: Tran
   // A pilot outage must not hide the other games or remove any links.
   const rows = await Promise.allSettled(saved.map(async link => {
     const seat = await push.lookup(link.hash);
-    return seat && card(link, seat);
+    return seat && card(link, seat, now);
   }));
   for (const row of rows) {
     if (row.status === 'fulfilled' && row.value) data.groups.push(row.value);
