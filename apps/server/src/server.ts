@@ -7,7 +7,7 @@ import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { browserToken, sessionCookie, type Viewer } from './access.ts';
 import { memberLogin } from './member-login.ts';
-import { changePushLink, includePush, resolveSeat, type PushHome } from './push-accounts.ts';
+import { changePushLink, includePush, preparePushClaim, resolveSeat, type PushHome } from './push-accounts.ts';
 import { type Result, GUEST_SECONDS, checkGuestSession, platformRequest, type Identity } from './platform.ts';
 import { managerLogin } from './manager-login.ts';
 import { serveJoin } from './join.ts';
@@ -243,6 +243,9 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (await options.push.serve(request, response, path, async (id, viewer) => {
           if (!transact) throw new RequestError(503, 'UNAVAILABLE', 'Sign in again.');
           return transact(resolveSeat(await platformIdentity(request, true), viewer, now(), id));
+        }, async (viewer, hash, room) => {
+          if (!transact) throw new RequestError(503, 'UNAVAILABLE', 'Account unavailable.');
+          return preparePushClaim(transact, await platformIdentity(request, true), viewer, now, hash, room);
         })) return;
         if (path === '/' && !destination && preview.directoryAsset('/leagues.html')
           && await preview.serve(request, response, '/leagues.html')) return;

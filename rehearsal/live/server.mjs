@@ -298,7 +298,7 @@ export function createPushHandler({
     }
   }
 
-  return async (request, response, target = request.url, resolveSeat) => {
+  return async (request, response, target = request.url, resolveSeat, prepareClaim) => {
     response.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -331,9 +331,31 @@ export function createPushHandler({
       if (request.method !== 'POST') throw new Problem(405, 'Use POST.');
       checkOrigin(request, expected);
       limit(path);
-      const linkedSeat = combined ? accountSeat(request, path, resolveSeat) : undefined;
       const data = await readBody(request);
-      reply(response, 200, await dispatch(path, data, request.headers.authorization, linkedSeat));
+      const auth = request.headers.authorization;
+      const viewer = request.headers['x-howieszn-viewer'];
+      const creating = path === '/api/create';
+      if (combined && (creating || path === '/api/join') && viewer !== undefined) {
+        if (request.headers['x-push-link'] !== undefined || typeof prepareClaim !== 'function'
+            || typeof viewer !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(viewer) || !auth?.startsWith('Claim ')) throw denied();
+        const token = receiptToken(auth);
+        const invitation = creating ? inviteFor(token) : data.invite;
+        if (typeof invitation !== 'string' || !/^[\w-]{43}$/.test(invitation)) throw new Problem(404, 'This invitation is unavailable.');
+        let save;
+        try { save = await prepareClaim(viewer, seatKey(token), roomKey(invitation)); }
+        catch (error) {
+          if (error?.status === 409) throw new Problem(409, 'You already joined. Open this league in My leagues.');
+          if ([401, 403].includes(error?.status)) throw denied();
+          throw error;
+        }
+        const result = await dispatch(path, data, auth);
+        // Finish the account write even when the browser closes during setup.
+        // If it fails, preserve the committed seat so the client can retry.
+        try { result.linkId = await save(); } catch { result.linkPending = true; }
+        return reply(response, 200, result);
+      }
+      const linkedSeat = combined ? accountSeat(request, path, resolveSeat) : undefined;
+      reply(response, 200, await dispatch(path, data, auth, linkedSeat));
     } catch (error) {
       request.resume();
       if (error instanceof Problem) reply(response, error.status, { error: error.message });

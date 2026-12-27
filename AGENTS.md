@@ -20,7 +20,7 @@ Aim for the best user experience in fantasy sports across all games. Use Yahoo F
 
 ## Use one product testing flow
 
-Follow [Repo C60](docs/validation/primary-home/README.md). Start product testing at the combined account host in the shared hub. Use My leagues → New league for all three games. Change Playoff Push setup in `rehearsal/live`. Test through the combined host, including a second account session and legacy invitations. Keep standalone simulations for focused checks. Send the existing home link at handoff. Before a release compare the current platform branch, pilot branch and hosted revision, and integrate concurrent work without replacing it.
+Follow [Repo C60–C61](docs/validation/primary-home/README.md). Start product testing at the combined account host in the shared hub. Use My leagues → New league for all three games. Save signed-in memberships across devices without a checkbox. Change Playoff Push setup in `rehearsal/live`. Test through the combined host, including a second account session and legacy invitations. Keep standalone simulations for focused checks. Send the existing home link at handoff. Before a release compare the current platform branch, pilot branch and hosted revision, and integrate concurrent work without replacing it.
 
 ## Start from current work
 

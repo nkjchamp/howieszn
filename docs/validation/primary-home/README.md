@@ -1,6 +1,6 @@
 # One home for product testing
 
-[Repo C58–C60](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+[Repo C58–C61](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
 
 Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
 
@@ -9,9 +9,9 @@ Start at **My leagues** on the combined account host listed in the private produ
 ## Check the full flow
 
 1. Open the root in a clean browser. Create an account and select **New league → Playoff Push → Set up Playoff Push**.
-2. Check the username beside **Save to My leagues**. For a signed-in creator this starts enabled. Uncheck it to keep a device-only seat. Use a trusted device. Signing out of the account does not erase local recovery credentials.
+2. Check the username on the form. Signed-in creation and joining always save to that account on every device. Use a trusted device. Signing out of the account does not erase local recovery credentials.
 3. Set the rules, save separate regular-season and playoff rosters and refresh the lobby. Confirm the league, settings and invitation survive. Save your personal recovery code privately from League before leaving the original device session.
-4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee may explicitly save their new seat to their account. The original invitation format still works.
+4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. Invitations are available from the original commissioner tab or by opening the local seat on the original device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
 
@@ -24,4 +24,4 @@ Start at **My leagues** on the combined account host listed in the private produ
 
 ## Evidence
 
-The local release combined the account host at `7198851` and the three-step setup at `5869a52`. Chromium at 320, 390 and 1280 CSS pixels exercised registration, account recovery navigation, league creation, saving two custom rosters, refreshing the same lobby, joining via an older invitation, guest recovery and reopening the linked league on a clean desktop profile. No horizontal overflow or client errors appeared. Images show fictional test data. Hosted health and browser checks are distinct. A physical iPhone and live January scoring remain separate acceptance checks.
+The local release combined the account host at `7198851` and the three-step setup at `5869a52`. Chromium at 320, 390 and 1280 CSS pixels exercised registration, account recovery navigation, league creation, saving two custom rosters, refreshing the same lobby, joining via an older invitation, guest recovery, automatic account saving for an invited manager and reopening the linked league on a clean desktop profile. No horizontal overflow or client errors appeared. Images show fictional test data. Hosted health and browser checks are distinct. A physical iPhone and live January scoring remain separate acceptance checks.

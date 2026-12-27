@@ -16,7 +16,8 @@ type Snapshot = {
 
 export type PushHome = {
   serve(req: IncomingMessage, res: ServerResponse, path: string,
-    resolveSeat: (id: string, viewer: string) => Promise<string>): Promise<boolean>;
+    resolveSeat: (id: string, viewer: string) => Promise<string>,
+    prepareClaim: (viewer: string, hash: string, room: string) => Promise<() => Promise<string>>): Promise<boolean>;
   lookup(hash: string): Promise<Snapshot | null | undefined>;
 };
 type Transact = <T>(steps: Steps<T>) => T | Promise<T>;
@@ -44,7 +45,7 @@ function* links(identity: Identity, viewer: string | undefined, now: number): St
   return rows.map(row => ({ id: String(row.id), hash: String(row.seat_hash) }));
 }
 
-function* attach(identity: Identity, viewer: string, now: number, hash: string, room: string): Steps<Result> {
+function* attach(identity: Identity, viewer: string, now: number, hash: string, room: string): Steps<string> {
   const account = yield* owner(identity, viewer, now);
   // No raw code, nickname, invitation or roster in the account store.
   yield query(`INSERT INTO platform_push_links(id,account_id,seat_hash,room_hash)
@@ -53,7 +54,23 @@ function* attach(identity: Identity, viewer: string, now: number, hash: string, 
   if (!link) throw new RequestError(409, 'ALREADY_LINKED', 'This spot or league is already connected. Check your account.');
   // Use the same account-scoped address as My leagues on a reload.
   // The identifier alone grants no access.
-  return { data: { ok: true, id: String(link.id) } };
+  return String(link.id);
+}
+
+// Validate the session shown on the form before allocating a seat. Never
+// hold an account transaction across an NFL request or a pilot database write.
+export async function preparePushClaim(transact: Transact, identity: Identity, viewer: string,
+  clock: () => number, hash: string, room: string) {
+  await transact((function* (): Steps<void> {
+    const account = yield* owner(identity, viewer, clock());
+    const [prior] = yield query('SELECT seat_hash FROM platform_push_links WHERE account_id=$1 AND room_hash=$2', account, room);
+    if (prior && prior.seat_hash !== hash) {
+      throw new RequestError(409, 'ALREADY_LINKED', 'Open your existing seat in My leagues.');
+    }
+  })());
+  // Only the pilot calls this after it has committed or replayed the claim.
+  // attach validates the same session again and is idempotent on retries.
+  return async () => transact(attach(identity, viewer, clock(), hash, room));
 }
 
 function* detach(identity: Identity, viewer: string, now: number, id: string): Steps<Result> {
@@ -81,7 +98,8 @@ export async function changePushLink(push: PushHome | undefined, transact: Trans
   if (!seat || seat.game.managers[seat.seat]?.bot !== false) {
     throw new RequestError(404, 'INVALID_CODE', 'Check your Playoff Push recovery code and try again.');
   }
-  return transact(attach(identity, viewer, clock(), hash, seat.room));
+  const id = await transact(attach(identity, viewer, clock(), hash, seat.room));
+  return { data: { ok: true, id } };
 }
 
 function card(link: Link, snapshot: Snapshot, now: number) {

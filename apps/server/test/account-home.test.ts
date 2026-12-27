@@ -4,7 +4,7 @@ import test, { type TestContext } from 'node:test';
 import { memberLogin } from '../src/member-login.ts';
 import { GUEST_SECONDS, platformRequest, type Identity } from '../src/platform.ts';
 import { query, type Steps } from '../src/platform-db.ts';
-import { changePushLink, includePush, resolveSeat, type PushHome } from '../src/push-accounts.ts';
+import { changePushLink, includePush, preparePushClaim, resolveSeat, type PushHome } from '../src/push-accounts.ts';
 import { LeagueStore } from '../src/store.ts';
 
 type Snapshot = NonNullable<Awaited<ReturnType<PushHome['lookup']>>>;
@@ -69,9 +69,41 @@ function fixture(t: TestContext) {
   const unlink = (who: Identity, id: string) =>
     changePushLink(push, tx, who, tag(who), now, { action: 'unlink-push', id });
   const access = (who: Identity, id: string, viewer = tag(who)) => tx(resolveSeat(who, viewer, now(), id));
-  return { tx, send, tag, account, room, push, home, link, unlink, access, down, seats,
+  return { tx, send, tag, account, room, push, home, link, unlink, access, down, seats, now,
     expire: () => { time += GUEST_SECONDS * 1000; } };
 }
+
+test('new Push seats save to the signed-in creator and invitee on every device without a second request', async t => {
+  const { account, room, home, tx, tag, now } = fixture(t);
+  const creator = account('commissioner'), friend = account('friend');
+  const first = await creator(), second = await friend();
+  const league = room('League on two devices');
+  const prepare = (actor: Identity, seat: number, viewer = tag(actor)) =>
+    preparePushClaim(tx, actor, viewer, now, seatHash(league.codes[seat]), league.room);
+  await assert.rejects(prepare(first, 0, tag(second)), denied);
+  await assert.rejects(prepare(anonymous, 1), denied);
+  const save = await prepare(first, 0);
+  assert.deepEqual((await home(first)).groups, []);
+  const id = await save();
+  assert.equal(await (await prepare(first, 0))(), id);
+  await assert.rejects(prepare(first, 1), duplicate);
+  const other = await (await prepare(second, 1))();
+  assert.notEqual(id, other);
+  assert.deepEqual((await home(await creator('login'))).groups.map(g => g.id), [id]);
+  assert.deepEqual((await home(await friend('login'))).groups.map(g => g.id), [other]);
+});
+
+test('a session change during league creation cannot attach the new seat to a different account', async t => {
+  const { account, room, home, tx, tag, now, send } = fixture(t);
+  const creator = account('coach');
+  const first = await creator(), next = await account('next_user')();
+  const league = room('Private league');
+  const save = await preparePushClaim(tx, first, tag(first), now, seatHash(league.codes[0]), league.room);
+  send(first, { action: 'sign-out' });
+  await assert.rejects(save(), denied);
+  assert.deepEqual((await home(next)).groups, []);
+  assert.deepEqual((await home(await creator('login'))).groups, []);
+});
 
 test('linked Push seats follow the account across devices without exposing recovery codes or private rosters', async t => {
   const { account, room, home, send, link, access, tx } = fixture(t);

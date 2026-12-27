@@ -111,13 +111,14 @@ function setup(){
   root.innerHTML=header+layout(resume+main,
     '<section id="feed" aria-live="polite">Checking NFL schedule…</section>'+steps);
   checkSchedule();
-  if(combined&&(joining||creating))void offerLink(root.querySelector('#room'));
+  if(combined&&(joining||creating))void checkAccount(root.querySelector('#room'));
 }
 
-// Keep consent on this form only. A resumed claim never inherits an old account.
-const linkOffers=new WeakMap();
+// Bind the submitted form to the account that the manager actually saw.
+// Existing local seats and interrupted claims never inherit a different login.
+const formViewers=new WeakMap();
 let linkStatus='',linkConfirmed=false;
-async function offerLink(form){
+async function checkAccount(form){
   const submit=form.querySelector('button[type="submit"]');
   form.dataset.checkingAccount='true';
   submit.disabled=true;
@@ -127,37 +128,36 @@ async function offerLink(form){
     if(!r.ok)throw Error();
     const {username}=await r.json();
     if(!form.isConnected)return;
-    if(!username){
-      submit.insertAdjacentHTML('beforebegin',small('This seat will be saved on this device. You can link it to your account later.'));
-      return;
+    if(username){
+      if(typeof username!=='string'||!tag)throw Error();
+      formViewers.set(form,tag);
+      submit.insertAdjacentHTML('beforebegin',small('Playing as @'+esc(username)));
+    }else{
+      submit.insertAdjacentHTML('beforebegin',small('Guest access stays on this device. Save your recovery code after joining.'));
     }
-    if(typeof username!=='string'||!tag)throw Error();
-    const label=document.createElement('label'),box=document.createElement('input');
-    box.type='checkbox';box.autocomplete='off';box.checked=!invite;
-    label.append(box,'Save to My leagues for @'+username+' on all devices');
-    submit.before(label);
-    linkOffers.set(form,{box,tag});
-  }catch{
-    // An account outage shouldn't silently turn a new league into a local one.
-    const label=document.createElement('label'),box=document.createElement('input');
-    box.type='checkbox';box.required=true;
-    label.append(box,'Account unavailable. Save on this device only.');
-    submit.before(label);
-  }finally{
     delete form.dataset.checkingAccount;
     submit.disabled=!!form.dataset.closed;
+  }catch{
+    if(!form.isConnected)return;
+    const retry=document.createElement('button');
+    retry.type='button';
+    retry.textContent='Couldn’t check your account. Try again';
+    retry.addEventListener('click',()=>{retry.remove();void checkAccount(form);});
+    submit.before(retry);
   }
 }
-async function linkNewSeat(tag,code,stored){
-  let ok=false,id;
-  try{
+async function saveAccountSeat(tag,code,stored,id){
+  // Normally the same request has already saved both records. Recover a
+  // partially committed claim or an older server response using seat proof.
+  let ok=validLink(id);
+  if(!ok)try{
     const r=await fetch('/api/platform',{method:'POST',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/json','X-Howieszn-Viewer':tag},
       body:JSON.stringify({action:'link-push',code}),signal:AbortSignal.timeout(15000)});
     if(r.ok){
       const result=await r.json();
-      ok=result.ok===true;
       id=result.id;
+      ok=result.ok===true&&validLink(id);
     }
   }catch{/* Keep the seat and its recovery code even when linking fails. */}
   if(credential!==code)return;
@@ -468,7 +468,7 @@ function myDraft(){
 }
 function league(){
   return layout(panel('League access',settingsButtons()+summary('Playing as',manager(me))+summary('Commissioner',manager(0))+
-    small(linked?'This seat is linked to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
+    small(linked||linkConfirmed?'This league is saved to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
     panel('Save league history',small('Storage runs through Jan 25, 2027. Includes nicknames, rosters, picks and results. Keep the file private. Recovery codes are excluded.')+
       button('Download league data','export','wide')),
     rules()+scoring()+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
@@ -553,6 +553,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     }else{
       if(credential&&(route==='act'||route==='state'))headers.Authorization='Bearer '+credential;
       if(claim)headers.Authorization='Claim '+claim.proof;
+      if(linkTag&&claim&&(route==='create'||route==='join'))headers['X-Howieszn-Viewer']=linkTag;
     }
     if(route==='state'&&current)body.poolVersion=g.poolVersion;
     const r=await fetch(apiPath+route,{method:'POST',headers,...(linked&&{redirect:'error'}),body:JSON.stringify(body),cache:'no-store',referrerPolicy:'same-origin',signal:AbortSignal.timeout(45000)});
@@ -614,7 +615,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       if(stored)clearClaim(claim);
       else toast('Storage is blocked. Save your recovery code in League now.',true);
       if(combined&&claim&&linkTag&&(route==='create'||route==='join')&&valid(data.token)){
-        void linkNewSeat(linkTag,data.token,stored);
+        await saveAccountSeat(linkTag,data.token,stored,data.linkId);
       }
     }
   }catch(error){
@@ -646,8 +647,7 @@ root.addEventListener('submit',e=>{
     credential=data.code.trim();return request('state');
   }
   const {name,...config}=data;
-  const offer=linkOffers.get(e.target);
-  const linkTag=offer?.box.checked?offer.tag:null;
+  const linkTag=formViewers.get(e.target);
   if(invite) request('join',{invite,name},false,beginClaim(name),linkTag);
   else{
     config.week=Number(config.week);

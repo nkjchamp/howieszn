@@ -7,7 +7,7 @@ const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/roster.mjs', '
 export function createPushHome(store, handlers, origin) {
   const handle = createPushHandler({ store, handlers, origin, combined: true });
   return {
-    async serve(request, response, path, resolveSeat) {
+    async serve(request, response, path, resolveSeat, prepareClaim) {
       let target;
       // Legacy create bookmarks lead to the same setup as New league.
       // Keep the redirect on this origin. Invitation fragments stay in the browser.
@@ -30,7 +30,7 @@ export function createPushHome(store, handlers, origin) {
       } else {
         return false;
       }
-      await handle(request, response, target, resolveSeat);
+      await handle(request, response, target, resolveSeat, prepareClaim);
       return true;
     },
     async lookup(seatHash) {

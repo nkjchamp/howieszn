@@ -4,7 +4,7 @@
 
 ## Open a league
 
-At the combined root, signed-in commissioners save to their account by default. A manager can join an invitation directly. Use **My account → Link Playoff Push** for an older seat. The bare `/push` path handles device recovery. Older `/?create=1` links open the same setup as `/push?create=1`.
+At the combined root, creating or joining while signed in automatically saves the new league to the account. Invited guests can join directly. Use **My account → Link Playoff Push** for an older seat. The bare `/push` path handles device recovery. Older `/?create=1` links open the same setup as `/push?create=1`.
 
 The isolated server below is for local engineering checks. It uses device seats without platform accounts. It covers the 2026 regular season from Week 17 or 18 through the playoff bracket. Classic football data stays separate.
 
