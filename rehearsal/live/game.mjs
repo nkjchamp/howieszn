@@ -76,7 +76,7 @@ function start(g){
 function advanceWeek(g,field){
   const results=g.managers.map(m=>lineScore(g,m));
   tally(g,results);
-  g.weeks.push({week:g.week,results,asOf:g.live.asOf});
+  g.weeks.push({week:g.week,results,asOf:g.live.asOf,games:g.live.games});
   if(g.week===17){g.week=18;return;}
   check(field&&field.teams.length===14&&field.byes.length===2&&new Set(field.teams).size===14&&
     new Set(field.byes).size===2&&field.byes.every(t=>field.teams.includes(t)),
@@ -133,12 +133,16 @@ function supplemental(g,latest) {
 }
 function advanceRound(g){
   const pairs=[], winners=[];
+  const survivingClubs=new Set(g.live.games.map(x=>x.winner));
   for(let i=0;i<g.draw.length;i+=2){
     const ids=g.draw.slice(i,i+2), scores=ids.map(id=>lineScore(g,g.teams[id]));
-    const winner=scores[1].total>scores[0].total ? ids[1] : scores[0].total>scores[1].total ? ids[0] : Math.min(...ids);
+    // Repo C17 counts starters on NFL teams advancing after this round.
+    const survivors=scores.map(s=>s.line.filter(id=>survivingClubs.has(g.players[id].team)).length);
+    const margin=scores[0].total-scores[1].total || survivors[0]-survivors[1];
+    const winner=margin>0 ? ids[0] : margin<0 ? ids[1] : Math.min(...ids);
     const loser=ids.find(id=>id!==winner), lost=g.teams[loser], won=g.teams[winner];
     const captured=lost.roster.slice();
-    pairs.push({ids,scores,winner,loser,captured});
+    pairs.push({ids,scores,winner,loser,captured,survivors,asOf:g.live.asOf});
     winners.push(winner);
     won.roster.push(...captured);won.inherited.push(...captured);
     lost.roster=[];lost.line=[];lost.out=true;
@@ -162,7 +166,7 @@ function validateSlate(feed,p){
     feed.games.every(s=>Number.isFinite(s.startsAt)&&s.startsAt>0);
 }
 function playerMap(players){
-  const rows=players.filter(p=>typeof p.id==='string'&&p.id.startsWith('espn-')&&p.team&&p.name&&Number.isFinite(p.rank));
+  const rows=players.filter(p=>typeof p.id==='string'&&/^espn-\d+$/.test(p.id)&&p.team&&p.name&&Number.isFinite(p.rank));
   check(new Set(rows.map(p=>p.team)).size===32 && rows.length>=256,'Waiting for the full 32-club roster feed.');
   return Object.fromEntries(rows.map(p=>[p.id,p]));
 }
@@ -209,7 +213,7 @@ export function handlers(source,clock=Date.now){
   }
   async function status(){
     const [players,week17,week18,probe]=await Promise.all([pool().catch(()=>null),slate(17).catch(()=>null),
-      slate(18).catch(()=>null),source.fetchWeek(16).catch(()=>null)]);
+      slate(18).catch(()=>null),clock()<Date.UTC(2027,0,1,1,15)?source.fetchWeek(16).catch(()=>null):null]);
     const weeks=[week17,week18].filter(Boolean).map(w=>({week:w.period,kickoff:kickoff(w.games),games:w.games.length}));
     return {ready:!!players&&weeks.length>0,count:Object.keys(players??{}).length,clubs:new Set(Object.values(players??{}).map(p=>p.team)).size,
       season:2026,asOf:clock(),weeks,kickoff:weeks.find(w=>w.kickoff>clock())?.kickoff??null,
@@ -302,7 +306,7 @@ export function handlers(source,clock=Date.now){
         }
         advanceWeek(g,field);
       }else if(g.phase==='cut'){
-        const latest=await pool();
+        const latest=await pool().catch(()=>g.players);
         // Keep the original records for every retained player, including missed clubs.
         const retained=new Set(g.teams.flatMap(t=>t.keepers));
         const old=g.players;

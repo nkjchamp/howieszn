@@ -61,6 +61,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C53 | Share [draft infrastructure](19-season-draft.md) across games and keep eligibility and competition rules with each game. | A manager can draft in two seasons without mixing up deadlines, queues or picks. Rehearsal settings and sample pools remain provisional. |
 | C54 | Make [My leagues](21-friend-groups.md) the main view across game modes. Each league runs one mode over multiple seasons. | The same manager can switch leagues and years. A standalone league works without any friend group. |
 | C55 | Let friends form optional groups across leagues, return without repeated invitations and track history and rivalries. | Social play is a core product priority. Group membership and competitive participation remain independent choices. |
+| C56 | Aim for the best user experience in fantasy sports. Keep mobile and desktop simple, minimal and intuitive across all games. Lead with what the user needs next and make deeper controls easy to find. | Explicit design direction. Use Yahoo Fantasy and Sleeper as task benchmarks. Follow the [experience principles](01-product-brief.md#experience-principles). |
 
 ## Postseason priority · December 27, 2026
 

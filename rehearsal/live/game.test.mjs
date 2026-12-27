@@ -227,3 +227,29 @@ for (const format of ['team', 'pool']) test(format + ' keepers, seven to four cu
   assert.equal(saved.teams[saved.champion].inherited.length, 120);
   assert.equal(saved.live, null);
 });
+
+test('tied scores favor surviving starters, then the earlier playoff draft seat', async () => {
+  const api = setup();
+  let g = await api.applyAction(await lobby(api), 0, start);
+  g = await api.applyAction(g, 0, finish);
+  for (const p of [17,18]) {
+    api.clock.now = kickoff(p) + 5 * hour;
+    g = await api.applyAction(g, 0, advance(p));
+  }
+  g = await api.applyAction(g, 0, advance(19));
+  if (g.phase === 'supplemental') g = await api.applyAction(g, 0, finish);
+  const [first, second, a, b] = g.draw;
+  const ids = Object.keys(g.players);
+  // Isolate the tiebreaker by seating one starter on each side at zero points.
+  const advancing = ids.filter(id => g.players[id].team === teams[19][0]);
+  const eliminated = ids.filter(id => g.players[id].team === teams[19][1]);
+  for (const [i, id] of [[Math.min(first, second), eliminated[0]], [Math.max(first, second), advancing[0]], [a, advancing[1]], [b, advancing[2]]]) {
+    g.teams[i].line = [id];
+    g.teams[i].roster = [id];
+  }
+  api.clock.now = kickoff(19) + 5 * hour;
+  const posted = await api.applyAction(g, 0, advance(19));
+  assert.equal(posted.history[0][0].winner, Math.max(first, second));
+  assert.deepEqual(posted.history[0][1].survivors, [1,1]);
+  assert.equal(posted.history[0][1].winner, Math.min(a,b));
+});
