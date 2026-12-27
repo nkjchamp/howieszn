@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handlers } from './game.mjs';
-import { eligible, lineScore, pointValue } from './field.mjs';
+import { eligible, lineScore, opponent, pointValue } from './field.mjs';
 
 const clubs = 'DEN NE JAX PIT HOU BUF LAC SEA CHI PHI CAR LAR SF WSH IND BAL MIA CIN KC CLE LV NYJ TEN GB MIN DET TB ATL DAL NO NYG ARI'.split(' ');
 const hour = 3_600_000;
@@ -50,26 +50,150 @@ function setup() {
 }
 
 async function lobby(api, format = 'team') {
-  const host = await api.createGame({ count: 7, advance: 4, size: 6, week: 17, format }, 'Commissioner');
-  return api.joinGame(host, 'Challenger');
+  let g = await api.createGame({ advance: 4, size: 6, week: 17, format }, 'Commissioner');
+  for (const name of ['Challenger', 'Dakota', 'Morgan', 'Jordan', 'Lee', 'Sam']) g = await api.joinGame(g, name);
+  return g;
 }
-const start = { type: 'start', fill: true };
+const start = { type: 'start' };
 const finish = { type: 'finish' };
 const advance = period => ({ type: 'advance', period });
 
-test('entry, bot fill, per-seat draft control and automatic completion at kickoff', async () => {
+test('an optional cap counts the host and only joined managers enter the draft', async () => {
+  const api = setup();
+  const host = await api.createGame({}, 'Casey');
+  assert.equal(host.config.maxManagers, 32);
+  assert.equal((await api.viewGame(host)).managers.length, 1);
+  await assert.rejects(api.applyAction(host, 0, start));
+  await assert.rejects(api.applyAction(host, 0, { ...start, fill: true }));
+  const two = await api.joinGame(host, 'Taylor');
+  assert.deepEqual((await api.viewGame(two)).managers.map(m => m.name), ['Casey', 'Taylor']);
+  await assert.rejects(api.applyAction(two, 0, start));
+  await assert.rejects(api.applyAction(two, 0, { ...start, advance: 4 }));
+  await assert.rejects(api.applyAction(two, 0, { ...start, fill: true, advance: 2 }));
+  const draft = await api.applyAction(two, 0, { ...start, advance: 2 });
+  assert.equal(draft.config.advance, 2);
+  assert.equal(draft.config.count, 2);
+  assert.equal(draft.config.maxManagers, 32);
+  assert.equal(draft.turns.length, 12);
+  assert.deepEqual(draft.managers.map(m => m.name), ['Casey', 'Taylor']);
+  assert.equal(two.config.advance, 4);
+  await assert.rejects(api.joinGame(draft, 'Late'));
+});
+
+test('custom caps reject excess entrants and support odd head-to-head schedules', async () => {
+  const api = setup();
+  for (const maxManagers of [1, 33, 2.5, '3']) {
+    await assert.rejects(api.createGame({ maxManagers }, 'Casey'));
+  }
+  await assert.rejects(api.createGame({ maxManagers: 3, advance: 4 }, 'Casey'));
+  let g = await api.createGame({ maxManagers: 3, method: 'record' }, 'Casey');
+  assert.equal(g.config.advance, 2);
+  g = await api.joinGame(g, 'Lee');
+  g = await api.joinGame(g, 'Sam');
+  await assert.rejects(api.joinGame(g, 'Morgan'));
+  g = await api.applyAction(g, 0, start);
+  assert.equal(g.turns.length, 18);
+  assert.equal(g.managers.length, 3);
+  assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 17)), [null, 2, 1]);
+  assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 18)), [2, null, 0]);
+  g = await api.applyAction(g, 0, finish);
+  api.clock.now = kickoff(17) + 5 * hour;
+  g = await api.applyAction(g, 0, advance(17));
+  assert.deepEqual(g.managers.map(m => m.t), [0, 1, 1]);
+  api.clock.now = kickoff(18) + 5 * hour;
+  g = await api.applyAction(g, 0, advance(18));
+  assert.deepEqual(g.managers.map(m => m.t), [1, 1, 2]);
+  assert.equal(g.finalists.length, 2);
+  assert.equal(g.released.length, 6);
+  assert.ok(g.teams.every(t => g.finalists.includes(t.seat)));
+});
+
+test('an undersubscribed cut requires explicit confirmation of a supported field', async () => {
+  const api = setup();
+  let g = await api.createGame({ maxManagers: 12, advance: 8 }, 'Casey');
+  for (const name of ['Taylor', 'Lee', 'Terry', 'Mika']) g = await api.joinGame(g, name);
+  await assert.rejects(api.applyAction(g, 0, start));
+  for (const advance of [1, 3, 5, 8]) await assert.rejects(api.applyAction(g, 0, { ...start, advance }));
+  await assert.rejects(api.applyAction(g, 1, { ...start, advance: 4 }));
+  const draft = await api.applyAction(g, 0, { ...start, advance: 4 });
+  assert.equal(draft.config.count, 5);
+  assert.equal(draft.config.maxManagers, 12);
+  assert.equal(draft.config.advance, 4);
+  assert.equal(draft.turns.length, 30);
+});
+
+test('old lobbies preserve seats while new drafts ignore their vacant slots', async () => {
+  const api = setup();
+  const host = await api.createGame({ count: 7, advance: 2 }, 'Casey');
+  assert.equal(host.config.maxManagers, 7);
+  const old = JSON.parse(JSON.stringify(host));
+  delete old.config.maxManagers;
+  const two = await api.joinGame(old, 'Taylor');
+  assert.equal((await api.viewGame(two)).managers.length, 2);
+  await assert.rejects(api.applyAction(two, 0, { ...start, fill: true }));
+  const draft = await api.applyAction(two, 0, start);
+  assert.equal(draft.config.count, 2);
+  assert.deepEqual(draft.managers.map(m => m.name), ['Casey', 'Taylor']);
+  assert.equal(draft.turns.length, 12);
+  assert.equal(two.managers.length, 7);
+});
+
+test('a saved draft with automated seats retains its original turns after a restart', async () => {
+  const api = setup();
+  const old = await api.applyAction(await lobby(api), 0, start);
+  delete old.config.maxManagers;
+  for (let i = 2; i < 7; i++) Object.assign(old.managers[i], { bot: true, name: 'Bot ' + (i + 1) });
+  const saved = JSON.stringify(old);
+  assert.equal((await api.viewGame(old)).managers.length, 7);
+  const picked = await api.applyAction(old, 0, { type: 'auto' });
+  const resumed = await api.applyAction(JSON.parse(JSON.stringify(picked)), 1, { type: 'auto' });
+  assert.equal(JSON.stringify(old), saved);
+  assert.deepEqual(resumed.picks.map(p => p.seat), [0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2]);
+  assert.equal(resumed.turns[resumed.picks.length].seat, 1);
+  const week = await api.applyAction(resumed, 0, finish);
+  assert.equal(week.picks.length, 42);
+  assert.equal(week.managers[6].roster.length, 6);
+});
+
+test('32 managers need 256 distinct players and a full keeper field skips the second draft', async () => {
+  const api = setup();
+  let g = await api.createGame({ size: 8, advance: 16, format: 'pool' }, 'Host');
+  for (let i = 1; i < 32; i++) g = await api.joinGame(g, 'Player ' + i);
+  await assert.rejects(api.joinGame(g, 'Extra'));
+  const pool = api.clock.players;
+  api.clock.players = [...pool.slice(0, 255), pool[223]];
+  await assert.rejects(api.applyAction(g, 0, start));
+  assert.equal(g.phase, 'lobby');
+  api.clock.players = pool;
+  g = await api.applyAction(g, 0, start);
+  assert.equal(g.turns.length, 256);
+  g = await api.applyAction(g, 0, finish);
+  assert.equal(new Set(g.picks.map(p => p.id)).size, 256);
+  for (const p of [17, 18]) {
+    api.clock.now = kickoff(p) + 5 * hour;
+    g = await api.applyAction(g, 0, advance(p));
+  }
+  assert.equal(g.finalists.length, 16);
+  g = await api.applyAction(g, 0, advance(19));
+  assert.equal(g.phase, 'playoff');
+  assert.equal(g.reserved.length, 128);
+  assert.equal(g.turns.length, 0);
+  assert.equal(new Set(g.teams.flatMap(t => t.roster)).size, 128);
+});
+
+test('seven joined managers, per-seat draft control and automatic completion at kickoff', async () => {
   const api = setup();
   const game = await lobby(api);
   await assert.rejects(api.joinGame(game, 'challenger'));
   await assert.rejects(api.applyAction(game, 1, start), /commissioner/);
-  await assert.rejects(api.applyAction(game, 0, { type: 'start' }), /vacancies/);
+  await assert.rejects(api.applyAction(game, 0, { ...start, fill: true }));
   const draft = await api.applyAction(game, 0, start);
   await assert.rejects(api.applyAction(draft, 1, { type: 'auto' }), /turn/);
   const picked = await api.applyAction(draft, 0, { type: 'pick', id: draft.available[0] });
   assert.equal(picked.picks[0].seat, 0);
   await assert.rejects(api.applyAction(picked, 1, finish), /commissioner/);
   await assert.rejects(api.applyAction(picked, 1, { type: 'pick', id: picked.picks[0].id }));
-  await assert.rejects(api.applyAction(picked, 2, { type: 'auto' }));
+  await assert.rejects(api.applyAction(picked, 3, { type: 'auto' }));
   api.clock.now = kickoff(17);
   await assert.rejects(api.joinGame(game, 'Too late'), /kickoff/);
   await assert.rejects(api.applyAction(game, 0, start), /Kickoff/);

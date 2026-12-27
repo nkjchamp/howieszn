@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import { createServer, dispatcher, verifyStore } from './server.mjs';
+import { handlers as gameHandlers } from './game.mjs';
 import { initialize, openStore } from './store.mjs';
 
 // No sports feed or real manager credentials in this suite.
@@ -256,4 +257,37 @@ test('a dropped response can be recovered privately without claiming another sea
   await assert.rejects(fresh('/api/create', create, 'Claim invalid'), {status:400});
   assert.equal(store.rooms.size, 1);
   assert.equal(store.seats.size, 2);
+});
+
+test('a join invalidates a pending start and every saved seat reopens in the resized draft', async () => {
+  const now = Date.UTC(2026, 11, 28);
+  const clubs = Array.from({ length: 32 }, (_, i) => 'Club-' + i);
+  const games = Array.from({ length: 16 }, (_, i) => ({
+    home: clubs[i * 2], away: clubs[i * 2 + 1], startsAt: now + 60000, status: 'scheduled',
+  }));
+  const api = gameHandlers({
+    async fetchWeek(period) { return { period, asOf: now, games }; },
+    async fetchPool() {
+      return Array.from({ length: 256 }, (_, i) => ({
+        name: 'Player ' + i, rank: i + 1, id: 'espn-' + i, team: clubs[i % clubs.length], inactive: false,
+      }));
+    },
+  }, () => now);
+  const store = memory(), send = dispatcher(store, api);
+  const host = await send('/api/create', { name: 'Lee', config: { advance: 2 } });
+  const first = await send('/api/join', { invite: host.invite, name: 'Casey' });
+  const second = await send('/api/join', { invite: host.invite, name: 'Sam' });
+  await assert.rejects(send('/api/act', command(first.revision), bearer(host.token)), { status: 409 });
+  const draft = await send('/api/act', command(second.revision), bearer(host.token));
+  assert.equal(draft.game.config.maxManagers, 32);
+  assert.equal(draft.game.turns.length, 18);
+  await assert.rejects(send('/api/join', { invite: host.invite, name: 'Late' }), { status: 409 });
+  const reopen = dispatcher(store, api);
+  for (const [seat, claim] of [host, first, second].entries()) {
+    const saved = await reopen('/api/state', {}, bearer(claim.token));
+    assert.equal(saved.seat, seat);
+    assert.equal(saved.game.managers.length, 3);
+    assert.equal(saved.game.managers[seat].name, claim.game.managers[seat].name);
+    assert.equal(saved.game.phase, 'draft');
+  }
 });

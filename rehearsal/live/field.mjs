@@ -60,3 +60,16 @@ export function opponent(g,seat,week){
   const other=ring[size-1-ring.indexOf(seat)];
   return other===n ? null : other;
 }
+
+export const managerLimit=32;
+export const playoffCuts=[2,4,8,16];
+
+// Lobby seat numbers also identify the saved credentials. Only the unclaimed
+// suffix can be dropped. Keep all historical seats once a draft has started.
+export function lobbyMembers(game) {
+  if(game.phase!=='lobby')return game.managers;
+  const first=game.managers.findIndex(m=>m.bot);
+  if(first<0)return game.managers;
+  if(game.managers.slice(first).some(m=>!m.bot))throw Error('Inconsistent lobby seats.');
+  return game.managers.slice(0,first);
+}

@@ -62,6 +62,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C54 | Make [My leagues](21-friend-groups.md) the main view across game modes. Each league runs one mode over multiple seasons. | The same manager can switch leagues and years. A standalone league works without any friend group. |
 | C55 | Let friends form optional groups across leagues, return without repeated invitations and track history and rivalries. | Social play is a core product priority. Group membership and competitive participation remain independent choices. |
 | C56 | Aim for the best user experience in fantasy sports. Keep mobile and desktop simple, minimal and intuitive across all games. Lead with what the user needs next and make deeper controls easy to find. | Explicit design direction. Use Yahoo Fantasy and Sleeper as task benchmarks. Follow the [experience principles](01-product-brief.md#experience-principles). |
+| C57 | Playoff Push commissioners can invite managers before they know the final headcount. Default to a maximum of 32 including the commissioner. Let the commissioner set a smaller cap. | Explicit product direction. Start with the managers who joined, including odd counts. Keep the playoff cut separate. The [NFL pilot](../../rehearsal/live/README.md) requires at least two managers and confirmation before reducing an oversized cut. |
 
 ## Postseason priority · December 27, 2026
 

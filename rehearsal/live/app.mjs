@@ -1,4 +1,4 @@
-import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, lineScore, withLive, kickoff} from './field.mjs';
+import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, lineScore, withLive, kickoff, managerLimit, playoffCuts, lobbyMembers} from './field.mjs';
 const root=document.querySelector('main'), notice=document.querySelector('#notice');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,act,cls='',args='')=>'<button type="button" class="'+cls+'" data-act="'+act+'" '+args+'>'+label+'</button>';
@@ -55,38 +55,55 @@ function manager(i){return esc(g.managers[i].name)}
 function team(i){const t=g.teams[i];return manager(t.seat)+(c.advance<16?' · '+pad(t.number):'')}
 function setup(){
   const joining=!!invite;
+  const creating=!joining && new URLSearchParams(location.search).get('create')==='1';
   const choices=(min,max,n,label)=>Array.from({length:max-min+1},(_,i)=>option(i+min,label(i+min),i+min===n)).join('');
   const list=savedRows=saved();
   unfinished=interrupted();
   const resume=unfinished.length?panel('Interrupted setup',small('Check for a saved seat before trying to join again.')+
     unfinished.map((x,i)=>'<div class="row"><b>'+esc(x.name)+'</b>'+button('Check seat','resume','mini','data-i="'+i+'"')+
     button('Dismiss','dismiss','quiet','data-i="'+i+'"')+'</div>').join('')):'';
-  const recent=list.length?panel('My leagues',list.map((x,i)=>'<div class="row"><div class="identity"><b>'+esc(x.label)+'</b><small>'+esc(x.name)+'</small></div>'+button('Open','open','mini','data-i="'+i+'"')+'</div>').join('')):'';
+  const recent=list.map((x,i)=>'<div class="row"><div class="identity"><b>'+esc(x.label)+'</b><small>'+esc(x.name)+'</small></div>'+
+    button('Open','open','mini','data-i="'+i+'" aria-label="Open '+esc(x.label)+' as '+esc(x.name)+'"')+'</div>').join('');
   const recover='<details class="card" id="access"><summary>Return with a recovery code</summary><form id="restore"><label>Private code<input name="code" type="password" autocomplete="off" required maxlength="60"></label><button type="submit" class="wide">Open my league</button></form></details>';
-  const form='<form id="room">'+panel(joining?'Claim your spot':'Create a league',
-    (joining?'':'<label>League name<input required maxlength="32" name="label" autocomplete="off" placeholder="Sunday crew"></label>')+
-    '<label>Your nickname<input required maxlength="32" name="name" autocomplete="off" placeholder="Manager name"></label>'+
-    (joining?'':'<div class="grid">'+select('Managers','count',choices(2,32,7,v=>v))+
-    select('Playoff cut','advance',[2,4,8,16].map(v=>option(v,'Top '+v,v===4)).join(''))+'</div>'+
-    '<details><summary>Commissioner settings</summary><div class="grid">'+select('Start','week',choices(17,18,17,v=>'Week '+v))+
-    select('Roster','size',choices(4,8,6,v=>v+' players'))+'</div>'+
-    select('Qualify by','method',option('points','Total starter points',true)+option('record','Head-to-head record'))+
-    select('Second draft','format',option('team','Draft for each team',true)+option('pool','One pool per manager'))+
-    select('Draft order','style',option('snake','Snake',true)+option('linear','Linear'))+
-    small('Start four flex players. In January, start six per team with two reserves. Players who miss the NFL playoffs keep their slot and score zero.')+'</details>'+
-    '<div class="call" id="math"></div>')+
-    '<button class="primary wide" type="submit">'+(joining?'Join league':'Create league')+' &rarr;</button>'+
-    small(joining?'Already joined? Open your saved seat below.':'Only people with your invite can join.'))+'</form>';
+  const nickname='<label>Your nickname<input required maxlength="32" name="name" autocomplete="off" placeholder="Manager name"></label>';
   const steps=panel('How it works',step(1,'Draft before kickoff','Choose from all 32 NFL teams. Your four starters earn half-PPR points.')+
     step(2,'Make the cut','Qualify through Week 18. Everyone below the line releases their roster.')+
-    step(3,'Draft again in January','Carry your players into the bracket, then absorb the roster of each team you beat.'))+scoring();
-  const returning=!!recent&&!joining;
-  const header=returning?'<div class="hero compact"><div class="eyebrow">2026 season</div><h1>Playoff Push</h1></div>':
-    '<div class="hero"><div class="eyebrow">Fantasy football</div><h1>Playoff Push</h1><p>Draft twice. Make the cut and take your keepers to the Super Bowl.</p><img class="pitch" src="/pitch.svg" width="480" height="300" alt=""></div>';
-  root.innerHTML=header+
-    layout(resume+(returning?recent+recover+'<details class="card"><summary>Create another league</summary>'+form+'</details>':form+(joining?recent:'')+recover),
-      '<section id="feed" aria-live="polite">Checking NFL schedule…</section>'+steps)+
-    (joining?'<a class="link" href="/">Back to my leagues</a>':'');
+    step(3,'Draft again in January','Keep your players for the bracket. Absorb the roster of each team you beat.'))+scoring();
+  const back='<a class="link" href="/">Back to my leagues</a>';
+  let main,header;
+  if(joining){
+    header='<div class="hero compact"><div class="eyebrow">Playoff Push</div><h1>Join a league</h1></div>';
+    main='<form id="room">'+panel('Claim your spot',nickname+
+      '<button class="primary wide" type="submit">Join league &rarr;</button>'+small('Already joined? Open your saved league or use your recovery code.'))+'</form>'+
+      (recent?panel('On this device',recent):'')+recover+back;
+  }else if(creating){
+    header='<div class="hero compact"><div class="eyebrow">Playoff Push</div><h1>Create a league</h1></div>';
+    main='<form id="room">'+panel('',
+      '<label>League name<input required maxlength="32" name="label" autocomplete="off" placeholder="Sunday crew"></label>'+nickname+
+      '<div class="grid">'+select('Start','week',choices(17,18,17,v=>'Week '+v))+
+      select('Playoff cut','advance',playoffCuts.map(v=>option(v,'Top '+v,v===4)).join(''))+'</div>'+
+      '<details><summary>Commissioner settings</summary><div class="grid">'+
+      select('Manager limit','maxManagers',choices(2,managerLimit,managerLimit,v=>v===managerLimit?v+' (default)':v))+
+      select('Roster','size',choices(4,8,6,v=>v+' players'))+'</div>'+
+      small('The limit includes you. Only managers who join will draft.')+
+      select('Qualify by','method',option('points','Total starter points',true)+option('record','Head-to-head record'))+
+      select('Second draft','format',option('team','Draft for each team',true)+option('pool','One pool per manager'))+
+      select('Draft order','style',option('snake','Snake',true)+option('linear','Linear'))+
+      small('Start four flex players. In January, start six per team with two reserves. Players who miss the NFL playoffs keep their slot and score zero.')+'</details>'+
+      '<div class="call" id="math" aria-live="polite"></div>'+
+      '<button class="primary wide" type="submit">Create league &rarr;</button>'+
+      small('Share your private invite after setup.'))+'</form>'+back;
+  }else{
+    header='<div class="hero"><div class="eyebrow">Playoff Push</div><h1>My leagues</h1><p>'+
+      (list.length?'Open a league saved on this device.':'Draft twice. Make the cut and take your keepers to the Super Bowl.')+
+      '</p><img class="pitch" src="/pitch.svg" width="480" height="300" alt=""></div>';
+    main=panel(recent?'On this device':'Start a Playoff Push league',recent+
+      (recent?'':small('Invite friends now. Start the draft with 2–32 managers when you’re ready.'))+
+      '<a class="create-league" href="/?create=1">Create league <span aria-hidden="true">&rarr;</span></a>'+
+      small('Joining friends? Open the private link from your commissioner.'))+recover;
+  }
+  root.innerHTML=header+layout(resume+main,
+    '<section id="feed" aria-live="polite">Checking NFL schedule…</section>'+steps);
   root.querySelector('#room details')?.addEventListener('toggle',refreshMath);
   refreshMath();
   checkSchedule();
@@ -116,21 +133,22 @@ async function checkSchedule(){
 function refreshMath(){
   const form=document.querySelector('#room');
   if(!form||invite) return;
-  const {count,advance,size,week,method}=form.elements;
-  for(const o of advance.options)o.disabled=Number(o.value)>Number(count.value);
-  if(+advance.value>+count.value)advance.value=Array.from(advance.options).filter(o=>!o.disabled).at(-1).value;
+  const {maxManagers,advance,size,week,method}=form.elements;
+  const cap=Number(maxManagers.value);
+  for(const o of advance.options)o.disabled=Number(o.value)>cap;
+  if(+advance.value>cap)advance.value=playoffCuts.filter(n=>n<=cap).at(-1);
   const weeks=19-Number(week.value),n=+advance.value, spots=128/n-Number(size.value);
-  document.querySelector('#math').innerHTML='<b>Week '+week.value+(weeks>1?'–18':'')+' · '+(method.value==='record'?'Head-to-head':'Total points')+'</b><br>'+
-    (spots?'Per finalist · '+size.value+' keepers + '+spots+' picks':'All slots filled. Reduce roster size for a second draft.')+
+  document.querySelector('#math').innerHTML='<b>Up to '+cap+' managers · Top '+n+' advance</b><br>'+
+    (method.value==='record'?'Head-to-head':'Total points')+' · '+(spots?size.value+' keepers + '+spots+' picks per finalist':'All slots filled. Reduce roster size for a second draft.')+
     (form.querySelector('details').open?'<br>'+(16/n)+' playoff team'+(n===16?'':'s')+' per finalist.':'')+
-    (method.value==='record'&&weeks<Number(count.value)-1?'<br>Short schedule. Total points gives everyone the same number of scoring weeks.':'');
+    (method.value==='record'&&weeks<=2?'<br>Short schedule. Total points gives everyone the same number of scoring weeks.':'');
 }
 
 function scoring(){
   return '<details class="card"><summary>Scoring &amp; lineup locks</summary><p>Half PPR · 0.5 per reception. One point per 25 passing yards or 10 rushing or receiving yards. Passing TD +4, rushing or receiving TD +6, interception thrown or fumble lost −2.</p><p>Each player locks at their own kickoff. Live totals can change. The commissioner posts the week once every box score is final.</p></details>';
 }
 function rules(){
-  return '<details class="card"><summary>League rules &amp; tiebreakers</summary><p>Week '+c.week+' through 18 · '+c.count+' managers · '+c.style+' order. Four flex starters out of '+c.size+' players. Automatic picks use season production. Lineups carry over to Week 18.</p>'+
+  return '<details class="card"><summary>League rules &amp; tiebreakers</summary><p>Week '+c.week+' through 18 · '+(g.phase==='lobby'?'up to '+c.maxManagers:c.count)+' managers · '+c.style+' order. Four flex starters out of '+c.size+' players. Automatic picks use season production. Lineups carry over to Week 18.</p>'+
     '<p>Top '+c.advance+' by '+(c.method==='points'?'total points. Weekly matchups are for bragging rights.':'win percentage, then total points. Ties count as half a win. Byes are excluded. Before your first game you start at .500.')+
     ' Ties go to best week, then later opening draft seat.</p><p>Keep all '+c.size+' players. Only players from the 14 qualifying clubs can be drafted in January. Players who miss the playoffs keep a slot and score zero. Two clubs have a first-round bye.</p>'+
     '<p>16 playoff teams · eight slots each · six flex starters. Keepers use the final picks '+(c.format==='pool'?'for each manager. Swap players between your teams before Wild Card kickoff.':'on each assigned team. Move keepers at the cut before the draft.')+'</p>'+
@@ -140,15 +158,28 @@ function access(){
   return '<details class="card"><summary>Save my recovery code</summary>'+small('Keep this private. Anyone with your code controls your seat. Save it before changing phones or clearing browser data.')+
     button('Reveal code','reveal','wide')+'<input hidden type="text" readonly id="code" aria-label="Private seat recovery code"></details>';
 }
-function lobby(){
-  const n=g.managers.filter(m=>!m.bot).length;
+function entryControls(n){
+  if(g.now>=g.deadline)return small('Kickoff passed. This draft is closed.');
+  if(!host)return small('Waiting for the commissioner to start. This page updates automatically.');
   const url=location.origin+'/#'+current.invite;
-  return layout(panel(n+' of '+c.count+' joined',
-    (g.now>=g.deadline?small('Kickoff passed. This draft is closed.'):host?
-      ((n<c.count?'<label>Private invitation<input readonly id="invite" value="'+esc(url)+'"></label><div class="buttons">'+button('Copy invite','copy','primary')+(navigator.share?button('Share','share'):'')+'</div>':'')+
-      button('Start draft','start',n===c.count?'primary wide':'wide')+small(n<c.count?'Starting early fills remaining seats with automated teams and closes entry.':'Everyone is here. Start when you’re ready.')):
-      small('Waiting for the commissioner to start. This page updates automatically.'))+
-    g.managers.filter(m=>!m.bot).map((m,i)=>summary(manager(i),i===0?'Commissioner':i===me?'You':'Ready')).join(''))+access(),
+  const inviteControls=n<c.maxManagers?
+    '<label>Private invitation<input readonly id="invite" value="'+esc(url)+'"></label><div class="buttons">'+
+    button('Copy invite','copy','primary')+(navigator.share?button('Share','share'):'')+'</div>':'';
+  if(n<2)return inviteControls+small('Invite at least one more manager to start drafting.');
+  const cuts=playoffCuts.filter(v=>v<=n);
+  const choice=n<c.advance?
+    '<div class="call">'+
+      'Wait for '+c.advance+' managers to keep the Top '+c.advance+' cut, or choose a smaller cut for this draft.'+
+      select('Playoff cut if starting now','startCut',cuts.map(v=>option(v,'Top '+v,v===cuts.at(-1))).join(''))+
+    '</div>':'';
+  return inviteControls+choice+
+    button('Start draft with '+n+' managers','start','primary wide')+
+    small('Starting closes invitations. Only the managers listed here will draft.');
+}
+function lobby(){
+  const n=g.managers.length;
+  return layout(panel(n+' joined · '+c.maxManagers+' max',
+    entryControls(n)+g.managers.map((m,i)=>summary(manager(i),i===0?'Commissioner':i===me?'You':'Ready')).join(''))+access(),
     panel('Draft before kickoff','<b>'+esc(time(g.deadline))+'</b>'+summary('Format',c.style==='snake'?'Snake':'Linear')+
     summary('Roster',c.size+' players')+summary('Qualify by',c.method==='points'?'Points':'H2H')+summary('Playoffs','Top '+c.advance))+rules()+scoring());
 }
@@ -185,7 +216,7 @@ function draft(){
 
 function table(){
   const projected=withLive(g),a=standings(projected), ready=projected!==g||g.weeks.length>0, useWins=c.method==='record';
-  const pos=a.findIndex(m=>m.seat===me), gap=a[c.advance-1].total-a[pos].total;
+  const pos=a.findIndex(m=>m.seat===me), gap=(a[c.advance-1]?.total??0)-a[pos].total;
   let subtitle=ready?(g.field?'Final standings':projected!==g?'Week '+g.week+' · Provisional':'Through Week '+(g.week-1)):'Scoring begins in Week '+c.week;
   if(ready&&pos>=c.advance&&!useWins&&gap>0)subtitle+=' · '+number(gap)+' pts behind the cut';
   return panel('Race for the top '+c.advance,small(subtitle)+
@@ -315,7 +346,14 @@ function league(){
       (m.roster.length?m.roster.map(id=>summary(esc(players[id].name),esc(players[id].team))).join(''):small('No draft picks yet.'))+'</details>').join('')));
 }
 function render(){
-  g=current.game;players=g.players;c=g.config;me=current.seat;own=g.managers[me];host=me===0;
+  g=current.game;
+  // A fallback state response can include unclaimed slots when the provider is unavailable.
+  if(g.phase==='lobby'){
+    g.managers=lobbyMembers(g);
+    g.config.maxManagers??=g.config.count;
+    g.config.count=g.managers.length;
+  }
+  players=g.players;c=g.config;me=current.seat;own=g.managers[me];host=me===0;
   const stage={lobby:'Draft room',draft:'Opening draft',week:'Week '+g.week,cut:'Playoff cut',supplemental:'Playoff draft',playoff:rounds[g.round],champion:'Season complete'}[g.phase];
   const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['race','Standings'],['picks','Picks'],['league','League']];
   const head='<div class="hero compact"><div class="eyebrow">Playoff Push · '+stage+'</div><h1>'+esc(g.label)+'</h1><p>'+manager(me)+(host?' · Commissioner':'')+'</p></div>'+
@@ -369,7 +407,7 @@ async function request(route,body={},silent=false,claim=null){
       toast(data.error||'Could not save that action.',true);return;
     }
     if(data.token)credential=data.token;
-    if(invite){invite='';history.replaceState(null,'','/');}
+    if(invite||location.search){invite='';history.replaceState(null,'','/');}
     if(!data.game.players&&data.game.poolVersion===g?.poolVersion)data.game.players=g.players;
     const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||g.week!==data.game.week;
     if(silent&&!change){
@@ -417,7 +455,7 @@ root.addEventListener('submit',e=>{
   const {name,...config}=data;
   if(invite) request('join',{invite,name},false,beginClaim(name));
   else{
-    for(const k of ['week','count','advance','size'])config[k]=Number(config[k]);
+    for(const k of ['week','maxManagers','advance','size'])config[k]=Number(config[k]);
     request('create',{name,config},false,beginClaim(name));
   }
 });
@@ -477,9 +515,12 @@ root.addEventListener('click',async e=>{
     Object.assign(action,{to:Number(to),other,id:document.querySelector('[name=send]').value,from:teamChoice});
   }
   if(type==='start'){
-    const n=g.managers.filter(m=>m.bot).length;
-    if(!confirm(n?'Close invitations and fill '+n+' spots with automated teams?':'Close invitations and open the draft?'))return;
-    action.fill=n>0;
+    const cut=root.querySelector('[name=startCut]');
+    if(cut)action.advance=Number(cut.value);
+    const count=g.managers.length, field=action.advance??c.advance;
+    const message=(cut?'Change the playoff cut from Top '+c.advance+' to Top '+field+' and start the draft? ':'Start the draft? ')+
+      'Invitations close with '+count+' managers. '+(count===field?'Everyone advances.':'The top '+field+' advance.');
+    if(!confirm(message))return;
   }
   if(type==='finish'&&!confirm('Autopick every remaining turn for all managers in this draft?'))return;
   if(type==='advance'&&!confirm(g.phase==='cut'?'Lock all keepers and open the playoff draft?':'Post these results for everyone? This cannot be undone.'))return;
