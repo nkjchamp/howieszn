@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  SEASON_WEEKS, SLOTS, lineupReplay, lineupRoster, sampleBoard, scoreFixturePerformance, swappedLineup, weeklyStats,
+  SEASON_WEEKS, SLOTS, lineupReplay, lineupRoster, sampleBoard, scoreFixturePerformance, weeklyStats,
   type Player, type SampleGame, type SeasonDraft, type SeasonDraftCommand,
 } from '@howieszn/domain';
 import { ArrowUpDown, Check, ChevronDown } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
 import { Standings } from './SampleGames';
 import { lineupSchedule } from './lineupSchedule';
+import { lineupCompare } from './lineupCompare';
 import './lineupSeason.css';
 
 type Props = {
@@ -96,6 +97,7 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
   const [week, setWeek] = useState(Math.min(open, SEASON_WEEKS));
   const [team, setTeam] = useState(memberId ?? draft.members[0].id);
   const [action, setAction] = useState<{ revision: number; reserve?: Player }>();
+  const [swap, setSwap] = useState<{ revision: number; week: number; team: string; incoming: Player; outgoing: Player }>();
   const focus = useRef<HTMLDivElement>(null);
   const board = sampleBoard(draft, [], 'outright');
   // Stay anchored to the manager while inspecting other matchups. A commissioner follows the selected team.
@@ -113,11 +115,15 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
   const starters = SLOTS.map(slot => roster.find(p => p.id === lineup[slot])!);
   const bench = roster.filter(p => !starters.includes(p));
   const active = week === open;
-  const reserveButton = useRef<HTMLButtonElement>(null);
   const editing = active && team === memberId;
   const simulate = active && (solo || memberId === null);
+  const compare = useMemo(() => editing ? lineupCompare(draft, team, week) : null, [draft, editing, team, week]);
   const reserve = action?.reserve;
+  const selected = compare?.reserves.find(r => r.reserve.id === reserve?.id);
   const { revision } = draft;
+  // Only acknowledge a submitted swap after the returned lineup reflects it.
+  const updated = editing && swap && swap.team === team && swap.week === week && revision > swap.revision
+    && bench.some(p => p.id === swap.outgoing.id) && SLOTS.find(slot => lineup[slot] === swap.incoming.id);
   const close = () => setAction(undefined);
   const select = (id: string) => {
     setTeam(id);
@@ -128,9 +134,10 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
   function row(player: Player, slot: string) {
     return <div key={player.id} className="ls-player">
       <span className="ls-slot">{slot}</span>
-      <span><strong>{player.name}</strong><small>{player.position} · {player.nflTeam}</small></span>
+      <span><strong>{player.name}</strong><small>{player.position} · {player.nflTeam}
+        {compare && <> · {compare.metrics.get(player.id)}</>}</small></span>
       {final && <Performance player={player} week={week} points={final.scores[player.id]} />}
-      {editing && slot === 'BN' && <Button ref={player === bench[0] ? reserveButton : undefined} aria-label={'Start ' + player.name} disabled={busy}
+      {compare && slot === 'BN' && <Button aria-label={'Start ' + player.name} disabled={busy}
         onClick={() => setAction({ revision, reserve: player })}><ArrowUpDown size={15} aria-hidden />Start</Button>}
     </div>;
   }
@@ -171,10 +178,14 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
         {game.reason === 'tie' && 'Tie game. '}
         {final ? 'Select a score to see the simulated stats. Only the six starters count.'
           : !active ? 'Projected lineup. Changes carry over until this week opens.'
-          : editing ? <><button type="button" className="ls-jump" disabled={busy} onClick={() => {
-            reserveButton.current?.focus();
-            reserveButton.current?.scrollIntoView({ block: 'center' });
-          }}>Choose a reserve</button> to change your six starters. Changes carry into next week.</>
+          : compare ? <>
+            {updated && swap && <strong className="ls-updated"><Check size={16} aria-hidden />
+              <span>Week {week} lineup updated. {swap.incoming.name} starts at {updated}. {swap.outgoing.name} is on the bench.</span>
+            </strong>}
+            <button type="button" className="ls-jump" disabled={busy} aria-haspopup="dialog"
+              onClick={() => setAction({ revision, reserve: bench[0] })}>Compare reserves</button>
+            {' · '}{compare.span}{week < SEASON_WEEKS && '. Changes carry into next week.'}
+          </>
           : 'Managers can adjust their own lineups until this week locks.'}
         {active && !simulate && ' The commissioner simulates the week for everyone.'}
       </p>
@@ -229,16 +240,33 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
       <p className="sg-note">Standings use win percentage, then points scored. Ties count as half a win. Byes are excluded.</p>
     </div>
 
-    {action && <Modal title={reserve ? 'Start ' + reserve.name : 'Simulate week ' + week + '?'} onClose={close}>
-      {revision !== action.revision ? <div className="modal-body" role="alert">
+    {action && <Modal title={reserve ? 'Week ' + week + ' · Compare reserves' : 'Simulate week ' + week + '?'} onClose={close}>
+      {revision !== action.revision || (reserve ? !selected : !simulate) ? <div className="modal-body" role="alert">
         The season changed. Close this window to review the latest lineups.
-      </div> : reserve ? <div className="modal-body ls-swaps">
-        <p>Pick a starter to bench. Eligible players may move to another slot to keep the lineup valid.</p>
-        {starters.map((player, i) => swappedLineup(draft, team, player.id, reserve.id) &&
-          <Button key={player.id} disabled={busy} onClick={() => {
+      </div> : reserve && compare && selected ? <div className="modal-body ls-swaps">
+        <p className="sg-note">{compare.span}{week === 1 ? ' · Lower numbers rank higher.' : ' · Includes points scored on the bench.'}</p>
+        <div className="ls-reserves" role="group" aria-label="Reserve to start">
+          {compare.reserves.map(({ reserve: p }) => <Button key={p.id} disabled={busy}
+            aria-pressed={reserve.id === p.id} onClick={() => setAction({ revision, reserve: p })}>
+            <span><b>{p.name}</b>{reserve.id === p.id && <Check size={16} aria-hidden />}</span>
+            <span>{p.position} · {p.nflTeam}</span>
+            <strong>{compare.metrics.get(p.id)}</strong>
+          </Button>)}
+        </div>
+        <p role="status">{selected.options.length
+          ? <>To start <b>{reserve.name}</b>, choose who to bench. This saves the swap.</>
+          : <>No eligible swap for <b>{reserve.name}</b>. Try another reserve.</>}</p>
+        {selected.options.map(({ starter, slot, destination, moves }) =>
+          <Button key={starter.id} className="ls-option" disabled={busy} onClick={() => {
+            setSwap({ revision, week, team, incoming: reserve, outgoing: starter });
             close();
-            onCommand({ type: 'swap', revision, week, starterId: player.id, reserveId: reserve.id });
-          }}>Bench {player.name} · {SLOTS[i]}</Button>)}
+            onCommand({ type: 'swap', revision, week, starterId: starter.id, reserveId: reserve.id });
+          }}>
+            <span><b>Bench {starter.name} · {slot}</b><strong>{compare.metrics.get(starter.id)}</strong></span>
+            <span>{reserve.name} starts at {destination}.</span>
+            {moves.map(({ player, from, to }) => <span key={player.id}>{player.name} moves from {from} to {to}.</span>)}
+          </Button>)}
+        <Button variant="quiet" onClick={close}>Keep current lineup</Button>
       </div> : <>
         <div className="modal-body">
           All teams’ lineups will lock for week {week}. Simulated scores are final.

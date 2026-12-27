@@ -22,3 +22,19 @@ jobs:
       - run: npm test --workspace @howieszn/web
       - run: npm test --workspace @howieszn/domain
       - run: npm run preview:draft
+      - name: Exercise the offline rehearsal on phone and desktop
+        run: |
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          cp scripts/review-three-games.mjs "$RUNNER_TEMP/rehearsal/check.mjs"
+          npm install --prefix "$RUNNER_TEMP/rehearsal" --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+          node "$RUNNER_TEMP/rehearsal/check.mjs"
+      - name: Save the fictional preview and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: three-game-review
+          path: |
+            .local/Howie-SZN-Draft.html
+            .local/review/
+          if-no-files-found: ignore
+          retention-days: 5

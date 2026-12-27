@@ -1,4 +1,4 @@
-import type { SampleBoard, SampleGame, SampleSide } from '@howieszn/domain';
+import { sampleBoard, type SampleBoard, type SampleGame, type SampleSide, type SeasonDraft } from '@howieszn/domain';
 
 // Follow the seeded order of the shared draw, including when scores arrive out of order.
 export const regions = ['East', 'South', 'Midwest', 'West', 'Final Four'];
@@ -93,4 +93,50 @@ export function managerSchedule(rounds: TreeMatch[][], playIns: SampleBoard['pla
   }
   // Put teams that have advanced furthest first, then keep bracket order.
   return rows.sort((a, b) => b.round - a.round || a.number - b.number);
+}
+
+export type PreviewMatch = TreeMatch & { game: SampleGame & { away: SampleSide } };
+
+// Old scorebooks can contain an accepted opener without a play-in. Never
+// turn that historical exception into a way to score an unresolved slot.
+export function previewMatches(rounds: TreeMatch[][], playIns: SampleBoard['playIns']) {
+  const pending = new Set(playIns?.filter(p => !p.result).map(p => p.matchupId));
+  return rounds.flat().filter((m): m is PreviewMatch =>
+    !!m.game?.away && !m.game.result && !pending.has(m.id));
+}
+
+// The rehearsal uses a whole-number home favorite. Show both sides of the
+// line and the exact push. These are example scores, not scoring rules.
+export function previewScores(line: number | null): [string, string, string][] {
+  if (line === null) return [['Home win', '80', '77'], ['Away win', '74', '81']];
+  const points = Math.abs(line);
+  return [
+    ['Win by ' + (points - 1), String(77 + points - 1), '77'],
+    ['Push', String(77 + points), '77'],
+    ['Cover', String(77 + points + 1), '77'],
+    ['Upset', '74', '81'],
+  ];
+}
+
+// Replay the accepted scorebook plus one hypothetical score. Keep the
+// draft, results, and commissioner's score entry untouched.
+export function previewOutcome(draft: SeasonDraft, board: SampleBoard, match: PreviewMatch,
+  home: string, away: string) {
+  if (![home, away].every(s => /^\d{1,3}$/.test(s))) return 'Enter two whole scores from 0 to 999.';
+  if (Number(home) === Number(away)) return 'Include overtime so one team wins.';
+  const results = [...(board.playIns ?? []), ...board.games].flatMap(g => g.result ? [g.result] : []);
+  const score = { gameId: match.id, homeScore: Number(home), awayScore: Number(away) };
+  const rules = match.game.line === null ? 'outright' : 'spread';
+  const projected = sampleBoard(draft, [...results, score], rules);
+  const { rounds } = tournamentModel(projected);
+  const round = rounds[match.game.round - 1];
+  const index = round.findIndex(m => m.id === match.id);
+  const next = rounds[match.game.round]?.[Math.floor(index / 2)];
+  return {
+    reason: round[index].game!.reason,
+    advancing: round[index].advancing!,
+    margin: Math.abs(score.homeScore - score.awayScore),
+    next: next?.number,
+    opponent: next?.slots[1 - index % 2],
+  };
 }

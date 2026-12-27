@@ -1,7 +1,7 @@
 import { actSeasonDraft, lineupResults } from '@howieszn/domain';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterLeagues, gameShortcuts, leagueList, seasonProgress } from '../src/leagueList.ts';
+import { browseLeagues, initialLeagueView, priorityShortcuts, type LeagueView, filterLeagues, gameShortcuts, leagueList, seasonProgress } from '../src/leagueList.ts';
 import { examples, fresh, pastScores, sampleHistory } from '../src/sampleLeagues.ts';
 import type { Season } from '../src/leagueDirectory.ts';
 
@@ -102,4 +102,58 @@ test('shortcuts prefer postseason, pending turns and active weeks over old or fi
   assert.deepEqual(shortcuts([rooms[2]]).map(s => s.label), ['Bracket']);
   assert.deepEqual(shortcuts([]), []);
   assert.equal(shortcuts([rooms[0]])[0].label, 'Week 16');
+});
+
+test('home filters individual years, retains the latest renewal source and avoids hidden parents', () => {
+  const groups = [
+    {id:'west',name:'Downtown',social:true,seasons:[
+      season('a',2027,{format:'draft',finals:1}),season('a',2026,{name:'Earlier',format:'random',finals:63}),
+      season('a',2025,{phase:'archived'}),
+    ]},
+    {id:'east',name:'Downtown',social:true,seasons:[season('b',2027,{phase:'closed'})]},
+    {id:'hidden',name:'Hidden parent',seasons:[season('c',2027,{name:'Downtown',mode:'season-long',format:'lineup',finals:0})]},
+  ];
+  const leagues = leagueList(groups);
+  const show = (patch: Partial<LeagueView>) => browseLeagues(leagues,{...initialLeagueView(),...patch});
+  const result = show({scope:'past',groupId:'west',search:' DOWNtown  earlier 2026 '});
+  assert.equal(result.length,1);
+  assert.equal(result[0].season.id,'a2026');
+  assert.deepEqual(result[0].options.map(s => s.year),[2026]);
+  assert.equal(result[0].league.seasons[0].year,2027);
+  assert.equal(show({search:'hidden'}).length,0);
+  assert.deepEqual(show({scope:'current',mode:'bracket'}).map(x=>x.season.id),['a2027']);
+  assert.deepEqual(show({groupId:'west'}).map(x=>x.league.id),['a']);
+  assert.equal(show({groupId:'removed'}).length,0);
+  assert.equal(show({scope:'past',selected:{a:'a2027'}}).find(x=>x.league.id==='a')?.season.year,2026);
+  assert.equal(show({selected:{a:'a2025'}}).find(x=>x.league.id==='a')?.season.year,2025);
+  assert.deepEqual(browseLeagues([], {...initialLeagueView(), selected:{a:'a2025'}}),[]);
+});
+
+test('home shows multiple turns in one mode ahead of other games without losing the fourth pick', () => {
+  const leagues = leagueList([{ id:'private', name:'League', seasons:[
+    ...['a','b','c','d'].map(id => season(id,2026,{phase:'running',yourPick:true})),
+    season('e',2027,{mode:'season-long',phase:'complete',format:'lineup',finals:0}),
+    season('a',2027,{phase:'lobby'}),
+  ]}]);
+  const urgent = priorityShortcuts(leagues);
+  assert.equal(urgent.count,4);
+  assert.deepEqual(urgent.items.map(t=>t.season.id),['a2026','b2026','c2026']);
+  const rows = browseLeagues(leagues,{...initialLeagueView(),scope:'picks'});
+  assert.deepEqual(rows.map(row=>row.season.id),['a2026','b2026','c2026','d2026']);
+  assert.equal(rows[0].options.length,1);
+  const one = priorityShortcuts(leagues.filter(l=>['a','e'].includes(l.id)));
+  assert.deepEqual(one.items.map(t=>t.season.id),['a2026','e2027']);
+  assert.equal(one.count,1);
+  assert.deepEqual(priorityShortcuts([]),{count:0,items:[]});
+});
+
+test('a finished draft with games remaining stays current even next to a newer closed season', () => {
+  const leagues = leagueList([{id:'test',name:'Example',seasons:[
+    season('aa',2027,{mode:'season-long',phase:'closed'}),season('aa',2026,{mode:'season-long',capacity:5,format:'lineup',finals:26}),
+    season('aa',2025,{mode:'season-long',capacity:5,format:'lineup',finals:28}),
+  ]}]);
+  const [row] = browseLeagues(leagues,initialLeagueView());
+  assert.equal(row.season.year,2026);
+  assert.equal(seasonProgress(row.season).status,'Week 14');
+  assert.deepEqual(browseLeagues(leagues,{...initialLeagueView(),scope:'past'})[0].options.map(s=>s.year),[2027,2025]);
 });
