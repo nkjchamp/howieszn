@@ -24,7 +24,7 @@ function init(config={},name='Coach') {
   // that limit and allocates each claim in order, under a revision check.
   const {count:legacyLimit=managerLimit,maxManagers=legacyLimit}=config;
   const count=number(maxManagers,2,managerLimit);
-  const {advance=count<4?2:4,week=17,size=6,method='points',format='team',style='snake'}=config;
+  const {advance=count<4?2:4,week=17,size=6,method='points',format='pool',style='snake'}=config;
   number(week,17,18);
   if(config.roster===undefined)number(size,4,8);
   check(playoffCuts.includes(advance) && advance<=count,'Choose a playoff cut within your manager limit.');

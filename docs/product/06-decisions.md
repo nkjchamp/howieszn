@@ -68,6 +68,7 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C60 | Use a single [My leagues entry point](../validation/primary-home/README.md) for ongoing product testing. Iterate on the same signed-in creation and league experience across all three games. | Explicit direction to consolidate. Preserve existing access where possible. Old bookmarks, invitations and guest recovery remain supported. Use separate rehearsals for focused engineering checks. |
 | C61 | Creating or joining a league while signed in always saves it to that account across devices. There is no save checkbox. | Explicit product direction. Existing guest seats require proof before linking. Never treat the same nickname, a copied URL or an invitation as proof of account ownership. |
 | C62 | Use the verified account username as the commissioner name in newly created leagues. Never ask a signed-in creator for a separate nickname. | Explicit product direction. Apply to Playoff Push, Fantasy Bracket and Season Long. Preserve old league history and invited managers’ chosen names. |
+| C63 | Default the Playoff Push playoff draft to **One pool per manager** for new leagues. | Explicit product direction. Keep **Draft for each team** available to commissioners. Preserve the format saved in existing leagues. |
 
 ## Postseason priority · December 27, 2026
 

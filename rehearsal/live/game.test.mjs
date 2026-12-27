@@ -64,6 +64,19 @@ const advance = period => ({ type: 'advance', period });
 const settings = config => ({ type: 'settings', config });
 const filter = enabled => ({ type: 'exclude-eliminated', enabled });
 
+test('new leagues default to one pool per manager and saved per-team leagues keep their format', async () => {
+  const api = setup();
+  const room = await api.createGame({ label: 'Sunday crew', week: 17 }, 'Coach');
+  assert.equal(room.config.format, 'pool');
+  const joined = await api.joinGame(room, 'Friend');
+  assert.equal((await api.viewGame(joined, 1)).config.format, 'pool');
+  const custom = await api.applyAction(joined, 0, settings({ format: 'team' }));
+  const restored = JSON.parse(JSON.stringify(custom));
+  const edited = await api.applyAction(restored, 0, settings({ style: 'linear' }));
+  assert.equal((await api.viewGame(edited, 1)).config.format, 'team');
+  assert.equal((await api.createGame({ format: 'team' }, 'Coach')).config.format, 'team');
+});
+
 test('the commissioner can resize and reschedule a lobby without changing claimed seats', async () => {
   const api = setup();
   const room = await lobby(api);
