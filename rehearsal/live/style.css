@@ -422,3 +422,4 @@ tr.cut td {
 @media (max-width: 365px) {
   #room details .grid { grid-template-columns: minmax(0,1fr) }
 }
+.hero.compact:has(+ .layout) { margin-bottom: var(--gap) }

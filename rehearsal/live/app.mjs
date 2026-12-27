@@ -138,7 +138,7 @@ function refreshMath(){
   for(const o of advance.options)o.disabled=Number(o.value)>cap;
   if(+advance.value>cap)advance.value=playoffCuts.filter(n=>n<=cap).at(-1);
   const weeks=19-Number(week.value),n=+advance.value, spots=128/n-Number(size.value);
-  document.querySelector('#math').innerHTML='<b>'+(cap===2?'2':'2–'+cap)+' managers · Top '+n+' advance</b><br>'+
+  document.querySelector('#math').innerHTML='<b>Up to '+cap+' managers · Top '+n+' advance</b><br>'+
     (method.value==='record'?'Head-to-head':'Total points')+' · '+(spots?size.value+' keepers + '+spots+' picks per finalist':'All slots filled. Reduce roster size for a second draft.')+
     (form.querySelector('details').open?'<br>'+(16/n)+' playoff team'+(n===16?'':'s')+' per finalist.':'')+
     (method.value==='record'&&weeks<=2?'<br>Short schedule. Total points gives everyone the same number of scoring weeks.':'');
@@ -518,8 +518,8 @@ root.addEventListener('click',async e=>{
     const cut=root.querySelector('[name=startCut]');
     if(cut)action.advance=Number(cut.value);
     const count=g.managers.length, field=action.advance??c.advance;
-    const message=(cut?'Change the playoff cut from Top '+c.advance+' to Top '+field+'? ':'')+
-      'Close invitations and start with '+count+' managers? '+(count===field?'Everyone advances.':'The top '+field+' advance.');
+    const message=(cut?'Change the playoff cut from Top '+c.advance+' to Top '+field+' and start the draft? ':'Start the draft? ')+
+      'Invitations close with '+count+' managers. '+(count===field?'Everyone advances.':'The top '+field+' advance.');
     if(!confirm(message))return;
   }
   if(type==='finish'&&!confirm('Autopick every remaining turn for all managers in this draft?'))return;

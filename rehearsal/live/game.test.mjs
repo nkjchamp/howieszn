@@ -95,13 +95,14 @@ test('custom caps reject excess entrants and support odd head-to-head schedules'
   assert.equal(g.turns.length, 18);
   assert.equal(g.managers.length, 3);
   assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 17)), [null, 2, 1]);
-  assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 18)), [1, 0, null]);
+  assert.deepEqual([0, 1, 2].map(i => opponent(g, i, 18)), [2, null, 0]);
   g = await api.applyAction(g, 0, finish);
   api.clock.now = kickoff(17) + 5 * hour;
   g = await api.applyAction(g, 0, advance(17));
   assert.deepEqual(g.managers.map(m => m.t), [0, 1, 1]);
   api.clock.now = kickoff(18) + 5 * hour;
   g = await api.applyAction(g, 0, advance(18));
+  assert.deepEqual(g.managers.map(m => m.t), [1, 1, 2]);
   assert.equal(g.finalists.length, 2);
   assert.equal(g.released.length, 6);
   assert.ok(g.teams.every(t => g.finalists.includes(t.seat)));
