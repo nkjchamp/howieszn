@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {draftPlan} from './field.mjs';
+import {attendance, calendarFile, canReset, countdown, draftActivity, draftControls, draftEditor,
+  firstRounds, localDate, meetingText, missingSeats, moveSeat, picksFile} from './draft-room.mjs';
+
+const now=Date.UTC(2026,11,27,16);
+function league(){
+  const order=[2,0,1];
+  return {label:'Sunday, crew; kickoff',phase:'lobby',config:{style:'snake',size:4},now,
+    live:{games:[{startsAt:now+900000,status:'scheduled'}]},deadline:now+900000,
+    weeks:[],history:[],picks:[],players:{x:{name:'First pick'}},readySeats:[0,1],
+    managers:['Manager','Second','<b>Third</b>'].map(name=>({name,bot:false})),
+    draftPlans:{opening:{order,scheduledAt:now+600000,seconds:60,style:'snake'}}};
+}
+
+test('the published draft view uses saved seats and escapes labels and undo messages',()=>{
+  const g=league(),plan=draftPlan(g);
+  assert.deepEqual(missingSeats(g),[2]);
+  assert.match(attendance(g,1),/2 of 3 ready/);
+  assert.match(attendance(g,1),/1\. &lt;b&gt;Third&lt;\/b&gt;/);
+  assert.doesNotMatch(attendance(g,1),/draft-settings|<b>Third/);
+  g.draftLog=[{at:now,text:'<button>test</button>'}];
+  assert.match(draftActivity(g),/&lt;button&gt;test/);
+  assert.match(draftEditor(g,plan),/Save draft settings/);
+  const seats=()=>firstRounds(g,plan).map(row=>row.map(t=>t.seat));
+  assert.deepEqual(seats(),[[2,0,1],[1,0,2]]);
+  moveSeat(plan.order,0,2);
+  plan.style='linear';
+  assert.deepEqual(seats(),[[0,1,2],[0,1,2]]);
+  assert.deepEqual(g.draftPlans.opening.order,[2,0,1]);
+  moveSeat(plan.order,2,3);
+  assert.deepEqual(plan.order,[0,1,2]);
+});
+
+test('the January preview skips earned keepers and keeps bracket ownership fixed',()=>{
+  const g=league();
+  g.field=['DEN','SEA'];
+  g.phase='cut';
+  g.config={...g.config,advance:2,format:'team',playoffRoster:{WR:2,BN:1}};
+  g.finalists=[2,1];
+  g.teams=Array.from({length:16},(_,i)=>({seat:g.finalists[i%2],number:Math.floor(i/2)+1,keepers:[]}));
+  g.teams[0].keepers=['a','b','c'];
+  g.teams[1].keepers=['d','e'];
+  const plan={style:'snake',order:[1,2],seconds:0,scheduledAt:null};
+  const before=structuredClone(g.teams);
+  const [a,b]=firstRounds(g,plan);
+  assert.equal(a.length,15);
+  assert.equal(b.length,14);
+  assert.deepEqual(a.slice(0,2),[g.teams[1],g.teams[3]]);
+  assert.equal(b[0],g.teams[14]);
+  assert.deepEqual(g.teams,before);
+  g.config.format='pool';
+  assert.deepEqual(firstRounds(g,plan).map(row=>row.map(t=>t.seat)),[[1,2],[2,1]]);
+  assert.doesNotMatch(attendance(g,0),/data-act="ready"/);
+});
+
+test('draft meeting exports use UTC and contain no league credentials',()=>{
+  const g=league();
+  g.invite='private';g.token='secret';
+  const file=calendarFile(g);
+  assert.match(file,/DTSTART:20261227T161000Z\r\n/);
+  assert.ok(file.includes('SUMMARY:Sunday\\, crew\\; kickoff - Opening draft'));
+  assert.equal(new Date(localDate(g.draftPlans.opening.scheduledAt)).getTime(),g.draftPlans.opening.scheduledAt);
+  g.picks=[{id:'x',seat:0,round:1}];
+  assert.equal(JSON.parse(picksFile(g)).picks[0].player,'First pick');
+  assert.doesNotMatch(file+meetingText(g)+picksFile(g),/private|secret/);
+});
+
+test('clock and reset controls distinguish paused, completed and locked drafts',()=>{
+  const g=league();
+  g.phase='draft';g.pickDeadline=now+60000;
+  assert.equal(countdown(g,now+490), '1:00');
+  assert.equal(countdown(g,now+59100),'0:01');
+  assert.equal(countdown(g,now+60000),'0:00');
+  g.paused=true;g.remainingMs=22000;
+  assert.equal(countdown(g,now+120000),'0:22');
+  assert.equal(draftControls(g,false),'');
+  assert.match(draftControls(g,true),/Save clock/);
+  assert.equal(canReset(g),true);
+  g.phase='week';
+  assert.equal(canReset(g),true);
+  g.live.games[0].status='live';
+  assert.equal(canReset(g),false);
+  g.live.games[0].status='scheduled';
+  g.now=g.deadline;
+  assert.equal(canReset(g),false);
+  g.now=now;g.weeks=[{}];
+  assert.equal(canReset(g),false);
+});

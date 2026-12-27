@@ -199,3 +199,60 @@
   #settings .score-row small { font-size: .75rem; width: 2.9rem }
   #settings .score-row label { font-size: .83rem; flex-basis: 6rem }
 }
+
+/* Draft planning and the live room use the same tap targets and colors. */
+.edit-rules { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.edit-rules button { padding-inline: 6px }
+[data-draft-summary] { color: var(--muted) }
+#settings[data-editor="draft"], #settings [data-schedule] { min-width: 0 }
+#settings [type="datetime-local"] { appearance: none; max-width: 100%; min-width: 0 }
+#settings [type="datetime-local"]::-webkit-date-and-time-value { text-align: left }
+#settings .order-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
+#settings .order-header h3 { margin: 0 }
+#settings [data-seat-count] { font-size: .85rem; font-weight: 650; color: var(--green) }
+.seat-row { display: grid; align-items: center; grid-template-columns: 4.1rem 1fr 44px 44px; gap: 7px; padding: 8px 0; border-top: 1px solid var(--line) }
+.seat-row select, .seat-row button { margin: 0; min-height: 44px; padding: 4px; font-weight: 700 }
+.seat-row b { min-width: 0; font-size: .91rem }
+.seat-row button { font-size: 1.25rem; color: var(--green); border-color: var(--line) }
+.seat-row button:disabled { opacity: .38 }
+.seat-row:last-child { padding-bottom: 0 }
+#settings .round-preview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; max-height: 42vh; overflow-y: auto }
+#settings .round-preview h3 { margin-top: 6px; font-size: .75rem }
+.round-preview > div > div { display: flex; gap: 6px; align-items: baseline; border-top: 1px solid var(--line); padding: 8px 0; font-weight: 650; font-size: .875rem }
+.round-preview small { color: var(--green); min-width: 1.25rem }
+.draft-meeting { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 12px 0; padding: 12px; border-radius: 12px; background: var(--soft) }
+.draft-meeting b { font-size: .95rem }
+.draft-meeting small { display: block; color: var(--muted); margin-top: 2px; font-size: .84rem }
+.draft-meeting button { flex-shrink: 0; max-width: 48%; padding-inline: 10px }
+.turn-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.pool-turn { display: none }
+.draft details + details { margin-top: 0 }
+@media (max-width: 859px) {
+  .pool-turn {
+    display: flex;
+    grid-column: 1/-1;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    color: var(--green-hover);
+    font-weight: 700;
+    font-size: .88rem;
+  }
+  .pool-turn b { flex-shrink: 0 }
+  .draft .athlete button { scroll-margin-top: 125px }
+}
+[data-clock] { flex: none; font: 740 1.1rem/1.2 var(--font); border-radius: 8px; background: var(--forest); color: var(--lime); padding: 8px 12px; font-variant-numeric: tabular-nums }
+button.danger { color: var(--danger) }
+.reset-draft { border: 0; border-radius: 18px; background: white; color: var(--ink); width: min(440px,94vw); padding: var(--pad); max-height: 90dvh; overflow-y: auto }
+.reset-draft::backdrop { background: #071d18a6 }
+.reset-draft p { color: var(--muted); margin: 12px 0; font-size: .93rem }
+.reset-draft label { background: #fff3ef; padding: 12px; border-radius: 10px }
+.reset-draft .buttons { margin-bottom: 0 }
+.reset-draft [data-act="reset-draft"] { background: var(--danger); color: white; border-color: transparent }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+@media (max-width: 380px) {
+  .edit-rules button { font-size: .83rem }
+  .seat-row { gap: 5px; grid-template-columns: 3.4rem 1fr 44px 44px }
+  .draft-meeting { padding: 10px }
+  .draft-meeting button { padding-inline: 6px }
+}

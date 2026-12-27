@@ -2,7 +2,8 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue} from './field.mjs';
+import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder} from './field.mjs';
+import {planDraft,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
 import * as nfl from './nfl.mjs';
 import {defaultScoring, isDefaultScoring, normalizeScoring, scoreFeed} from './scoring.mjs';
 import {rosterSpec, normalizeRoster, rosterSize, fitLine, bestLine, createEligibility, canFill} from './roster.mjs';
@@ -15,6 +16,7 @@ function number(n,low,high) {
   return n;
 }
 const seats = n => Array.from({length:n},(_,i)=>i);
+const emptyManager=i=>({name:'Bot '+(i+1),bot:true,roster:[],line:[],w:0,l:0,t:0,best:null,total:0});
 const defaultRoster = {QB:0,RB:1,WR:1,TE:1,FLEX:1,SUPERFLEX:1,BN:2};
 const nameOK = name => {
   check(typeof name==='string' && name.trim() && name.length<=32 && !/[\u0000-\u001f\u007f]/.test(name),'Use a name of 1–32 characters.');
@@ -32,7 +34,7 @@ function init(config={},name='Coach') {
   check(playoffCuts.includes(advance) && advance<=count,'Choose a playoff cut within your manager limit.');
   check(['points','record'].includes(method) && ['team','pool'].includes(format) && ['snake','linear'].includes(style));
   const label=nameOK(config.label??'Playoff Push');
-  const managers=seats(count).map(i=>({name:'Bot '+(i+1),bot:true,roster:[],line:[],w:0,l:0,t:0,best:null,total:0}));
+  const managers=seats(count).map(emptyManager);
   const g={label,config:{count,maxManagers,advance,week,size,method,format,style},managers,week,phase:'lobby',
     weeks:[],picks:[],turns:[],finalists:[],teams:[],round:0,draw:[],history:[],season:2026};
   g.config.scoring=config.scoring===undefined?defaultScoring():normalizeScoring(config.scoring);
@@ -75,6 +77,9 @@ function configure(g,patch) {
   // Never renumber real seats. Existing invite, recovery and account links survive.
   g.managers=[...members,...proposed.managers.slice(members.length)];
   g.config=proposed.config;
+  if(patch.style!==undefined){
+    for(const plan of Object.values(g.draftPlans??{}))plan.style=patch.style;
+  }
   g.week=g.config.week;
 }
 function join(game,name){
@@ -84,6 +89,7 @@ function join(game,name){
   check(seat,'The league is full.');
   check(!g.managers.some(m=>!m.bot && m.name.toLowerCase()===name.toLowerCase()),'This name is already in the league.');
   seat.bot=false; seat.name=name;
+  if(g.draftPlans?.opening)g.draftPlans.opening.order.push(g.managers.indexOf(seat));
   return g;
 }
 function suggest(g,t) {
@@ -117,6 +123,7 @@ function completeTurns(g,all=false) {
     pick(g,undefined,true);
   }
   g.available=[];
+  clearClock(g);
   if(g.phase==='draft'){
     g.managers.forEach(m=>suggest(g,m));
     g.phase='week';
@@ -143,8 +150,9 @@ function lockEntries(g,action){
 }
 function start(g){
   g.phase='draft';
-  const {count,size,style}=g.config;
-  g.turns=seats(count*size).map(i=>({seat:draftSeatIndex(i,count,style),round:Math.floor(i/count)+1}));
+  const {count,size}=g.config;
+  const {style,order}=draftPlan(g);
+  g.turns=seats(count*size).map(i=>({seat:order[draftSeatIndex(i,count,style)],round:Math.floor(i/count)+1}));
   g.available=ranked(g);
   check(g.available.length>=g.turns.length,'Waiting for enough distinct NFL players to fill every roster.');
   checkCapacity(g.config,g.players,count);
@@ -164,6 +172,7 @@ function advanceWeek(g,field){
   g.deadline=null;
   const {advance}=g.config;
   g.finalists=standings(g).slice(0,advance).map(m=>m.seat);
+  if(g.draftPlans?.playoff)g.draftPlans.playoff.order=[...g.finalists];
   g.field=field.teams;
   g.byes=field.byes;
   g.alive=[...g.field];
@@ -179,9 +188,11 @@ function advanceWeek(g,field){
   }
 }
 function supplemental(g,latest) {
-  const {advance,format,style}=g.config;
+  const {advance,format}=g.config;
+  const {style}=draftPlan(g);
   const pooled=format==='pool';
   const base=fixtureSeats(advance);
+  base.draft.order=playoffTeamOrder(g).map(i=>base.teams[i].id);
   const spec=rosterSpec(g.config,true), size=rosterSize(spec);
   // The classic layout supplies the pick rotation. Shorter lineups use its prefix.
   const layout={...base,rules:{benchSpots:Math.max(0,size-6),draftStyle:style,draftDestination:pooled?'pool':'team',benchAllocation:'team'}};
@@ -217,13 +228,14 @@ function supplemental(g,latest) {
 }
 function advanceRound(g){
   const pairs=[], winners=[];
+  const order=playoffTeamOrder(g);
   const survivingClubs=new Set(g.live.games.map(x=>x.winner));
   for(let i=0;i<g.draw.length;i+=2){
     const ids=g.draw.slice(i,i+2), scores=ids.map(id=>lineScore(g,g.teams[id]));
     // Repo C17 counts starters on NFL teams advancing after this round.
     const survivors=scores.map(s=>s.line.filter(id=>survivingClubs.has(g.players[id].team)).length);
     const margin=scores[0].total-scores[1].total || survivors[0]-survivors[1];
-    const winner=margin>0 ? ids[0] : margin<0 ? ids[1] : Math.min(...ids);
+    const winner=margin>0 ? ids[0] : margin<0 ? ids[1] : order.find(i=>ids.includes(i));
     const loser=ids.find(id=>id!==winner), lost=g.teams[loser], won=g.teams[winner];
     const captured=lost.roster.slice();
     pairs.push({ids,scores,winner,loser,captured,survivors,asOf:g.live.asOf});
@@ -261,7 +273,7 @@ function playerMap(players){
   return Object.fromEntries(rows.map(p=>[p.id,p]));
 }
 function timedOut(g,now){
-  if(['draft','supplemental'].includes(g.phase)&&now>=g.deadline)completeTurns(g,true);
+  if(drafting(g)&&now>=g.deadline)completeTurns(g,true);
 }
 function toClient(g,live,now,seat){
   // Rooms created before scoring settings keep the original half-PPR rules.
@@ -357,6 +369,8 @@ export function handlers(source,clock=Date.now){
       config={...config,roster,playoffRoster,matchRegularSeason};
     }
     const g=init(config,name);
+    g.draftLog=[];
+    g.draftPlans={opening:{...draftPlan(g),seconds:90},playoff:{...draftPlan(g,true),seconds:90}};
     const [players,week]=await Promise.all([pool(g.config.scoring),slate(g.week)]);
     g.deadline=getDeadline(week,clock());
     g.players=players;g.poolVersion=randomUUID();g.createdAt=clock();
@@ -369,16 +383,32 @@ export function handlers(source,clock=Date.now){
     if(joined.config.roster)checkCapacity(joined.config,joined.players,lobbyMembers(joined).length);
     return joined;
   }
-  async function viewGame(game,seat){
+  // An overdue turn resolves once against the committed player pool and
+  // preferences. The next manager starts with a full interval, even after a
+  // long disconnect. The dispatcher persists the result under its revision.
+  function expireDraft(game){
+    const now=clock();
+    if(!drafting(game)||!(now>=game.deadline||turnExpired(game,now)))return null;
     const g=structuredClone(game);
-    timedOut(g,clock());
+    if(now>=g.deadline)completeTurns(g,true);
+    else{
+      pick(g,undefined,true);
+      completeTurns(g);
+      runClock(g,now);
+    }
+    if(g.phase!==game.phase)g.changedAt=now;
+    return g;
+  }
+  async function viewGame(game,seat,{persisted=false}={}){
+    const g=structuredClone(game);
+    if(!persisted)timedOut(g,clock());
     const [live,out]=await Promise.all([g.phase==='champion'?null:slate(period(g),g).catch(()=>null),
       g.phase==='draft' && latestEliminations(g),
       g.phase==='lobby' && seat===0 && refreshLobbyPool(g)]);
     // Preserve the committed list at kickoff. A poll that crosses the
     // deadline must show the same auto-picks as a subsequent write.
     const now=clock();
-    timedOut(g,now);
+    if(!persisted)timedOut(g,now);
     if(g.phase==='draft' && out)g.eliminated=out;
     return toClient(g,live,now,seat);
   }
@@ -391,6 +421,10 @@ export function handlers(source,clock=Date.now){
   const m=g.managers[seat];
   const owns=i=>Number.isInteger(i)&&g.teams[i]?.seat===seat&&!g.teams[i].out;
   const host=()=>check(seat===0,'Only the commissioner can run this step.');
+  const checkTurn=now=>{
+    check(drafting(g)&&now<g.deadline,'The draft has ended. Refresh your league.');
+    check(!turnExpired(g,now),'The pick clock expired. Refresh to see the next turn.');
+  };
   const stage=g.phase;
   if(['swap','advance','start','trade','move'].includes(a.type))g.live=await slate(period(g),g);
   if(g.phase==='week'||g.phase==='playoff'){
@@ -412,6 +446,19 @@ export function handlers(source,clock=Date.now){
       const feed=await slate(g.week);
       check(clock()<prior,'The original draft deadline has passed.');
       g.deadline=getDeadline(feed,clock());
+      checkMeeting(draftPlan(g).scheduledAt,g.deadline);
+      break;
+    }
+    case 'draft-plan':{
+      host();
+      check(g.phase==='lobby'||g.phase==='cut','The draft plan locks when drafting begins.');
+      const feed=await slate(period(g));
+      const now=clock(),deadline=getDeadline(feed,now);
+      if(g.phase==='lobby'){
+        check(now<g.deadline,'The original draft deadline has passed.');
+        g.deadline=deadline;
+      }
+      planDraft(g,a.plan,now,deadline);
       break;
     }
     case 'start':{
@@ -420,7 +467,30 @@ export function handlers(source,clock=Date.now){
       [g.players,g.eliminated]=await Promise.all([pool(g.config.scoring),latestEliminations(g)]);
       g.poolVersion=randomUUID();
       g.deadline=getDeadline(g.live,clock());
-      start(g);break;
+      start(g);runClock(g,clock());break;
+    }
+    case 'reset-draft':{
+      host();
+      check(a.period===period(g),'Review the current draft before resetting.');
+      const feed=await slate(period(g));
+      const now=clock();
+      check(!turnExpired(g,now),'The pick clock expired. Review the current picks before resetting.');
+      resetDraft(g,a,now,getDeadline(feed,now),emptyManager);
+      break;
+    }
+    case 'pause':case 'resume':case 'timer':case 'undo':{
+      host();
+      // A paused clock does not freeze the NFL schedule. As with reset,
+      // require current confirmation that every game is still ahead.
+      const feed=a.type==='undo'&&g.paused?await slate(period(g)):null;
+      const now=clock();
+      checkTurn(now);
+      if(feed)g.deadline=Math.min(g.deadline,getDeadline(feed,now));
+      clockControl(g,a,now);
+      if(a.type==='resume'&&g.managers[g.turns[g.picks.length].seat].bot){
+        completeTurns(g);runClock(g,now);
+      }
+      break;
     }
     case 'exclude-eliminated':{
       check(g.phase==='draft'&&typeof a.enabled==='boolean');
@@ -428,18 +498,32 @@ export function handlers(source,clock=Date.now){
         g.eliminated=await latestEliminations(g);
         check(Array.isArray(g.eliminated),'Elimination status is unavailable. Try again shortly.');
       }
-      check(clock()<g.deadline,'The opening draft has ended.');
+      checkTurn(clock());
       m.excludeEliminated=a.enabled;
       break;
     }
-    case 'pick':case 'auto':case 'finish':{
-      check(['draft','supplemental'].includes(g.phase));
-      if(g.phase==='draft'&&(m.excludeEliminated||a.type==='finish'))g.eliminated=await latestEliminations(g);
-      check(clock()<g.deadline,'The draft has ended. Refresh your league.');
-      if(a.type==='finish'){host();completeTurns(g,true);break;}
-      check(g.turns[g.picks.length].seat===seat,'Wait for your turn.');
-      check(a.type==='auto'||typeof a.id==='string','Choose a player.');
-      pick(g,a.type==='auto'?undefined:a.id);completeTurns(g);break;
+    case 'pick':case 'auto':case 'finish':case 'finish-round':case 'force-pick':{
+      const forced=['finish','finish-round','force-pick'].includes(a.type);
+      if(forced)host();
+      checkTurn(clock());
+      check(!g.paused,'Resume the draft before making picks.');
+      const turn=g.turns[g.picks.length];
+      check(forced||turn.seat===seat,'Wait for your turn.');
+      check(a.type!=='force-pick'||!draftPlan(g).seconds,'Turn off the clock before forcing a pick.');
+      check(a.type!=='pick'||typeof a.id==='string','Choose a player.');
+      if(g.phase==='draft'&&(m.excludeEliminated||forced))g.eliminated=await latestEliminations(g);
+      const now=clock();
+      checkTurn(now);
+      if(a.type==='finish')completeTurns(g,true);
+      else{
+        pick(g,a.type==='pick'?a.id:undefined,forced);
+        if(a.type==='finish-round'){
+          while(g.turns[g.picks.length]?.round===turn.round)pick(g,undefined,true);
+        }
+        completeTurns(g);
+        runClock(g,now);
+      }
+      break;
     }
     case 'swap':{
       const weekly=g.phase==='week';
@@ -491,6 +575,7 @@ export function handlers(source,clock=Date.now){
         g.poolVersion=randomUUID();
         g.deadline=getDeadline(g.live,clock());
         supplemental(g,latest);
+        runClock(g,clock());
         check(g.available.length>=g.turns.length-g.picks.length,'Not enough available players for all remaining picks.');
       }else if(g.phase==='playoff'){verifyFinal(g);advanceRound(g);}
       else check(false,'Finish the draft before posting results.');
@@ -501,6 +586,6 @@ export function handlers(source,clock=Date.now){
   if(stage!==g.phase)g.changedAt=clock();
   delete g.live;return g;
   }
-  return {createGame,joinGame,viewGame,applyAction,status};
+  return {createGame,joinGame,viewGame,applyAction,expireDraft,status};
 }
-export const {createGame,joinGame,viewGame,applyAction,status}=handlers(nfl);
+export const {createGame,joinGame,viewGame,applyAction,expireDraft,status}=handlers(nfl);

@@ -1,0 +1,265 @@
+// Presentation and local edits only. The server owns order, clocks and picks.
+import {draftPlan, pickSeconds, kickoff, period} from './field.mjs';
+import {rosterSize, rosterSpec} from './roster.mjs';
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const time=ms=>new Date(ms).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+const button=(label,act,cls='')=>'<button type="button" class="'+cls+'" data-act="'+act+'">'+label+'</button>';
+const option=(v,label,sel)=>'<option value="'+v+'"'+(sel?' selected':'')+'>'+label+'</option>';
+const timerOptions=n=>pickSeconds.map(s=>option(s,s?s+' seconds':'Off',s===n)).join('');
+const styleName=plan=>plan.style==='linear'?'Linear':'Snake';
+const timerLabel=plan=>plan.seconds?plan.seconds+'s per pick':'No timer';
+const phaseTitle=g=>g.field?'Playoff draft':'Opening draft';
+const meetingLabel=plan=>plan.scheduledAt?esc(time(plan.scheduledAt)):'On demand';
+const seatName=(g,seat)=>esc(g.managers[seat].name);
+const invited=g=>g.field?g.finalists:g.managers.map((m,i)=>i).filter(i=>!g.managers[i].bot);
+export const waiting=g=>g.phase==='lobby'||g.phase==='cut';
+export const drafting=g=>g.phase==='draft'||g.phase==='supplemental';
+export const missingSeats=g=>draftPlan(g).order.filter(i=>!g.readySeats?.includes(i));
+export function draftSummary(g){
+  const plan=draftPlan(g);
+  return styleName(plan)+' · '+timerLabel(plan)+'<br>'+meetingLabel(plan);
+}
+export function draftDeadline(g){
+  const first=kickoff(g.live?.games);
+  return Math.min(first??Infinity,g.deadline??Infinity);
+}
+export function canReset(g){
+  const beforeGames=g.phase==='week'&&!g.weeks.length||g.phase==='playoff'&&!g.history.length&&g.round===0;
+  return (drafting(g)||beforeGames)&&g.now<draftDeadline(g)&&!!g.live?.games?.length&&g.live.games.every(s=>s.status==='scheduled');
+}
+
+export function localDate(ms){
+  if(!ms)return '';
+  const d=new Date(ms);
+  return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+export function moveSeat(order,from,to){
+  if(![from,to].every(i=>Number.isInteger(i)&&i>=0&&i<order.length))return;
+  order.splice(to,0,order.splice(from,1)[0]);
+}
+function shuffle(order){
+  for(let i=order.length-1;i>0;i--)moveSeat(order,Math.floor(Math.random()*(i+1)),i);
+}
+
+// The playoff room can have a keeper occupying a team's final turns.
+// Show the actual unreserved seats, without moving anyone's bracket matchup.
+export function firstRounds(g,plan){
+  const teamMode=g.field&&g.config.format==='team';
+  const size=g.field?rosterSize(rosterSpec(g.config,true)):g.config.size;
+  const seats=teamMode?g.teams.map((_,i)=>{
+    const seat=plan.order[i%plan.order.length],number=1+Math.floor(i/plan.order.length);
+    return g.teams.find(t=>t.seat===seat&&t.number===number);
+  }):plan.order.map(seat=>({seat}));
+  const rounds=g.field&&!teamMode?size*16/plan.order.length-g.config.size:size;
+  return Array.from({length:Math.min(2,rounds)},(_,r)=>{
+    const open=seats.filter(t=>!teamMode||t.keepers.length+r<size);
+    return r&&plan.style==='snake'?open.reverse():open;
+  });
+}
+function preview(g,plan){
+  const turns=firstRounds(g,plan);
+  const width=turns[0]?.length??0;
+  const lines=turns.map((seats,i)=>'<div><h3>Round '+(i+1)+'</h3>'+
+    seats.map(({seat,number},index)=>'<div><small>'+(index+1+(i?width:0))+'</small><span>'+seatName(g,seat)+(number?' · T'+number:'')+'</span></div>').join('')+'</div>');
+  return '<strong>'+meetingLabel(plan)+'</strong><p>'+styleName(plan)+' · '+timerLabel(plan)+'</p>'+
+    (width?'<div class="round-preview">'+lines.join('')+'</div>':'<p>Keepers fill every spot.</p>')+
+    (g.field?'<p>Keeper slots are skipped. The bracket stays the same.</p>':'');
+}
+
+export function draftEditor(g,plan){
+  const scheduled=!!plan.scheduledAt;
+  const title=phaseTitle(g);
+  return '<form id="settings" data-editor="draft" aria-labelledby="setup-title" novalidate>'+
+    '<section><h2 id="setup-title">'+title+' settings</h2>'+
+    '<label>Draft time<select name="meeting">'+option('now','On demand',!scheduled)+option('scheduled','Set a meeting time',scheduled)+'</select></label>'+
+    '<label data-schedule'+(scheduled?'':' hidden')+'>Your local date and time<input type="datetime-local" name="scheduledAt" value="'+localDate(plan.scheduledAt)+'"></label>'+
+    '<p class="hint" data-time-hint></p>'+
+    '<div class="grid"><label>Draft order<select name="style">'+option('snake','Snake',plan.style==='snake')+option('linear','Linear',plan.style==='linear')+'</select></label>'+
+    '<label>Pick clock<select name="seconds">'+timerOptions(plan.seconds)+'</select></label></div>'+
+    '<p class="hint" data-clock-hint></p>'+
+    '<div class="order-header"><h3>Manager order</h3><span data-seat-count></span></div>'+
+    '<p class="hint">'+(g.field?'Finalists keep their teams and matchups.':'New managers join at the end.')+' Choose a rank or use the arrows.</p>'+
+    '<div class="buttons order-actions"><button type="button" data-shuffle>Randomize</button><button type="button" data-original>'+(g.field?'Seed order':'Join order')+'</button></div>'+
+    '<div data-order></div><span data-announcement class="visually-hidden" role="status"></span></section>'+
+    '<aside><section class="setup-preview"><h3>Pick preview</h3><div class="setup-summary"></div></section>'+
+    '<div class="setup-footer"><p role="alert" hidden></p><div>'+button('Cancel','cancel-settings')+
+    '<button type="submit" class="primary">Save draft settings</button></div></div></aside></form>';
+}
+
+export function bindDraftEditor(form,editor,g){
+  const plan=editor.draft;
+  const get=selector=>form.querySelector(selector);
+  const {meeting,scheduledAt,style,seconds}=form.elements;
+  function orderRows(){
+    const count=plan.order.length;
+    get('[data-seat-count]').textContent=count+' joined';
+    get('[data-shuffle]').disabled=get('[data-original]').disabled=count<2;
+    get('[data-order]').innerHTML=plan.order.map((seat,index)=>{
+      const name=seatName(g,seat);
+      const rank=plan.order.map((_,j)=>option(j,j+1,index===j)).join('');
+      return '<div class="seat-row" data-draft-seat="'+seat+'"><select aria-label="Draft position for '+name+'">'+rank+'</select>'+
+        '<b>'+name+'</b><button type="button" data-up aria-label="Move '+name+' up"'+(!index?' disabled':'')+'>↑</button>'+
+        '<button type="button" data-down aria-label="Move '+name+' down"'+(index===count-1?' disabled':'')+'>↓</button></div>';
+    }).join('');
+  }
+  function update(){
+    const scheduled=meeting.value==='scheduled',end=draftDeadline(g);
+    get('[data-schedule]').hidden=!scheduled;
+    const when=scheduledAt.value?new Date(scheduledAt.value).valueOf():NaN;
+    plan.scheduledAt=scheduled&&Number.isFinite(when)?when:null;
+    plan.style=style.value;plan.seconds=Number(seconds.value);
+    const hint=scheduled?'Everyone sees the time in their own time zone. You still start the draft manually.':'You decide when to start, even if someone is missing.';
+    get('[data-time-hint]').textContent=hint+(Number.isFinite(end)?' Kickoff is '+time(end)+'.':'');
+    get('[data-clock-hint]').textContent=(plan.style==='snake'?'Reverse the order each round. ':'Repeat the same order each round. ')+
+      (plan.seconds?'When time runs out, the best available eligible player is picked.':'Each turn stays open until a pick or kickoff.');
+    let issue='';
+    if(g.now>=end)issue='Draft settings locked at kickoff.';
+    else if(scheduled){
+      if(!plan.scheduledAt||localDate(when)!==scheduledAt.value)issue='Choose a valid local date and time.';
+      else if(when<=g.now)issue='Choose a future time or switch to On demand.';
+      else if(when>=end)issue='Choose a time before kickoff.';
+    }
+    const warning=get('[role=alert]');
+    warning.textContent=issue;warning.hidden=!issue;
+    get('[type=submit]').disabled=!!issue;
+    get('.setup-summary').innerHTML=preview(g,plan);
+  }
+  function move(row,to,selector){
+    const seat=Number(row.dataset.draftSeat);
+    moveSeat(plan.order,plan.order.indexOf(seat),to);
+    orderRows();update();
+    const after=get('[data-draft-seat="'+seat+'"]');
+    (after.querySelector(selector+':enabled')??after.querySelector('select')).focus({preventScroll:true});
+    after.scrollIntoView({block:'nearest'});
+    get('[data-announcement]').textContent=g.managers[seat].name+' moved to position '+(to+1)+'.';
+  }
+  form.addEventListener('change',event=>{
+    const row=event.target.closest('[data-draft-seat]');
+    if(row)move(row,Number(event.target.value),'select');
+    else update();
+  });
+  scheduledAt.addEventListener('input',update);
+  form.addEventListener('click',event=>{
+    const b=event.target.closest('button');
+    if(!b)return;
+    if(b.matches('[data-up],[data-down]')){
+      const row=b.closest('[data-draft-seat]');
+      const up=b.hasAttribute('data-up');
+      move(row,plan.order.indexOf(Number(row.dataset.draftSeat))+(up?-1:1),up?'[data-up]':'[data-down]');
+    }else if(b.matches('[data-shuffle],[data-original]')){
+      if(b.hasAttribute('data-shuffle'))shuffle(plan.order);
+      else plan.order=invited(g).slice();
+      orderRows();update();
+      get('[data-announcement]').textContent='Draft order updated. '+g.managers[plan.order[0]].name+' picks first.';
+    }
+  });
+  orderRows();update();
+  return next=>{
+    g=next;
+    // Append arrivals without discarding the commissioner's pending reorder.
+    const additions=invited(g).filter(seat=>!plan.order.includes(seat));
+    if(additions.length){
+      plan.order.push(...additions);
+      const initial=JSON.parse(editor.original);
+      initial.order.push(...additions);
+      editor.original=JSON.stringify(initial);
+      orderRows();
+    }
+    update();
+  };
+}
+
+export function attendance(g,me){
+  const plan=draftPlan(g),ready=g.readySeats??[];
+  const here=ready.includes(me),waitingCount=missingSeats(g).length;
+  const member=plan.order.includes(me);
+  const open=g.now<draftDeadline(g);
+  return '<div class="draft-meeting"><div><b>'+meetingLabel(plan)+'</b><small>'+styleName(plan)+' · '+timerLabel(plan)+'</small></div>'+
+    (open&&member?button(here?'Not ready':'I’m ready','ready',here?'':'primary'):'')+'</div>'+
+    '<details class="attendance"><summary>Draft order · '+(plan.order.length-waitingCount)+' of '+plan.order.length+' ready</summary>'+
+    plan.order.map((seat,i)=>'<div class="row"><span>'+(i+1)+'. '+seatName(g,seat)+(seat===me?' (you)':'')+'</span><b>'+(ready.includes(seat)?'Ready':'Waiting')+'</b></div>').join('')+
+    '<p>Stay on this page to keep your check-in active. The commissioner starts the draft.</p></details>'+
+    (plan.scheduledAt&&open?'<div class="buttons">'+button('Add to calendar','calendar')+button('Copy details','copy-meeting')+'</div>':'');
+}
+
+export function meetingText(g){
+  const plan=draftPlan(g);
+  return [g.label+' · '+phaseTitle(g),time(plan.scheduledAt),styleName(plan)+' · '+timerLabel(plan),'The commissioner starts the draft.'].join('\n');
+}
+export function calendarFile(g){
+  const {scheduledAt}=draftPlan(g);
+  const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+  const name=g.label.replaceAll('\\','\\\\').replace(/[,;]/g,c=>'\\'+c).replace(/[\r\n]/g,' ');
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Howie SZN//Draft//EN','BEGIN:VEVENT',
+    'UID:'+crypto.randomUUID()+'@howieszn','DTSTAMP:'+stamp(g.now),'DTSTART:'+stamp(scheduledAt),
+    'DURATION:PT1H','SUMMARY:'+name+' - '+phaseTitle(g),'DESCRIPTION:The commissioner starts the draft in Howie SZN.',
+    'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Draft begins soon','END:VALARM',
+    'END:VEVENT','END:VCALENDAR',''].join('\r\n');
+}
+
+export function countdown(g,now){
+  if(!draftPlan(g).seconds)return 'Clock off';
+  const remaining=g.paused?g.remainingMs:g.pickDeadline-now;
+  if(!Number.isFinite(remaining))return 'Waiting';
+  const seconds=Math.max(0,Math.ceil(remaining/1000));
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+export function draftControls(g,host){
+  const paused=g.paused,plan=draftPlan(g);
+  const last=g.picks.at(-1);
+  const reset=canReset(g)?button('Reset draft','reset-review','danger'):'';
+  if(!host)return '';
+  if(!drafting(g))return reset?'<div class="buttons">'+reset+'</div>':'';
+  const options=paused?
+    '<label>Pick clock<select name="pausedSeconds">'+timerOptions(plan.seconds)+'</select></label>'+
+    '<p class="hint">Changing the clock gives the next pick a full turn.</p>'+button('Save clock','timer','wide')+
+    (last?'<p class="hint">Last pick · '+seatName(g,last.seat)+' selected '+esc(g.players[last.id].name)+'.</p>'+button('Undo last pick','undo','wide'):''):
+    '<div class="buttons">'+(!plan.seconds?button('Autopick once','force-pick'):'')+
+    button('Finish round','finish-round')+button('Finish draft','finish')+'</div>';
+  return '<details data-draft-controls'+(paused?' open':'')+'><summary>Commissioner controls</summary>'+options+
+    (reset?'<div class="buttons">'+reset+'</div>':'')+'</details>';
+}
+export function draftActivity(g){
+  if(!g.draftLog?.length)return '';
+  return '<details class="card"><summary>Draft activity</summary>'+g.draftLog.slice().reverse().map(item=>
+    '<p><b>'+esc(time(item.at))+'</b><br>'+esc(item.text)+'</p>').join('')+'</details>';
+}
+
+export function download(name,content,type){
+  const anchor=document.createElement('a');
+  anchor.href=URL.createObjectURL(new Blob([content],{type}));
+  anchor.download=name;document.body.appendChild(anchor);anchor.click();anchor.remove();
+  setTimeout(()=>URL.revokeObjectURL(anchor.href),60000);
+}
+export function picksFile(g){
+  return JSON.stringify({league:g.label,draft:phaseTitle(g),plan:draftPlan(g),
+    picks:g.picks.map(({id,seat,team,round},i)=>({pick:i+1,round,manager:g.managers[seat].name,
+      team:team===undefined?undefined:g.teams[team].number,id,player:g.players[id].name}))},null,2);
+}
+// Bind confirmation to exactly the revision, draft and picks being reviewed.
+export function reviewReset({game:g,revision},submit){
+  const dialog=document.createElement('dialog');
+  dialog.className='reset-draft';dialog.setAttribute('aria-labelledby','reset-title');
+  dialog.innerHTML='<h2 id="reset-title">Reset '+phaseTitle(g).toLowerCase()+'?</h2>'+
+    '<strong>'+esc(g.label)+' · '+g.picks.length+' of '+g.turns.length+' picks</strong>'+
+    '<p>'+(g.field?'Remove playoff picks and lineup changes. Return to the playoff cut with the original keepers, regular-season results and bracket.':
+      'Remove opening picks and lineups. Everyone returns to the lobby and invitations reopen.')+'</p>'+
+    '<p>Managers keep access. League rules, draft order and meeting time stay saved. Everyone checks in again.</p>'+
+    (g.picks.length?'<button type="button" class="quiet" data-download>Download picks</button>':'')+
+    '<label><input type="checkbox" name="confirmReset">I understand these picks will be permanently cleared.</label>'+
+    '<div class="buttons"><button type="button" data-back>Cancel</button><button type="button" data-act="reset-draft" disabled>Reset draft</button></div>';
+  document.body.appendChild(dialog);
+  const ack=dialog.querySelector('input'),reset=dialog.querySelector('[data-act=reset-draft]');
+  dialog.querySelector('[data-download]')?.addEventListener('click',()=>download('HowieSZN-picks.json',picksFile(g),'application/json'));
+  dialog.querySelector('[data-back]').onclick=()=>dialog.close();
+  ack.onchange=()=>{reset.disabled=!ack.checked;};
+  reset.onclick=()=>{
+    if(!ack.checked)return;
+    dialog.close();
+    submit({revision,action:{type:'reset-draft',confirm:true,pickCount:g.picks.length,period:period(g)}});
+  };
+  dialog.onclose=()=>dialog.remove();
+  dialog.showModal();
+  return dialog;
+}

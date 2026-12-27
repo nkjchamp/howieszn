@@ -12,6 +12,7 @@ const files = new Map([
   ['/field.mjs', ['field.mjs', 'text/javascript']],
   ['/roster.mjs', ['roster.mjs', 'text/javascript']],
   ['/setup.mjs', ['setup.mjs', 'text/javascript']],
+  ['/draft-room.mjs', ['draft-room.mjs', 'text/javascript']],
   ['/score-editor.mjs', ['score-editor.mjs', 'text/javascript']],
   ['/setup.css', ['setup.css', 'text/css']],
   ['/pitch.svg', ['pitch.svg', 'image/svg+xml']],
@@ -106,10 +107,61 @@ async function run(operation) {
   return game;
 }
 
-export function dispatcher(store, handlers, probe = false) {
-  async function state(game, revision, seat, token, claim, poolVersion) {
+const waiting = phase => phase === 'lobby' || phase === 'cut';
+const participant = (game, seat) => game.managers[seat] && !game.managers[seat].bot &&
+  (game.phase === 'lobby' || (game.phase === 'cut' && game.finalists.includes(seat)));
+
+function checkIn(data) {
+  if (data.checkedIn === undefined) return;
+  if (typeof data.checkedIn !== 'boolean' || !waiting(data.checkInPhase) ||
+      !Number.isSafeInteger(data.revision) || data.revision < 0 ||
+      typeof data.checkInId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(data.checkInId)) {
+    throw new Problem(400, 'Refresh the draft room to check in.');
+  }
+  return data;
+}
+
+// Readiness belongs to a tab, never to the persisted league. An explicit
+// opt-out on any device retires all that seat's heartbeats for this window.
+function draftAttendance(now) {
+  const rooms = new Map();
+  return ({room, game, revision, seat}, update) => {
+    const time = now(), until = time + 20_000;
+    let entry = rooms.get(room);
+    if (!entry) {
+      entry = { phase: game.phase, revision, seats: new Map() };
+      rooms.set(room, entry);
+    }
+    // An old state request can complete after the draft started or reset.
+    if (revision < entry.revision && entry.phase !== game.phase) return [];
+    const retire = tab => { tab.ready = false; tab.until = until; };
+    for (const [id, tabs] of entry.seats) {
+      for (const [key, tab] of tabs) {
+        if (tab.until <= time) tabs.delete(key);
+        else if (entry.phase !== game.phase) retire(tab);
+      }
+      if (!tabs.size) entry.seats.delete(id);
+    }
+    entry.revision = Math.max(revision, entry.revision);
+    entry.phase = game.phase;
+    if (update && update.checkInPhase === game.phase && update.revision === revision &&
+        revision === entry.revision && participant(game, seat)) {
+      const tabs = entry.seats.get(seat) ?? new Map();
+      if (!update.checkedIn) tabs.forEach(retire);
+      if (tabs.get(update.checkInId)?.ready !== false) tabs.set(update.checkInId, { ready: update.checkedIn, until });
+      entry.seats.set(seat, tabs);
+    }
+    return [...entry.seats].filter(([id, tabs]) => participant(game, id) &&
+      [...tabs.values()].some(tab => tab.ready)).map(([id]) => id).sort((a, b) => a - b);
+  };
+}
+
+export function dispatcher(store, handlers, probe = false, now = Date.now) {
+  const attendance = draftAttendance(now);
+  async function state(session, token, claim, poolVersion) {
+    const { game, revision, seat } = session;
     let view;
-    try { view = await handlers.viewGame(game, seat); }
+    try { view = await handlers.viewGame(game, seat, { persisted: true }); }
     catch {
       // Don't lose a newly issued code if an external feed fails after commit.
       view = { ...game, providerUnavailable: true };
@@ -123,37 +175,37 @@ export function dispatcher(store, handlers, probe = false) {
       const { players, ...rest } = view;
       view = rest;
     }
+    if (waiting(game.phase)) view = { ...view, readySeats: attendance(session) };
     return { game: view, revision, seat, ...(seat === 0 && token && { invite: inviteFor(token) }), ...(claim && { token }) };
   }
 
   // A linked seat can only come from the server's authenticated account
   // resolver. Its digest never travels in an HTTP header or request body.
   return async (path, data, authorization, linkedSeat) => {
-    let reserved;
+    let reserved, existing;
     if (authorization?.startsWith('Claim ') && ['/api/create', '/api/join', '/api/state'].includes(path)) {
       reserved = receiptToken(authorization);
-      const existing = await store.seat(seatKey(reserved));
+      existing = await store.seat(seatKey(reserved));
       if (existing) {
-        const { game, revision, seat, room } = existing;
+        const { game, seat, room } = existing;
         if (path !== '/api/state' && (game.managers[seat].name !== handle(data.name)
           || (path === '/api/create' ? seat !== 0 : seat === 0 || typeof data.invite !== 'string' || roomKey(data.invite) !== room))) {
           throw stale();
         }
-        return state(game, revision, seat, reserved, true);
-      }
-      if (path === '/api/state') throw new Problem(404, 'No seat found yet. Check again before rejoining.');
+      } else if (path === '/api/state') throw new Problem(404, 'No seat found yet. Check again before rejoining.');
     }
-    if (path === '/api/create') {
+    if (!existing && path === '/api/create') {
       if (!object(data.config)) throw new Problem(400, 'Choose game settings.');
       const name = handle(data.name);
       const game = await run(() => handlers.createGame(data.config, name));
       const token = reserved ?? secret();
-      if (!await store.create(roomKey(inviteFor(token)), seatKey(token), game, probe)) {
+      const room = roomKey(inviteFor(token));
+      if (!await store.create(room, seatKey(token), game, probe)) {
         throw new Problem(503, 'All pilot rooms are in use.');
       }
-      return state(game, 0, 0, token, true);
+      return state({ room, game, revision: 0, seat: 0 }, token, true);
     }
-    if (path === '/api/join') {
+    if (!existing && path === '/api/join') {
       const missing = new Problem(404, 'This invitation is unavailable.');
       if (typeof data.invite !== 'string' || !/^[\w-]{43}$/.test(data.invite)) throw missing;
       const room = roomKey(data.invite);
@@ -176,26 +228,80 @@ export function dispatcher(store, handlers, probe = false) {
           throw Error('Unexpected seat allocation.');
         }
         if (await store.save(room, revision, joined, { hash: seatKey(token), seat })) {
-          return state(joined, revision + 1, seat, token, true);
+          return state({ room, game: joined, revision: revision + 1, seat }, token, true);
         }
       }
       throw stale();
     }
-    const token = /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
+    const token = reserved ?? /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
     const hash = linkedSeat ? await linkedSeat() : token && seatKey(token);
-    const session = hash && await store.seat(hash);
-    if (!session) throw linkedSeat ? denied() : unavailable();
-    const { game, room, seat, revision } = session;
-    if (path === '/api/state') return state(game, revision, seat, token, false, data.poolVersion);
-    if (path !== '/api/act') throw new Problem(404, 'Not found.');
-    if (!Number.isSafeInteger(data.revision) || !object(data.action)) throw new Problem(400, 'Choose a valid action and revision.');
-    if (data.revision !== revision) throw stale();
-    const next = await run(() => handlers.applyAction(game, seat, data.action));
-    // Scoring may have waited on a feed. Recheck the same account and seat
-    // before committing if the user signed out or removed access meanwhile.
-    if (linkedSeat && await linkedSeat() !== hash) throw denied();
-    if (!await store.save(room, revision, next)) throw stale();
-    return state(next, revision + 1, seat, token, false);
+    const read = async () => {
+      const session = hash && await store.seat(hash);
+      if (!session) throw linkedSeat ? denied() : unavailable();
+      return session;
+    };
+    const authorize = async () => {
+      if (linkedSeat && await linkedSeat() !== hash) throw denied();
+    };
+    let session = existing ?? await read();
+    // Only save the canonical game, never a seat-specific view. If another
+    // request won this clock tick, a read reloads the winner and an act is stale.
+    async function expire() {
+      let changed = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const next = handlers.expireDraft?.(session.game);
+        if (!next) return changed;
+        await authorize();
+        if (await store.save(session.room, session.revision, await run(() => next))) {
+          session = { ...session, game: next, revision: session.revision + 1 };
+          return true;
+        }
+        // An unrelated edit might have won while leaving the same pick overdue.
+        changed = true;
+        session = await read();
+      }
+      throw stale();
+    }
+    if (path === '/api/act') {
+      const { game, room, seat, revision } = session;
+      if (await expire()) throw stale();
+      if (!Number.isSafeInteger(data.revision) || !object(data.action)) throw new Problem(400, 'Choose a valid action and revision.');
+      if (data.revision !== revision) throw stale();
+      const requireReady = () => {
+        const { type, readyOnly, confirmMissing } = data.action;
+        if (readyOnly !== true || confirmMissing === true ||
+            !(game.phase === 'lobby' && type === 'start' || game.phase === 'cut' && type === 'advance')) return;
+        const ready = attendance(session);
+        if (game.managers.some((_, id) => participant(game, id) && !ready.includes(id))) {
+          throw new Problem(409, 'Some managers are not ready. Review attendance before starting.');
+        }
+      };
+      requireReady();
+      let next;
+      try { next = await run(() => handlers.applyAction(game, seat, data.action)); }
+      finally {
+        // A slow feed may cross the pick deadline even on a rejected action.
+        await authorize();
+        if (await expire()) throw stale();
+      }
+      requireReady();
+      if (!await store.save(room, revision, next)) throw stale();
+      session = { room, game: next, seat, revision: revision + 1 };
+      if (game.phase !== next.phase) attendance(session);
+    } else if (path !== '/api/state' && !existing) throw new Problem(404, 'Not found.');
+
+    const update = path === '/api/state' && checkIn(data);
+    await expire();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const result = await state(session, token, !!reserved, path === '/api/state' ? data.poolVersion : undefined);
+      if (await expire()) continue;
+      if (update && waiting(session.game.phase)) {
+        await authorize();
+        result.game.readySeats = attendance(session, update);
+      }
+      return result;
+    }
+    throw stale();
   };
 }
 
@@ -284,7 +390,7 @@ export function createPushHandler({
   now = Date.now, probe = false, combined = false,
 } = {}) {
   const expected = origin && new URL(origin).origin;
-  const dispatch = dispatcher(store, handlers, probe);
+  const dispatch = dispatcher(store, handlers, probe, now);
   const provider = providerStatus(handlers, now);
   // Bound work without trusting forwarded identity headers or retaining addresses.
   let windowEnds = 0, calls = 0, creates = 0, joins = 0;

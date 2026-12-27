@@ -1,6 +1,7 @@
 import {managerLimit, openingIssue, playoffCapacity, playoffCuts, specialistSupply} from './field.mjs';
 import {positions, rosterSize, starters} from './roster.mjs';
 import {rateSummary} from './score-editor.mjs';
+import {draftSummary} from './draft-room.mjs';
 
 const slots = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -38,10 +39,10 @@ function rules(g, draft){
     setting(draft,'advance','Playoff cut',playoffCuts.map(n => [n,'Top '+n]))+
     setting(draft,'method','Qualify by',[['points','Total points'],['record','Head-to-head']])+'</div>'+
     '<p class="hint" data-hint="method"></p>'+
-    setting(draft,'style','Draft order',[['snake','Snake'],['linear','Linear']])+
-    '<p class="hint" data-hint="style"></p>'+
     setting(draft,'format','Playoff draft',[['team','Draft for each team'],['pool','One pool per manager']])+
     '<p class="hint" data-hint="format"></p>'+
+    '<div class="row"><div><b>Opening draft</b><br><small data-draft-summary>'+draftSummary(g)+'</small></div>'+
+      '<button type="button" data-act="draft-settings">Edit draft</button></div>'+
     (g.config.scoring?'<div class="row"><div><b>Scoring</b><br><small data-rate-summary>'+rateSummary(g.config.scoring)+'</small></div>'+
       '<button type="button" data-act="scoring">Edit scoring</button></div>':'');
 }
@@ -152,7 +153,6 @@ export function bindSetup(form, draft, section, g){
       hint('method',draft.method==='points' ?
         (draft.week===17 ? 'Rank by total starter points in Weeks 17 and 18.' : 'Rank by Week 18 starter points.') :
         'Rank by win percentage, then points. Total points alone works well for a short season.');
-      hint('style',draft.style==='snake' ? 'Reverse the pick order each round.' : 'Keep the same pick order each round.');
       hint('format',draft.format==='team' ? 'Assign keepers and draft for each playoff team separately.' :
         'Draft together for all your teams, then divide your players before kickoff.');
     }
@@ -198,6 +198,7 @@ export function bindSetup(form, draft, section, g){
   });
   refresh();
   return fresh=>{
+    if(!roster)find('[data-draft-summary]').innerHTML=draftSummary(fresh);
     if(!roster&&fresh.config.scoring&&find('[data-rate-summary]'))find('[data-rate-summary]').textContent=rateSummary(fresh.config.scoring);
     if(g.managers.length===fresh.managers.length && g.poolVersion===fresh.poolVersion)return;
     g=fresh;

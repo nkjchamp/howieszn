@@ -19,6 +19,23 @@ export function locked(g,id,now){
 export function kickoff(games){
   return games?.length ? Math.min(...games.map(s=>s.startsAt)) : null;
 }
+export const pickSeconds=Object.freeze([0,30,60,90,120]);
+
+// Seats are also credentials. Reorder just the turns, never the managers.
+// Older rooms have a single style and no pick clock for either draft.
+export function draftPlan(g,playoff=!!g.field){
+  const saved=g.draftPlans?.[playoff?'playoff':'opening'];
+  const order=saved?.order??(playoff?g.finalists:lobbyMembers(g).map((_,i)=>i));
+  return {style:saved?.style??g.config.style,order:[...order],scheduledAt:saved?.scheduledAt??null,seconds:saved?.seconds??0};
+}
+
+// Keep a manager's teams evenly spaced. Pooled drafts rotate through the
+// same teams but collapse each group into a round of manager seats.
+export function playoffTeamOrder(g){
+  const {order}=draftPlan(g,true);
+  return g.teams.map((_,i)=>i).sort((a,b)=>g.teams[a].number-g.teams[b].number||
+    order.indexOf(g.teams[a].seat)-order.indexOf(g.teams[b].seat));
+}
 export function ranked(g){
   const spec=rosterSpec(g.config,!!g.field);
   return Object.values(g.players).filter(p=>allowsPosition(spec,p.position)&&(!g.field||g.field.includes(p.team)))
@@ -51,9 +68,11 @@ export function tally(g,scores){
   }
 }
 export function standings(g) {
+  const {order}=draftPlan(g,false);
   const pct = m => (m.w + 0.5*m.t)/(m.w + m.l + m.t) || (m.w + m.l + m.t ? 0 : .5);
   return g.managers.map((m,seat)=>({ ...m,seat,pct:pct(m) })).sort((a,b)=>
-    (g.config.method==='record' ? b.pct-a.pct : 0) || b.total-a.total || (b.best??0)-(a.best??0) || b.seat-a.seat);
+    (g.config.method==='record' ? b.pct-a.pct : 0) || b.total-a.total || (b.best??0)-(a.best??0) ||
+    order.indexOf(b.seat)-order.indexOf(a.seat));
 }
 export function opponent(g,seat,week){
   const n=g.managers.length;

@@ -1,6 +1,6 @@
 # One home for product testing
 
-[Repo C58–C66](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+[Repo C58–C67](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
 
 Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
 
@@ -14,6 +14,14 @@ Start at **My leagues** on the combined account host listed in the private produ
 4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. Invitations are available from the original commissioner tab or by opening the local seat on the original device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
+
+## Commissioner draft controls
+
+1. Start at **My leagues → New league → Playoff Push**. Change a field in Step 2 and then select **Edit draft**. Schedule a [meeting in local time](draft-time.png), choose Linear and a 30-second clock. Save and check the earlier field. Finish setup. Join with another manager.
+2. In **Lobby → Draft settings**, change the [manager order and preview](draft-order.png). Save and reopen on another device. Check the meeting in a second time zone and download the calendar event. Compare both managers’ order, ready status and access. Verify the commissioner can start early or after the meeting time.
+3. Check that the correct manager picks first. On a phone, scroll down to [the player list and timer](draft-clock.png). Pause the draft, undo one pick with a public reason and resume. Verify an expired pick resolves exactly once across browsers. Confirm the clock can be turned off while paused.
+4. Use a disposable league to [review a reset](draft-reset.png), export picks, cancel, then repeat and confirm. Reopen the league through both original seats. Finish a draft and verify reset also works via **League** until kickoff. Check that a stale confirmation cannot clear a newer pick.
+5. At the playoff cut, change the finalist order independently. Check the [playoff reset](../../../rehearsal/live/README.md#draft-controls) preserves keeper assignments, opening picks, Week 18 results and matchups. Verify reset is unavailable at Wild Card kickoff.
 
 ## Commissioner scoring
 
