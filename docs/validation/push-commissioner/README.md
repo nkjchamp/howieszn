@@ -21,6 +21,6 @@ Create a league before deciding the rules. Both setup screens can be skipped or 
 
 ## Boundaries
 
-The pilot supports QB, RB, WR and TE, plus Flex, Superflex and bench spots. Kicker and team defense are outside its current player and scoring feeds. The opening roster and the playoff roster each need at least one starter. The editor checks roster totals against the pool, joined managers and space for all keepers. The actual NFL playoff field can still leave an unavailable starter, for example when a keeper misses the playoffs. Open slots score zero.
+The pilot supports QB, RB, WR and TE, plus Flex, Superflex and bench spots. The [combined account flow](../primary-home/README.md) also supports optional K, DEF and K/DEF Flex slots under Repo C65. Each roster needs at least one starter. The editor checks roster totals against the pool, joined managers and space for all keepers. The actual NFL playoff field can still leave an unavailable starter, for example when a keeper misses the playoffs. Open slots score zero.
 
 This review does not change the Week 17 service, its database or the Classic playoff game. A physical iPhone, live January seeding and final playoff scores remain unverified.

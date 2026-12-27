@@ -1,12 +1,26 @@
 // Shared browser/server logic. The NFL schedule controls who can score;
 // even an eliminated keeper still occupies a spot in the draft.
-export const positions = Object.freeze(['QB','RB','WR','TE','FLEX','SUPERFLEX','BN']);
+export const positions = Object.freeze(['QB','RB','WR','TE','FLEX','SUPERFLEX','K','DEF','KDEF','BN']);
 const skill = ['RB','WR','TE'];
-const nfl = ['QB', ...skill];
+const offense = ['QB', ...skill];
+const specialists = ['K','DEF'];
+const nfl = [...offense, ...specialists];
+const slots = new Map([
+  ['QB', ['QB','SUPERFLEX']],
+  ...skill.map(p => [p, [p,'FLEX','SUPERFLEX']]),
+  ...specialists.map(p => [p, [p,'KDEF']]),
+]);
 const active = positions.slice(0,-1);
-const empty = () => ({QB:0,RB:0,WR:0,TE:0,FLEX:0,SUPERFLEX:0,BN:0});
+const empty = () => ({QB:0,RB:0,WR:0,TE:0,FLEX:0,SUPERFLEX:0,K:0,DEF:0,KDEF:0,BN:0});
 export const starters = spec => active.reduce((n,p) => n + (spec[p] ?? 0), 0);
 export const rosterSize = spec => starters(spec) + (spec.BN ?? 0);
+
+// Existing leagues can draft any offensive player for the bench. Add each
+// specialist to the pool only if this phase has a slot where they can start.
+export function allowsPosition(spec, position) {
+  return offense.includes(position) ||
+    (specialists.includes(position) && (spec[position] > 0 || spec.KDEF > 0));
+}
 
 function invalid(message) {
   throw Object.assign(new Error(message), {public:true});
@@ -15,13 +29,14 @@ export function normalizeRoster(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
       ![Object.prototype,null].includes(Object.getPrototypeOf(raw)) ||
       Reflect.ownKeys(raw).some(p => !positions.includes(p))) {
-    invalid('Choose only QB, RB, WR, TE, FLEX, SUPERFLEX and bench spots.');
+    invalid('Choose only QB, RB, WR, TE, Flex, Superflex, K, DEF, K/DEF Flex and bench spots.');
   }
   const spec = empty();
   for (const p of positions) {
     if (!Object.hasOwn(raw,p)) continue;
     if (!Number.isInteger(raw[p]) || raw[p] < 0 || raw[p] > 32) {
-      invalid('Use a whole number from 0 to 32 for ' + (p === 'BN' ? 'bench' : p) + ' spots.');
+      const name = p === 'BN' ? 'bench' : p === 'KDEF' ? 'K/DEF Flex' : p;
+      invalid('Use a whole number from 0 to 32 for ' + name + ' spots.');
     }
     spec[p] = raw[p] || 0;
   }
@@ -36,12 +51,9 @@ export function rosterSpec(config, playoffs = false) {
   return normalizeRoster(playoffs ? {SUPERFLEX:6,BN:2} : {SUPERFLEX:4,BN:(config.size ?? 6)-4});
 }
 
-// Taking the narrowest eligible slot leaves all wider slots open. Every
-// eligible position has the same chain of choices except QB skips FLEX.
+// Within each group, take the narrowest slot first to preserve wider choices.
 function take(open, p) {
-  if (!nfl.includes(p)) return null;
-  const slot = open[p] > 0 ? p : p !== 'QB' && open.FLEX > 0 ? 'FLEX'
-    : open.SUPERFLEX > 0 ? 'SUPERFLEX' : null;
+  const slot = slots.get(p)?.find(s => open[s] > 0);
   if (slot) open[slot]--;
   return slot;
 }
@@ -82,7 +94,7 @@ function inventory(spec, rosters, available, players, turns) {
   }
   for (const id of available) {
     const p = players[id]?.position;
-    if (free.has(id) || held.has(id) || !nfl.includes(p)) continue;
+    if (free.has(id) || held.has(id) || !allowsPosition(spec,p)) continue;
     free.set(id,p);
     supply[p]++;
   }
@@ -90,11 +102,14 @@ function inventory(spec, rosters, available, players, turns) {
   return {free,supply,need,gaps};
 }
 
-// Reserve strict slots first, then enough non-QBs for FLEX. The remaining
-// NFL players cover SUPERFLEX and bench because inventory checked total supply.
+// Reserve strict starters first. Only offensive players left after filling
+// FLEX can cover SUPERFLEX. K and DEF share a separate supply for KDEF.
 function enough(need, supply) {
-  return nfl.every(p => supply[p] >= need[p]) &&
-    skill.reduce((n,p) => n + supply[p] - need[p], 0) >= need.FLEX;
+  if (nfl.some(p => supply[p] < need[p])) return false;
+  const spare = group => group.reduce((n,p) => n + supply[p] - need[p], 0);
+  return spare(skill) >= need.FLEX &&
+    spare(offense) >= need.FLEX + need.SUPERFLEX &&
+    spare(specialists) >= need.KDEF;
 }
 
 export function canFill(spec, rosterArraysOfIds, availableIds, players) {
@@ -103,20 +118,31 @@ export function canFill(spec, rosterArraysOfIds, availableIds, players) {
   return !!pool && pool.gaps.every((open,i) => starters(open) <= turns[i]) && enough(pool.need,pool.supply);
 }
 
-// If the January field cannot cover every vacancy, protect as many starters
-// as possible. Count the maximum matching via the 16 cuts of the four NFL
-// positions. A cut pays for outside players, then each team's reachable
-// slots, capped by how many turns that team has left.
+// Precompute the 64 subsets of NFL positions and their reachable slots.
+// A shared slot counts once even if both K and DEF can reach it.
+const cuts = Array.from({length:1 << nfl.length}, (_, mask) => {
+  const outside = [], reachable = new Set();
+  nfl.forEach((p,j) => {
+    if (mask & (1 << j)) {
+      for (const s of slots.get(p)) reachable.add(s);
+    } else outside.push(p);
+  });
+  return {outside,reachable:[...reachable]};
+});
+
+// When the playoff field is short, maximize starter coverage. A cut pays
+// for players outside the subset, then each team's reachable slots capped
+// by that team's remaining turns.
 function possible(gaps, turns, supply) {
   let best = Infinity;
-  for (let mask=0; mask<16; mask++) {
+  for (const {outside,reachable} of cuts) {
     let count = 0;
-    for (let j=0;j<4;j++) if (!(mask & (1<<j))) count += supply[nfl[j]];
-    for (let i=0;i<gaps.length;i++) {
-      const open = gaps[i];
-      let reachable = (mask ? open.SUPERFLEX : 0) + (mask & 14 ? open.FLEX : 0);
-      for (let j=0;j<4;j++) if (mask & (1<<j)) reachable += open[nfl[j]];
-      count += Math.min(reachable,turns[i]);
+    for (const p of outside) count += supply[p];
+    for (let i=0; i<gaps.length && count<best; i++) {
+      if (!turns[i]) continue;
+      let available = 0;
+      for (const slot of reachable) available += gaps[i][slot];
+      count += Math.min(available,turns[i]);
     }
     best = Math.min(best,count);
   }

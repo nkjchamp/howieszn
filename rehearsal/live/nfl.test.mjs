@@ -39,11 +39,13 @@ test('draft pool covers all 32 clubs with linked ESPN IDs, half-PPR production a
     } });
     const [pool, again] = await Promise.all([provider.fetchPool(), provider.fetchPool()]);
     assert.equal(pool, again);
-    assert.equal(hits, weekly ? 4 : 2);
+    assert.equal(hits, weekly ? 5 : 3);
     assert.equal(new Set(pool.map(p => p.team)).size, 32);
     assert.ok(pool.some(p => p.team === 'WSH'));
     assert.ok(pool.some(p => p.team === 'LAR'));
-    assert.equal(pool.length, 257);
+    assert.equal(pool.length, 257 + 32);
+    assert.equal(pool.filter(p => p.position === 'K').length, 0);
+    assert.ok(pool.filter(p => p.position === 'DEF').every(p => p.average === null));
     assert.deepEqual(pool[0], {
       id: 'espn-2', team: 'DEN', name: 'Name, 2', position: 'WR',
       rank: 1, average: weekly ? 190 : 19, inactive: false,
@@ -51,6 +53,86 @@ test('draft pool covers all 32 clubs with linked ESPN IDs, half-PPR production a
     assert.equal(pool.at(-1).id, 'espn-501');
     assert.equal(pool.at(-1).inactive, true);
     assert.equal(pool.at(-1).average, null);
+  }
+});
+
+function specialists(weekly = false) {
+  const [rosters, players] = tables(weekly);
+  const week = weekly ? ',16' : '';
+  const names = [rosters,
+    '2026,WAS,ACT,K,10003,k1,Starter' + week,
+    '2026,LA,INA,K,10013,k2,Reserve' + week,
+    '2026,DEN,CUT,K,10023,k3,Released' + week,
+    '2026,SEA,ACT,K,10033,k4,New signing' + week,
+  ];
+  const stats = players.split('\n').map((r, i) => r + (i ? ',WR,0,0' : ',position,pat_made,fg_made'));
+  stats.push('2026,k1,REG,0,0,10' + week + ',K,25,23', '2026,k2,REG,0,0,3' + week + ',K,0,0');
+  if (weekly) stats.push('2026,k1,REG,0,0,1,15,K,1,1');
+  return [names.join('\n'), stats.join('\n')];
+}
+
+test('kicker and defense IDs use ESPN conventions and season rates count made kicks and defensive totals', async () => {
+  for (const weekly of [false, true]) {
+    const [rosters, players] = specialists(weekly);
+    const teams = [
+      'season,team,season_type,games,def_sacks,def_interceptions,def_tds',
+      '2026,WAS,REG,10,22,8,1',
+      '2026,LA,REG,3,0,0,0',
+      '2026,BUF,POST,1,5,1,1',
+    ].join('\n');
+    const provider = createProvider({ request: async url => {
+      if (url.includes('stats_team/')) return new Response(teams);
+      if (weekly && !url.includes('weekly_') && !url.includes('_week_')) return new Response('', { status: 503 });
+      return new Response(url.includes('roster') ? rosters : players);
+    } });
+    const pool = await provider.fetchPool();
+    const byId = new Map(pool.map(p => [p.id, p]));
+    assert.equal(byId.size, pool.length);
+    assert.equal(pool.length, 257 + 3 + 32);
+    assert.equal(byId.get('espn-10003').position, 'K');
+    assert.equal(byId.get('espn-10003').team, 'WSH');
+    assert.equal(byId.get('espn-10003').average, weekly ? 49 : 9.4);
+    assert.equal(byId.get('espn-10013').team, 'LAR');
+    assert.equal(byId.get('espn-10013').inactive, true);
+    assert.equal(byId.get('espn-10013').average, 0);
+    assert.ok(!byId.has('espn-10023'));
+    assert.equal(byId.get('espn-10033').average, null);
+    for (const team of clubs) {
+      const def = byId.get('def-' + team);
+      assert.equal(def.name, team + ' Defense');
+      assert.equal(def.position, 'DEF');
+      assert.equal(def.team, team);
+      assert.equal(def.inactive, false);
+      assert.equal(def.average, team === 'WSH' ? 4.4 : team === 'LAR' ? 0 : null);
+    }
+    assert.ok(byId.get('espn-10003').rank < byId.get('def-WSH').rank);
+  }
+});
+
+test('missing rankings, malformed specialist totals and conflicting kicker IDs preserve playable rosters', async () => {
+  const [rosters, players] = specialists();
+  const mixed = [rosters,
+    '2026,ARI,ACT,K,2,k5,Conflicting with WR',
+    '2026,DEN,ACT,K,999,k6,First',
+    '2026,CIN,ACT,K,999,k6,Second',
+  ].join('\n');
+  for (const unavailable of [true, false]) {
+    const { fetchPool } = createProvider({ request: async url => {
+      if (url.includes('stats_team/')) {
+        if (unavailable) throw Error('Team stats offline');
+        return new Response('season,team,season_type,games,def_sacks,def_interceptions,def_tds\n' +
+          '2026,WAS,REG,10,22,,1\n2026,BUF,REG,10,2,0,-1\n2026,LA,REG,1,2,0,0\n2026,LAR,REG,1,2,0,0');
+      }
+      return new Response(url.includes('roster') ? mixed : players.replace(',K,25,23', ',K,,23'));
+    } });
+    const pool = await fetchPool();
+    assert.equal(pool.filter(p => p.position === 'DEF').length, 32);
+    assert.ok(pool.filter(p => p.position === 'DEF').every(p => p.average === null));
+    assert.equal(pool.filter(p => p.position === 'K').length, 3);
+    assert.equal(pool.find(p => p.id === 'espn-10003').average, null);
+    assert.equal(pool.find(p => p.id === 'espn-2').position, 'WR');
+    assert.equal(pool.find(p => p.id === 'espn-2').average, 19);
+    assert.ok(!pool.some(p => p.id === 'espn-999'));
   }
 });
 
@@ -199,6 +281,47 @@ function summary(event) {
   });
   return { header: event, boxscore: { players } };
 }
+
+test('live and final specialist scores map to draft IDs, including missed kicks and corrected defense totals', async () => {
+  const [rosters, players] = specialists();
+  let time = start, state = 'in', sacks = '3';
+  const { fetchPool, fetchWeek } = createProvider({ now: () => time, request: async url => {
+    if (url.includes('nflverse')) return new Response(url.includes('roster') ? rosters : players);
+    const data = board(17, 2, 16, state);
+    const swap = (a, b) => { [a.team, b.team] = [b.team, a.team]; };
+    const sides = data.events.flatMap(e => e.competitions[0].competitors);
+    swap(sides[0], sides.find(c => c.team.abbreviation === 'WSH'));
+    swap(sides[1], sides.find(c => c.team.abbreviation === 'LAR'));
+    if (url.includes('scoreboard')) return json(data);
+    const event = data.events.find(e => e.id === url.split('event=')[1]);
+    const box = summary(event);
+    if (event.id === '100') {
+      const [away, home] = box.boxscore.players;
+      const kicking = away.statistics.find(g => g.name === 'kicking');
+      kicking.totals = kicking.athletes[0].stats = ['2/3', '3/4'];
+      const missed = home.statistics.find(g => g.name === 'kicking');
+      missed.totals = missed.athletes[0].stats = ['0/1', '0/0'];
+      away.statistics.find(g => g.name === 'defensive').totals = [sacks, '1'];
+      away.statistics.find(g => g.name === 'interceptions').totals = ['2'];
+    }
+    return json(box);
+  } });
+  const pool = await fetchPool();
+  const id = (position, team) => pool.find(p => p.position === position && p.team === team).id;
+  const live = await fetchWeek(17);
+  assert.equal(live.points[id('K', 'WSH')], 9);
+  assert.equal(live.points[id('K', 'LAR')], 0);
+  assert.equal(live.points[id('DEF', 'WSH')], 13);
+  assert.equal(live.points[id('DEF', 'LAR')], 2);
+  time += 21_000;
+  state = 'post';
+  sacks = '2';
+  const final = await fetchWeek(17);
+  assert.equal(final.complete, true);
+  assert.equal(final.points[id('DEF', 'WSH')], 12);
+  assert.equal(final.points[id('K', 'WSH')], 9);
+  assert.equal(final.points['espn-10002'], 17.5);
+});
 
 test('weekly live points, missing finals, recovery and later corrections replace rather than accumulate', async () => {
   let time = start, fail = false, calls = 0;

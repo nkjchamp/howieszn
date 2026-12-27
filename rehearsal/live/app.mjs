@@ -1,6 +1,6 @@
 import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, lineScore, withLive, playoffCuts, lobbyMembers} from './field.mjs';
-import {positions, rosterSpec, starters, rosterSize, createEligibility, fitLine} from './roster.mjs';
-import {setupPanel, bindSetup} from './setup.mjs';
+import {allowsPosition, positions, rosterSpec, starters, rosterSize, createEligibility, fitLine} from './roster.mjs';
+import {setupPanel, bindSetup, slotName, supplyNotice} from './setup.mjs';
 const root=document.querySelector('main'), notice=document.querySelector('#notice');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,act,cls='',args='')=>'<button type="button" class="'+cls+'" data-act="'+act+'" '+args+'>'+label+'</button>';
@@ -190,7 +190,7 @@ async function checkSchedule(editWeek=null){
     const p=s.provider;
     if(!s.ok||!p?.ready)throw Error();
     const weeks=p.weeks.filter(x=>x.kickoff>p.asOf);
-    if(el)el.innerHTML=weeks.length?'<span class="live">'+p.count+' players · '+p.clubs+' clubs</span><h2>Week '+weeks[0].week+' kickoff</h2><b>'+esc(time(weeks[0].kickoff))+'</b>'+small('Drafts must start before the first game. Unfinished picks fill automatically at kickoff.'):'<b>Entry closed for 2026</b>';
+    if(el)el.innerHTML=weeks.length?'<span class="live">'+(p.count-(p.defenses??0))+' players · '+(p.defenses?p.defenses+' defenses':p.clubs+' clubs')+'</span><h2>Week '+weeks[0].week+' kickoff</h2><b>'+esc(time(weeks[0].kickoff))+'</b>'+small('Drafts must start before the first game. Unfinished picks fill automatically at kickoff.'):'<b>Entry closed for 2026</b>';
     const week=editWeek??root.querySelector('#room [name=week]');
     if(!week?.isConnected||(!editWeek&&!el.isConnected))return;
     for(const o of week.options){
@@ -210,8 +210,7 @@ async function checkSchedule(editWeek=null){
 }
 function rosterText(playoff=false){
   const spec=rosterSpec(c,playoff);
-  const labels={FLEX:'Flex',SUPERFLEX:'Superflex',BN:'Bench'};
-  return positions.filter(p=>spec[p]).map(p=>spec[p]+' '+(labels[p]||p)).join(' · ');
+  return positions.filter(p=>spec[p]).map(p=>spec[p]+' '+slotName(p)).join(' · ');
 }
 
 function settingsDraft(config){
@@ -246,13 +245,18 @@ function settingsButtons(){
 }
 
 function scoring(){
-  return '<details class="card"><summary>Scoring &amp; lineup locks</summary><p>Half PPR · 0.5 per reception. One point per 25 passing yards or 10 rushing or receiving yards. Passing TD +4, rushing or receiving TD +6, interception thrown or fumble lost −2.</p><p>Each player locks at their own kickoff. Live totals can change. The commissioner posts the week once every box score is final.</p></details>';
+  const rosters=[c?.roster,c?.playoffRoster];
+  return '<details class="card"><summary>Scoring &amp; lineup locks</summary><p>Half PPR · 0.5 per reception. One point per 25 passing yards or 10 rushing or receiving yards. Passing TD +4, rushing or receiving TD +6, interception thrown or fumble lost −2.</p>'+
+    (!c||rosters.some(r=>r?.K||r?.KDEF)?'<p>Kicker · Made field goal +3, made extra point +1.</p>':'')+
+    (!c||rosters.some(r=>r?.DEF||r?.KDEF)?'<p>Team defense · Sack +1, interception +2, defensive TD +6.</p>':'')+
+    '<p>Each starter and reserve locks at kickoff. Live totals can change. The commissioner posts the week once every box score is final.</p></details>';
 }
 function rules(){
   return '<details class="card"><summary>League rules &amp; tiebreakers</summary><p>Week '+c.week+' through 18 · '+(g.phase==='lobby'?'up to '+c.maxManagers:c.count)+' managers · '+c.style+' order.</p><p>Regular season · '+rosterText()+'. Automatic picks use season production and fill required positions. Lineups carry over to Week 18.</p>'+
     '<p>Top '+c.advance+' by '+(c.method==='points'?'total points. Weekly matchups are for bragging rights.':'win percentage, then total points. Ties count as half a win. Byes are excluded. Before your first game you start at .500.')+
     ' Ties go to best week, then later opening draft seat.</p><p>Keep all '+c.size+' players. Only players from the 14 qualifying clubs can be drafted in January. Players who miss the playoffs keep a slot and score zero. Two clubs have a first-round bye.</p>'+
     '<p>16 playoff teams · '+rosterText(true)+'. Keepers use the final picks '+(c.format==='pool'?'for each manager. Swap players between your teams before Wild Card kickoff.':'on each assigned team. Move keepers at the cut before the draft.')+'</p>'+
+    (c.roster?.KDEF||c.playoffRoster?.KDEF?'<p>Start a kicker or a team defense in each K/DEF Flex slot. Regular Flex and Superflex are for offensive players.</p>':'')+
     '<p>Higher score wins. If scores tie, the team with more starters on advancing NFL clubs wins. If still tied, the earlier playoff draft seat wins. Winners take the entire losing roster. Suggested starters update after each round.</p></details>';
 }
 function access(){
@@ -284,7 +288,7 @@ function entryControls(n){
 function lobby(){
   const n=g.managers.length;
   return layout(panel(n+' joined · '+c.maxManagers+' max',
-    settingsButtons()+entryControls(n)+g.managers.map((m,i)=>summary(manager(i),i===0?'Commissioner':i===me?'You':'Ready')).join(''))+access(),
+    settingsButtons()+(host?supplyNotice(c.roster,players,c.maxManagers):'')+entryControls(n)+g.managers.map((m,i)=>summary(manager(i),i===0?'Commissioner':i===me?'You':'Ready')).join(''))+access(),
     panel('Draft before kickoff','<b>'+esc(time(g.deadline))+'</b>'+
     summary('Start','Week '+c.week)+summary('Draft order',c.style==='snake'?'Snake':'Linear')+
     summary('Qualify by',c.method==='points'?'Total points':'Head-to-head')+summary('Playoff cut','Top '+c.advance)+
@@ -317,7 +321,8 @@ function pool(){
   const query=search.trim().toLowerCase();
   const ids=g.available.filter(id=>{
     const p=players[id];
-    return (!hidden||!g.eliminated.includes(p.team))&&(!filter||p.position===filter)&&
+    const matches=filter==='KDEF'?p.position==='K'||p.position==='DEF':!filter||p.position===filter;
+    return (!hidden||!g.eliminated.includes(p.team))&&matches&&
       (!query||(p.name+' '+p.team).toLowerCase().includes(query))&&(!mine||permitted(id));
   });
   const empty=hidden?'No eligible players match. Clear your search or turn off Exclude eliminated teams.':
@@ -330,6 +335,9 @@ function draft(){
   const i=g.picks.length,t=g.turns[i], mine=t.seat===me;
   const playoff=g.phase==='supplemental';
   const drafted=g.picks.filter(p=>p.seat===me);
+  const spec=rosterSpec(c,playoff);
+  const filters=['',...['QB','WR','RB','TE','K','DEF'].filter(p=>allowsPosition(spec,p))];
+  if(spec.KDEF)filters.push('KDEF');
   return layout(panel(mine?'You’re on the clock':'Waiting for '+manager(t.seat),
     '<progress value="'+i+'" max="'+g.turns.length+'"></progress>'+
     summary('Pick '+(i+1)+' of '+g.turns.length,'Round '+t.round)+
@@ -340,7 +348,7 @@ function draft(){
     '<div class="buttons">'+(mine?button('Best available','auto','primary'):'')+(host?button('Finish draft','finish'):'')+'</div>'+
     '<details><summary>My picks · '+drafted.length+'</summary>'+drafted.map(p=>summary(esc(players[p.id].name),esc(players[p.id].position+' · '+players[p.id].team))).join('')+'</details>'+
     '<details><summary>Recent picks</summary>'+g.picks.slice(-12).reverse().map(p=>summary(esc(players[p.id].name),manager(p.seat))).join('')+'</details>'+small('Automatic finish at '+esc(time(g.deadline))+'.')),
-    panel('Available players',eliminationFilter()+'<div class="filters"><input aria-label="Filter by player or club" id="search" type="search" placeholder="Find player or club" value="'+esc(search)+'"><select aria-label="Filter by position" id="position">'+['','QB','WR','RB','TE'].map(p=>option(p,p||'All',p===filter)).join('')+'</select></div><div id="pool">'+pool()+'</div>'),'draft');
+    panel('Available players',eliminationFilter()+'<div class="filters"><input aria-label="Filter by player or club" id="search" type="search" placeholder="Find player or club" value="'+esc(search)+'"><select aria-label="Filter by position" id="position">'+filters.map(p=>option(p,p==='KDEF'?'K/DEF':p||'All',p===filter)).join('')+'</select></div><div id="pool">'+pool()+'</div>'),'draft');
 }
 
 function table(){
@@ -377,7 +385,7 @@ function lineup(t,index,readonly=false){
       (direct||swaps.length?'<div class="swap">'+controls+button('Start','swap','mini','data-id="'+id+'" data-team="'+index+'" aria-label="Start '+esc(players[id].name)+'"')+'</div>':'')+'</div>';
   };
   return '<h3>Starters · '+t.line.length+' of '+starters(spec)+'</h3>'+small(rosterText(!!g.field))+
-    t.line.map((id,i)=>row(id,false,labels[i])).join('')+
+    t.line.map((id,i)=>row(id,false,slotName(labels[i]))).join('')+
     (extra.length?'<h3>Reserves</h3>'+extra.map(id=>row(id,true)).join(''):'')+
     (!full?small('Open slots score zero. Players on a bye can return next round.'):'');
 }
@@ -411,7 +419,8 @@ function week(){
 }
 function keepers(){
   const mine=g.finalists.includes(me), size=rosterSize(rosterSpec(c,true)), per=size*16/c.advance-c.size;
-  const eligibleCount=g.released.filter(id=>g.field.includes(players[id].team)).length;
+  const spec=rosterSpec(c,true);
+  const eligibleCount=g.released.filter(id=>g.field.includes(players[id].team)&&allowsPosition(spec,players[id].position)).length;
   let info=summary('Players released',g.released.length)+summary('Released and eligible',eligibleCount)+summary('New picks per finalist',per);
   if(mine)info+=small('You keep all '+c.size+' players. '+own.roster.filter(id=>!g.field.includes(players[id].team)).length+' missed the playoffs. Those players occupy a slot and score zero.');
   const choice=g.teams.map((t,i)=>({...t,i})).filter(t=>t.seat===me);

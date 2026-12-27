@@ -1,13 +1,23 @@
-import {managerLimit, playoffCapacity, playoffCuts} from './field.mjs';
-import {canFill, positions, rosterSize, starters} from './roster.mjs';
+import {managerLimit, openingIssue, playoffCapacity, playoffCuts, specialistSupply} from './field.mjs';
+import {positions, rosterSize, starters} from './roster.mjs';
 
 const slots = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
-  FLEX: 'RB, WR or TE', SUPERFLEX: 'QB, RB, WR or TE', BN: 'Any position',
+  FLEX: 'RB, WR or TE', SUPERFLEX: 'QB, RB, WR or TE',
+  K: 'Kicker', DEF: 'Team defense', KDEF: 'Kicker or team defense', BN: 'Any position',
 };
+const labels = {FLEX:'Flex',SUPERFLEX:'Superflex',KDEF:'K/DEF Flex',BN:'Bench'};
+export const slotName = key => labels[key] ?? key;
 const phases = {roster:'Regular season', playoffRoster:'Playoffs'};
 const phaseByDraft = new WeakMap();
 const count = (n, name) => n + ' ' + name + (n === 1 ? '' : 's');
+
+export function supplyNotice(spec,players,maximum){
+  if(!players||!spec||!(spec.K||spec.DEF||spec.KDEF))return '';
+  const {limit}=specialistSupply(spec,players);
+  return limit<maximum?'<p class="call">The current pool of kickers and defenses supports up to '+
+    count(limit,'manager')+' with these slots. To invite more, reduce K, DEF or K/DEF Flex.</p>':'';
+}
 
 function setting(draft, key, label, choices, minimum = 0){
   // Choice labels and values come from fixed lists, never manager input.
@@ -34,7 +44,7 @@ function rules(g, draft){
 }
 
 function slotRow(draft, phase, key){
-  const name = key==='SUPERFLEX'?'Superflex':key==='FLEX'?'Flex':key==='BN'?'Bench':key;
+  const name = slotName(key);
   const id = phase+'-'+key;
   const amount = Number(draft[phase][key] ?? 0);
   return '<div class="slot-row"><label for="'+id+'">'+name+'<small>'+slots[key]+'</small></label>'+
@@ -65,7 +75,7 @@ export function setupPanel(g, draft, section, wizard){
   const progress = wizard ? '<div class="setup-progress">Step '+(roster?3:2)+' of 3 · '+(roster?'League settings saved':'League created')+'</div>' : '';
   return '<form id="settings" aria-labelledby="setup-title">'+
     '<section>'+progress+'<h2 id="setup-title">'+label+'</h2>'+
-      (roster?lineupEditor(draft):rules(g,draft))+'</section>'+
+      (roster?lineupEditor(draft):rules(g,draft))+'<div data-supply aria-live="polite"></div></section>'+
     '<aside><section class="setup-preview"><h3>After Week 18</h3>'+
       '<div class="setup-summary" aria-live="polite"></div>'+
       '<p>Players who miss the NFL playoffs keep their spots and score zero in the bracket.</p>'+
@@ -91,23 +101,20 @@ function preview(draft, roster, g){
     problem = roster ? 'To fit all '+keepers+' keepers, raise the playoff roster to '+minimum+' per team or reduce the regular season roster.'
       : 'The playoff cut leaves too few keeper spots. Choose fewer finalists or increase the playoff roster to '+minimum+' per team first.';
   }else if(roster && g?.players){
-    const limit = playoffCapacity(g.players);
+    const limit = playoffCapacity(g.players,draft.playoffRoster);
     const joined = Math.max(2,g.managers.filter(m => !m.bot).length);
-    const available = Object.keys(g.players);
     if(perTeam > limit){
       problem = 'The current NFL pool allows up to '+limit+' players per playoff team. Remove '+count(perTeam-limit,'spot')+
         (draft.matchRegularSeason?' or turn off Match regular season in Playoffs to set a smaller roster.':'.');
-    }else if(keepers*joined > available.length){
-      problem = 'With '+joined+' managers, reduce the regular season roster to '+Math.floor(available.length/joined)+' players or fewer.';
-    }else if(!canFill(draft.roster,Array.from({length:joined},()=>[]),available,g.players)){
-      problem = 'The NFL pool can’t fill these positions for '+joined+' managers. Try fewer position slots or more superflex.';
-    }
+    }else problem = openingIssue(draft.roster,g.players,joined);
   }
   const summary = '<strong>Top '+cut+' advance</strong>'+
     '<div class="row">Teams per finalist<b>'+teams+'</b></div>'+
     '<div class="row">Spots per team<b>'+perTeam+'</b></div>'+
     '<div class="line-stat">'+count(keepers,'keeper')+' + '+count(Math.max(0,picks),'pick')+' per finalist</div>'+
-    (picks===0 ? '<p class="hint">Keepers fill every spot. Add playoff spots to draft again.</p>' : '');
+    (picks===0 ? '<p class="hint">Keepers fill every spot. Add playoff spots to draft again.</p>' : '')+
+    (draft.playoffRoster.DEF||draft.playoffRoster.K||draft.playoffRoster.KDEF>1 ?
+      '<p class="call">Only 12 NFL teams play on Wild Card weekend. Some of the 16 fantasy teams may leave slots open for zero points. One K/DEF Flex slot gives each team more options.</p>' : '');
   return {summary,problem};
 }
 
@@ -147,6 +154,7 @@ export function bindSetup(form, draft, section, g){
         'Draft together for all your teams, then divide your players before kickoff.');
     }
     const {summary,problem} = preview(draft,roster,g);
+    find('[data-supply]').innerHTML = problem?'':supplyNotice(draft.roster,g.players,draft.maxManagers);
     find('.setup-summary').innerHTML = summary;
     const warning = find('[role="alert"]');
     warning.textContent = problem;

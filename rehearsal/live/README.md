@@ -23,6 +23,15 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 9. Post each final round to absorb defeated rosters. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. The pilot cannot backdate a missed January draft deadline.
 10. Download history from League before the database expires. The JSON file preserves a readable record. A recovery code and an active database are still required to resume play. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
 
+## Kickers and team defenses
+
+In **Roster settings**, add **K** for a kicker, **DEF** for an NFL team defense or **K/DEF Flex** for either one. All three default to zero. A kicker or defense enters the draft pool only when it has an eligible starting slot in that phase. Use the K, DEF or K/DEF filter during the draft. Ordinary Flex and Superflex still accept only offensive players.
+
+- A made field goal scores 3 points and a made extra point scores 1. Team defenses earn 1 per sack, 2 per interception and 6 per defensive touchdown. These use the shared NFL scoring defaults. Missing season averages stay blank.
+- The commissioner sees when the current supply would limit signups. One dedicated K and one DEF use two draft picks. One K/DEF Flex uses one pick. Each NFL defense is unique.
+- Of 14 NFL playoff clubs, only 12 play on Wild Card weekend. A 16-team fantasy bracket can run short of defenses. Consider a single K/DEF Flex to give managers more options. The playoff draft protects as many starter slots as the pool allows. Open slots, byes and eliminated players score zero.
+- A keeper retains a roster spot even if a separate playoff lineup removes that position. Kickers and defenses follow the same kickoff locks, release and absorption rules as other players.
+
 ## Personal draft filter
 
 During the opening draft, turn on **Exclude eliminated teams** to hide players from your list and Best available. This preference stays with your seat. Other managers can still select those players. The pilot requires an explicit mathematical elimination in the ESPN standings. A low seed alone never hides a team. During a standings outage the pilot retains previously verified exclusions or shows the full list with the switch disabled if none were verified.

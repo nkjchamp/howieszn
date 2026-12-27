@@ -1,4 +1,5 @@
 // The same schedule and lineup rules run on both sides of the draft room.
+import {allowsPosition, canFill, rosterSize, rosterSpec} from './roster.mjs';
 export const rounds=['Wild Card','Divisional','Conference','Super Bowl'];
 export function eligible(g,id){
   const p=g.players[id];
@@ -19,7 +20,8 @@ export function kickoff(games){
   return games?.length ? Math.min(...games.map(s=>s.startsAt)) : null;
 }
 export function ranked(g){
-  return Object.values(g.players).filter(p=>!g.field||g.field.includes(p.team))
+  const spec=rosterSpec(g.config,!!g.field);
+  return Object.values(g.players).filter(p=>allowsPosition(spec,p.position)&&(!g.field||g.field.includes(p.team)))
     .sort((a,b)=>Number(a.inactive)-Number(b.inactive)||a.rank-b.rank||a.id.localeCompare(b.id))
     .map(p=>p.id);
 }
@@ -65,10 +67,43 @@ export const managerLimit=32;
 export const playoffCuts=[2,4,8,16];
 
 // Size for any 14 qualifying clubs, even before the field is confirmed.
-export function playoffCapacity(players){
+export function playoffCapacity(players,spec){
   const teams=new Map();
-  for(const p of Object.values(players))teams.set(p.team,(teams.get(p.team)||0)+1);
+  for(const p of Object.values(players)){
+    if(allowsPosition(spec,p.position))teams.set(p.team,(teams.get(p.team)||0)+1);
+  }
   return Math.floor([...teams.values()].sort((a,b)=>a-b).slice(0,14).reduce((n,x)=>n+x,0)/16);
+}
+
+// Reserve the dedicated slots, then share the remaining supply for K/DEF Flex.
+export function specialistSupply(spec,players){
+  const {K=0,DEF=0,KDEF=0}=spec;
+  let kickers=0,defenses=0;
+  for(const p of Object.values(players)){
+    if(p.position==='K')kickers++;
+    if(p.position==='DEF')defenses++;
+  }
+  const limit=Math.floor(Math.min(K?kickers/K:Infinity,DEF?defenses/DEF:Infinity,
+    K+DEF+KDEF?(kickers+defenses)/(K+DEF+KDEF):Infinity));
+  return {kickers,defenses,limit};
+}
+
+// A higher invitation limit is fine until someone tries to claim a seat
+// the pool cannot support.
+export function openingIssue(spec,players,joined){
+  const count=Math.max(2,joined);
+  const {kickers,defenses,limit}=specialistSupply(spec,players);
+  if(limit<count){
+    if(spec.K*count>kickers)return 'Only '+kickers+' kickers are available for '+count+' managers. Reduce K slots or try K/DEF Flex.';
+    if(spec.DEF*count>defenses)return 'Only '+defenses+' defenses are available for '+count+' managers. Reduce DEF slots or try K/DEF Flex.';
+    return 'There are '+kickers+' kickers and '+defenses+' defenses for '+count+' managers. Reduce K, DEF or K/DEF Flex slots.';
+  }
+  const pool=Object.values(players).filter(p=>allowsPosition(spec,p.position));
+  if(rosterSize(spec)*count>pool.length)
+    return 'With '+count+' managers, reduce the regular season roster to '+Math.floor(pool.length/count)+' players or fewer.';
+  if(!canFill(spec,Array.from({length:count},()=>[]),pool.map(p=>p.id),players))
+    return 'There aren’t enough players at those positions for the managers who joined. Try fewer slots or more superflex.';
+  return '';
 }
 
 // Lobby seat numbers also identify the saved credentials. Only the unclaimed

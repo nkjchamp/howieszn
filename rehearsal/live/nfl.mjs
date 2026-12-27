@@ -1,7 +1,7 @@
 // Playoff Push follows the 2026 NFL season through February 2027.
 // No sample players, projected playoff seeds, simulated games or credentialed feeds.
 import { boxScore, schedule } from '../../apps/server/src/nfl-box.ts';
-import { numeric, records, teamCode } from '../../apps/server/src/nfl-production.ts';
+import { defense, kicking, numeric, records, teamCode } from '../../apps/server/src/nfl-production.ts';
 import { scoreFixturePerformance } from '../../packages/domain/src/scoring.ts';
 
 const season = 2026;
@@ -16,10 +16,43 @@ function check(value, message = 'Incomplete NFL data.') {
   if (!value) throw new Error(message);
 }
 
+// Classic ranks kickers by made kicks and team defenses by the same three
+// stats that ESPN reports live. Missing or conflicting totals mean no average.
+function specialistStats(rows, position, weekly = false) {
+  const totals = new Map(), seen = new Set();
+  const columns = Object.entries(position === 'K' ? kicking : defense);
+  for (const row of rows) {
+    if (row.season_type !== 'REG' || (row.position && row.position !== position)) continue;
+    const id = position === 'K' ? row.player_id : teamCode(row.team);
+    if (!id || totals.get(id) === null) continue;
+    const games = weekly ? 1 : numeric(row.games), week = weekly ? numeric(row.week) : 1;
+    const key = id + '/' + week;
+    const line = Object.fromEntries(columns.map(([column, stat]) => [stat, numeric(row[column])]));
+    if (!Number.isInteger(games) || games < 1 || games > 18 ||
+        !Number.isInteger(week) || week < 1 || week > 18 || seen.has(key) ||
+        !Object.values(line).every(value => Number.isSafeInteger(value) && value >= 0)) {
+      totals.set(id, null);
+      continue;
+    }
+    seen.add(key);
+    const prior = totals.get(id) ?? { games: 0, total: 0 };
+    prior.games += games;
+    prior.total += scoreFixturePerformance({ position }, line).total;
+    totals.set(id, prior);
+  }
+  return totals;
+}
+
+function defenseStats(csv) {
+  const rows = records(csv, season, ['team', 'season_type', 'games', ...Object.keys(defense)]);
+  return specialistStats(rows, 'DEF');
+}
+
 // NFLverse full PPR less half a point per catch. Use total production for
 // draft rank and show the per-game rate separately. A missing rate isn't 0.
 function production(csv, weekly) {
-  const rows = records(csv, season, ['player_id', 'season_type', 'fantasy_points_ppr', 'receptions', weekly ? 'week' : 'games']);
+  const rows = records(csv, season, ['player_id', 'season_type', 'fantasy_points_ppr', 'receptions', weekly ? 'week' : 'games'],
+    ['position', ...Object.keys(kicking)]);
   const result = new Map();
   for (const r of rows) {
     if (r.season_type !== 'REG' || !r.player_id) continue;
@@ -33,7 +66,7 @@ function production(csv, weekly) {
     } else result.set(r.player_id, { games, total: points });
   }
   check(result.size >= 256, 'NFL season statistics are incomplete.');
-  return result;
+  return { offense: result, kickers: specialistStats(rows, 'K', weekly) };
 }
 
 function roster(csv, weekly) {
@@ -46,7 +79,7 @@ function roster(csv, weekly) {
     const week = weekly ? numeric(row.week) : 18;
     const team = teamCode(row.team);
     if (!Number.isInteger(week) || week < 1 || week > 18 || !clubs.has(team)) continue;
-    if (!positions.includes(row.position) || !['ACT', 'INA'].includes(row.status)) continue;
+    if ((!positions.includes(row.position) && row.position !== 'K') || !['ACT', 'INA'].includes(row.status)) continue;
     if (!/^\d+$/.test(row.espn_id) || !row.full_name.trim()) continue;
     if (!weeks.has(week)) weeks.set(week, []);
     weeks.get(week).push({
@@ -56,20 +89,30 @@ function roster(csv, weekly) {
   }
   // The latest weekly file may be mid-update. Never mix weeks across clubs.
   for (const week of [...weeks.keys()].sort((a, b) => b - a)) {
-    const rows = weeks.get(week);
+    const group = weeks.get(week);
+    const rows = group.filter(p => p.position !== 'K');
     const depth = new Set(rows.map(p => p.team + '/' + p.position));
-    if (rows.length >= 256 && depth.size === 32 * positions.length &&
-        new Set(rows.map(p => p.id)).size === rows.length) return rows;
+    if (rows.length < 256 || depth.size !== 32 * positions.length ||
+        new Set(rows.map(p => p.id)).size !== rows.length) continue;
+    // A missing kicker or duplicate ID cannot invalidate a complete offense.
+    const counts = new Map();
+    for (const p of group) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+    const kickers = group.filter(p => p.position === 'K' && counts.get(p.id) === 1);
+    const defenses = Array.from(clubs, team => ({
+      id: 'def-' + team, name: team + ' Defense', team, position: 'DEF', inactive: false,
+    }));
+    return [...rows, ...kickers, ...defenses];
   }
   throw new Error('No complete 32-team NFL roster is available.');
 }
 
-function rank(rows, stats) {
+function rank(rows, stats, defenses) {
   const players = rows.map(({ gsis, ...p }) => {
-    const s = stats.get(gsis);
+    const s = p.position === 'DEF' ? defenses.get(p.team)
+      : p.position === 'K' ? stats.kickers.get(gsis) : stats.offense.get(gsis);
     return { ...p, total: s?.total ?? null, average: s ? Math.round(s.total * 100 / s.games) / 100 : null };
   });
-  check(players.filter(p => p.average !== null).length >= 128, 'Missing NFL player rankings.');
+  check(players.filter(p => positions.includes(p.position) && p.average !== null).length >= 128, 'Missing NFL player rankings.');
   players.sort((a, b) => Number(a.inactive) - Number(b.inactive) ||
     (b.total ?? -Infinity) - (a.total ?? -Infinity) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return players.map(({ total, ...player }, index) => ({ ...player, rank: index + 1 }));
@@ -133,7 +176,7 @@ function eliminated({ entries }) {
 function pointsFor(summary) {
   const points = {};
   for (const row of summary.stats) {
-    if (!/^espn-\d+$/.test(row.playerId)) continue;
+    if (!/^espn-\d+$/.test(row.playerId) && !(row.playerId.startsWith('def-') && clubs.has(row.playerId.slice(4)))) continue;
     // This shared domain helper only scores a supplied stat line using the
     // default fractional half-PPR rules. Its inputs here are ESPN stats.
     points[row.playerId] = scoreFixturePerformance({}, row.stats).total;
@@ -177,11 +220,14 @@ export function createProvider({ request = fetch, now = Date.now } = {}) {
 
   function fetchPool() {
     return cached('pool', () => 600_000, async deadline => {
-      const [players, stats] = await Promise.all([
+      const [players, stats, defenses] = await Promise.all([
         table('rosters/roster_2026.csv', 'weekly_rosters/roster_weekly_2026.csv', roster, deadline),
         table('stats_player/stats_player_reg_2026.csv', 'stats_player/stats_player_week_2026.csv', production, deadline),
+        // Playable defenses come from the verified clubs, independent of this ranking feed.
+        read(nflverse + 'stats_team/stats_team_reg_2026.csv',
+          AbortSignal.any([deadline, AbortSignal.timeout(2_500)]), true).then(defenseStats).catch(() => new Map()),
       ]);
-      return rank(players, stats);
+      return rank(players, stats, defenses);
     });
   }
 

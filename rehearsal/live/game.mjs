@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity} from './field.mjs';
+import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue} from './field.mjs';
 import * as nfl from './nfl.mjs';
 import {rosterSpec, normalizeRoster, rosterSize, fitLine, bestLine, createEligibility, canFill} from './roster.mjs';
 
@@ -52,11 +52,11 @@ function init(config={},name='Coach') {
 // The field isn't known yet. Size against the smallest possible 14-club pool.
 // Dead keepers are still owned and can only increase the number of distinct players.
 function checkCapacity(config,players,joined) {
-  const safe=playoffCapacity(players);
+  const safe=playoffCapacity(players,rosterSpec(config,true));
   if(config.playoffRoster)check(rosterSize(config.playoffRoster)<=safe,
     'The current player pool supports up to '+safe+' spots per playoff team across all 16 teams. Reduce the playoff roster.');
-  check(canFill(rosterSpec(config),seats(Math.max(joined,2)).map(()=>[]),Object.keys(players),players),
-    'There aren’t enough players at those positions for the managers who joined. Try fewer slots or more superflex.');
+  const problem=openingIssue(rosterSpec(config),players,joined);
+  check(!problem,problem);
 }
 
 function configure(g,patch) {
@@ -248,8 +248,14 @@ function validateSlate(feed,p){
     feed.games.every(s=>Number.isFinite(s.startsAt)&&s.startsAt>0);
 }
 function playerMap(players){
-  const rows=players.filter(p=>typeof p.id==='string'&&/^espn-\d+$/.test(p.id)&&p.team&&p.name&&Number.isFinite(p.rank));
-  check(new Set(rows.map(p=>p.team)).size===32 && rows.length>=256,'Waiting for the full 32-club roster feed.');
+  const rows=players.filter(p=>typeof p.id==='string'&&p.team&&p.name&&Number.isFinite(p.rank)&&
+    (p.position==='DEF'?/^def-[A-Z]{2,3}$/.test(p.id)&&p.id==='def-'+p.team:
+      ['QB','RB','WR','TE','K'].includes(p.position)&&/^espn-\d+$/.test(p.id)));
+  // Extra positions cannot mask an incomplete or duplicate offense feed.
+  const offense=rows.filter(p=>p.position!=='DEF'&&p.position!=='K');
+  check(new Set(offense.map(p=>p.team)).size===32 && offense.length>=256 &&
+    new Set(rows.map(p=>p.team)).size===32 && new Set(rows.map(p=>p.id)).size===rows.length,
+    'Waiting for the full 32-club roster feed.');
   return Object.fromEntries(rows.map(p=>[p.id,p]));
 }
 function timedOut(g,now){
@@ -308,11 +314,29 @@ export function handlers(source,clock=Date.now){
     check(Array.isArray(data),'The NFL player pool is refreshing. Try again shortly.');
     return playerMap(data);
   }
+  // Earlier lobbies saved an offense-only catalog. Reuse a version for the
+  // provider's cached preview so polls don't resend every player. Validate
+  // against the current feed on save, never change an active draft.
+  let preview;
+  async function refreshLobbyPool(g){
+    const rows=Object.values(g.players);
+    if(rows.some(p=>p.position==='DEF')&&rows.some(p=>p.position==='K'))return;
+    try{
+      const data=await source.fetchPool();
+      if(preview?.data!==data)preview={data,players:playerMap(data),version:randomUUID()};
+    }catch{return;} // Keep the saved pool usable during an outage.
+    if(preview && Object.values(preview.players).some(p=>p.position==='DEF')){
+      g.players=preview.players;
+      g.poolVersion=preview.version;
+    }
+  }
   async function status(){
     const [players,week17,week18,probe]=await Promise.all([pool().catch(()=>null),slate(17).catch(()=>null),
       slate(18).catch(()=>null),clock()<Date.UTC(2027,0,1,1,15)?source.fetchWeek(16).catch(()=>null):null]);
     const weeks=[week17,week18].filter(Boolean).map(w=>({week:w.period,kickoff:kickoff(w.games),games:w.games.length}));
-    return {ready:!!players&&weeks.length>0,count:Object.keys(players??{}).length,clubs:new Set(Object.values(players??{}).map(p=>p.team)).size,
+    const rows=Object.values(players??{});
+    return {ready:!!players&&weeks.length>0,count:rows.length,clubs:new Set(rows.map(p=>p.team)).size,
+      kickers:rows.filter(p=>p.position==='K').length,defenses:rows.filter(p=>p.position==='DEF').length,
       season:2026,asOf:clock(),weeks,kickoff:weeks.find(w=>w.kickoff>clock())?.kickoff??null,
       probe:probe?{week:16,asOf:probe.asOf,games:probe.games.length,scored:Object.keys(probe.points).length,
         matched:Object.keys(probe.points).filter(id=>players?.[id]).length,partial:probe.partial}:null};
@@ -341,7 +365,8 @@ export function handlers(source,clock=Date.now){
     const g=structuredClone(game);
     timedOut(g,clock());
     const [live,out]=await Promise.all([g.phase==='champion'?null:slate(period(g)).catch(()=>null),
-      g.phase==='draft' && latestEliminations(g)]);
+      g.phase==='draft' && latestEliminations(g),
+      g.phase==='lobby' && seat===0 && refreshLobbyPool(g)]);
     // Preserve the committed list at kickoff. A poll that crosses the
     // deadline must show the same auto-picks as a subsequent write.
     const now=clock();
@@ -368,6 +393,7 @@ export function handlers(source,clock=Date.now){
       host();
       check(g.phase==='lobby'&&clock()<g.deadline,'Settings lock when drafting starts or at kickoff.');
       const prior=g.deadline;
+      await refreshLobbyPool(g);
       configure(g,a.config);
       const feed=await slate(g.week);
       check(clock()<prior,'The original draft deadline has passed.');

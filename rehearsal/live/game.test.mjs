@@ -65,9 +65,19 @@ const advance = period => ({ type: 'advance', period });
 const settings = config => ({ type: 'settings', config });
 const filter = enabled => ({ type: 'exclude-eliminated', enabled });
 
+function addSpecialists(api) {
+  for (const [i, team] of clubs.entries()) {
+    api.clock.players.push(
+      { id: 'def-' + team, team, name: team + ' Defense', position: 'DEF', rank: i * 2 + 1, inactive: false },
+      { id: 'espn-' + (2000 + i), team, name: 'Kicker ' + i, position: 'K', rank: i * 2 + 2, inactive: false },
+    );
+  }
+}
+
 test('skipping setup uses the same five starters and two reserves in both drafts', async () => {
   const api = setup();
-  const defaults = { QB: 0, RB: 1, WR: 1, TE: 1, FLEX: 1, SUPERFLEX: 1, BN: 2 };
+  addSpecialists(api);
+  const defaults = { QB: 0, RB: 1, WR: 1, TE: 1, FLEX: 1, SUPERFLEX: 1, K: 0, DEF: 0, KDEF: 0, BN: 2 };
   let g = await api.createGame({ label: 'Sunday crew', week: 17 });
   assert.equal(g.config.size, 7);
   assert.equal(g.config.matchRegularSeason, true);
@@ -75,6 +85,9 @@ test('skipping setup uses the same five starters and two reserves in both drafts
   assert.deepEqual(g.config.playoffRoster, defaults);
   for (const name of ['Sam', 'Taylor', 'Alex', 'Drew']) g = await api.joinGame(g, name);
   g = await api.applyAction(g, 0, start);
+  assert.equal(g.available.length, 512);
+  await assert.rejects(api.applyAction(g, 0, { type: 'pick', id: 'def-DEN' }), /available/);
+  await assert.rejects(api.applyAction(g, 0, { type: 'pick', id: 'espn-2000' }), /available/);
   g = await api.applyAction(g, 0, finish);
   for (const m of g.managers) {
     assert.equal(m.roster.length, 7);
@@ -88,9 +101,102 @@ test('skipping setup uses the same five starters and two reserves in both drafts
   g = await api.applyAction(g, 0, advance(19));
   assert.equal(g.reserved.length, 4 * 7);
   assert.equal(g.turns.length, 4 * 21);
+  assert.ok(g.available.every(id => !['K', 'DEF'].includes(g.players[id].position)));
   g = await api.applyAction(g, 0, finish);
   assert.equal(g.phase, 'playoff');
   assert.ok(g.teams.every(t => t.roster.length === 7 && fitLine(defaults, t.line, g.players)));
+});
+
+test('an earlier lobby can opt into K, DEF or K/DEF Flex without changing any saved seat', async () => {
+  const api = setup();
+  const old = await api.joinGame(await api.createGame({ maxManagers: 2 }), 'Guest');
+  for (const r of [old.config.roster, old.config.playoffRoster]) {
+    for (const key of ['K', 'DEF', 'KDEF']) delete r[key];
+  }
+  const saved = JSON.stringify(old);
+  addSpecialists(api);
+  const preview = await api.viewGame(old, 0);
+  assert.equal(preview.players['def-DEN'].position, 'DEF');
+  assert.notEqual(preview.poolVersion, old.poolVersion);
+  assert.equal((await api.viewGame(old, 0)).poolVersion, preview.poolVersion);
+  for (const [slot, kickers, defenses] of [['K', 32, 0], ['DEF', 0, 32], ['KDEF', 32, 32]]) {
+    const room = await api.applyAction(old, 0, settings({ roster: { [slot]: 1, BN: 1 } }));
+    assert.deepEqual(room.managers, old.managers);
+    assert.deepEqual(room.config.roster, room.config.playoffRoster);
+    const g = await api.applyAction(JSON.parse(JSON.stringify(room)), 0, start);
+    const count = pos => g.available.filter(id => g.players[id].position === pos).length;
+    assert.equal(count('K'), kickers);
+    assert.equal(count('DEF'), defenses);
+  }
+  assert.equal(JSON.stringify(old), saved);
+});
+
+test('K/DEF Flex accepts both positions, respects elimination and kickoff, and posts only the starter', async () => {
+  const api = setup();
+  addSpecialists(api);
+  api.clock.eliminated = ['JAX'];
+  let g = await api.createGame({ maxManagers: 2, style: 'linear', roster: { KDEF: 1, BN: 1 } });
+  g = await api.applyAction(await api.joinGame(g, 'Sam'), 0, start);
+  g = await api.applyAction(g, 0, filter(true));
+  const pick = id => ({ type: 'pick', id });
+  await assert.rejects(api.applyAction(g, 0, pick('def-JAX')), /eliminated/);
+  await assert.rejects(api.applyAction(g, 0, pick('espn-2002')), /eliminated/);
+  for (const [i, id] of ['def-DEN', 'espn-2002', 'espn-2003', 'def-HOU'].entries()) {
+    g = await api.applyAction(g, i % 2, pick(id));
+  }
+  assert.deepEqual(g.managers[0].line, ['def-DEN']);
+  assert.deepEqual(g.managers[1].line, ['espn-2002']);
+  const swap = { type: 'swap', period: 17, out: 'def-DEN', id: 'espn-2003' };
+  const moved = await api.applyAction(g, 0, swap);
+  assert.deepEqual(moved.managers[0].line, ['espn-2003']);
+  api.clock.now = kickoff(17);
+  await assert.rejects(api.applyAction(g, 0, swap), /locked/);
+  api.clock.points = { 'def-DEN': 11, 'espn-2002': 8, 'espn-2003': 15, 'def-HOU': 7 };
+  const visible = await api.viewGame(g, 0);
+  assert.equal(lineScore(visible, visible.managers[0]).total, 1100);
+  api.clock.now += 5 * hour;
+  const week = await api.applyAction(g, 0, advance(17));
+  assert.deepEqual(week.weeks[0].results.map(r => r.total), [1100, 800]);
+});
+
+test('specialist supply is checked on joining and again before launch', async () => {
+  const api = setup();
+  addSpecialists(api);
+  const room = await api.createGame({ roster: { K: 1, DEF: 1, KDEF: 1 } });
+  let g = room;
+  for (let i = 1; i < 21; i++) g = await api.joinGame(g, 'Manager ' + i);
+  await assert.rejects(api.joinGame(g, 'Extra'), /32 kickers and 32 defenses/);
+  await assert.rejects(api.applyAction(g, 0, settings({ roster: { DEF: 2 } })), /32 defenses/);
+  api.clock.players = api.clock.players.filter(p => p.position !== 'K');
+  await assert.rejects(api.applyAction(g, 0, start), /kickers/);
+  assert.equal(g.phase, 'lobby');
+});
+
+for (const format of ['pool', 'team']) test(format + ' playoffs can add defenses despite a 14-club field and absorb them after Wild Card', async () => {
+  const api = setup();
+  addSpecialists(api);
+  let g = await api.createGame({ week: 18, maxManagers: 2, format, roster: { K: 1 }, playoffRoster: { DEF: 1, BN: 1 } });
+  g = await api.applyAction(await api.joinGame(g, 'Sam'), 0, start);
+  g = await api.applyAction(g, 0, finish);
+  assert.ok(g.managers.every(m => g.players[m.line[0]].position === 'K'));
+  api.clock.now = kickoff(18) + 5 * hour;
+  g = await api.applyAction(g, 0, advance(18));
+  g = await api.applyAction(g, 0, advance(19));
+  assert.equal(g.shortHanded, true);
+  assert.equal(g.available.filter(id => id.startsWith('def-')).length, 14);
+  assert.ok(g.available.every(id => g.players[id].position !== 'K'));
+  assert.equal(g.reserved.length, 2);
+  g = await api.applyAction(g, 0, finish);
+  assert.equal(g.picks.filter(p => p.id.startsWith('def-')).length, 14);
+  const starters = g.teams.flatMap(t => t.line);
+  assert.equal(starters.length, 12);
+  assert.ok(starters.every(id => id.startsWith('def-') && eligible(g, id)));
+  api.clock.points = Object.fromEntries(starters.map(id => [id, 3]));
+  api.clock.now = kickoff(19) + 5 * hour;
+  g = await api.applyAction(g, 0, advance(19));
+  assert.equal(g.history[0].flatMap(pair => pair.scores).reduce((n,s) => n + s.total, 0), 3600);
+  assert.equal(g.teams.flatMap(t => t.roster).filter(id => id.startsWith('def-')).length, 14);
+  assert.ok(g.teams.some(t => t.inherited.some(id => id.startsWith('def-'))));
 });
 
 test('playoffs follow regular slots across saves until customized and can be linked again', async () => {
@@ -180,7 +286,7 @@ test('invalid settings and stale schedules leave the saved lobby intact', async 
   for (const config of [
     {}, { count: 8 }, { size: 7 }, { maxManagers: 33 }, { week: 16 }, { method: 'random' },
     { format: 'shared' }, { style: 'custom' }, { advance: 3 }, { maxManagers: 7, advance: 8 },
-    { roster: { BN: 1 } }, { roster: { QB: 1.5 } }, { playoffRoster: { K: 1 } },
+    { roster: { BN: 1 } }, { roster: { QB: 1.5 } }, { playoffRoster: { P: 1 } },
     { roster: { QB: 19 } }, // Not enough QBs for seven managers.
     { playoffRoster: { WR: 1, BN: 14 } }, // More slots than the smallest possible 14-club field.
     { advance: 16, roster: { FLEX: 5 }, playoffRoster: { FLEX: 4 } }, // Keepers cannot fit.

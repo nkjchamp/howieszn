@@ -1,6 +1,6 @@
 # One home for product testing
 
-[Repo C58–C64](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+[Repo C58–C65](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
 
 Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
 
@@ -14,6 +14,12 @@ Start at **My leagues** on the combined account host listed in the private produ
 4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. Invitations are available from the original commissioner tab or by opening the local seat on the original device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
+
+## Optional K, DEF and K/DEF Flex
+
+Add a [K/DEF Flex slot](optional-slots.png) in step 3. Check the matching playoff lineup, save, invite another manager and draft. Filter by [K/DEF](k-def-filter.png) to see both positions. Start a kicker or a defense and check the saved lineup after refreshing. Leave all three at zero in a second league and verify both drafts exclude these positions. See [scoring and availability](../../../rehearsal/live/README.md#kickers-and-team-defenses).
+
+The local walkthrough covered both configurations at 320, 390 and 1280 pixels. The screenshots show fictional leagues. A separate 112-season rehearsal used the 2026 player pool with synthetic schedules and scores, including both playoff draft formats, limited defenses, keeper-only fields and absorption through the championship.
 
 ## Routing and maintenance
 
