@@ -411,3 +411,14 @@ tr.cut td {
   #room section { padding-block: 20px }
   .hero:not(.compact) { padding-block: 28px }
 }
+
+.create-league {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 16px; padding: 12px; min-height: 50px; background: var(--green);
+  color: white; font-weight: 700; border-radius: 10px; text-decoration: none;
+}
+.create-league:hover { background: var(--green-hover) }
+#room section > label:first-child { margin-top: 0 }
+@media (max-width: 365px) {
+  #room details .grid { grid-template-columns: minmax(0,1fr) }
+}

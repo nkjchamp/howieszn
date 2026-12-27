@@ -1,0 +1,40 @@
+name: Playoff Push manager limit checks
+on:
+  push:
+    branches: [review/push-manager-limit]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: push_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d push_test"
+          --health-interval 4s --health-timeout 4s --health-retries 10
+    env:
+      PUSH_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/push_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - run: npm ci --omit=dev
+      - run: node --check rehearsal/live/app.mjs
+      - run: node --test rehearsal/live/*.test.mjs
+      - name: Verify browser flow on a disposable league
+        if: success() || failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/review"
+          cp scripts/push-manager-review.mjs "$RUNNER_TEMP/review/check.mjs"
+          npm install --prefix "$RUNNER_TEMP/review" --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+          node "$RUNNER_TEMP/review/check.mjs"
