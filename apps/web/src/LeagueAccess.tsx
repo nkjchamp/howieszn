@@ -114,7 +114,7 @@ function AccountForm({ register, onCancel, token, change, pushEnabled }: {
       </div>
       {token && <Button className="me-back" disabled={disabled} onClick={() => change('invitation')}>Back to invitation</Button>}
       {!busy && <div className="me-help">
-        <Button variant="quiet" disabled={disabled} onClick={() => change('recover')}><KeyRound size={16} aria-hidden />Guest backup code</Button>
+        <Button variant="quiet" disabled={disabled} onClick={() => change('recover')}><KeyRound size={16} aria-hidden />Use backup code</Button>
         <FootballSignIn invite={!!token} />
       </div>}
       {pushEnabled && !token && !busy && <div className="me-push">
@@ -246,11 +246,11 @@ export function LeagueAccess({ directory, token, finish }: {
         <Button variant="primary" onClick={() => saved.seasonId ? finish(saved.seasonId) : location.reload()}>I’ve saved it <ArrowRight size={17} /></Button>
       </> : <>
         {signedOut && entry === 'recover' ? <>
-          <h1>Restore guest access</h1>
+          <h1>Restore access</h1>
           <form className="ld-stack" onSubmit={event => { event.preventDefault(); restore(); }}>
-            <label>Guest backup code<input required type="password" autoComplete="off" value={code} disabled={disabled}
+            <label>Backup code<input required type="password" autoComplete="off" value={code} disabled={disabled}
               placeholder="Enter your code" onChange={e => setCode(e.target.value)} /></label>
-            <p className="small">Signing in replaces this code. Save the new one for next time.</p>
+            <p className="small">Using a backup code signs out your other devices. Save the new code for next time.</p>
             <Button type="submit" variant="primary" disabled={!code.trim() || disabled}><KeyRound size={17} />Restore access</Button>
           </form>
         </> : <Invitation token={token} directory={directory} disabled={disabled} submit={join} change={change} />}

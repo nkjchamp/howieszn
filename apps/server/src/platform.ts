@@ -429,7 +429,7 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
       const session = newSession(now);
       const [recovered] = yield query(`UPDATE platform_accounts SET session_hash=$1, expires_at=$2, recovery_hash=$3
         WHERE recovery_hash=$4 RETURNING id`, session.sessionHash, session.expires, session.recovery, digest(raw));
-      if (!recovered) throw new RequestError(401, 'INVALID_CODE', 'Enter your current guest backup code.');
+      if (!recovered) throw new RequestError(401, 'INVALID_CODE', 'Enter your current backup code.');
       yield query('DELETE FROM platform_sessions WHERE account_id=$1', String(recovered.id));
       return { data: { code: session.code }, guestCookie: session.token };
     }

@@ -109,6 +109,7 @@ async function directory(p){
 }
 async function logout(p){
   stage('sign out',p);
+  await button(p,'My account').click();
   await button(p,'Sign out').click();
   await button(p.getByRole('dialog'),'Sign out').click();
   await field(p,'username').waitFor();
@@ -152,6 +153,34 @@ try{
   await laptop.locator('.ld-league').nth(2).waitFor();
   await small.goto(base);
   await field(small,'username').waitFor();
+  stage('new Push auto-link opt-in',laptop);
+  await laptop.goto(base+'/?create=1');
+  await laptop.locator('#room [name=label]').fill('Overtime');
+  await laptop.locator('#room [name=name]').fill('Casey');
+  const box=laptop.locator('#room input[type=checkbox]');
+  await box.waitFor();
+  assert.equal(await box.isChecked(),false);
+  await box.check();
+  await laptop.locator('#room button').click();
+  const invite=await laptop.locator('#invite').inputValue();
+  await laptop.locator('[data-link-status]').getByText('League linked.',{exact:false}).waitFor();
+  await phone.goto(base);
+  await phone.locator('.ld-league').filter({hasText:'Overtime'}).waitFor();
+  stage('existing invite and opted-in member',small);
+  await account(small,false,'avery_11');
+  await small.goto(base+'/'+new URL(invite).hash);
+  await small.locator('#room [name=name]').fill('Avery');
+  const option=small.locator('#room input[type=checkbox]');
+  await option.waitFor();
+  assert.equal(await option.isChecked(),false);
+  await option.check();
+  await small.locator('#room button').click();
+  await small.locator('[data-link-status]').getByText('League linked.',{exact:false}).waitFor();
+  await small.goto(base);
+  await small.locator('.ld-league').filter({hasText:'Overtime'}).waitFor();
+  assert.equal(await small.locator('.ld-league').count(),1);
+  await phone.reload();
+  await phone.locator('.ld-league').filter({hasText:'Overtime'}).getByText('2 of 32 joined').waitFor();
   assert.equal(errors.length,0);
   console.log('PASS register, create, invite, link, all games, separate sessions, access denied, logout, restart');
 }catch(e){

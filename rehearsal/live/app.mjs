@@ -113,6 +113,45 @@ function setup(){
   root.querySelector('#room details')?.addEventListener('toggle',refreshMath);
   refreshMath();
   checkSchedule();
+  if(combined&&(joining||creating))void offerLink(root.querySelector('#room'));
+}
+
+// Keep consent on this form only. A resumed claim never inherits an old account.
+const linkOffers=new WeakMap();
+let linkStatus='',linkConfirmed=false;
+async function offerLink(form){
+  try{
+    const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+    const tag=r.headers.get('X-Howieszn-Viewer');
+    if(!r.ok||!tag)return;
+    const {username}=await r.json();
+    if(!form?.isConnected||pending||typeof username!=='string'||!username)return;
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.autocomplete='off';box.checked=false;
+    label.append(box,'Link this league to @'+username+' for access on other devices (optional)');
+    form.querySelector('button[type="submit"]').before(label);
+    linkOffers.set(form,{box,tag});
+  }catch{/* Account availability must never block local play. */}
+}
+async function linkNewSeat(tag,code,stored){
+  let ok=false;
+  try{
+    const r=await fetch('/api/platform',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{'Content-Type':'application/json','X-Howieszn-Viewer':tag},
+      body:JSON.stringify({action:'link-push',code}),signal:AbortSignal.timeout(15000)});
+    ok=r.ok&&(await r.json()).ok===true;
+  }catch{/* Keep the seat and its recovery code even when linking fails. */}
+  if(credential!==code)return;
+  linkConfirmed=ok;
+  linkStatus=ok?'League linked. Sign in on any device to play.':'Your seat is ready. Check My leagues to finish linking.';
+  const status=root.querySelector('[data-link-status]');
+  if(status)status.innerHTML=linkSummary();
+  if(stored&&!notice.textContent)toast(linkStatus,!ok);
+}
+function linkSummary(){
+  return (linkStatus?small(esc(linkStatus)):'')+(linkConfirmed?
+    '<a class="link" href="/leagues.html">My leagues</a>':
+    '<a class="link" href="/leagues.html?linkPush=1">Link this league to my account</a>');
 }
 async function checkSchedule(){
   const el=root.querySelector('#feed');
@@ -162,7 +201,7 @@ function rules(){
 }
 function access(){
   if(linked)return '';
-  const connect=combined?'<a class="link" href="/leagues.html?linkPush=1">Link this league to my account</a>':'';
+  const connect=combined?'<div data-link-status role="status">'+linkSummary()+'</div>':'';
   return connect+'<details class="card"><summary>Save my recovery code</summary>'+small('Keep this private. Anyone with your code controls your seat. Save it before changing phones or clearing browser data.')+
     button('Reveal code','reveal','wide')+'<input hidden type="text" readonly id="code" aria-label="Private seat recovery code"></details>';
 }
@@ -411,7 +450,7 @@ async function openLinked(){
     endLinked('Could not verify this seat. Reload the page to try again.');
   }
 }
-async function request(route,body={},silent=false,claim=null){
+async function request(route,body={},silent=false,claim=null,linkTag=null){
   if(ended||pending||silent&&checking)return;
   const stamp=++seq;
   if(silent)checking=true;
@@ -464,8 +503,12 @@ async function request(route,body={},silent=false,claim=null){
     if(!silent){
       toast(body.action?.type==='swap'?'Lineup saved':'');
       if(linked)return;
-      if(remember())clearClaim(claim);
+      const stored=remember();
+      if(stored)clearClaim(claim);
       else toast('Storage is blocked. Save your recovery code in League now.',true);
+      if(combined&&claim&&linkTag&&(route==='create'||route==='join')&&valid(data.token)){
+        void linkNewSeat(linkTag,data.token,stored);
+      }
     }
   }catch(error){
     if(stamp!==seq)return;
@@ -494,10 +537,12 @@ root.addEventListener('submit',e=>{
     credential=data.code.trim();return request('state');
   }
   const {name,...config}=data;
-  if(invite) request('join',{invite,name},false,beginClaim(name));
+  const offer=linkOffers.get(e.target);
+  const linkTag=offer?.box.checked?offer.tag:null;
+  if(invite) request('join',{invite,name},false,beginClaim(name),linkTag);
   else{
     for(const k of ['week','maxManagers','advance','size'])config[k]=Number(config[k]);
-    request('create',{name,config},false,beginClaim(name));
+    request('create',{name,config},false,beginClaim(name),linkTag);
   }
 });
 root.addEventListener('change',e=>{

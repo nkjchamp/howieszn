@@ -58,7 +58,7 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
           })}
         </fieldset>
         </>}
-        {mode === 'playoffs' && personal ? <p>Set up Playoff Push for up to 32 managers. After creating the league, link your seat to see it on all your devices.</p>
+        {mode === 'playoffs' && personal ? <p>Set up Playoff Push for up to 32 managers. Choose to link your seat during setup to play on all your devices.</p>
           : mode === 'playoffs' ? <p>Choose live NFL playoffs or a four-round rehearsal on the next screen. This standalone league supports 2, 4, 8 or 16 managers, including you.</p> : <>
         {!latest && <>
         <label>Friend group (optional)
@@ -99,7 +99,8 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
 
 type Confirm = { action: 'remove'; memberId: string; name: string } | { action: 'invite' | 'disable' };
 
-export function SeasonLobby({ group, season, commissioner, close, refresh }: Changes & {
+export function SeasonLobby({ group, season, commissioner, close, refresh, renew }: Changes & {
+  renew?: () => void;
   group: Group; season: Season; commissioner: boolean;
 }) {
   const [invite, setInvite] = useState<{ url: string; expiresAt: number }>();
@@ -191,6 +192,7 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
           </div>)}
         </section>
       </>}
+      {renew && !started && !confirm && <Button variant="quiet" disabled={busy} onClick={renew}>Add another season</Button>}
       {busy && <p role="status">Saving…</p>}
       <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
     </div>

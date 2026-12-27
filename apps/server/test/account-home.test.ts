@@ -105,6 +105,10 @@ test('linked Push seats follow the account across devices without exposing recov
   pilot.game.turns = [{ seat: 0 }, { seat: 1 }];
   const fresh = async () => (await home(laptop)).groups.find(g => g.id === card.id)!.seasons[0];
   assert.equal((await fresh()).yourPick, true);
+  pilot.game.deadline = Date.UTC(2026, 11, 26);
+  assert.equal((await fresh()).phase, 'closed');
+  assert.equal((await fresh()).yourPick, false);
+  pilot.game.deadline = Date.UTC(2026, 11, 31);
   pilot.game.picks.push({ seat: 0 });
   assert.equal((await fresh()).yourPick, false);
   pilot.game.phase = 'champion';
@@ -183,4 +187,33 @@ test('partial pilot failures leave other leagues accessible and do not discard t
   const recovered = await home(member);
   assert.ok(!recovered.pushUnavailable);
   assert.deepEqual(recovered.groups.find(g => g.id === before.id), before);
+});
+
+test('a personal commissioner can renew and invite without inheriting another league or season', async t => {
+  const { account, send, home } = fixture(t);
+  const creator = account('captain');
+  const commissioner = await creator();
+  const other = await account('riley')();
+  const league = { action: 'create', mode: 'bracket', name: 'Spring', year: 2027, capacity: 4 };
+  const { seasonId } = send(commissioner, league).data as { seasonId: string };
+  const own = (await home(commissioner)).groups[0].seasons[0] as { leagueId?: string; mySeat?: string; organizer?: boolean };
+  assert.ok(own.organizer && own.mySeat && own.leagueId);
+  const { token } = send(commissioner, { action: 'invite', seasonId }).data as { token: string };
+  send(other, { action: 'join', token, name: 'Riley' });
+  const renewal = { action: 'renew', leagueId: own.leagueId, year: 2028, capacity: 8 };
+  for (const action of [renewal, { action: 'invite', seasonId }, { action: 'draft', seasonId, manage: true },
+    { action: 'remove', seasonId, memberId: own.mySeat }]) {
+    assert.throws(() => send(other, action), { status: 403 });
+  }
+  assert.throws(() => send(commissioner, { action: 'remove', seasonId, memberId: own.mySeat }), { status: 403 });
+  const secondDevice = await creator('login');
+  send(secondDevice, renewal);
+  assert.equal((await home(commissioner)).groups[0].seasons.length, 2);
+  assert.equal((await home(other)).groups[0].seasons.length, 1);
+  const { code } = send(commissioner, { action: 'backup' }).data as { code: string };
+  const restored = send(anonymous, { action: 'recover', code });
+  assert.throws(() => send(anonymous, { action: 'recover', code }), { status: 401 });
+  assert.equal((await home(commissioner)).groups.length, 0);
+  assert.equal((await home(secondDevice)).groups.length, 0);
+  assert.equal((await home({ role: 'guest', token: restored.guestCookie! })).groups[0].seasons.length, 2);
 });

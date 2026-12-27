@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronRight, KeyRound, LogOut, Plus, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, KeyRound, LogOut, Plus, RefreshCw } from 'lucide-react';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/barlow-semi-condensed/latin-800.css';
 import '@howieszn/tokens/web.css';
@@ -12,7 +12,7 @@ import { Brand } from './Brand';
 import { LeagueHome } from './LeagueHome';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal } from './controls';
-import { message, platform, useAction, type Directory, type Group } from './leagueDirectory';
+import { message, platform, stillSignedIn, useAction, type Directory, type Group } from './leagueDirectory';
 import { LinkedLeagues } from './LinkedLeagues';
 import { CopyValue, LeagueAccess, Problem, CreateLogin, sessionChannel } from './LeagueAccess';
 import { CreateSeason, SeasonLobby } from './LeagueSeasons';
@@ -112,6 +112,26 @@ function Leagues() {
     };
   }, [load]);
 
+  // Revalidate on return, even on browsers without BroadcastChannel support.
+  // Keep open forms intact for the same viewer. Never show them to another one.
+  useEffect(() => {
+    if (directory?.role !== 'guest') return;
+    let check = 0;
+    const verify = async () => {
+      const current = ++check;
+      if (document.hidden) return;
+      const valid = await stillSignedIn().catch(() => false);
+      if (current !== check || valid) return;
+      setDialog('');
+      setDirectory(undefined);
+      location.reload();
+    };
+    document.addEventListener('visibilitychange', verify);
+    return () => {
+      check++;
+      document.removeEventListener('visibilitychange', verify);
+    };
+  }, [directory]);
   const personal = !!directory?.username;
   const commissioner = directory?.role === 'commissioner';
   const groups = directory?.groups ?? [];
@@ -143,8 +163,12 @@ function Leagues() {
       <div className="header-content ld-head">
         <a className="wordmark on-dark" href="/leagues.html" aria-label="My leagues"><Brand /></a>
         {directory && directory.role !== 'signed-out' && <>
-          <span className="ld-user">{directory.username ? '@' + directory.username : directory.name || (commissioner ? 'Commissioner' : 'Member')}</span>
-          {directory.role === 'guest' && !token && draftId === null && archiveId === null && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
+          {personal && !token && draftId === null && archiveId === null
+            ? <button className="ld-account" type="button" aria-label="My account" aria-haspopup="dialog" onClick={() => setDialog('account')}>
+              <span className="ld-user">@{directory.username}</span><ChevronDown size={16} aria-hidden />
+            </button>
+            : <span className="ld-user">{directory.username ? '@' + directory.username : directory.name || (commissioner ? 'Commissioner' : 'Member')}</span>}
+          {directory.role === 'guest' && !personal && !token && draftId === null && archiveId === null && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
         </>}
       </div>
     </header>
@@ -171,9 +195,9 @@ function Leagues() {
                 <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
                 {directory.pushEnabled && <Button variant="secondary" onClick={() => setDialog('link')} aria-haspopup="dialog">Link Playoff Push</Button>}
               </> : <Button variant="accent" onClick={() => setDialog('upgrade')} aria-haspopup="dialog">Create account</Button>}
-              <button className="ld-backup" onClick={() => setDialog('backup')} aria-haspopup="dialog">
+              {!personal && <button className="ld-backup" onClick={() => setDialog('backup')} aria-haspopup="dialog">
                 <KeyRound size={16} aria-hidden />Backup code
-              </button>
+              </button>}
             </>}
             toolbar={<Button variant="quiet" disabled={busy} onClick={() => load(false)}><RefreshCw size={15} />{busy ? 'Refreshing…' : 'Refresh'}</Button>}
             history={loadHistory}
@@ -185,6 +209,15 @@ function Leagues() {
               await platform({ action: 'enroll', seasonId: opening.id, name });
               await refresh(opening.id);
             }} />
+          {personal && dialog === 'account' && <Modal title="My account" onClose={close}>
+            <div className="modal-body ld-stack">
+              <strong>@{directory.username}</strong>
+              <p>Sign in with your username and password on any device. Save a backup code in case you lose access.</p>
+              <Button onClick={() => setDialog('backup')}><KeyRound size={16} />Backup code</Button>
+              {directory.pushEnabled && <Button onClick={() => setDialog('link')}>Manage Playoff Push links</Button>}
+              <Button variant="quiet" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</Button>
+            </div>
+          </Modal>}
           {personal && directory.pushEnabled && dialog === 'link' &&
             <LinkedLeagues directory={directory} close={close} refresh={async () => {
               close(); await refresh(); notify('Playoff Push connections updated.');
@@ -196,6 +229,7 @@ function Leagues() {
           {directory.role === 'guest' && (dialog === 'signout' || dialog === 'backup') &&
             <GuestAccount personal={personal} signOut={dialog === 'signout'} close={close} />}
           {current && selected && <SeasonLobby key={selected.id} group={current} season={selected} commissioner={commissioner || !!selected.organizer}
+            renew={selected.organizer ? () => setDialog('renew-' + selected.id) : undefined}
             close={close} refresh={refresh} />}
         </>}
     </main>

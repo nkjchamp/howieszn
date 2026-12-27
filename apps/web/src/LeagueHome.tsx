@@ -60,7 +60,7 @@ function LeagueRow({ league, options, season, select, open, renew, archive, extr
       {group && <Button variant="quiet" onClick={() => visit(group)}><UsersRound size={15} />{group.name}</Button>}
       {archive && season.mode === 'season-long' && <Button variant="quiet" onClick={() => archive(season)}
         aria-label={'League history for ' + name}><Archive size={16} />League history</Button>}
-      {renew && !football && <Button variant="quiet" onClick={() => renew(seasons[0])} aria-label={'New season for ' + name}>
+      {renew && !football && !(season.organizer && season.phase === 'lobby' && seasons.length === 1) && <Button variant="quiet" onClick={() => renew(seasons[0])} aria-label={'New season for ' + name}>
         <Plus size={16} />New season</Button>}
       {extra?.(season)}
       {direct && <Button variant="quiet" aria-haspopup="dialog" onClick={() => open(season.id)}
@@ -144,7 +144,7 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
   const scopeGroup = groups.find(g => g.id === view.groupId);
   const hasPast = leagues.some(l => l.seasons.some(isPastSeason));
   const showSearch = leagues.length >= 4 || !!view.search;
-  const showModes = available.length > 1 || !!view.mode;
+  const showModes = (available.length > 1 && (!directory.username || showSearch)) || !!view.mode;
   const showSeasons = hasPast || !!turns || view.scope !== 'all';
   const compact = showSearch && (showModes || showSeasons);
   const filterCount = Number(!!view.mode) + Number(view.scope !== 'all');
@@ -175,7 +175,7 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
         </div>}
       </div>
       <svg viewBox="0 0 420 184" aria-hidden><TrophyArt /></svg>
-      {!social && atHome && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
+      {!social && atHome && (!directory.username || turns > 0) && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
         {shortcuts.map(({ league, season, label, progress, action }) => {
           const Icon = icons[season.mode];
           const href = season.href || (!extra && action ? '/leagues.html?draft=' + encodeURIComponent(season.id) : '');
@@ -208,7 +208,7 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
     {social ? !group ? <Panel className="panel-padding ld-stack">
       <h2>Keep score with friends</h2>
       <p>Connect leagues to see your records against the same friends every year. Joining a group is optional.</p>
-      <p>{admin ? 'Choose New group when you create a league.' : 'When a commissioner connects a league, you can join its group here.'}</p>
+      <p>{admin || directory.username ? 'Choose New group when you create a league.' : 'When a commissioner connects a league, you can join its group here.'}</p>
     </Panel> : <>
       <div className="ld-group-title">
         {groups.length > 1 ? <select aria-label="Friend group" value={group.id} onChange={e => choose(e.target.value)}>
