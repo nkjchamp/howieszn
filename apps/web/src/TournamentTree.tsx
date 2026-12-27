@@ -1,7 +1,11 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { SampleBoard, SampleGame, SeasonDraft } from '@howieszn/domain';
 import { ArrowRightLeft, Check, ChevronDown, ChevronRight, Trophy } from 'lucide-react';
-import { managerSchedule, regions, stages, tournamentModel, type TreeMatch } from './tournamentModel';
+import { Button } from './controls';
+import {
+  managerSchedule, previewMatches, previewOutcome, previewScores, regions, stages, tournamentModel,
+  type PreviewMatch, type TreeMatch,
+} from './tournamentModel';
 import './tournamentTree.css';
 
 type Props = {
@@ -15,6 +19,75 @@ type Props = {
 
 const pairs = ['64 & 32', '32 & 16', '16 & 8'];
 const count = (n: number) => n === 1 ? '1 team' : n + ' teams';
+
+type PreviewProps = Omit<Props, 'selected'> & {
+  matches: PreviewMatch[];
+  initial: PreviewMatch;
+  name: (id: string) => string;
+};
+
+function ScorePreview({ board, draft, memberId, busy, onOpen, matches, initial, name }: PreviewProps) {
+  const [choice, choose] = useState<{ id: string; scores?: [string, string] }>();
+  const match = matches.find(m => m.id === choice?.id) ?? initial;
+  const { game, id } = match;
+  const presets = previewScores(game.line);
+  const scores = choice?.id === id ? choice.scores : undefined;
+  const [left, right] = scores ?? [presets[0][1], presets[0][2]];
+  const outcome = previewOutcome(draft, board, match, left, right);
+  const points = Math.abs(game.line ?? 0);
+  function ruling() {
+    if (typeof outcome === 'string') return <p className="tt-preview-error">{outcome}</p>;
+    const { margin, advancing, reason, next, opponent } = outcome;
+    const owner = name(advancing.memberId);
+    const gap = margin + (margin === 1 ? ' point' : ' points');
+    const transfer = reason === 'transfer';
+    const title = !next ? owner + ' wins the title with ' + advancing.name
+      : owner + (transfer ? ' takes ' : ' keeps ') + advancing.name;
+    const detail = transfer ? advancing.name + ' wins by ' + margin + ', short of the ' + points + '-point spread. ' + name(game.home.memberId) + ' loses control.'
+      : reason === 'same-owner' ? owner + ' controls both teams. ' + advancing.name + ' wins by ' + gap + '.'
+      : reason === 'outright' ? 'Outright scoring keeps the winning team with its manager.'
+      : reason === 'push' ? 'Push. A win by exactly ' + points + ' keeps control with ' + owner + '.'
+      : advancing.id === game.away.id ? 'The underdog wins by ' + gap + ' and keeps its manager.'
+      : 'A win by ' + gap + ' covers the ' + points + '-point spread.';
+    return <>
+      <h3>{title}</h3>
+      <p>{detail}</p>
+      {opponent && <p className="tt-next"><strong>Next · Game {next}</strong><br />
+        {'awaiting' in opponent ? 'Awaiting ' + opponent.awaiting
+          : 'vs ' + opponent.side.name + ' · ' + name(opponent.side.memberId)}
+      </p>}
+    </>;
+  }
+  return <div className="tt-preview-body">
+    <div>
+      <label className="tt-fixture">Matchup · Preview scores aren’t saved
+        <select value={id} disabled={busy} aria-label="Matchup to preview" onChange={e => choose({ id: e.target.value })}>
+          {matches.map(m => <option key={m.id} value={m.id}>
+            Game {m.number} · {m.game.home.name} vs {m.game.away.name}
+          </option>)}
+        </select>
+      </label>
+      {[game.home, game.away].map((side, i) => <label className="tt-score" key={side.id}>
+        <span><strong>{side.name}</strong>{game.line !== null && <b>{i ? '+' : '−'}{points}</b>}
+          <small>{i ? 'Away' : 'Home'} · {name(side.memberId)}{side.memberId === memberId && ' · You'}</small>
+        </span>
+        <input type="text" inputMode="numeric" maxLength={3} disabled={busy} value={i ? right : left}
+          aria-label={'Preview score for ' + side.name} aria-invalid={typeof outcome === 'string'}
+          onFocus={e => e.target.select()}
+          onChange={e => choose({ id, scores: i ? [left, e.target.value] : [e.target.value, right] })} />
+      </label>)}
+      <div className="tt-choices" role="group" aria-label="Score examples">
+        {presets.map(([label, a, b]) => <Button key={label} disabled={busy} aria-pressed={left === a && right === b}
+          onClick={() => choose({ id, scores: [a, b] })}>{label}</Button>)}
+      </div>
+    </div>
+    <div className="tt-prediction">
+      <div className="eyebrow">Preview · {stages[game.round - 1]}</div>
+      <div role="status" aria-atomic="true">{ruling()}</div>
+      <Button variant="quiet" disabled={busy} onClick={() => onOpen(game)}>View matchup <ChevronRight size={15} aria-hidden /></Button>
+    </div>
+  </div>;
+}
 
 export function TournamentTree({ board, draft, memberId, selected, busy, onOpen }: Props) {
   const { rounds, remaining } = tournamentModel(board);
@@ -33,6 +106,11 @@ export function TournamentTree({ board, draft, memberId, selected, busy, onOpen 
   const name = (id: string) => names.get(id) ?? 'Unknown manager';
   const completed = columns.flat().filter(m => m.advancing).length;
   const schedule = following ? managerSchedule(rounds, board.playIns, following) : [];
+  const [preview, setPreview] = useState(false);
+  const matches = previewMatches(rounds, board.playIns);
+  const initial = matches.find(m => m.id === selected)
+    ?? matches.find(m => m.game.home.memberId === following || m.game.away.memberId === following)
+    ?? matches[0];
   const held = schedule.reduce((total, game) => total + game.teams.length, 0);
   const mine = following === memberId;
   const manager = mine ? 'My teams' : name(following) + '’s teams';
@@ -143,6 +221,15 @@ export function TournamentTree({ board, draft, memberId, selected, busy, onOpen 
         })}
       </div>
     </details> : <p className="tt-out">{mine ? 'You have' : name(following) + ' has'} no teams left. Follow another manager to see their games.</p>)}
+    {initial && <details className="tt-preview" onToggle={e => setPreview(e.currentTarget.open)}>
+      <summary>
+        <strong>Who controls the winner?</strong>
+        <span>Try a score</span>
+        <ChevronDown aria-hidden size={17} />
+      </summary>
+      {preview && <ScorePreview key={selected} matches={matches} initial={initial} name={name}
+        board={board} draft={draft} memberId={memberId} busy={busy} onOpen={onOpen} />}
+    </details>}
     <div className="tt-tools">
       <div role="tablist" aria-label="Bracket region" className="tt-regions" onKeyDown={navigate}>
         {regions.map((label, i) => <button key={label} type="button" role="tab" id={uid + i}

@@ -104,3 +104,56 @@ export function gameShortcuts(leagues: League[]) {
     return [{ ...item, label, progress, action }];
   });
 }
+
+export type SeasonScope = 'all' | 'current' | 'past' | 'picks';
+export type LeagueView = {
+  mode: '' | Season['mode'];
+  scope: SeasonScope;
+  search: string;
+  groupId: string;
+  // Local to the current directory. Never persist a user or grant access from this state.
+  selected: Record<string, string>;
+};
+export function initialLeagueView(): LeagueView {
+  return { mode: '', scope: 'all', search: '', groupId: '', selected: {} };
+}
+
+export function isPastSeason(season: Season) {
+  return season.phase === 'closed' || resultsReady(season);
+}
+
+// Filter seasons inside each league, rather than displaying the latest year
+// when a manager searched for a previous one. Retain the unfiltered source for
+// commissioner actions (renewal must always use the newest season).
+export function browseLeagues(leagues: readonly League[], view: LeagueView) {
+  const words = view.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return leagues.flatMap(league => {
+    if (view.groupId && league.group?.id !== view.groupId) return [];
+    const options = league.seasons.filter(season => {
+      if (view.mode && season.mode !== view.mode) return false;
+      const past = isPastSeason(season);
+      if (view.scope === 'past' && !past || view.scope === 'current' && past ||
+          view.scope === 'picks' && (!season.yourPick || past)) return false;
+      const terms = [league.name, league.group?.name, season.name, season.year].join(' ').toLowerCase();
+      return words.every(word => terms.includes(word));
+    });
+    if (!options.length) return [];
+    const selected = options.find(s => s.id === view.selected[league.id]);
+    const pick = options.find(s => s.yourPick && !isPastSeason(s));
+    const season = selected ?? pick ?? options.find(s => !isPastSeason(s)) ?? options[0];
+    return [{ league, options, season }];
+  });
+}
+
+// Keep urgent picks visible even with two simultaneous drafts of one game.
+// Limit prominent shortcuts to three. The Your picks filter covers every turn.
+export function priorityShortcuts(leagues: League[]) {
+  const shortcuts = gameShortcuts(leagues);
+  const turns = leagues.flatMap(league => league.seasons
+    .filter(s => s.yourPick && !isPastSeason(s))
+    .map(season => gameShortcuts([{...league, seasons:[season]}])[0]));
+  return {
+    count: turns.length,
+    items: [...turns, ...shortcuts.filter(item => !item.season.yourPick)].slice(0, 3),
+  };
+}

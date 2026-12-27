@@ -1,8 +1,8 @@
 import {
-  applyCommand, createNflLeague, nflAlive, type Command, type LeagueState,
+  applyCommand, createNflLeague, nflAlive, SLOTS, type Command, type LeagueState,
   type Matchup, type NflField, type Player, type Position, type Team,
 } from '@howieszn/domain';
-import { planLineup } from './lineupPlan.ts';
+import { planLineup, slotAbsence } from './lineupPlan.ts';
 
 export const rounds = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
 export const winter = { id: 'winter-classic', name: 'Winter Classic', year: 2026 };
@@ -89,3 +89,38 @@ export function transfers(state: LeagueState, match: Matchup) {
     return { player, available: match.round < 4 && alive.has(player.nflTeam) && !player.inactive };
   }).sort((a, b) => Number(b.available) - Number(a.available) || a.player.rank - b.player.rank);
 }
+
+// Winter Classic uses independent team benches. Count newly playable slots,
+// not rows in the change list (a flex move can change two rows for one gain).
+export function reviewLineups(state: LeagueState) {
+  if (state.id !== winter.id || !state.rehearsal || state.phase !== 'active' ||
+      state.games.some(game => game.round === state.round)) return null;
+  const teams = state.teams.filter(t => t.managerId === state.managers[0].id && !t.eliminatedRound);
+  if (!teams.length) return null;
+  const players = new Map(state.players.map(p => [p.id, p]));
+  const alive = nflAlive(state, state.round - 1);
+  const byes = new Set(state.byeTeams?.[state.round]);
+  const reason = (player?: Player) => slotAbsence(player, alive, byes, true);
+  const captures = state.matchups.filter(m => m.round < state.round && m.status === 'settled' && m.winnerTeamId)
+    .sort((a, b) => b.round - a.round);
+  const slots = teams.length * SLOTS.length;
+  let ready = 0;
+  const suggestions = teams.flatMap(team => {
+    const gaps = SLOTS.filter(slot => reason(players.get(team.lineup[slot] ?? '')));
+    ready += SLOTS.length - gaps.length;
+    const plan = gaps.length ? fillPlan(state, team) : null;
+    if (!plan) return [];
+    const changes = plan.changes.map(change => {
+      const id = change.after?.id;
+      const fromSlot = id ? SLOTS.find(s => team.lineup[s] === id) : undefined;
+      const win = id && !fromSlot && captures.find(m => m.winnerTeamId === team.id && m.capturedPlayerIds.includes(id));
+      const source = win ? state.teams.find(t => t.id !== team.id && win.teamIds.includes(t.id)) : undefined;
+      return { ...change, reason: reason(change.before), fromSlot, source };
+    });
+    return [{ team, lineup: plan.lineup, changes, unfilled: plan.unfilled, added: gaps.length - plan.unfilled.length }];
+  });
+  const added = suggestions.reduce((n, s) => n + s.added, 0);
+  return { slots, ready, added, suggestions };
+}
+
+export type LineupSuggestion = NonNullable<ReturnType<typeof reviewLineups>>['suggestions'][number];
