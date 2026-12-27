@@ -382,6 +382,7 @@ tr.cut td {
   input, select { padding-inline: 8px }
   .row { gap: 6px }
   .flag { max-width: 76px }
+  nav { grid-template-columns: 1fr 1.45fr .85fr 1.05fr }
   nav button { font-size: .8rem }
   td, th { padding-inline: 3px }
   .duel > div > b, table { font-size: .85rem }

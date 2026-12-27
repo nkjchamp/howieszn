@@ -362,7 +362,7 @@ function draft(){
     small('Automatic finish at '+esc(time(g.deadline))+', even if paused.')+'</details>'+
     '<details><summary>My picks · '+drafted.length+'</summary>'+drafted.map(p=>summary(esc(players[p.id].name),esc(players[p.id].position+' · '+players[p.id].team))).join('')+'</details>'+
     '<details><summary>Recent picks</summary>'+g.picks.slice(-12).reverse().map(p=>summary(esc(players[p.id].name),manager(p.seat))).join('')+'</details>')+draftActivity(g),
-    panel('Available players',eliminationFilter()+'<div class="filters">'+mobileTurn+'<input aria-label="Filter by player or club" id="search" type="search" placeholder="Find player or club" value="'+esc(search)+'"><select aria-label="Filter by position" id="position">'+filters.map(p=>option(p,p==='KDEF'?'K/DEF':p||'All',p===filter)).join('')+'</select></div><div id="pool">'+pool()+'</div>'),'draft');
+    panel('Available players',eliminationFilter()+'<div class="filters">'+mobileTurn+'<input aria-label="Filter by player or club" id="search" type="search" placeholder="Search" value="'+esc(search)+'"><select aria-label="Filter by position" id="position">'+filters.map(p=>option(p,p==='KDEF'?'K/DEF':p||'All',p===filter)).join('')+'</select></div><div id="pool">'+pool()+'</div>'),'draft');
 }
 
 function table(){
