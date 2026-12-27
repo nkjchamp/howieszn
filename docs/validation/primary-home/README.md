@@ -1,6 +1,6 @@
 # One home for product testing
 
-[Repo C58–C65](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+[Repo C58–C66](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
 
 Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
 
@@ -14,6 +14,13 @@ Start at **My leagues** on the combined account host listed in the private produ
 4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. Invitations are available from the original commissioner tab or by opening the local seat on the original device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
+
+## Commissioner scoring
+
+1. Change the manager limit in Step 2. Open [Edit scoring](scoring-desktop.png), select **Full PPR** and set passing TDs to 6. Check the example total. Under **Edit rules for**, select **Tight end** and set [Receptions to 1.5](scoring-phone.png). Confirm WR still uses 1. Enable a 300–399 passing bonus of 3 under **League defaults → Game bonuses**.
+2. Save scoring. Confirm the new manager limit is still selected, finish setup and reopen via **My leagues** in a second signed-in browser. Check **League → Scoring settings**. Try restoring defaults and cancel. Check the original custom rates are still saved.
+3. Have a guest open **League → Scoring & lineup locks**. Check for the TE rate and bonus and confirm there are no edit controls. Leave the commissioner editor open in another browser and start the draft. The stale editor should close and the server must reject late changes.
+4. Verify five TE catches earn 7.5 points for receptions and five WR catches earn 5. Check bonuses, lineup totals and final results against the [scoring rules](../../../rehearsal/live/README.md#league-scoring). Use a separate untouched league to check half PPR.
 
 ## Optional K, DEF and K/DEF Flex
 

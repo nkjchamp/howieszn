@@ -149,3 +149,53 @@
 @media (forced-colors: active) {
   #settings [aria-pressed=true] { outline: 2px solid Highlight }
 }
+
+/* Keep the scoring grid readable at phone widths and large type sizes. */
+#settings .phase-switch.catches { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 8px }
+#settings .catches button { font-size: .875rem; padding: 9px 1px }
+#settings .catches small { display: block; margin-top: 4px; font-size: .74rem; font-weight: 500 }
+#settings .catches [aria-pressed=true] small { color: white }
+#settings [data-rates] details { margin-top: 0 }
+#settings [data-rates] summary { padding-block: 15px; font-size: 1rem }
+#settings [data-rates] summary small { float: right; color: var(--green); font-weight: 620 }
+#settings [data-rates] [open] { padding-bottom: 10px }
+#settings .score-row, #settings .score-row > div, #settings .score-row label { display: flex; align-items: center }
+#settings .score-row { justify-content: space-between; flex-wrap: wrap; gap: 0 6px; padding-block: 5px }
+#settings .score-row label { flex: 1 1 7rem; min-height: 44px; cursor: pointer; margin: 0 }
+#settings .score-row input[type=checkbox] { flex: none; margin-right: 9px }
+#settings .score-row input[type=number] {
+  width: 5.25rem;
+  padding: 6px;
+  margin: 0;
+  text-align: center;
+  font-weight: 650;
+  appearance: textfield;
+}
+#settings .score-row input::-webkit-inner-spin-button { appearance: none; margin: 0 }
+#settings .score-row input:invalid { border-color: var(--danger); background: #fff0ef }
+#settings .score-row input:disabled { opacity: .55 }
+#settings .score-row small { width: 3.3rem; text-align: right; color: var(--muted) }
+#settings .score-row button { flex-basis: 100%; text-align: right; padding-inline: 0; color: var(--green); font-size: .82rem }
+#settings [data-act="scoring"] { flex-shrink: 0 }
+#settings [data-rate-summary] { color: var(--muted) }
+#settings [data-example] { display: none }
+[data-scoring] .row b { flex-shrink: 0 }
+@media (max-width: 859px) {
+  #settings [data-example] {
+    display: block;
+    text-align: center;
+    margin-bottom: 8px;
+    color: var(--green-hover);
+    font-weight: 700;
+    font-size: .8rem;
+  }
+  #settings[data-editor="scoring"] :is(input,button,select,summary) {
+    scroll-margin-bottom: calc(120px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 400px) {
+  #settings .catches button { font-size: .8rem }
+  #settings .score-row input[type=number] { width: 4.3rem }
+  #settings .score-row small { font-size: .75rem; width: 2.9rem }
+  #settings .score-row label { font-size: .83rem; flex-basis: 6rem }
+}

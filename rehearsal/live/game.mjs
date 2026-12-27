@@ -4,6 +4,7 @@ import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fix
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
 import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue} from './field.mjs';
 import * as nfl from './nfl.mjs';
+import {defaultScoring, isDefaultScoring, normalizeScoring, scoreFeed} from './scoring.mjs';
 import {rosterSpec, normalizeRoster, rosterSize, fitLine, bestLine, createEligibility, canFill} from './roster.mjs';
 
 function check(ok,why='That move is unavailable. Refresh the room and try again.') {
@@ -34,6 +35,7 @@ function init(config={},name='Coach') {
   const managers=seats(count).map(i=>({name:'Bot '+(i+1),bot:true,roster:[],line:[],w:0,l:0,t:0,best:null,total:0}));
   const g={label,config:{count,maxManagers,advance,week,size,method,format,style},managers,week,phase:'lobby',
     weeks:[],picks:[],turns:[],finalists:[],teams:[],round:0,draw:[],history:[],season:2026};
+  g.config.scoring=config.scoring===undefined?defaultScoring():normalizeScoring(config.scoring);
   if(config.roster!==undefined) {
     g.config.roster=normalizeRoster(config.roster);
     g.config.size=rosterSize(g.config.roster);
@@ -61,7 +63,7 @@ function checkCapacity(config,players,joined) {
 
 function configure(g,patch) {
   check(patch && typeof patch==='object' && !Array.isArray(patch)
-    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster','matchRegularSeason'].includes(k)),
+    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster','matchRegularSeason','scoring'].includes(k)),
     'Choose a league setting to update.');
   const members=lobbyMembers(g);
   const options={...g.config,...patch,label:g.label};
@@ -262,7 +264,10 @@ function timedOut(g,now){
   if(['draft','supplemental'].includes(g.phase)&&now>=g.deadline)completeTurns(g,true);
 }
 function toClient(g,live,now,seat){
+  // Rooms created before scoring settings keep the original half-PPR rules.
+  g.config.scoring??=defaultScoring();
   if(g.phase==='lobby'){
+    if(seat===0)g.scoringDefaults=defaultScoring();
     g.managers=lobbyMembers(g);
     g.config.maxManagers??=g.config.count;
     g.config.count=g.managers.length;
@@ -301,16 +306,19 @@ export function handlers(source,clock=Date.now){
     } catch { /* A standings outage must never block the draft. */ }
     return g.eliminated;
   }
-  async function slate(p){
+  async function slate(p,game){
     let feed;
     try {feed=await source.fetchWeek(p);}catch{}
     check(feed && validateSlate(feed,p) && Number.isFinite(feed.asOf) && Math.abs(clock()-feed.asOf)<180000,
       'Waiting for the NFL schedule and fresh scores. Refresh in a moment.');
-    return feed;
+    // A single public feed is shared across all leagues. Apply the saved
+    // rules to this room only, both for live displays and final settlement.
+    return game?scoreFeed(feed,game.players,game.config.scoring):feed;
   }
-  async function pool(){
+  const custom = scoring => isDefaultScoring(scoring)?undefined:scoring;
+  async function pool(scoring){
     let data;
-    try{data=await source.fetchPool();}catch{}
+    try{data=await source.fetchPool(custom(scoring));}catch{}
     check(Array.isArray(data),'The NFL player pool is refreshing. Try again shortly.');
     return playerMap(data);
   }
@@ -322,7 +330,7 @@ export function handlers(source,clock=Date.now){
     const rows=Object.values(g.players);
     if(rows.some(p=>p.position==='DEF')&&rows.some(p=>p.position==='K'))return;
     try{
-      const data=await source.fetchPool();
+      const data=await source.fetchPool(custom(g.config.scoring));
       if(preview?.data!==data)preview={data,players:playerMap(data),version:randomUUID()};
     }catch{return;} // Keep the saved pool usable during an outage.
     if(preview && Object.values(preview.players).some(p=>p.position==='DEF')){
@@ -349,7 +357,7 @@ export function handlers(source,clock=Date.now){
       config={...config,roster,playoffRoster,matchRegularSeason};
     }
     const g=init(config,name);
-    const [players,week]=await Promise.all([pool(),slate(g.week)]);
+    const [players,week]=await Promise.all([pool(g.config.scoring),slate(g.week)]);
     g.deadline=getDeadline(week,clock());
     g.players=players;g.poolVersion=randomUUID();g.createdAt=clock();
     if(g.config.roster||g.config.playoffRoster)checkCapacity(g.config,players,2);
@@ -364,7 +372,7 @@ export function handlers(source,clock=Date.now){
   async function viewGame(game,seat){
     const g=structuredClone(game);
     timedOut(g,clock());
-    const [live,out]=await Promise.all([g.phase==='champion'?null:slate(period(g)).catch(()=>null),
+    const [live,out]=await Promise.all([g.phase==='champion'?null:slate(period(g),g).catch(()=>null),
       g.phase==='draft' && latestEliminations(g),
       g.phase==='lobby' && seat===0 && refreshLobbyPool(g)]);
     // Preserve the committed list at kickoff. A poll that crosses the
@@ -384,7 +392,7 @@ export function handlers(source,clock=Date.now){
   const owns=i=>Number.isInteger(i)&&g.teams[i]?.seat===seat&&!g.teams[i].out;
   const host=()=>check(seat===0,'Only the commissioner can run this step.');
   const stage=g.phase;
-  if(['swap','advance','start','trade','move'].includes(a.type))g.live=await slate(period(g));
+  if(['swap','advance','start','trade','move'].includes(a.type))g.live=await slate(period(g),g);
   if(g.phase==='week'||g.phase==='playoff'){
     check(a.period===period(g),'The scoring week changed. Refresh your league.');
   }
@@ -395,6 +403,12 @@ export function handlers(source,clock=Date.now){
       const prior=g.deadline;
       await refreshLobbyPool(g);
       configure(g,a.config);
+      // The draft always refreshes and ranks the pool. Never show stale
+      // averages while a lobby waits for that refresh.
+      if(Object.hasOwn(a.config,'scoring')){
+        g.players=Object.fromEntries(Object.entries(g.players).map(([id,p])=>[id,{...p,average:null}]));
+        g.poolVersion=randomUUID();
+      }
       const feed=await slate(g.week);
       check(clock()<prior,'The original draft deadline has passed.');
       g.deadline=getDeadline(feed,clock());
@@ -403,7 +417,7 @@ export function handlers(source,clock=Date.now){
     case 'start':{
       host();check(g.phase==='lobby');
       lockEntries(g,a);
-      [g.players,g.eliminated]=await Promise.all([pool(),latestEliminations(g)]);
+      [g.players,g.eliminated]=await Promise.all([pool(g.config.scoring),latestEliminations(g)]);
       g.poolVersion=randomUUID();
       g.deadline=getDeadline(g.live,clock());
       start(g);break;
@@ -468,7 +482,7 @@ export function handlers(source,clock=Date.now){
         }
         advanceWeek(g,field);
       }else if(g.phase==='cut'){
-        const latest=await pool().catch(()=>g.players);
+        const latest=await pool(g.config.scoring).catch(()=>g.players);
         // Keep the original records for every retained player, including missed clubs.
         const retained=new Set(g.teams.flatMap(t=>t.keepers));
         const old=g.players;

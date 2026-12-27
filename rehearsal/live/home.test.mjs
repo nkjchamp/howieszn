@@ -84,6 +84,10 @@ test('an open pilot tab keeps its draft across the account rollout and ordinary 
   assert.equal(legacy.status, 302);
   assert.equal(legacy.headers.get('location'), '/push?create=1');
   assert.match(await (await fetch(origin + '/push?create=1')).text(), /data-push-home/);
+  const editor = await fetch(origin + '/score-editor.mjs');
+  assert.match(editor.headers.get('content-type'), /javascript/);
+  assert.match(await editor.text(), /Scoring settings/);
+  assert.equal(await (await fetch(origin + '/scoring.mjs')).text(), 'football');
   assert.equal(await (await fetch(origin + '/')).text(), 'football');
   assert.equal(await (await fetch(origin + '/?league=other')).text(), 'football');
   const send = async (path, body, auth) => {

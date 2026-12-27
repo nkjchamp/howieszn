@@ -1,5 +1,6 @@
 import {managerLimit, openingIssue, playoffCapacity, playoffCuts, specialistSupply} from './field.mjs';
 import {positions, rosterSize, starters} from './roster.mjs';
+import {rateSummary} from './score-editor.mjs';
 
 const slots = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -40,7 +41,9 @@ function rules(g, draft){
     setting(draft,'style','Draft order',[['snake','Snake'],['linear','Linear']])+
     '<p class="hint" data-hint="style"></p>'+
     setting(draft,'format','Playoff draft',[['team','Draft for each team'],['pool','One pool per manager']])+
-    '<p class="hint" data-hint="format"></p>';
+    '<p class="hint" data-hint="format"></p>'+
+    (g.config.scoring?'<div class="row"><div><b>Scoring</b><br><small data-rate-summary>'+rateSummary(g.config.scoring)+'</small></div>'+
+      '<button type="button" data-act="scoring">Edit scoring</button></div>':'');
 }
 
 function slotRow(draft, phase, key){
@@ -195,6 +198,7 @@ export function bindSetup(form, draft, section, g){
   });
   refresh();
   return fresh=>{
+    if(!roster&&fresh.config.scoring&&find('[data-rate-summary]'))find('[data-rate-summary]').textContent=rateSummary(fresh.config.scoring);
     if(g.managers.length===fresh.managers.length && g.poolVersion===fresh.poolVersion)return;
     g=fresh;
     const joined=g.managers.filter(m=>!m.bot).length;

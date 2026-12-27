@@ -47,7 +47,7 @@ function ruleFor(rules: LeagueRules, player: Player, key: StatKey) {
 
 // Live results and historical averages use the same per-game scoring and
 // round the sum once, after applying every enabled rule.
-function gamePoints(player: Player, rules: LeagueRules, stats: Stats, parts?: ScorePart[]) {
+export function gamePoints(player: Player, rules: LeagueRules, stats: Stats, parts?: ScorePart[], bonuses?: readonly number[]) {
   let sum: Fraction = [0n, 1n];
   for (const key of statKeys) {
     const raw = stats[key];
@@ -58,6 +58,8 @@ function gamePoints(player: Player, rules: LeagueRules, stats: Stats, parts?: Sc
     sum = add(sum, points);
     parts?.push({ key, label: STAT_DEFINITIONS[key].label, raw, value: rule.value, points: round(points) });
   }
+  // Playoff Push milestones use the same single rounding boundary.
+  if (bonuses) for (const value of bonuses) if (value) sum = add(sum, fraction(value));
   return round(sum);
 }
 

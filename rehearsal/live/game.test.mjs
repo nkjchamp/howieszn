@@ -3,6 +3,7 @@ import test from 'node:test';
 import { handlers } from './game.mjs';
 import { eligible, lineScore, opponent, pointValue } from './field.mjs';
 import { fitLine, normalizeRoster, rosterSpec } from './roster.mjs';
+import { defaultScoring } from './scoring.mjs';
 
 const clubs = 'DEN NE JAX PIT HOU BUF LAC SEA CHI PHI CAR LAR SF WSH IND BAL MIA CIN KC CLE LV NYJ TEN GB MIN DET TB ATL DAL NO NYG ARI'.split(' ');
 const hour = 3_600_000;
@@ -27,7 +28,7 @@ function setup() {
     points: {}, eliminated: [],
   };
   const source = {
-    async fetchPool() { return clock.players; },
+    async fetchPool(scoring) { return clock.rank ? clock.rank(scoring) : clock.players; },
     async fetchField() { return clock.field; },
     async fetchEliminated() {
       if (clock.offline) throw Error('Standings unavailable');
@@ -46,7 +47,7 @@ function setup() {
         };
       });
       return {
-        period, asOf: clock.now - (clock.stale ? 181_000 : 0), games, points: clock.points,
+        period, asOf: clock.now - (clock.stale ? 181_000 : 0), games, points: clock.points, facts: clock.facts,
         partial: clock.partial, complete: games.every(g => g.status === 'final'),
       };
     },
@@ -73,6 +74,128 @@ function addSpecialists(api) {
     );
   }
 }
+
+test('only the commissioner can change scoring in an unlocked lobby, including a legacy room', async () => {
+  const api = setup();
+  addSpecialists(api);
+  const room = await api.joinGame(await api.createGame({ maxManagers: 2 }), 'Guest');
+  delete room.config.scoring;
+  const saved = JSON.stringify(room);
+  const host = await api.viewGame(room, 0);
+  assert.deepEqual(host.scoringDefaults, defaultScoring());
+  assert.deepEqual(host.config.scoring, defaultScoring());
+  const scoring = defaultScoring();
+  scoring.positions.TE = { receptions: { enabled: true, value: 1.5, mode: 'points' } };
+  await assert.rejects(api.applyAction(room, 1, settings({ scoring })), /commissioner/);
+  for (const bad of [null, {}, { ...scoring, positions: { SUPERFLEX: {} } }, { ...scoring, bonuses: { rushing100: '3' } }]) {
+    await assert.rejects(api.applyAction(room, 0, settings({ scoring: bad })), { public: true });
+    await assert.rejects(api.createGame({ scoring: bad }), { public: true });
+  }
+  const edited = await api.applyAction(room, 0, settings({ scoring }));
+  assert.notEqual(edited.poolVersion, room.poolVersion);
+  assert.equal(edited.players['espn-1096'].average, null);
+  const reopened = await api.applyAction(JSON.parse(JSON.stringify(edited)), 0, settings({ style: 'linear' }));
+  const guest = await api.viewGame(reopened, 1);
+  assert.deepEqual(guest.config.scoring, scoring);
+  assert.ok(!Object.hasOwn(guest, 'scoringDefaults'));
+  const reset = await api.applyAction(edited, 0, settings({ scoring: defaultScoring() }));
+  assert.deepEqual(reset.config.scoring, defaultScoring());
+  api.clock.rank = rules => {
+    assert.deepEqual(rules, scoring);
+    return api.clock.players.map(p => p.id === 'espn-1096' ? { ...p, rank: 1, average: 26 } : { ...p, rank: p.rank + 1 });
+  };
+  const draft = await api.applyAction(reopened, 0, start);
+  assert.equal(draft.available[0], 'espn-1096');
+  assert.equal(draft.players['espn-1096'].average, 26);
+  await assert.rejects(api.applyAction(draft, 0, settings({ scoring: defaultScoring() })), /lock/);
+  api.clock.now = kickoff(17);
+  await assert.rejects(api.applyAction(room, 0, settings({ scoring })), /kickoff/);
+  assert.equal(JSON.stringify(room), saved);
+});
+
+test('identical drafts score the same NFL facts independently, with no premature win or leaked box score', async () => {
+  const api = setup();
+  const { clock, applyAction, viewGame } = api;
+  const room = await api.joinGame(await api.createGame({ maxManagers: 2, roster: { WR: 1 } }), 'Sam');
+  const scoring = defaultScoring();
+  scoring.positions.WR = { receptions: { enabled: true, value: 1.5, mode: 'points' } };
+  scoring.base.nflTeamWins.enabled = true;
+  scoring.bonuses.receiving100 = 3;
+  scoring.bonuses.combined100 = 2;
+  const draft = async lobby => applyAction(await applyAction(lobby, 0, start), 0, finish);
+  const custom = await draft(await applyAction(room, 0, settings({ scoring })));
+  const legacy = await draft(room);
+  delete legacy.config.scoring;
+  assert.deepEqual(custom.picks, legacy.picks);
+  clock.facts = {
+    'espn-1000': { team: 'DEN', stats: { receptions: 4, receivingYards: 100 }, winBonusEligible: true },
+    'espn-1001': { team: 'NE', stats: { receptions: 2 }, winBonusEligible: true },
+    'espn-1002': { team: 'JAX', stats: { receivingTouchdowns: 4 }, winBonusEligible: true },
+  };
+  clock.points = { 'espn-1000': 12, 'espn-1001': 1, 'espn-1002': 24 };
+  clock.now = kickoff(17) + hour;
+  const [a, b] = await Promise.all([viewGame(custom, 1), viewGame(legacy, 0)]);
+  assert.deepEqual(a.live.points, { 'espn-1000': 21, 'espn-1001': 3 });
+  assert.deepEqual(b.live.points, { 'espn-1000': 12, 'espn-1001': 1 });
+  for (const view of [a, b]) assert.ok(!Object.hasOwn(view.live, 'facts'));
+  clock.now = kickoff(17) + 5 * hour;
+  const facts = clock.facts;
+  clock.facts = undefined;
+  await assert.rejects(applyAction(custom, 0, advance(17)), /final/);
+  const old = await applyAction(legacy, 0, advance(17));
+  assert.deepEqual(old.weeks[0].results.map(s => s.total), [1200, 100]);
+  clock.facts = facts;
+  const posted = await applyAction(custom, 0, advance(17));
+  assert.deepEqual(posted.weeks[0].results.map(s => s.total), [2600, 300]);
+  assert.equal(clock.points['espn-1000'], 12);
+  assert.equal(custom.weeks.length, 0);
+});
+
+test('custom scoring determines the cut, playoff results and champion under the same saved rules', async () => {
+  const { clock, createGame, joinGame, applyAction, viewGame } = setup();
+  const scoring = defaultScoring();
+  scoring.positions.WR = { receptions: { enabled: true, value: 2, mode: 'points' } };
+  scoring.bonuses.receiving100 = 5;
+  scoring.bonuses.combined100 = 1;
+  const rankings = [];
+  clock.rank = value => { rankings.push(value); return clock.players; };
+  let g = await createGame({ maxManagers: 3, roster: { WR: 1 }, playoffRoster: { WR: 1, BN: 1 }, scoring });
+  for (const name of ['Taylor', 'Riley']) g = await joinGame(g, name);
+  g = await applyAction(await applyAction(g, 0, start), 0, finish);
+  const milestone = { receptions: 2, receivingYards: 100 };
+  clock.facts = {
+    'espn-1000': { team: 'DEN', stats: { receivingTouchdowns: 1 }, winBonusEligible: true },
+    'espn-1001': { team: 'NE', stats: { receptions: 5 }, winBonusEligible: true },
+    'espn-1002': { team: 'JAX', stats: milestone, winBonusEligible: true },
+  };
+  for (const p of [17, 18]) {
+    clock.now = kickoff(p) + 5 * hour;
+    g = await applyAction(g, 0, advance(p));
+    assert.deepEqual(g.weeks.at(-1).results.map(s => s.total), [600, 1000, 2000]);
+  }
+  assert.deepEqual(g.finalists, [2, 1]); // Default half-PPR would advance seats 2 and 0.
+  g = await applyAction(g, 0, advance(19));
+  assert.deepEqual(rankings, [scoring, scoring, scoring]); // Creation and both drafts.
+  g = await applyAction(g, 0, finish);
+  for (let p = 19; p <= 22; p++) {
+    const favorite = g.draw.find(i => g.teams[i].line.length);
+    const [id] = g.teams[favorite].line;
+    clock.facts = { [id]: { team: g.players[id].team, stats: milestone, winBonusEligible: true } };
+    clock.now = kickoff(p) + 5 * hour;
+    const current = await viewGame(g, 1);
+    assert.equal(pointValue(current, id), 2000);
+    g = await applyAction(g, 0, advance(p));
+    const pair = g.history.at(-1).find(pair => pair.ids.includes(favorite));
+    assert.equal(pair.winner, favorite);
+    assert.equal(pair.scores[pair.ids.indexOf(favorite)].total, 2000);
+    assert.ok(pair.captured.length > 0);
+    g = JSON.parse(JSON.stringify(g));
+  }
+  assert.equal(g.phase, 'champion');
+  assert.deepEqual(g.config.scoring, scoring);
+  assert.equal(g.teams[g.champion].roster.length, 32);
+  assert.ok(!JSON.stringify(g).includes('"facts"'));
+});
 
 test('skipping setup uses the same five starters and two reserves in both drafts', async () => {
   const api = setup();

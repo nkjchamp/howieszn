@@ -12,6 +12,7 @@ const files = new Map([
   ['/field.mjs', ['field.mjs', 'text/javascript']],
   ['/roster.mjs', ['roster.mjs', 'text/javascript']],
   ['/setup.mjs', ['setup.mjs', 'text/javascript']],
+  ['/score-editor.mjs', ['score-editor.mjs', 'text/javascript']],
   ['/setup.css', ['setup.css', 'text/css']],
   ['/pitch.svg', ['pitch.svg', 'image/svg+xml']],
   ['/style.css', ['style.css', 'text/css']],
