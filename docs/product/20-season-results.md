@@ -8,7 +8,7 @@
 
 ## Try the first two games
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. The 2027 seasons start with completed sample drafts. Choose **Play a bracket game**. Keep **Spread** selected and try the presets. Read the projected result before selecting **Apply final**.
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. The 2027 seasons start with completed sample drafts. Choose **Bracket**. Keep **Spread** selected and try the presets. Read the projected result before selecting **Apply final**.
 
 | Score with Cedar Heights favored by 6 | Team that advances | Who controls it in the next round |
 | --- | --- | --- |
@@ -22,9 +22,9 @@ Reload the standalone example to start over. Choose **Outright** before the firs
 
 ## Try a football season
 
-As **Lee**, open **Fall Football**. Choose **Tie → Apply final**. Both teams should have one tie and 105 points. Expand a team under **Standings** to see its three drafted players. Record a win in another week, then check that neither team lost players. Choose **Back to league** to switch games without resetting scores.
+Open **Fall Football** for the [eight-round lineup rehearsal](23-three-games.md#season-long). For a quick draft as **Lee**, open **The Office League**. Choose **Tie → Apply final**. Both teams should have one tie and 105 points. Expand a team under **Standings** to see its three drafted players. Record a win in another week, then check that neither team lost players. Choose **Back to league** to switch games without resetting scores.
 
-The sample has 12 managers, 14 weeks and 84 matchups. Teams rotate through their opponents before repeating. Odd-sized groups have byes. Standings order uses win percentage with half a win per tie, followed by points and original seat order. Sample scores are entered as team totals. Player statistics, keepers, real league records and postseason rules are outside this rehearsal.
+Fall Football has 12 managers, 14 weeks and 84 matchups. The Office League has four managers and 28 matchups. Teams rotate through their opponents before repeating. Odd-sized groups have byes. Standings order uses win percentage with half a win per tie, followed by points and original seat order. Quick draft scores use team totals. Full lineups use fictional player stats. Keepers, real league records and postseason rules are outside this rehearsal.
 
 ## Multiplayer checks
 

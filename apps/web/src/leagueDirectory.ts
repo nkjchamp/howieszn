@@ -6,6 +6,9 @@ export type Season = {
   open?: boolean;
   friendName?: string;
   finals?: number;
+  format?: 'draft' | 'random' | 'quick' | 'lineup';
+  picks?: number;
+  rounds?: number;
   mode: 'playoffs' | 'bracket' | 'season-long';
   name: string;
   year: number | null;

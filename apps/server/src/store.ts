@@ -9,7 +9,7 @@ import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts'
 import type { CommandRequest } from './validation.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
-import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
 export const VIEWER_ID = 'alex';
 
@@ -170,7 +170,7 @@ export class LeagueStore {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-      if (version.user_version > 10) throw new Error('Local database schema is newer than this application.');
+      if (version.user_version > 11) throw new Error('Local database schema is newer than this application.');
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS command_receipts (
@@ -220,6 +220,14 @@ export class LeagueStore {
       if (version.user_version < 8) for (const statement of seasonDraftSchema) this.db.exec(statement);
       if (version.user_version < 9) for (const statement of friendSchema) this.db.exec(statement);
       if (version.user_version < 10) this.db.exec(archiveSchema);
+      if (version.user_version < 11) {
+        this.db.exec(progressSchema);
+        this.db.exec(`INSERT INTO season_progress(season_id,format,picks,rounds,finals)
+          SELECT season_id, CASE WHEN state_json->>'mode'='bracket' THEN 'draft' ELSE 'quick' END,
+            json_array_length(state_json,'$.picks'), json_extract(state_json,'$.rounds'),
+            COALESCE(json_array_length(state_json,'$.scorebook.results'),0)
+          FROM season_drafts`);
+      }
       // Preserve existing fixture history and explicit settings when adding correction defaults.
       const rows = this.db.prepare(`SELECT id, state_json FROM leagues
         WHERE json_extract(state_json, '$.fixture') = 1
@@ -244,7 +252,7 @@ export class LeagueStore {
           league.publish(state, event.type, event.at);
         }
       }
-      this.db.exec('PRAGMA user_version = 10; COMMIT;');
+      this.db.exec('PRAGMA user_version = 11; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
   }
   listLeagues(): LeagueSummary[] {

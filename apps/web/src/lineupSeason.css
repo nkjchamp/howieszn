@@ -1,0 +1,36 @@
+.ls-layout { grid-template-columns: minmax(0, 1.5fr) minmax(310px, 1fr); }
+.ls-layout .sg-stats { grid-template-columns: minmax(0, 1fr) 4.8em 4.8em; }
+.ls-layout .sg-schedule { max-height: 480px; }
+.ls-jump { background: transparent; color: var(--green); text-decoration: underline; font-weight: 650; padding: 0; border: 0; }
+.ls-layout .sg-team { padding-block: 10px; }
+.ls-layout .sg-heading h2 { font-size: 1.25rem; }
+.ls-actions, .ls-tabs, .ls-points summary { display: flex; align-items: center; }
+.ls-actions { flex-wrap: wrap; justify-content: space-between; gap: var(--space-sm); padding: var(--sg-pad); }
+.ls-actions select { min-height: 44px; }
+.ls-note { padding: 0 var(--sg-pad) 10px; }
+.ls-tabs { padding-inline: var(--sg-pad); gap: var(--space-sm); }
+.ls-tabs button { max-width: 50%; padding: 6px 8px; min-height: 44px; }
+.ls-player {
+  display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; align-items: center;
+  column-gap: var(--space-sm); padding: 8px var(--sg-pad); font-size: .938rem;
+}
+.ls-player + .ls-player { border-top: 1px solid var(--line); }
+.ls-player small { display: block; color: var(--muted); font-size: .8125rem; }
+.ls-slot { font-size: .8125rem; font-weight: 650; color: var(--green); }
+.ls-bench { background: var(--soft); color: var(--green); font-size: .875rem; padding: 8px var(--sg-pad); }
+.ls-side, .ls-swaps { display: grid; gap: var(--space-md); grid-template-columns: minmax(0, 1fr); }
+.ls-points summary {
+  min-height: 44px; font-weight: 650; color: var(--green); list-style: none;
+  justify-content: flex-end; gap: 4px; cursor: pointer;
+}
+.ls-points summary::-webkit-details-marker { display: none; }
+.ls-points[open] { grid-column: 1 / -1; }
+.ls-points[open] svg { transform: rotate(180deg); }
+.ls-points > span {
+  display: flex; justify-content: space-between; padding: 6px 10px; background: var(--soft); font-size: .875rem;
+}
+@media (max-width: 760px) {
+  .ls-layout { grid-template-columns: minmax(0, 1fr); }
+  .ls-actions > * { flex: 1 auto; }
+  .ls-layout .ls-player .button { --btn-p: 10px; }
+}

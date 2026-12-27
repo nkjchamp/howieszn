@@ -9,9 +9,9 @@ import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './s
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
-import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -173,6 +173,16 @@ export class PostgresLeagueStore {
         await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
         await client.query(archiveSchema);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [10, this.now()]);
+      }
+      if (!applied.has(11)) {
+        await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
+        await client.query(progressSchema);
+        await client.query(`INSERT INTO season_progress(season_id,format,picks,rounds,finals)
+          SELECT season_id, CASE WHEN state->>'mode'='bracket' THEN 'draft' ELSE 'quick' END,
+            json_array_length(state->'picks'), (state->>'rounds')::integer,
+            COALESCE(json_array_length(state->'scorebook'->'results'),0)
+          FROM (SELECT season_id, state_json::json AS state FROM season_drafts) saved`);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [11, this.now()]);
       }
       await client.query('COMMIT');
     } catch (error) {

@@ -1,3 +1,4 @@
+import { footballSchedule, LINEUP_ROUNDS, lineupResults } from './lineupSeason.ts';
 import { seasonDraftMemberAt, type SeasonDraft } from './seasonDraft.ts';
 
 export type SampleResult = { gameId: string; homeScore: number; awayScore: number };
@@ -31,7 +32,7 @@ function openingOwners(draft: SeasonDraft) {
   check((bracket ? [2, 4, 8, 16, 32, 64].includes(count)
     : draft.mode === 'season-long' && count >= 2 && count <= 32)
     && (draft.style === 'snake' || draft.style === 'linear')
-    && draft.rounds === (bracket ? 64 / count : 3)
+    && draft.rounds === (bracket ? 64 / count : draft.seasonFormat === 'lineup' ? LINEUP_ROUNDS : 3)
     && draft.picks.length === count * draft.rounds, 'Check the saved draft size and format.');
   check(draft.members.every(m => m.id && m.name.trim()) && new Set(draft.members.map(m => m.id)).size === count,
     'Check the saved managers.');
@@ -120,34 +121,24 @@ function football(draft: SeasonDraft, scores: Map<string, SampleResult>): Sample
   const teams = draft.members.map(m => ({ ...m, memberId: m.id, detail: draft.rounds + ' players' }));
   const table = new Map(teams.map(t => [t.id, { memberId: t.id, wins: 0, losses: 0, ties: 0, points: 0 }]));
   const games: SampleGame[] = [];
-  // Circle schedule. Fix the last team (a vacant position for odd leagues)
-  // and rotate the rest. Reverse venues on the next pass through the draw.
-  const cycle = teams.length % 2 ? teams.length : teams.length - 1;
-  for (let week = 0; week < 14; week++) {
-    const pivot = week % cycle;
-    for (let i = 0; i <= Math.floor(cycle / 2); i++) {
-      const left = teams[(pivot + i) % cycle];
-      const right = i ? teams[(pivot - i + cycle) % cycle] : teams[cycle] ?? null;
-      const swap = right && ((i || pivot) + Math.floor(week / cycle)) % 2;
-      const home = swap ? right : left, away = swap ? left : right;
-      const game = matchup('week-' + (week + 1) + '-' + (i + 1), week + 1, home, away, null, scores);
-      games.push(game);
-      if (!away || !game.result) continue;
-      const h = table.get(home.id)!, a = table.get(away.id)!;
-      const { homeScore, awayScore } = game.result;
-      h.points += homeScore;
-      a.points += awayScore;
-      if (homeScore === awayScore) {
-        game.reason = 'tie';
-        h.ties++;
-        a.ties++;
-      } else {
-        const [winner, loser] = homeScore > awayScore ? [h, a] : [a, h];
-        winner.wins++;
-        loser.losses++;
-        game.reason = 'points';
-        game.winnerId = game.ownerId = winner.memberId;
-      }
+  for (const { id, round, home, away } of footballSchedule(teams)) {
+    const game = matchup(id, round, home, away, null, scores);
+    games.push(game);
+    if (!away || !game.result) continue;
+    const h = table.get(home.id)!, a = table.get(away.id)!;
+    const { homeScore, awayScore } = game.result;
+    h.points = Math.round((h.points + homeScore) * 100) / 100;
+    a.points = Math.round((a.points + awayScore) * 100) / 100;
+    if (homeScore === awayScore) {
+      game.reason = 'tie';
+      h.ties++;
+      a.ties++;
+    } else {
+      const [winner, loser] = homeScore > awayScore ? [h, a] : [a, h];
+      winner.wins++;
+      loser.losses++;
+      game.reason = 'points';
+      game.winnerId = game.ownerId = winner.memberId;
     }
   }
   // Ties count half. A bye is neither a game played nor a win.
@@ -161,6 +152,17 @@ function football(draft: SeasonDraft, scores: Map<string, SampleResult>): Sample
 export function sampleBoard(draft: SeasonDraft, results: readonly SampleResult[], rules: SampleRules): SampleBoard {
   check(rules === 'spread' || rules === 'outright', 'Choose a supported scoring rule.');
   const owners = openingOwners(draft);
+  if (draft.seasonFormat === 'lineup') {
+    check(draft.mode === 'season-long' && rules === 'outright' && draft.lineupSeason, 'Check the saved lineup season.');
+    // Unlike manual scorebooks, fractional scores come exclusively from locked lineups.
+    const settled = new Map(lineupResults(draft).map(r => [r.gameId, r]));
+    for (const result of results) {
+      const expected = settled.get(result.gameId);
+      check(expected && result.homeScore === expected.homeScore && result.awayScore === expected.awayScore,
+        'This score does not match the saved week.');
+    }
+    return football(draft, settled);
+  }
   const scores = resultIndex(results);
   const board = draft.mode === 'bracket' ? bracket(draft, owners, scores, rules) : football(draft, scores);
   check(!scores.size, 'This matchup is unavailable. Finish both preceding games first.');
@@ -169,6 +171,7 @@ export function sampleBoard(draft: SeasonDraft, results: readonly SampleResult[]
 
 export function recordSampleResult(draft: SeasonDraft, results: readonly SampleResult[], rules: SampleRules,
   result: SampleResult): SampleResult[] {
+  check(draft.seasonFormat !== 'lineup', 'Simulate the week to score lineups.');
   checkResult(result);
   const { gameId, homeScore, awayScore } = result;
   const updated = [...results, { gameId, homeScore, awayScore }];

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import {
-  actSeasonDraft, advanceSeasonDraft, SeasonDraftError, seasonDraftTurn, seasonDraftView, startSeasonDraft,
+  actSeasonDraft, advanceSeasonDraft, assignBracket, lineupResults, SeasonDraftError, seasonDraftTurn, seasonDraftView, startSeasonDraft,
   recordSampleResult, SampleResultError, type SampleRules, type SampleResult,
   type SeasonDraft, type SeasonDraftCommand, type SeasonDraftMode,
 } from '@howieszn/domain';
@@ -28,10 +28,15 @@ function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
   const { type, revision, assetId, assetIds, expectedQueue, seconds, deadline, style, autoFinish } = raw;
   const fields = Object.keys(raw).length;
   if (type === 'start') {
-    if (fields !== 5 || typeof seconds !== 'number' || ![0,30,60,120,3600,86400].includes(seconds) ||
+    const { assignment, seasonFormat } = raw;
+    if ((assignment !== undefined && assignment !== 'random') || (seasonFormat !== undefined && seasonFormat !== 'lineup') ||
+      (assignment && seasonFormat) || fields !== 5 + Number(!!(assignment || seasonFormat)) || typeof seconds !== 'number' || ![0,30,60,120,3600,86400].includes(seconds) ||
       !(deadline === null || (typeof deadline === 'number' && Number.isSafeInteger(deadline) && deadline > 0 && deadline < Date.UTC(10000, 0, 1))) ||
       (style !== 'linear' && style !== 'snake') || typeof autoFinish !== 'boolean') invalid();
-    return { type, seconds, deadline, style, autoFinish };
+    const setup = { type, seconds, deadline, style, autoFinish } as const;
+    if (assignment === 'random') return { ...setup, assignment };
+    if (seasonFormat === 'lineup') return { ...setup, seasonFormat };
+    return setup;
   }
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) invalid();
   if (type === 'result') {
@@ -42,8 +47,17 @@ function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
     return { type, revision, gameId, homeScore, awayScore, rules };
   }
   const valid = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80;
+  if (type === 'simulate' || type === 'swap') {
+    const { week, starterId, reserveId } = raw;
+    if (typeof week !== 'number' || !Number.isInteger(week) || week < 1 || week > 14) invalid();
+    if (type === 'simulate' && fields === 3) return { type, revision, week };
+    if (type === 'swap' && fields === 5 && valid(starterId) && valid(reserveId)) return { type, revision, week, starterId, reserveId };
+    invalid();
+  }
   if (type === 'pick' && fields === 3 && valid(assetId)) return { type, revision, assetId };
-  const list = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 256 && value.every(valid);
+  // A full 32-seat lineup room can have 608 available players. The domain
+  // also requires a distinct subset of this specific season’s remaining pool.
+  const list = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 608 && value.every(valid);
   if (type === 'queue' && fields === 4 && list(assetIds) && list(expectedQueue)) {
     return { type, revision, assetIds, expectedQueue };
   }
@@ -53,6 +67,7 @@ function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
 
 function score(draft: SavedDraft, cmd: SampleScoreCommand): SavedDraft {
   if (draft.status !== 'complete') conflict('Finish the draft before recording a score.');
+  if (draft.seasonFormat === 'lineup') conflict('Simulate the week to score the starting lineups.');
   const { gameId, homeScore, awayScore, rules } = cmd;
   if (draft.mode === 'season-long' && rules !== 'outright') invalid();
   if (draft.scorebook && draft.scorebook.rules !== rules) conflict('Scoring is locked after the first final.');
@@ -64,6 +79,11 @@ function score(draft: SavedDraft, cmd: SampleScoreCommand): SavedDraft {
   return { ...draft, revision: draft.revision + 1, scorebook: { results, rules } };
 }
 
+function progress(draft: SavedDraft) {
+  const format = draft.assignment ?? draft.seasonFormat ?? (draft.mode === 'bracket' ? 'draft' : 'quick');
+  return { format, picks: draft.picks.length, rounds: draft.rounds, finals: draft.scorebook?.results.length ?? 0 };
+}
+
 function* save(id: string, draft: SavedDraft): Steps<void> {
   const next = Math.min(draft.turnEndsAt ?? Infinity, draft.deadline ?? Infinity);
   const turn = seasonDraftTurn(draft);
@@ -71,15 +91,19 @@ function* save(id: string, draft: SavedDraft): Steps<void> {
     ON CONFLICT(season_id) DO UPDATE SET state_json=excluded.state_json,status=excluded.status,
     turn_id=excluded.turn_id,next_event_at=excluded.next_event_at`,
     id, JSON.stringify(draft), draft.status, turn, turn && Number.isFinite(next) ? next : null);
+  const summary = progress(draft);
+  yield query(`INSERT INTO season_progress(season_id,format,picks,rounds,finals) VALUES($1,$2,$3,$4,$5)
+    ON CONFLICT(season_id) DO UPDATE SET format=excluded.format,picks=excluded.picks,rounds=excluded.rounds,finals=excluded.finals`,
+    id, summary.format, summary.picks, summary.rounds, summary.finals);
 }
 
 // The directory only needs to read the full board if a scheduled event has
 // elapsed in a season the viewer can access.
-export function* catchUpDraft(id: string, now: number): Steps<{ phase: string; turn: string | null }> {
+export function* catchUpDraft(id: string, now: number): Steps<{ phase: string; turn: string | null; summary: ReturnType<typeof progress> }> {
   const [row] = yield query('SELECT state_json FROM season_drafts WHERE season_id=$1', id);
   const draft = advanceSeasonDraft(JSON.parse(String(row.state_json)), now);
   yield* save(id, draft);
-  return { phase: draft.status, turn: seasonDraftTurn(draft) };
+  return { phase: draft.status, turn: seasonDraftTurn(draft), summary: progress(draft) };
 }
 
 // The draw is frozen at start. Never give a replacement player a previous
@@ -116,7 +140,7 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
     const { commandId } = body;
     if (Object.keys(body).length !== 4 || typeof commandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(commandId)) invalid();
     const cmd = parseCommand(body.command);
-    if (admin === (cmd.type === 'pick' || cmd.type === 'queue')) denied();
+    if (admin === (cmd.type === 'pick' || cmd.type === 'queue' || cmd.type === 'swap')) denied();
     const hash = createHash('sha256').update(canonical(cmd)).digest('hex');
     const [receipt] = yield query(`SELECT payload_hash FROM season_draft_receipts
       WHERE season_id=$1 AND actor_id=$2 AND command_id=$3`, id, actor, commandId);
@@ -128,7 +152,11 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
         if (cmd.type === 'start') {
           if (draft) conflict('The draft has already started.');
           if (seats.length !== Number(row.capacity)) conflict('Fill all manager spots before starting.');
-          draft = startSeasonDraft(row.mode as SeasonDraftMode, members, cmd, now);
+          const mode = row.mode as SeasonDraftMode;
+          if (cmd.seasonFormat && mode !== 'season-long' || cmd.assignment && mode !== 'bracket') invalid();
+          draft = cmd.assignment === 'random'
+            ? assignBracket(mode, members, cmd, now, randomInt)
+            : startSeasonDraft(mode, members, cmd, now);
           yield query('UPDATE platform_seasons SET invite_hash=NULL,invite_expires=NULL WHERE id=$1', id);
           yield query('DELETE FROM friend_openings WHERE season_id=$1', id);
         } else {
@@ -137,7 +165,12 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
             const updated = score(draft, cmd);
             duplicate = updated === draft;
             draft = updated;
-          } else draft = actSeasonDraft(draft, cmd, memberId, now);
+          } else {
+            if ((cmd.type === 'swap' || cmd.type === 'simulate') && draft.seasonFormat !== 'lineup') invalid();
+            draft = actSeasonDraft(draft, cmd, memberId, now);
+            // Only server-resolved weeks are eligible for cross-league history.
+            if (cmd.type === 'simulate') draft.scorebook = { rules: 'outright', results: lineupResults(draft) };
+          }
         }
       } catch (error) {
         if (error instanceof SeasonDraftError || error instanceof SampleResultError) conflict(error.message);

@@ -59,7 +59,7 @@ function Outcome({ game, draft, projected }: { game: SampleGame; draft: SeasonDr
   </div>;
 }
 
-function Standings({ board, draft, memberId }: { board: SampleBoard; draft: SeasonDraft; memberId: string | null }) {
+export function Standings({ board, draft, memberId }: { board: SampleBoard; draft: SeasonDraft; memberId: string | null }) {
   const players = new Map(draft.assets.map(a => [a.id, a]));
   return <Panel title="Standings" className="sg-standings">
     <div className="sg-stats sg-head"><span>Team &amp; roster</span><span>W–L–T</span><span>Points</span></div>
@@ -67,7 +67,7 @@ function Standings({ board, draft, memberId }: { board: SampleBoard; draft: Seas
       <summary className="sg-stats">
         <span><ChevronDown size={16} aria-hidden="true" />{draft.members.find(m => m.id === row.memberId)?.name}
           {memberId === row.memberId && <small> · You</small>}</span>
-        <span>{row.wins}–{row.losses}–{row.ties}</span><span>{row.points}</span>
+        <span>{row.wins}–{row.losses}–{row.ties}</span><span>{draft.seasonFormat === 'lineup' ? row.points.toFixed(2) : row.points}</span>
       </summary>
       {draft.picks.filter(p => p.memberId === row.memberId).map(p => {
         const player = players.get(p.assetId);
@@ -145,7 +145,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
           {spread && <b>{index ? '+' : '−'}{Math.abs(game.line!)}</b>}</div>
         <strong id={'sg-side-' + index}>{side.name}</strong>
         <span>{bracket && result && 'At tipoff · '}{bracket ? name(side.memberId) : side.detail}{side.memberId === memberId && ' · You'}</span>
-        {original && original !== side.memberId && <span>Drafted by {name(original)}</span>}
+        {original && original !== side.memberId && <span>{draft.assignment ? 'Assigned to' : 'Drafted by'} {name(original)}</span>}
       </div>
       {input ? <input type="text" inputMode="numeric" aria-label={index ? 'Away score' : 'Home score'}
         aria-describedby={'sg-side-' + index} disabled={busy} value={index ? right : left} maxLength={3}

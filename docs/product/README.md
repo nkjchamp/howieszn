@@ -8,6 +8,7 @@ The first audience is established friends leagues with unusual rules. Mobile web
 
 | Artifact | Purpose |
 | --- | --- |
+| [23 — Three games](23-three-games.md) | Rehearse playoff transfers, assign bracket slots, manage weekly lineups and revisit a rivalry |
 | [22 — Game handoffs](22-game-handoffs.md) | Follow a drafted team through its region and review a Season Long league archive |
 | [21 — My leagues and friend groups](21-friend-groups.md) | Choose a season, join friends without another invite and compare head-to-head records across games |
 | [20 — Season results](20-season-results.md) | Follow a winning team through a spread decision or check a 14-week football schedule and standings with fictional data |

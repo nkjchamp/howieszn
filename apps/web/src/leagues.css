@@ -113,7 +113,17 @@
 .ld-group-title .button { margin-left: auto; }
 .ld-openings > div:not(.panel-heading) { padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .ld-description { color: var(--muted); margin: 0; font-size: 13px; }
-.ld-filters { margin: 0 0 14px; }
+.ld-filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.ld-filters input { min-height: 44px; flex: 1 1 245px; min-width: 0; font-size: 16px; }
+.ld-resume {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-weight: 680; margin-left: auto;
+  min-height: 44px; font-size: 14px; text-decoration: none;
+}
+.ld-resume:hover { text-decoration: underline; }
+.ld-league .ld-count span { flex-basis: 100%; font-size: 12px; }
+@media (min-width: 721px) {
+  .ld-league .ld-season { grid-template-columns: 42px minmax(0,1fr) 174px 138px 20px; }
+}
 .ld-league + .ld-league { border-top: 1px solid var(--line); }
 .ld-league .ld-season { padding-bottom: 10px; }
 .ld-league .ld-season-name strong { font-size: 18px; }
@@ -124,6 +134,9 @@
 .ld-season-tools > span { font-weight: 600; font-size: 13px; padding-right: 8px; }
 .ld-season-tools > .button:last-child:not(:only-child) { margin-left: auto; }
 @media (max-width: 720px) {
+  .ld-league .ld-count span { flex-basis: auto; }
+  .ld-league .ld-count span::before { content: '· '; }
+  .ld-filters select { flex-grow: 1; }
   .ld-season-tools { padding: 0 12px 12px; }
   .ld-season-tools select { font-size: 16px; }
   .ld-season-tools .button { padding: 8px 4px; }

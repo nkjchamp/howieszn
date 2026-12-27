@@ -71,7 +71,7 @@ export function TournamentTree({ board, draft, memberId, selected, busy, onOpen 
           const original = owners.get(side.id);
           const seed = side.detail.match(/^No\. (\d+)/)?.[1];
           return <span key={side.id} className="tt-side" data-follow={following === side.memberId}
-            title={side.name + ' · ' + owner + (original && original !== side.memberId ? ' · Drafted by ' + name(original) : '')}>
+            title={side.name + ' · ' + owner + (original && original !== side.memberId ? (draft.assignment ? ' · Assigned to ' : ' · Drafted by ') + name(original) : '')}>
             <span className="tt-entry">
               <b>{managers ? owner : side.name}</b>
               <small>{seed && '#' + seed + ' · '}{managers ? side.name : owner}</small>

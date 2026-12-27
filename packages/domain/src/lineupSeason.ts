@@ -1,0 +1,159 @@
+import { SLOTS } from './fixtures.ts';
+import { eligibleSlots, fitDraftRoster, fitRoster } from './roster.ts';
+import { scoreFixturePerformance } from './scoring.ts';
+import type { Player, Position, Slot, StatFact } from './types.ts';
+import type { DraftAsset, SeasonDraft } from './seasonDraft.ts';
+import type { SampleResult } from './rehearsalResults.ts';
+
+export const SEASON_WEEKS = 14;
+export const LINEUP_ROUNDS = SLOTS.length + 2;
+type Lineup = Record<Slot, string>;
+type Lineups = Record<string, Lineup>;
+type LineupWeek = {
+  week: number;
+  lineups: Lineups;
+  /** Individual scores include the bench. Team totals only include starters. */
+  scores: Record<string, number>;
+  totals: Record<string, number>;
+};
+export type LineupSeasonState = { lineups: Lineups; weeks: LineupWeek[] };
+
+export function lineupRoster(draft: SeasonDraft, memberId: string): Player[] {
+  const players = new Map(draft.assets.map(a => [a.id, a.player]));
+  return draft.picks.flatMap(p => p.memberId === memberId ? players.get(p.assetId) ?? [] : []);
+}
+
+// Preserve draft order. A later pick may move a starter to another slot,
+// but a bench pick never silently displaces an earlier starter.
+function startersFor(players: Player[]) {
+  const starters: Player[] = [];
+  let lineup: Partial<Lineup> = {};
+  for (const player of players) {
+    const fit = fitRoster([...starters, player]);
+    if (fit) {
+      starters.push(player);
+      lineup = fit;
+      if (starters.length === SLOTS.length) break;
+    }
+  }
+  return { starters, lineup };
+}
+
+export function lineupChoices(draft: SeasonDraft, memberId: string, pool: DraftAsset[]) {
+  const eligible = new Set<string>();
+  const players = lineupRoster(draft, memberId);
+  if (players.length >= draft.rounds) return { eligible, fallback: undefined };
+  const { starters, lineup } = startersFor(players);
+  const bench = players.filter(p => !starters.includes(p));
+  const fits = new Map<Position, Partial<Lineup> | null>();
+  let starter, reserve;
+  for (const { player } of pool) {
+    if (!player) continue;
+    // All undrafted players at one position have the same impact on slot coverage.
+    if (!fits.has(player.position)) fits.set(player.position, fitRoster([...starters, player]));
+    const fit = fits.get(player.position);
+    if (!fit && bench.length >= draft.rounds - SLOTS.length) continue;
+    eligible.add(player.id);
+    // Keep SFLEX open for a QB when possible and diversify the two reserves.
+    if (fit && (lineup.SFLEX || !fit.SFLEX || player.position === 'QB')) starter ??= player.id;
+    if ((player.position === 'RB' || player.position === 'WR')
+      && !bench.some(p => p.position === player.position)) reserve ??= player.id;
+  }
+  return { eligible, fallback: starter ?? reserve ?? eligible.values().next().value };
+}
+
+export function initialLineups(draft: SeasonDraft): Lineups | null {
+  const teams: [string, Lineup][] = [];
+  for (const { id } of draft.members) {
+    const { lineup, starters } = startersFor(lineupRoster(draft, id));
+    if (starters.length !== SLOTS.length) return null;
+    teams.push([id, lineup as Lineup]);
+  }
+  return Object.fromEntries(teams);
+}
+
+/** Return a complete legal replacement, including any necessary flex moves. */
+export function swappedLineup(draft: SeasonDraft, memberId: string, starterId: string, reserveId: string) {
+  const current = draft.lineupSeason?.lineups[memberId];
+  if (!current) return null;
+  const ids = new Set(Object.values(current));
+  if (!ids.delete(starterId) || reserveId === starterId || ids.has(reserveId)) return null;
+  ids.add(reserveId);
+  const players = lineupRoster(draft, memberId).filter(p => ids.has(p.id));
+  return fitDraftRoster(players, current) as Lineup | null;
+}
+
+// Seed each performance independently, so a bench swap or replay never rerolls the slate.
+export function weeklyStats(player: Player, week: number): StatFact['stats'] {
+  let seed = week * 1009 + player.rank * 9173;
+  function roll(max: number) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed / 2 ** 32 * max);
+  }
+  const bonus = Math.max(0, 18 - Math.floor(player.rank / 4));
+  switch (player.position) {
+    case 'QB':
+      return { passingYards: 140 + bonus + roll(215), passingTouchdowns: roll(5), interceptions: roll(3), rushingYards: roll(50) };
+    case 'RB': {
+      const rushingYards = 20 + bonus + roll(95), rushingTouchdowns = roll(3), receptions = roll(6);
+      return { rushingYards, rushingTouchdowns, receptions, receivingYards: receptions ? roll(30) : 0 };
+    }
+    case 'WR':
+    case 'TE':
+      return { receptions: 2 + roll(8), receivingYards: 12 + bonus + roll(100), receivingTouchdowns: roll(2) };
+    case 'K':
+      return { extraPoints: 1 + roll(4), fieldGoals: roll(5) };
+    case 'DEF':
+      return { sacks: 1 + roll(6), defensiveInterceptions: roll(3), defensiveTouchdowns: Number(roll(6) === 0) };
+  }
+}
+
+export function simulateWeek(draft: SeasonDraft, lineups: Lineups, week: number): LineupWeek | null {
+  // Recheck persisted rosters at lock, including after a restart or an upgrade.
+  for (const { id } of draft.members) {
+    const lineup = lineups[id];
+    const roster = lineupRoster(draft, id);
+    if (roster.length !== LINEUP_ROUNDS || !lineup || Object.keys(lineup).length !== SLOTS.length
+      || new Set(Object.values(lineup)).size !== SLOTS.length || !SLOTS.every(slot =>
+        roster.some(p => p.id === lineup[slot] && eligibleSlots(p).includes(slot)))) return null;
+  }
+  const players = new Map(draft.assets.map(a => [a.id, a.player]));
+  const scores = Object.fromEntries(draft.picks.map(({ assetId }) => {
+    const player = players.get(assetId)!;
+    return [assetId, scoreFixturePerformance(player, weeklyStats(player, week)).total];
+  }));
+  // Sum hundredths so fractional points do not turn a tie into a win.
+  const totals = Object.fromEntries(draft.members.map(({ id }) => [
+    id, Object.values(lineups[id]).reduce((n, playerId) => n + Math.round(scores[playerId] * 100), 0) / 100,
+  ]));
+  return { week, lineups: structuredClone(lineups), scores, totals };
+}
+
+// Circle schedule. Fix the last team (a vacant position for odd leagues)
+// and rotate the rest. Reverse venues on the next pass through the draw.
+export function footballSchedule<T>(teams: T[]) {
+  const schedule: { id: string; round: number; home: T; away: T | null }[] = [];
+  const cycle = teams.length % 2 ? teams.length : teams.length - 1;
+  for (let week = 0; week < SEASON_WEEKS; week++) {
+    const pivot = week % cycle;
+    for (let i = 0; i <= Math.floor(cycle / 2); i++) {
+      const left = teams[(pivot + i) % cycle];
+      const right = i ? teams[(pivot - i + cycle) % cycle] : teams[cycle] ?? null;
+      const swap = right && ((i || pivot) + Math.floor(week / cycle)) % 2;
+      const home = swap ? right : left, away = swap ? left : right;
+      schedule.push({ id: 'week-' + (week + 1) + '-' + (i + 1), round: week + 1, home, away });
+    }
+  }
+  return schedule;
+}
+
+/** Only settled matchups enter the shared standings and rivalry history. */
+export function lineupResults(draft: SeasonDraft): SampleResult[] {
+  const weeks = draft.lineupSeason?.weeks;
+  if (!weeks?.length) return [];
+  return footballSchedule(draft.members).flatMap(({ id, round, home, away }) => {
+    const snapshot = weeks[round - 1];
+    if (!snapshot || !away) return [];
+    return [{ gameId: id, homeScore: snapshot.totals[home.id], awayScore: snapshot.totals[away.id] }];
+  });
+}

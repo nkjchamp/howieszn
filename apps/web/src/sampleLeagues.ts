@@ -36,7 +36,8 @@ export type Drafts = Record<string, SeasonDraft | null>;
 export type Scores = Partial<Record<string, { results: SampleResult[]; rules: SampleRules }>>;
 export function start(r: Room) {
   return startSeasonDraft(r.mode, r.members.map(({id, name}) => ({id, name})),
-    { type: 'start', style: 'snake', seconds: 0, deadline: null, autoFinish: true }, Date.now());
+    { type: 'start', style: 'snake', seconds: 0, deadline: null, autoFinish: true,
+      ...(r.leagueId === 'fall' && r.year === 2027 ? { seasonFormat: 'lineup' as const } : {}) }, Date.now());
 }
 export function finish(draft: SeasonDraft) {
   let next = advanceSeasonDraft(draft, Date.now());
@@ -78,6 +79,6 @@ export function sampleHistory(rooms: Room[], drafts: Drafts, scores: Scores, sha
     const peopleBySeat = Object.fromEntries(room.members.filter(m => sharing.includes(m.player))
       .map(m => [m.id, { id: 'friend-' + m.player, name: people[m.player] }]));
     return [{ id, leagueId, name, year, draft, people: peopleBySeat,
-      results: scores[id]?.results ?? [], rules: scores[id]?.rules ?? 'spread' }];
+      results: scores[id]?.results ?? [], rules: scores[id]?.rules ?? (room.mode === 'bracket' ? 'spread' : 'outright') }];
   }));
 }

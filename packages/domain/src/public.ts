@@ -7,3 +7,5 @@ export * from './friendHistory.ts';
 export * from './history.ts';
 export * from './yahoo-recap.ts';
 export * from './leagueArchive.ts';
+export * from './bracketAssignment.ts';
+export * from './lineupSeason.ts';

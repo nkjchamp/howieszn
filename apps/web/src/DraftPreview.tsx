@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  actSeasonDraft, advanceSeasonDraft, changeArchive, friendHistory, type LeagueArchive, type ArchiveChange, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
+  actSeasonDraft, advanceSeasonDraft, assignBracket, lineupResults, changeArchive, friendHistory, type LeagueArchive, type ArchiveChange, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
   type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
-import { RotateCcw } from 'lucide-react';
+import { CalendarDays, GitFork, RotateCcw, Trophy } from 'lucide-react';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/barlow-semi-condensed/latin-800.css';
 import '@howieszn/tokens/web.css';
@@ -18,6 +18,7 @@ import { Brand } from './Brand';
 import { Button } from './controls';
 import { SeasonDraftRoom } from './SeasonDraftRoom';
 import { SeasonArchive } from './SeasonArchive';
+import { PlayoffRun, usePlayoffRun } from './PlayoffRun';
 import { LeagueHome } from './LeagueHome';
 import { Rejected, type Season } from './leagueDirectory';
 import {
@@ -26,6 +27,8 @@ import {
 } from './sampleLeagues';
 
 function Preview() {
+  const playoffs = usePlayoffRun();
+  const [winter, setWinter] = useState(false);
   const [all, setAll] = useState(fresh);
   const [scores, setScores] = useState<Scores>(pastScores);
   const [rooms, setRooms] = useState(examples);
@@ -61,7 +64,9 @@ function Preview() {
   const season = (r: Room): Season => {
     const d = all[r.id];
     return { ...r, count: r.capacity, phase: r.year < 2027 ? 'archived' : d?.status ?? 'setup',
-      friendName: role, finals: scores[r.id]?.results.length,
+      friendName: role, finals: scores[r.id]?.results.length ?? 0,
+      format: d ? d.assignment ?? d.seasonFormat ?? (d.mode === 'bracket' ? 'draft' : 'quick') : undefined,
+      picks: d?.picks.length, rounds: d?.rounds,
       yourPick: d?.status === 'running' && r.members.some(m => m.player === player && m.id === seasonDraftTurn(d)) };
   };
   const draft = room && all[room.id];
@@ -91,18 +96,23 @@ function Preview() {
   }, [play, key, revision]);
   function change(next?: Room) {
     report('');
+    setWinter(false);
     setRoom(next);
     window.scrollTo(0, 0);
   }
+  function openSeason(id: string) {
+    change(choices.find(r => r.id === id));
+    if (id === playoffs.season.id && role !== 'Morgan') setWinter(true);
+  }
   function newDraft(r: Room) {
-    if ((scores[r.id]?.results.length || all[r.id]?.picks.some(p => p.source === 'manual')) &&
-      !window.confirm('Clear the sample picks and results for ' + r.name + '?')) return;
+    if ((scores[r.id]?.results.length || all[r.id]?.assignment || all[r.id]?.lineupSeason || all[r.id]?.picks.some(p => p.source === 'manual')) &&
+      !window.confirm('Reset all picks, assignments, lineups and scores for ' + r.name + '?')) return;
     setAll({ ...all, [r.id]: admin ? null : start(r) });
     setScores({ ...scores, [r.id]: undefined });
     change(r);
   }
   function record(result: SampleResult, rules: SampleRules) {
-    if (!room || !draft) return;
+    if (!room || !draft || draft.seasonFormat === 'lineup' || room.year < 2027) return;
     try {
       const previous = scores[room.id];
       if (previous && previous.rules !== rules) throw new Error('Scoring is locked after the first final.');
@@ -115,8 +125,10 @@ function Preview() {
     if (!room) return;
     try {
       const at = Date.now();
-      const next = cmd.type === 'start' ? startSeasonDraft(room.mode, room.members, cmd, at)
-        : actSeasonDraft(all[room.id]!, cmd, member, at);
+      const next = cmd.type === 'start'
+        ? cmd.assignment ? assignBracket(room.mode, room.members, cmd, at) : startSeasonDraft(room.mode, room.members, cmd, at)
+        : actSeasonDraft(all[room.id]!, cmd, cmd.type === 'simulate' ? null : member, at);
+      if (cmd.type === 'simulate') setScores({ ...scores, [room.id]: { rules: 'outright', results: lineupResults(next) } });
       setAll({ ...all, [room.id]: next });
       time(at);
       report('');
@@ -126,13 +138,14 @@ function Preview() {
     <header className="app-header">
       <div className="header-content ld-head">
         <span className="wordmark on-dark"><Brand /></span>
-        <span className="ld-user">{room ? role + ' · ' : ''}Private preview</span>
+        <span className="ld-user">{room ? role + ' · ' : ''}Solo rehearsal</span>
       </div>
     </header>
     <main className="ld-main demo-main" style={{ maxWidth: 1100 }}>
       {admin && archive ? <SeasonArchive key={archive.leagueId} leagueName={archive.name} batches={current?.batches ?? []}
         demo busy={false} error={error} onImport={rows => editArchive({rows})} onUndo={batchId => editArchive({batchId})}
         onExit={() => { showArchive(undefined); report(''); window.scrollTo(0,0); }} />
+      : winter ? <PlayoffRun run={playoffs} onExit={() => change()} />
       : room ? <>
         <SeasonDraftRoom key={room.id + role} groupName={room.social ? groupName : ''} season={room} memberId={member}
           draft={draft ? seasonDraftView(draft, member) : null} now={now} busy={false} error={error}
@@ -147,23 +160,26 @@ function Preview() {
         <LeagueHome key={role} directory={{
           role: admin ? 'commissioner' : role === 'Lee' ? 'manager' : 'guest', name: role,
           groups: [
+            ...(role !== 'Morgan' ? [playoffs.group] : []),
             { id: 'friends', name: groupName, social: true, joined, friendName: joined ? role : undefined,
               seasons: choices.filter(r => r.social).map(season) },
             ...choices.filter(r => !r.social).map(r => ({ id: r.id, name: r.name, seasons: [season(r)] })),
           ],
           openings: available ? [opening] : [],
         }}
-          actions={<Button variant="accent" onClick={() => change(examples[0])}>
-            {all[examples[0].id]?.status === 'complete' ? 'Play a bracket game' : 'Open bracket draft'}
-          </Button>}
+          actions={<div className="demo-games">
+            {role !== 'Morgan' && <button onClick={() => openSeason(playoffs.season.id)}><Trophy size={17} />Playoffs</button>}
+            <button onClick={() => openSeason('spring-2027')}><GitFork size={17} />Bracket</button>
+            {role !== 'Morgan' && <button onClick={() => openSeason('fall-2027')}><CalendarDays size={17} />Season Long</button>}
+          </div>}
           toolbar={<select aria-label="View as" value={role} onChange={e => setRole(e.target.value)}>
             <option value="Lee">Lee · Manager</option>
             <option value="Morgan">Morgan · Bracket guest</option>
             <option>Commissioner</option>
           </select>}
-          open={id => change(choices.find(r => r.id === id))}
+          open={openSeason}
           archive={s => { showArchive(s); report(''); window.scrollTo(0,0); }}
-          extra={s => s.phase !== 'archived' && <Button variant="quiet" onClick={() => newDraft(choices.find(r => r.id === s.id)!)}
+          extra={s => s.mode !== 'playoffs' && s.phase !== 'archived' && <Button variant="quiet" onClick={() => newDraft(choices.find(r => r.id === s.id)!)}
             aria-label={'Start new draft for ' + s.name}><RotateCcw size={15} />New draft</Button>}
           spotlight={feature && feature.a.name + ' vs ' + feature.b.name + '  ·  ' + feature.aWins + '–' + feature.bWins
             + (feature.ties ? '–' + feature.ties : '') + ' in ' + feature.meetings.length + ' meetings'}
@@ -178,9 +194,9 @@ function Preview() {
             change(added);
           }} />
         <div className="ld-stack demo-hint">
-          <p>{admin ? 'Open League history in Fall Football to review a sample import. Use New draft to try the clock and deadline settings.'
+          <p>{admin ? 'Choose New draft in Spring Invitational to assign teams at random. Open League history in Fall Football to try an import.'
             : role === 'Morgan' && !joined ? 'Morgan joined only the bracket. Try Groups to see what changes when a guest opts in.'
-              : 'Open Groups to compare friends across seasons. Try a final score in a 2027 matchup, then check the rivalry again.'}</p>
+              : 'Play a week of Fall Football or score a bracket game, then open Groups to see how the rivalry changes.'}</p>
           <p className="small">Solo rehearsal with fictional data. Changes stay in this tab until you reload.</p>
         </div>
       </>}

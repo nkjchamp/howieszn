@@ -1,6 +1,6 @@
 # Following a bracket and reviewing past seasons
 
-**Web review branch** · These changes extend [My leagues](21-friend-groups.md). The NFL pilot remains on its current release. All examples use fictional data.
+**Earlier handoff at 7c18771** · See [the next rehearsal](23-three-games.md) for playoff practice, random assignment and full lineups. These changes extend [My leagues](21-friend-groups.md). The NFL pilot remains on its current release. All examples use fictional data.
 
 | Game | Reviewed handoff | Integrated on the shared branch | Still open |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This file ru
 
 [Desktop bracket](../validation/game-handoffs/tree-web.png) · [Phone bracket](../validation/game-handoffs/tree-mobile.png)
 
-1. As Lee choose **Play a bracket game → Win by 3 → Apply final**. Open **Bracket** and the East region. Cedar Heights won 80–77 but Casey controls it because the margin was below six.
+1. As Lee choose **Bracket → Win by 3 → Apply final**. Open **Bracket** and the East region. Cedar Heights won 80–77 but Casey controls it because the margin was below six.
 2. Switch between **Teams** and **Managers**. Follow Casey. Open Game 2 and choose **Push → Apply final**. Return to the bracket. Game 33 now has two entrants. Both can belong to Casey. A meeting between two teams with the same manager contributes no rivalry result.
 3. Choose **Back to league** and select 2026 for Spring Invitational. Open that season and switch to **Bracket → Final Four** to see the settled tournament. The original picks are still in **Draft recap**.
 

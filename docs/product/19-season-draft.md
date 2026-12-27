@@ -16,14 +16,15 @@ Role switching, simulated opponents and the reset buttons belong to this file on
 
 ## Run a multiplayer rehearsal
 
-Follow the [private invitation walkthrough](18-league-membership.md) with separate browser profiles. Fill every spot, then open the season from **My leagues → Draft setup** as commissioner. The first round follows join order. Review the list before starting. Starting locks the seats and closes the invitation. Each season supports one rehearsal.
+Follow the [private invitation walkthrough](18-league-membership.md) with separate browser profiles. Fill every spot, then open the season from **My leagues → Draft setup** as commissioner. For a manual draft the first round follows join order. Review the list before starting. Starting locks the seats and closes the invitation. Each season supports one rehearsal.
 
 | Mode | Draft pool | Rehearsal allocation |
 | --- | --- | --- |
-| Fantasy Bracket | 64 fictional tournament slots including four play-in winners | Equal shares for 2, 4, 8, 16, 32 or 64 managers |
-| Season Long | 120 fictional football players | Three rounds for 2 to 32 managers. A 12-manager rehearsal makes 36 picks |
+| Fantasy Bracket | 64 fictional tournament slots including four play-in winners | Draft or [random assignment](23-three-games.md#fantasy-bracket) for 2, 4, 8, 16, 32 or 64 managers |
+| Season Long · Full lineup | Fictional pool sized for 2 to 32 managers | [Eight rounds](23-three-games.md#season-long) for six starters and two reserves. A 12-manager rehearsal makes 96 picks |
+| Season Long · Quick draft | 120 fictional football players | Three rounds for 2 to 32 managers. A 12-manager rehearsal makes 36 picks |
 
-Choose snake or linear order and an untimed, timed or slow pick clock. At zero, the server selects the first available item in the manager's queue, then falls back to pool rank. **Pause** freezes the current turn. **Autopick** advances one turn using that same selection rule.
+Choose snake or linear order and an untimed, timed or slow pick clock. At zero, the server selects the first eligible item in the manager's queue. The fallback uses pool rank and prioritizes filling open starter slots in a full lineup. **Pause** freezes the current turn. **Autopick** advances one turn using that same selection rule.
 
 The optional **Draft deadline** applies to the whole competition, including while paused. It takes precedence over a simultaneous pick expiry. Leave automatic completion checked to fill all remaining picks. To close with unfilled seats, clear the checkbox. For manual picks only, also choose **Untimed** and avoid commissioner autopicks.
 

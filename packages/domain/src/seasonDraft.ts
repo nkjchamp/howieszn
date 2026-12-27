@@ -1,19 +1,24 @@
 import { draftSeatIndex } from './draftLayout.ts';
-import type { DraftStyle } from './types.ts';
+import type { DraftStyle, Player } from './types.ts';
+import {
+  initialLineups, lineupChoices, SEASON_WEEKS, simulateWeek, swappedLineup, type LineupSeasonState,
+} from './lineupSeason.ts';
 import { rehearsalPool } from './seasonDraftPools.ts';
 
 export type SeasonDraftMode = 'bracket' | 'season-long';
-export type DraftAsset = { id: string; name: string; detail: string };
+export type DraftAsset = { id: string; name: string; detail: string; player?: Player };
 export type SeasonDrafter = { id: string; name: string };
 export type SeasonPick = {
   memberId: string; assetId: string; at: number;
-  source: 'manual' | 'queue' | 'auto' | 'commissioner';
+  source: 'manual' | 'queue' | 'auto' | 'commissioner' | 'random';
 };
-type Setup = { seconds: number; deadline: number | null; autoFinish: boolean; style: DraftStyle };
+type Setup = { seconds: number; deadline: number | null; autoFinish: boolean; style: DraftStyle; assignment?: 'random'; seasonFormat?: 'lineup' };
 export type SeasonDraftCommand =
   | ({ type: 'start' } & Setup)
   | { type: 'pick'; revision: number; assetId: string }
   | { type: 'queue'; revision: number; expectedQueue: string[]; assetIds: string[] }
+  | { type: 'swap'; revision: number; week: number; starterId: string; reserveId: string }
+  | { type: 'simulate'; revision: number; week: number }
   | { type: 'pause' | 'resume' | 'auto'; revision: number };
 
 export type SeasonDraft = Setup & {
@@ -27,6 +32,7 @@ export type SeasonDraft = Setup & {
   status: 'running' | 'paused' | 'complete' | 'closed';
   turnEndsAt: number | null;
   remainingMs: number | null;
+  lineupSeason?: LineupSeasonState;
 };
 
 export class SeasonDraftError extends Error {
@@ -56,9 +62,14 @@ export function startSeasonDraft(mode: SeasonDraftMode, members: readonly Season
   requireDraft(deadline === null || (Number.isSafeInteger(deadline) && deadline > now && deadline < Date.UTC(10000, 0, 1)),
     'Choose a future competition deadline.');
 
-  const { assets, rounds } = rehearsalPool(mode, members.length);
+  requireDraft(command.assignment === undefined, 'Use random assignment for this draw.');
+  const { seasonFormat } = command;
+  requireDraft(seasonFormat === undefined || (mode === 'season-long' && seasonFormat === 'lineup'),
+    'Use weekly lineups only for Season Long.');
+
+  const { assets, rounds } = rehearsalPool(mode, members.length, seasonFormat);
   return {
-    mode, members: members.map(({ id, name }) => ({ id, name })), assets, rounds,
+    ...(seasonFormat && { seasonFormat }), mode, members: members.map(({ id, name }) => ({ id, name })), assets, rounds,
     picks: [], queues: Object.fromEntries(members.map(m => [m.id, []])),
     revision: 1, status: 'running', seconds, deadline, autoFinish, style,
     turnEndsAt: turnEnd(seconds, now), remainingMs: null,
@@ -83,14 +94,31 @@ export function seasonDraftView(draft: SeasonDraft, memberId: string | null): Se
   return {
     ...draft,
     queues: memberId ? { [memberId]: draft.queues[memberId] ?? [] } : {},
-    picks: draft.picks.map(pick => pick.source !== 'manual' && pick.memberId !== memberId
+    picks: draft.picks.map(pick => pick.source !== 'manual' && pick.source !== 'random' && pick.memberId !== memberId
       ? { ...pick, source: 'auto' } : pick),
   };
 }
 
 function available(draft: SeasonDraft) {
   const taken = new Set(draft.picks.map(p => p.assetId));
-  return new Set(draft.assets.filter(a => !taken.has(a.id)).map(a => a.id));
+  return draft.assets.filter(a => !taken.has(a.id));
+}
+
+function choices(draft: SeasonDraft, memberId: string) {
+  const pool = available(draft);
+  if (draft.seasonFormat === 'lineup') return lineupChoices(draft, memberId, pool);
+  return { eligible: new Set(pool.map(a => a.id)), fallback: pool[0]?.id };
+}
+
+export function eligibleSeasonAssets(draft: SeasonDraft, memberId: string): Set<string> {
+  return choices(draft, memberId).eligible;
+}
+
+/** The caller must use a viewer's private queue, never another player's queue. */
+export function autoSeasonAsset(draft: SeasonDraft, memberId = seasonDraftTurn(draft)): string | null {
+  if (!memberId || !draft.members.some(m => m.id === memberId) || !seasonDraftTurn(draft)) return null;
+  const { eligible, fallback } = choices(draft, memberId);
+  return draft.queues[memberId]?.find(id => eligible.has(id)) ?? fallback ?? null;
 }
 
 function pick(draft: SeasonDraft, at: number, source: SeasonPick['source'], assetId: string): SeasonDraft {
@@ -100,21 +128,24 @@ function pick(draft: SeasonDraft, at: number, source: SeasonPick['source'], asse
   const done = picks.length === draft.rounds * draft.members.length;
   // Remove the selection from everyone's queue, never just the picking manager's.
   const queues = Object.fromEntries(Object.entries(draft.queues).map(([id, ids]) => [id, ids.filter(a => a !== assetId)]));
-  return {
+  const next: SeasonDraft = {
     ...draft, picks, queues, revision: draft.revision + 1, remainingMs: null,
     status: done ? 'complete' : 'running', turnEndsAt: done ? null : turnEnd(draft.seconds, at),
   };
+  if (done && draft.seasonFormat === 'lineup') {
+    const lineups = initialLineups(next);
+    requireDraft(lineups, 'Every team needs six eligible starters.');
+    next.lineupSeason = { lineups, weeks: [] };
+  }
+  return next;
 }
 
 function autoPick(draft: SeasonDraft, at: number, source: 'commissioner' | 'auto'): SeasonDraft {
   const memberId = seasonDraftTurn(draft);
   requireDraft(memberId, 'There are no more picks.');
-  const pool = available(draft);
-  // Removed players retain their slot, but no longer have a queue.
-  const queued = draft.queues[memberId]?.find(id => pool.has(id));
-  const assetId = queued ?? pool.values().next().value;
+  const assetId = autoSeasonAsset(draft, memberId);
   requireDraft(assetId, 'No eligible choices remain.');
-  return pick(draft, at, queued ? 'queue' : source, assetId);
+  return pick(draft, at, draft.queues[memberId]?.includes(assetId) ? 'queue' : source, assetId);
 }
 
 /**
@@ -140,6 +171,25 @@ export function advanceSeasonDraft(draft: SeasonDraft, now: number): SeasonDraft
 export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftCommand, { type: 'start' }>,
   actor: string | null, now: number): SeasonDraft {
   const current = advanceSeasonDraft(draft, now);
+  if (command.type === 'swap' || command.type === 'simulate') {
+    const season = current.lineupSeason;
+    requireDraft(current.mode === 'season-long' && current.seasonFormat === 'lineup' && current.status === 'complete'
+      && season, 'Finish a Season Long lineup draft first.');
+    requireDraft(command.revision === current.revision, 'The season changed. Check the latest lineups.');
+    requireDraft(command.week === season.weeks.length + 1 && command.week <= SEASON_WEEKS,
+      'Choose the current open week.');
+    const revision = current.revision + 1;
+    if (command.type === 'simulate') {
+      requireDraft(actor === null, 'Only the commissioner can simulate a week.');
+      const week = simulateWeek(current, season.lineups, command.week);
+      requireDraft(week, 'Check the six starters on each team before locking this week.');
+      return { ...current, revision, lineupSeason: { ...season, weeks: [...season.weeks, week] } };
+    }
+    requireDraft(actor !== null && current.members.some(m => m.id === actor), 'Only a player can change their lineup.');
+    const lineup = swappedLineup(current, actor, command.starterId, command.reserveId);
+    requireDraft(lineup, 'Choose one of your starters and a reserve who fits the lineup.');
+    return { ...current, revision, lineupSeason: { ...season, lineups: { ...season.lineups, [actor]: lineup } } };
+  }
   requireDraft(current.status === 'running' || current.status === 'paused', 'The draft has ended.');
   requireDraft(command.revision === current.revision, 'The draft changed. Refresh and check the latest pick.');
   const running = current.status === 'running';
@@ -152,7 +202,7 @@ export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftC
     requireDraft(Array.isArray(expected) && saved?.length === expected.length && saved.every((id, i) => id === expected[i]),
       'Your queue changed. Refresh and check its order before editing.');
     const ids = command.assetIds;
-    const pool = available(current);
+    const pool = new Set(available(current).map(a => a.id));
     requireDraft(Array.isArray(ids) && ids.length <= pool.size && new Set(ids).size === ids.length
       && ids.every(id => pool.has(id)), 'Choose each available option only once.');
     // A private preference must not invalidate a pending pick from another player.
@@ -161,7 +211,9 @@ export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftC
   if (command.type === 'pick') {
     requireDraft(running, 'Wait for the commissioner to resume the draft.');
     requireDraft(actor !== null && actor === seasonDraftTurn(current), 'Wait for your turn.');
-    requireDraft(available(current).has(command.assetId), 'That choice is unavailable. Check the latest board.');
+    requireDraft(eligibleSeasonAssets(current, actor).has(command.assetId), current.seasonFormat === 'lineup'
+      ? 'Choose an available player who leaves room for six starters.'
+      : 'That choice is unavailable. Check the latest board.');
     return pick(current, now, 'manual', command.assetId);
   }
   requireDraft(actor === null, 'Only the commissioner can manage this draft.');

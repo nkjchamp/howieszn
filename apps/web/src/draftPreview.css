@@ -11,3 +11,18 @@
 @media(max-width:550px) {
   .demo-main .ld-main-nav { flex-direction: column-reverse; align-items: start; }
 }
+.demo-games { display: flex; gap: 8px; flex-wrap: wrap; }
+.demo-games button {
+  display: inline-flex; gap: 7px; padding: 8px 14px; min-height: 44px; align-items: center;
+  color: var(--forest); background: var(--lime); border-radius: 10px; font-size: 14px; font-weight: 700;
+}
+.demo-games button:is(:hover,:focus-visible) { background: white; }
+@media (max-width: 740px) {
+  .demo-games { width: 100%; gap: 6px; }
+  .demo-games button { padding-inline: 9px; font-size: 13px; gap: 5px; flex: auto; justify-content: center; }
+  .demo-main .ld-banner > div { width: 100%; }
+}
+@media (max-width: 440px) {
+  .demo-games button svg { display: none; }
+  .demo-games button { padding-inline: 6px; }
+}

@@ -73,3 +73,10 @@ export const archiveSchema = `CREATE TABLE IF NOT EXISTS league_archives (
   competition_id TEXT PRIMARY KEY REFERENCES platform_competitions(id),
   revision INTEGER NOT NULL, batches_json TEXT NOT NULL
 )`;
+
+// A small index for My leagues. Rebuild from the current draft on every
+// accepted change. No projected scores, roster details or queues belong here.
+export const progressSchema = `CREATE TABLE IF NOT EXISTS season_progress (
+  season_id TEXT PRIMARY KEY REFERENCES season_drafts(season_id),
+  format TEXT NOT NULL, picks INTEGER NOT NULL, rounds INTEGER NOT NULL, finals INTEGER NOT NULL
+)`;

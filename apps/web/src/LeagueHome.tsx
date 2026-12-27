@@ -4,14 +4,10 @@ import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal, Panel } from './controls';
 import { Trophy as TrophyArt } from './TrophyArt';
 import { games, message, useAction, type Directory, type Group, type Opening, type Season } from './leagueDirectory';
-import { leagueList, type League } from './leagueList';
+import { filterLeagues, leagueList, seasonProgress, type League } from './leagueList';
 import { FriendRecords } from './FriendRecords';
 import { Problem } from './LeagueAccess';
 
-const phaseLabels: Record<string, string> = {
-  setup: 'Setting up', draft: 'Drafting', active: 'In play', archived: 'Season complete', lobby: 'Lobby',
-  running: 'Drafting', paused: 'Paused', complete: 'Matchups', closed: 'Closed',
-};
 const icons = { playoffs: Trophy, bracket: GitFork, 'season-long': CalendarDays };
 const quantity = (n: number, label: string) => n + ' ' + label + (n === 1 ? '' : 's');
 
@@ -37,7 +33,7 @@ function LeagueRow({ league, open, renew, archive, extra, visit }: Pick<Props, '
   const season = seasons.find(s => s.id === selected) ?? seasons.find(s => s.yourPick) ?? seasons[0];
   const Icon = icons[season.mode];
   const football = season.mode === 'playoffs';
-  const status = season.yourPick ? 'Your pick' : phaseLabels[season.phase] ?? season.phase;
+  const { status, detail, action } = seasonProgress(season);
   const label = <>
     <span className="ld-icon" aria-hidden><Icon size={22} /></span>
     <span className="ld-season-name"><strong>{name}</strong>
@@ -45,12 +41,12 @@ function LeagueRow({ league, open, renew, archive, extra, visit }: Pick<Props, '
     </span>
     <span className="ld-count"><UsersRound size={15} aria-hidden />
       {season.count === season.capacity ? quantity(season.count, 'manager') : season.count + ' of ' + season.capacity + ' joined'}
-      {!!season.finals && ' · ' + quantity(season.finals, 'final')}
+      {detail && <span>{detail}</span>}
     </span>
     <span className={season.yourPick ? 'tag ld-turn' : 'tag'}>{status}</span>
     <ChevronRight size={19} aria-hidden />
   </>;
-  const title = 'Open ' + name + (season.year ? ' ' + season.year : '') + ' · ' + status;
+  const title = 'Open ' + name + (season.year ? ' ' + season.year : '') + ' · ' + status + (detail ? ' · ' + detail : '');
   return <article className="ld-league">
     {season.href ? <a className="ld-season" href={season.href} aria-label={title}>{label}</a>
       : <button className="ld-season" onClick={() => open(season.id)} aria-label={title}>{label}</button>}
@@ -64,6 +60,8 @@ function LeagueRow({ league, open, renew, archive, extra, visit }: Pick<Props, '
       {renew && !football && <Button variant="quiet" onClick={() => renew(seasons[0])} aria-label={'New season for ' + name}>
         <Plus size={16} />New season</Button>}
       {extra?.(season)}
+      {!extra && action && <a className="ld-resume" href={'/leagues.html?draft=' + encodeURIComponent(season.id)}
+        aria-label={action + ' for ' + name + ' ' + season.year}>{action}<ChevronRight size={15} aria-hidden /></a>}
     </div>
   </article>;
 }
@@ -124,6 +122,7 @@ function GroupDecision({ group, opening, close, follow, enroll, directory }: Pic
 
 export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew, archive, extra, history, follow, enroll }: Props) {
   const [section, setSection] = useState('leagues');
+  const [search, setSearch] = useState('');
   const [mode, setMode] = useState('');
   const [choice, choose] = useState('');
   const [decision, decide] = useState<{ group: Group; opening?: Opening }>();
@@ -135,7 +134,9 @@ export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew
   const social = section === 'groups';
   const openings = directory.openings?.filter(o => o.groupId === group?.id) ?? [];
   const available = [...new Set(leagues.map(l => l.seasons[0].mode))];
-  const visible = leagues.filter(l => !available.some(m => m === mode) || l.seasons[0].mode === mode);
+  const filter = available.find(m => m === mode) ?? '';
+  const searchable = leagues.length >= 4;
+  const visible = filterLeagues(leagues, filter, searchable ? search : '');
   function visit(g: Group) {
     choose(g.id);
     setSection('groups');
@@ -195,14 +196,18 @@ export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew
         <span><UsersRound size={18} aria-hidden />{group.name}</span><strong>{spotlight}</strong>
         <span>See rivalries <ChevronRight size={16} aria-hidden /></span>
       </button>}
-      {available.length > 1 && <div className="ld-filters">
-        <select aria-label="Filter game modes" value={visible.length === leagues.length ? '' : mode} onChange={e => setMode(e.target.value)}>
+      {(searchable || available.length > 1) && <div className="ld-filters">
+        {searchable && <input className="hz-input" type="search" aria-label="Find a league or friend group"
+          placeholder="Find a league or friend group" value={search} onChange={e => setSearch(e.target.value)} />}
+        {available.length > 1 && <select aria-label="Filter game modes" value={filter} onChange={e => setMode(e.target.value)}>
           <option value="">All game modes</option>
           {available.map(value => <option key={value} value={value}>{games[value]}</option>)}
-        </select>
+        </select>}
       </div>}
       {!leagues.length ? <p className="callout">{admin ? 'Create a league to invite members.'
         : 'Open an invitation from your commissioner to join a season.'}</p>
+        : !visible.length ? <div className="ld-links" role="status">No leagues match.
+          <Button onClick={() => { setMode(''); setSearch(''); }}>Clear filters</Button></div>
         : <Panel>{visible.map(league => <LeagueRow key={league.id} league={league} open={open} renew={renew} archive={admin ? archive : undefined} extra={extra} visit={visit} />)}</Panel>}
     </>}
     {decision && <GroupDecision {...decision} directory={directory} follow={follow} enroll={enroll} close={() => decide(undefined)} />}

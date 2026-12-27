@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  seasonDraftMemberAt, seasonDraftTurn, type DraftAsset, type SeasonDraft, type SeasonDraftCommand, type SampleResult, type SampleRules,
+  SEASON_WEEKS, SLOTS, autoSeasonAsset, eligibleSeasonAssets, randomBracketStart, seasonDraftMemberAt, seasonDraftTurn,
+  type DraftAsset, type SeasonDraft, type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
-import { ArrowDown, ArrowUp, Check, ChevronLeft, Clock3, ListPlus, LockKeyhole, Pause, Play, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronLeft, Clock3, ListPlus, LockKeyhole, Pause, Play, Search, Shuffle, X } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
 import { SampleGames } from './SampleGames';
+import { LineupSeason } from './LineupSeason';
 import './seasonDraft.css';
 
 type Props = {
@@ -24,7 +26,8 @@ type Props = {
 };
 
 const timeOptions = [[0, 'Untimed'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [3600, '1 hour'], [86400, '24 hours']] as const;
-const sources = { manual: 'Picked', queue: 'Queue', auto: 'Auto', commissioner: 'Commissioner' };
+const sources = { manual: 'Picked', queue: 'Queue', auto: 'Auto', commissioner: 'Commissioner', random: 'Random' };
+const lineupSlots = SLOTS.join(' · ');
 const game = (season: Props['season']) => season.mode === 'bracket' ? 'Fantasy Bracket' : 'Season Long';
 function clock(ms: number) {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -39,7 +42,11 @@ export function SeasonDraftRoom(props: Props) {
   const { season, draft, groupName, error, onRecord, busy } = props;
   const [history, setHistory] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const started = !!draft;
   const finished = draft?.status === 'complete';
+  const random = draft?.assignment === 'random';
+  // Setup and long player lists can leave a phone scrolled past the next turn.
+  useEffect(() => { if (started) window.scrollTo(0, 0); }, [started, finished]);
   function confirmChange() {
     return !dirty || window.confirm('Discard the score you edited?');
   }
@@ -53,12 +60,17 @@ export function SeasonDraftRoom(props: Props) {
       <Back {...props} onExit={() => { if (!props.solo || confirmChange()) props.onExit(); }} />
       <Button disabled={busy} onClick={() => {
         if (confirmChange()) { setDirty(false); setHistory(!history); }
-      }}>{history ? 'View matchups' : 'Draft recap'}</Button>
+      }}>{history ? 'View matchups' : random ? 'Assignment recap' : 'Draft recap'}</Button>
     </div>}
+    {random && !history && <p className="sd-assigned"><Shuffle size={16} aria-hidden />
+      <span>Random assignment · {draft.rounds} {draft.rounds === 1 ? 'slot' : 'slots'} per manager. Original assignments are locked.</span>
+    </p>}
     {finished && !history
-      ? <SampleGames draft={draft} memberId={props.memberId} results={props.results ?? []}
-        rules={props.rules ?? (draft.mode === 'bracket' ? 'spread' : 'outright')} onDirty={setDirty}
-        busy={busy} canRecord={!!onRecord} onRecord={(result, rules) => onRecord?.(result, rules)} />
+      ? draft.seasonFormat === 'lineup'
+        ? <LineupSeason draft={draft} memberId={props.memberId} busy={busy} solo={!!props.solo} onCommand={props.onCommand} />
+        : <SampleGames draft={draft} memberId={props.memberId} results={props.results ?? []}
+          rules={props.rules ?? (draft.mode === 'bracket' ? 'spread' : 'outright')} onDirty={setDirty}
+          busy={busy} canRecord={!!onRecord} onRecord={(result, rules) => onRecord?.(result, rules)} />
       : draft ? <Board {...props} draft={draft} /> : <Setup {...props} />}
   </section>;
 }
@@ -68,7 +80,12 @@ function Back({ busy, onExit }: Props) {
 }
 
 function Setup(props: Props) {
-  const { season, onCommand, memberId, now, busy } = props;
+  const { season, groupName, onCommand, memberId, now, busy } = props;
+  const bracket = season.mode === 'bracket';
+  const [method, setMethod] = useState<'draft' | 'random' | 'lineup' | 'quick'>(bracket ? 'draft' : 'lineup');
+  const random = method === 'random';
+  const lineup = method === 'lineup';
+  const [confirmSeats, setConfirmSeats] = useState<string[]>();
   const [style, setStyle] = useState<SeasonDraft['style']>('snake');
   const [seconds, setSeconds] = useState(60);
   const [end, setEnd] = useState('');
@@ -79,7 +96,13 @@ function Setup(props: Props) {
   const invalid = deadline !== null && (!Number.isFinite(deadline) || deadline <= now || deadline >= Date.UTC(10000, 0, 1));
   const members = season.members ?? [];
   const full = members.length === season.capacity;
-  const bracket = season.mode === 'bracket';
+  const slots = 64 / season.capacity;
+  const share = slots + (slots === 1 ? ' slot' : ' slots');
+  const sameSeats = full && confirmSeats?.length === members.length && confirmSeats.every((id, index) => members[index]?.id === id);
+  function choose(next: typeof method) {
+    if (next !== method) setDirty(true);
+    setMethod(next);
+  }
   useEffect(() => {
     if (!dirty) return;
     const guard = (event: BeforeUnloadEvent) => {
@@ -97,51 +120,95 @@ function Setup(props: Props) {
       props.onExit();
     }} />
     <div className="sd-grid">
-      <Panel title="Draft setup">
+      <Panel title={bracket ? 'Bracket setup' : 'Draft setup'}>
         <div className="panel-body sd-fields">
-          <p>{bracket ? 'Draft all 64 fictional tournament slots. Each manager gets ' + (64 / season.capacity) + '.'
-            : 'Draft three fictional football players per manager.'} These picks stay in this rehearsal.</p>
           {memberId === null ? <form className="sd-fields" onChange={() => setDirty(true)} onSubmit={e => {
             e.preventDefault();
-            if (full && !invalid && !busy) onCommand({ type: 'start', style, seconds, deadline, autoFinish });
+            if (!full || busy) return;
+            if (random) setConfirmSeats(members.map(m => m.id));
+            else if (!invalid) onCommand({ type: 'start', style, seconds, deadline, autoFinish,
+              ...(lineup && { seasonFormat: 'lineup' }) });
           }}>
-            <div className="sd-pair">
-              <label>Draft order
-                <select value={style} disabled={busy} onChange={e => setStyle(e.target.value === 'snake' ? 'snake' : 'linear')}>
-                  <option value="snake">Snake</option><option value="linear">Linear</option>
-                </select>
-              </label>
-              <label>Pick clock
-                <select value={seconds} disabled={busy} onChange={e => setSeconds(Number(e.target.value))}>
-                  {timeOptions.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
-                </select>
-              </label>
+            <div className="sd-method" role="group" aria-label={bracket ? 'Team allocation' : 'Roster format'}>
+              <button type="button" disabled={busy} aria-pressed={method === 'draft' || lineup}
+                onClick={() => choose(bracket ? 'draft' : 'lineup')}>{bracket ? 'Draft teams' : 'Full lineup'}</button>
+              <button type="button" disabled={busy} aria-pressed={random || method === 'quick'}
+                onClick={() => choose(bracket ? 'random' : 'quick')}>{bracket ? 'Random assignment' : 'Quick draft'}</button>
             </div>
-            <p className="small">Managers pick in join order. {style === 'snake' ? 'Even rounds reverse the order.' : 'Every round repeats the order.'} {seconds
-              ? 'At zero, autopick checks the queue first, then uses the highest available rank.' : 'Turns have no time limit.'}</p>
-            <label>Draft deadline
-              <input type="datetime-local" disabled={busy} value={end} onChange={e => setEnd(e.target.value)} />
-            </label>
-            <p className="small">Optional, in your time zone. This stops the entire draft, even during a pause.</p>
-            {end && <>
-              {invalid ? <div role="alert" className="field-warning">Choose a future time.</div> : <strong>{deadlineLabel(deadline!)}</strong>}
-              <label className="sd-check"><input type="checkbox" checked={autoFinish} disabled={busy}
-                onChange={e => setAutoFinish(e.target.checked)} />Finish any remaining picks automatically</label>
-              {!autoFinish && <p className="small">At the deadline the draft closes with unfilled spots.</p>}
+            {random ? <>
+              <div className="sd-deal">
+                <Shuffle size={24} aria-hidden />
+                <div><strong>{share} per manager</strong>
+                  <p>All 64 fictional tournament slots are shuffled once. Every slot has an equal chance of going to any manager.</p>
+                </div>
+              </div>
+              <p>A play-in slot represents the team that wins its opening game. Its manager keeps that slot.</p>
+              <p className="small">Assigning teams closes invitations and locks the draw. You can choose spread or outright scoring before the first final.</p>
+            </> : <>
+              <p>{bracket ? 'Draft all 64 fictional tournament slots. Each manager gets ' + share + '.'
+                : lineup ? <>Draft eight players per manager. Set six starters and two reserves, then simulate {SEASON_WEEKS} weeks.</>
+                  : 'Draft three players per manager and enter team scores manually.'} These picks stay in this rehearsal.</p>
+              {lineup && <p className="small">Starters · {lineupSlots}</p>}
+              <div className="sd-pair">
+                <label>Draft order
+                  <select value={style} disabled={busy} onChange={e => setStyle(e.target.value === 'snake' ? 'snake' : 'linear')}>
+                    <option value="snake">Snake</option><option value="linear">Linear</option>
+                  </select>
+                </label>
+                <label>Pick clock
+                  <select value={seconds} disabled={busy} onChange={e => setSeconds(Number(e.target.value))}>
+                    {timeOptions.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="small">Managers pick in join order. {style === 'snake' ? 'Even rounds reverse the order.' : 'Every round repeats the order.'} {seconds
+                ? lineup ? 'At zero, autopick checks each manager’s queue first, then prioritizes open starter spots.'
+                  : 'At zero, autopick checks the queue first, then uses the highest available rank.' : 'Turns have no time limit.'}</p>
+              <label>Draft deadline
+                <input type="datetime-local" disabled={busy} value={end} onChange={e => setEnd(e.target.value)} />
+              </label>
+              <p className="small">Optional, in your time zone. This stops the entire draft, even during a pause.</p>
+              {end && <>
+                {invalid ? <div role="alert" className="field-warning">Choose a future time.</div> : <strong>{deadlineLabel(deadline!)}</strong>}
+                <label className="sd-check"><input type="checkbox" checked={autoFinish} disabled={busy}
+                  onChange={e => setAutoFinish(e.target.checked)} />Finish any remaining picks automatically</label>
+                {!autoFinish && <p className="small">At the deadline the draft closes with unfilled spots.</p>}
+              </>}
+              <p className="small">Starting locks the seat order and closes invitations. You can run one draft per rehearsal.</p>
             </>}
-            <p className="small">Starting locks the seat order and closes invitations. You can run one draft per rehearsal.</p>
             {!full && <p className="small">All {season.capacity} spots must be filled to start.</p>}
-            <Button variant="primary" type="submit" disabled={busy || !full || invalid}><Play size={16} />Start draft</Button>
-          </form> : <p className="small">The commissioner can start once everyone has joined.</p>}
+            <Button variant="primary" type="submit" disabled={busy || !full || (!random && invalid)}>
+              {random ? <><Shuffle size={16} />Assign teams</> : <><Play size={16} />Start draft</>}
+            </Button>
+          </form> : <p>{bracket ? 'The commissioner will open the draft or assign ' + share + ' per manager at random.'
+            : 'The commissioner will choose the roster format.'} Play can start once everyone has joined.</p>}
         </div>
       </Panel>
-      <Panel title="First round" accessory={<span className="tag">{members.length} of {season.capacity}</span>}>
+      <Panel title={random || memberId !== null ? 'Managers' : 'First round'} accessory={<span className="tag">{members.length} of {season.capacity}</span>}>
         {!members.length && <p className="empty-state">Waiting for managers to join.</p>}
         {members.map((m, i) => <div key={m.id} className="sd-row">
-          <span className="sd-rank">{i+1}</span><strong>{m.name}</strong>{m.id === memberId && <span className="tag">You</span>}
+          {!random && <span className="sd-rank">{i+1}</span>}<strong>{m.name}</strong>
+          {random && <span className="small">{share}</span>}{m.id === memberId && <span className="tag">You</span>}
         </div>)}
       </Panel>
     </div>
+    {confirmSeats && <Modal title="Assign teams at random?" onClose={() => setConfirmSeats(undefined)}>
+      <div className="modal-body sd-fields">
+        <div>
+          <p className="eyebrow">{groupName && groupName + ' · '}{game(season)} {season.year}</p>
+          <h2>{season.name}</h2>
+        </div>
+        <p>Assign 64 slots to {season.capacity} managers, <b>{share} each</b>. This closes invitations. You can’t redraw or switch to drafting in this rehearsal.</p>
+        {!sameSeats && <p role="alert" className="inline-error">The managers changed. Cancel and review the new list.</p>}
+      </div>
+      <div className="modal-actions">
+        <Button onClick={() => setConfirmSeats(undefined)}>Cancel</Button>
+        <Button variant="primary" disabled={busy || !sameSeats} onClick={() => {
+          setConfirmSeats(undefined);
+          onCommand(randomBracketStart);
+        }}>Confirm assignment</Button>
+      </div>
+    </Modal>}
   </>;
 }
 
@@ -157,6 +224,8 @@ function Board(props: Props & { draft: SeasonDraft }) {
   const admin = memberId === null;
   const paused = status === 'paused';
   const over = status === 'closed' || status === 'complete';
+  const random = draft.assignment === 'random';
+  const lineup = draft.seasonFormat === 'lineup';
   const late = !over && ((deadline !== null && now >= deadline) || (!paused && turnEndsAt !== null && now >= turnEndsAt));
   const blocked = busy || late;
   const turn = seasonDraftTurn(draft);
@@ -170,14 +239,19 @@ function Board(props: Props & { draft: SeasonDraft }) {
   const chosen = new Set(picks.map(p => p.assetId));
   const available = assets.filter(a => !chosen.has(a.id));
   const queue = memberId ? draft.queues[memberId] ?? [] : [];
-  const auto = queue.length ? ranked.get(queue[0]) : available[0];
+  const eligible = !admin && !over ? eligibleSeasonAssets(draft, memberId) : undefined;
+  const auto = !admin && !over ? ranked.get(autoSeasonAsset(draft, memberId) ?? '') : undefined;
+  const fromQueue = auto && queue.includes(auto.id);
   const slots = Array.from({ length: over ? 0 : total-count }, (_, i) => seasonDraftMemberAt(draft, count+i));
   const next = memberId && !over ? slots.indexOf(memberId, 1) : -1;
   const needle = search.trim().toLowerCase();
-  const shown = tab === 'Queue' ? queue.map(id => ranked.get(id)!) :
-    available.filter(a => [a.name,a.detail].join(' ').toLowerCase().includes(needle));
+  const positionSearch = lineup && ['qb', 'rb', 'wr', 'te', 'k', 'def'].includes(needle);
+  const shown = tab === 'Queue' ? queue.map(id => ranked.get(id)!) : !needle ? available :
+    available.filter(a => positionSearch ? a.player?.position.toLowerCase() === needle :
+      [a.name, a.detail].join(' ').toLowerCase().includes(needle));
   const valid = review && !over && !paused && !late && turn === review.turn && revision === review.revision &&
-    (review.asset ? yours && !chosen.has(review.asset.id) : admin);
+    (review.asset ? yours && eligible?.has(review.asset.id) : admin);
+  const label = (key: Tab) => random && key === 'Picks' ? 'Assignments' : key;
   const tabs: Tab[] = admin || over ? ['Pool','Picks','Rosters'] : ['Pool','Queue','Picks','Rosters'];
   const visible = over && (tab === 'Pool' || tab === 'Queue') ? 'Rosters' : tab;
   const setQueue = (assetIds: string[]) => onCommand({ type: 'queue', revision, assetIds, expectedQueue: queue });
@@ -206,9 +280,9 @@ function Board(props: Props & { draft: SeasonDraft }) {
     <div className="sd-strip">
       <div className="sd-score">
         <div aria-live="polite" aria-atomic="true">
-          <div className="eyebrow">{over ? count + ' of ' + total + ' picks' :
+          <div className="eyebrow">{random ? '64 slots · Random assignment' : over ? count + ' of ' + total + ' picks' :
             'Round ' + (Math.floor(count / members.length)+1) + ' of ' + draft.rounds + ' · Pick #' + (count+1)}</div>
-          <h2>{over ? (status === 'complete' ? 'Draft complete' : 'Draft closed') :
+          <h2>{random ? 'Original assignments' : over ? (status === 'complete' ? 'Draft complete' : 'Draft closed') :
             late ? 'Updating turn…' : paused ? 'Paused · ' + name(turn) : yours ? 'Your pick' : name(turn) + ' is up'}</h2>
         </div>
         {over ? <Check size={30} /> : <div className="sd-clock" role="timer" aria-label="Pick clock">
@@ -217,16 +291,16 @@ function Board(props: Props & { draft: SeasonDraft }) {
       </div>
       <div className="sd-progress"><span style={{ width: (100*count/total) + '%' }} /></div>
       <div className="sd-context">
-        <span>{last ? <>Last · {name(last.memberId)} took <b>{ranked.get(last.assetId)?.name}</b></> : 'No picks yet'}</span>
+        <span>{random ? 'Starting teams are locked. See matchups for later transfers.' : last ? <>Last · {name(last.memberId)} took <b>{ranked.get(last.assetId)?.name}</b></> : 'No picks yet'}</span>
         {slots[1] && <span>Next · <b>{name(slots[1])}</b></span>}
       </div>
     </div>
     {deadline !== null && <p className="small sd-deadline">{draft.autoFinish ? 'Auto-finish' : 'Draft deadline'} · {deadlineLabel(deadline)}</p>}
     <div className="sd-grid">
       <Panel className="sd-work">
-        <div className="sd-tabs" role="group" aria-label="Draft views">
+        <div className="sd-tabs" role="group" aria-label={random ? 'Assignment views' : 'Draft views'}>
           {tabs.filter(t => !over || t !== 'Pool').map(t => <button type="button" key={t} aria-pressed={t===visible}
-            aria-label={t} onClick={() => setTab(t)}>{t}{t === 'Queue' && <span>{queue.length}</span>}</button>)}
+            aria-label={label(t)} onClick={() => setTab(t)}>{label(t)}{t === 'Queue' && <span>{queue.length}</span>}</button>)}
         </div>
         {visible === 'Pool' && <div className="sd-search">
           <Search size={18} /><input type="search" aria-label="Search draft pool" value={search}
@@ -234,17 +308,22 @@ function Board(props: Props & { draft: SeasonDraft }) {
             onChange={e => setSearch(e.target.value)} />
           <span className="small">{shown.length} left</span>
         </div>}
+        {visible === 'Pool' && lineup && <p className="sd-help">Starters · {lineupSlots} · 2 reserves</p>}
         {visible === 'Queue' && <div className="sd-help">
-          <LockKeyhole size={16} /><span>Only you can see this order. Autopick takes <b>{auto?.name}</b> next if available.</span>
+          <LockKeyhole size={16} /><span>Only you can see this order. {auto && <>Autopick takes <b>{auto.name}</b> next if available. </>}
+            {lineup && 'It skips players who no longer fit your lineup.'}</span>
         </div>}
-        <div className="sd-list" key={visible + ':' + needle} tabIndex={0} role="region" aria-label={visible}>
+        <div className="sd-list" key={visible + ':' + needle} tabIndex={0} role="region" aria-label={label(visible)}>
           {(visible === 'Pool' || visible === 'Queue') && <>
             {!shown.length && <p className="empty-state">{visible === 'Pool' ? 'No matches. Try a different search.' : 'Add your favorites from the pool.'}</p>}
             {shown.map((asset, index) => {
               const queued = queue.includes(asset.id);
+              const unavailable = eligible !== undefined && !eligible.has(asset.id);
               return <div key={asset.id} className="sd-row">
                 <span className="sd-rank">{visible === 'Queue' ? index+1 : assets.indexOf(asset)+1}</span>
-                <div className="sd-item"><strong>{asset.name}</strong><small>{asset.detail}</small></div>
+                <div className="sd-item"><strong>{asset.name}</strong><small>{asset.detail}</small>
+                  {unavailable && <small>Doesn’t fit your roster</small>}
+                </div>
                 {!admin && <div className="sd-actions">
                   {visible === 'Queue' && <>
                     <button type="button" disabled={blocked || !index} aria-label={'Move ' + asset.name + ' up'}
@@ -252,12 +331,12 @@ function Board(props: Props & { draft: SeasonDraft }) {
                     <button type="button" disabled={blocked || index === queue.length-1} aria-label={'Move ' + asset.name + ' down'}
                       onClick={() => move(index,1)}><ArrowDown size={17} /></button>
                   </>}
-                  <button type="button" disabled={blocked} aria-label={(queued ? 'Unqueue ' : 'Queue ') + asset.name}
+                  <button type="button" disabled={blocked || (unavailable && !queued)} aria-label={(queued ? 'Unqueue ' : 'Queue ') + asset.name}
                     aria-pressed={queued} title={queued ? 'Remove from queue' : 'Add to queue'}
                     onClick={() => setQueue(queued ? queue.filter(id => id !== asset.id) : [...queue, asset.id])}>
                     {visible === 'Queue' ? <X size={17}/> : queued ? <Check size={18}/> : <ListPlus size={19}/>}
                   </button>
-                  {yours && !paused && turn && <Button disabled={blocked} variant="primary" aria-label={'Pick ' + asset.name}
+                  {yours && !paused && turn && <Button disabled={blocked || unavailable} variant="primary" aria-label={'Pick ' + asset.name}
                     onClick={() => setReview({ revision, asset, turn, number: count+1 })}>Pick</Button>}
                 </div>}
               </div>;
@@ -265,8 +344,8 @@ function Board(props: Props & { draft: SeasonDraft }) {
           </>}
           {visible === 'Picks' && <>
             {!count && <p className="empty-state">Picks appear here as they’re confirmed.</p>}
-            {picks.slice().reverse().map((p,i) => <div className="sd-row" key={p.assetId}>
-              <span className="sd-rank">#{count-i}</span>
+            {(random ? picks : picks.slice().reverse()).map((p,i) => <div className="sd-row" key={p.assetId}>
+              <span className="sd-rank">#{random ? i+1 : count-i}</span>
               <div className="sd-item"><strong>{ranked.get(p.assetId)?.name}</strong><small>{name(p.memberId)}</small></div>
               <span className="small">{sources[p.source]}</span>
             </div>)}
@@ -284,12 +363,15 @@ function Board(props: Props & { draft: SeasonDraft }) {
         {!admin && !over && auto && <Panel className="sd-private">
           <div className="eyebrow"><LockKeyhole size={13} />Your autopick</div>
           <strong>{auto.name}</strong>
-          <p className="small">{auto.detail} · {queue.length ? 'First in your queue' : 'Highest available rank'}</p>
+          <p className="small">{auto.detail} · {fromQueue ? 'First eligible in your queue' : lineup ? 'Roster fit' : 'Highest available rank'}</p>
         </Panel>}
         {!over && <Panel title="On deck" accessory={<span className="tag">{draft.style === 'snake' ? 'Snake' : 'Linear'}</span>}>
           {slots.slice(0,5).map((id,i) => <div key={count+i} className={'sd-row' + (!i ? ' sd-current' : '')}>
             <span className="sd-rank">#{count+i+1}</span><strong>{name(id)}</strong>{memberId === id && <span className="tag">You</span>}
           </div>)}
+        </Panel>}
+        {random && <Panel title="Play-in slots">
+          <p className="panel-body">A play-in winner takes its reserved place in the bracket with the same manager.</p>
         </Panel>}
         <p className="small">Rehearsal with fictional {draft.mode === 'bracket' ? 'tournament slots' : 'football players'}. {status === 'closed' && 'The deadline passed with spots unfilled.'}</p>
       </aside>
@@ -302,7 +384,7 @@ function Board(props: Props & { draft: SeasonDraft }) {
         </div>
         <p>Pick #{review.number} for <b>{name(review.turn)}</b></p>
         {review.asset ? <div className="sd-choice"><strong>{review.asset.name}</strong><p>{review.asset.detail}</p></div>
-          : <p>Use this manager’s first available queued choice or the highest available rank.</p>}
+          : <p>Use this manager’s first eligible queued choice or {lineup ? 'an available player who fits the roster' : 'the highest available rank'}.</p>}
         {!valid ? <div role="alert" className="inline-error">This turn changed or expired. Close and review the current pick.</div>
           : left !== null && <span className="small">Time left · {clock(left)}</span>}
       </div>

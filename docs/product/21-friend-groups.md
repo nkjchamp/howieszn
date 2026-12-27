@@ -22,11 +22,11 @@ A season that fills up or starts drafting disappears from openings. A removed pl
 
 ## Try a rivalry in two minutes
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This solo example starts with six seasons across three leagues and resets on reload.
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This solo example starts with seven seasons across four leagues and resets on reload.
 
 1. As Lee, choose **See rivalries**. Casey leads 14–13 across two leagues. Compare **Fantasy Bracket** with **Season Long**. Select another friend or show older meetings. Check who won each tournament.
-2. Return to **Leagues**. Choose **Play a bracket game → Push → Apply final**. Cedar Heights wins 83–77. The six-point margin matches the spread, so Lee keeps the team. Go **Back to league → Groups**. The series is tied at 14 wins each.
-3. Change Spring Invitational to 2025 and open the completed bracket. The 2027 result belongs to a separate season. The Office League is standalone and contributes nothing to Fourth & Friends.
+2. Return to **Leagues**. Choose **Bracket → Push → Apply final**. Cedar Heights wins 83–77. The six-point margin matches the spread, so Lee keeps the team. Go **Back to league → Groups**. The series is tied at 14 wins each.
+3. Change Spring Invitational to 2025 and open the completed bracket. The 2027 result belongs to a separate season. The Office League and Winter Classic are standalone and contribute nothing to Fourth & Friends.
 4. Switch to Morgan. This guest starts with only the 2027 bracket. Check the disclosure in **Groups → Join group**, then try the Summer Cup opening. The sample fills the last seat and drafts automatically. On the multiplayer branch the commissioner starts the draft.
 
 ## What counts

@@ -61,6 +61,17 @@ function gamePoints(player: Player, rules: LeagueRules, stats: Stats, parts?: Sc
   return round(sum);
 }
 
+// Rehearsal performances use the same fractional half-PPR calculation as the default league.
+const fixtureRules: LeagueRules = {
+  scoring: { base: baseScoring(), positions: {} }, fractionalYardage: true, ownership: 'team',
+  benchAllocation: 'team', assignmentLock: 'round-start', correctionWindowHours: 48,
+};
+
+export function scoreFixturePerformance(player: Player, stats: Stats) {
+  const parts: ScorePart[] = [];
+  return { total: gamePoints(player, fixtureRules, stats, parts), parts };
+}
+
 // For older snapshots, totals suffice only for rules that commute with
 // per-game rounding. Whole-yard increments and sub-cent units need game logs.
 function canUseTotals(player: Player, rules: LeagueRules, season: NonNullable<Player['regularSeason']>) {

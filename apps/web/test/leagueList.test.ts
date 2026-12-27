@@ -1,6 +1,7 @@
+import { actSeasonDraft, lineupResults } from '@howieszn/domain';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { leagueList } from '../src/leagueList.ts';
+import { filterLeagues, leagueList, seasonProgress } from '../src/leagueList.ts';
 import { examples, fresh, pastScores, sampleHistory } from '../src/sampleLeagues.ts';
 import type { Season } from '../src/leagueDirectory.ts';
 
@@ -43,4 +44,44 @@ test('rehearsal includes a close series across two modes, opt-out and standalone
   const withdrawn = sampleHistory(examples, drafts, scores, sharing.slice(1));
   assert.doesNotMatch(JSON.stringify(withdrawn), /"Lee"/);
   assert.equal(withdrawn.all.titles.length, 1);
+});
+
+test('directory filters by league or social group, never hidden storage parents', () => {
+  const list = leagueList([
+    { id:'private', name:'Hidden', seasons:[season('pool', 2026)] },
+    { id:'social', name:'Midtown', social:true, seasons:[season('other', 2027), season('fall', 2027, {mode:'season-long', name:'Fall'})] },
+  ]);
+  assert.equal(filterLeagues(list, '', 'spring').length, 2);
+  assert.equal(filterLeagues(list, '', 'hidden').length, 0);
+  assert.deepEqual(filterLeagues(list, 'bracket', ' MIDTOWN ').map(l => l.id), ['other']);
+  assert.deepEqual(filterLeagues(list, 'season-long', 'fall').map(l => l.id), ['fall']);
+});
+
+test('directory distinguishes rounds, assignment, old saves and byes when showing the current week', () => {
+  const row = (other: Partial<Season>) => seasonProgress(season('pool', 2027, other));
+  assert.deepEqual(row({}), {status: 'Matchups', detail:'', action:'View matchups'});
+  assert.deepEqual(row({ phase:'running', yourPick:true, rounds:16, picks:4, format:'draft' }),
+    {status:'Your pick', detail:'Draft · Round 2 of 16', action:'Make pick'});
+  assert.equal(row({format:'random', finals:13}).detail, 'Random draw · 13/63 finals');
+  assert.equal(row({format:'random', finals:63}).status, 'Season complete');
+  assert.equal(row({mode:'season-long', capacity:5, format:'lineup', finals:4}).status, 'Week 3');
+  assert.equal(row({mode:'season-long', capacity:5, format:'lineup', finals:28}).status, 'Season complete');
+});
+
+test('Fall Football has 96 picks and adds 14 weeks to opt-in history while preserving older seasons', () => {
+  const drafts = fresh(), scores = pastScores();
+  const id = 'fall-2027';
+  assert.equal(drafts[id]!.picks.length, 96);
+  assert.equal(drafts['fall-2026']!.rounds, 3);
+  assert.equal(drafts['office-2027']!.rounds, 3);
+  const people = Array.from({ length:13 }, (_,i) => i);
+  const meetings = () => sampleHistory(examples, drafts, scores, people).all.rivalries.flatMap(r => r.meetings).length;
+  const baseline = meetings();
+  for (let week = 1; week <= 14; week++) {
+    const draft = drafts[id]!;
+    const next = actSeasonDraft(draft, {type:'simulate', week, revision:draft.revision}, null, Date.now());
+    drafts[id] = next;
+    scores[id] = {rules:'outright', results:lineupResults(next)};
+  }
+  assert.equal(meetings() - baseline, 84);
 });

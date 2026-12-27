@@ -81,12 +81,12 @@ interface Group { id: string; name: string; seasons: Season[]; social?: boolean;
 // member data. The only football information visible to a guest is the group name.
 const games = `SELECT s.id, s.competition_id, s.season_year, s.capacity, s.invite_expires,
   f.group_id AS social, o.season_id AS opening,
-  d.status AS draft_status,d.turn_id,d.next_event_at,
+  d.status AS draft_status,d.turn_id,d.next_event_at,p.format,p.picks,p.rounds,p.finals,
   c.group_id, c.name, c.mode, COALESCE(l.state_json->>'name',g.name) AS group_name
   FROM platform_seasons s JOIN platform_competitions c ON s.competition_id=c.id
   JOIN platform_groups g ON g.id=c.group_id LEFT JOIN leagues l ON g.football_id=l.id
   LEFT JOIN friend_groups f ON f.group_id=c.group_id LEFT JOIN friend_openings o ON o.season_id=s.id
-  LEFT JOIN season_drafts d ON d.season_id=s.id`;
+  LEFT JOIN season_drafts d ON d.season_id=s.id LEFT JOIN season_progress p ON p.season_id=s.id`;
 const allowed = ` EXISTS (SELECT 1 FROM platform_memberships mine WHERE mine.season_id=s.id AND mine.account_id=$1 AND mine.removed_at IS NULL)`;
 
 // Both engines support JSON -> and ->>. Avoid loading player pools, scores and
@@ -139,9 +139,14 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
         group.joined = aliases.has(groupId);
         group.friendName = aliases.get(groupId);
       }
-      const { phase, turn } = row.next_event_at != null && Number(row.next_event_at) <= now
-        ? yield* catchUpDraft(id, now) : { phase: String(row.draft_status ?? 'lobby'), turn: row.turn_id };
+      const { phase, turn, summary } = row.next_event_at != null && Number(row.next_event_at) <= now
+        ? yield* catchUpDraft(id, now) : {
+          phase: String(row.draft_status ?? 'lobby'), turn: row.turn_id,
+          summary: row.format ? { format: String(row.format), picks: Number(row.picks),
+            rounds: Number(row.rounds), finals: Number(row.finals) } : undefined,
+        };
       group.seasons.push({ id, leagueId: String(row.competition_id), name: String(row.name), year: Number(row.season_year), mode: String(row.mode),
+        ...summary,
         ...(row.social && admin && { open: !!row.opening }),
         ...(row.social && !admin && !group.joined && { friendName: members.find(member => mine.has(member.id))?.name }),
         phase, ...(phase === 'running' && mine.has(turn) && { yourPick: true }), capacity: Number(row.capacity), members, count: members.length,
