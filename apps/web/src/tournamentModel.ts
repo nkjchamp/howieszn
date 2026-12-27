@@ -55,3 +55,42 @@ export function tournamentModel(board: SampleBoard) {
   }
   return { rounds, remaining: [...remaining.values()] };
 }
+
+export type ManagerGame = {
+  number: number;
+  round: number;
+  teams: SampleSide[];
+  opponent?: TreeSlot;
+  status: 'ready' | 'play-in' | 'waiting' | 'champion';
+  open: SampleGame;
+};
+
+// Group by the next game, not by the draft. When a manager controls both
+// sides there are two teams left but only one game to follow. A lone team
+// in a pending game can always open its previous result.
+export function managerSchedule(rounds: TreeMatch[][], playIns: SampleBoard['playIns'], memberId: string) {
+  const rows: ManagerGame[] = [];
+  for (const [i, round] of rounds.entries()) {
+    for (const [j, match] of round.entries()) {
+      const { number, game, advancing, slots } = match;
+      if (advancing) {
+        if (i === rounds.length - 1 && advancing.memberId === memberId) {
+          rows.push({ number, round: i + 1, teams: [advancing], status: 'champion', open: game! });
+        }
+        continue;
+      }
+      const teams = slots.flatMap(s => 'side' in s && s.side.memberId === memberId ? [s.side] : []);
+      if (!teams.length) continue;
+      const side = 'side' in slots[0] && slots[0].side.memberId === memberId ? 0 : 1;
+      const opponent = teams.length === 1 ? slots[1 - side] : undefined;
+      const playIn = playIns?.find(p => p.matchupId === match.id && !p.result);
+      rows.push({
+        number, round: i + 1, teams, opponent,
+        status: playIn ? 'play-in' : game ? 'ready' : 'waiting',
+        open: playIn ?? game ?? rounds[i - 1][2 * j + side].game!,
+      });
+    }
+  }
+  // Put teams that have advanced furthest first, then keep bracket order.
+  return rows.sort((a, b) => b.round - a.round || a.number - b.number);
+}

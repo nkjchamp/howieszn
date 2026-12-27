@@ -29,6 +29,31 @@
 .ls-points > span {
   display: flex; justify-content: space-between; padding: 6px 10px; background: var(--soft); font-size: .875rem;
 }
+.ls-agenda {
+  margin: 2px var(--sg-pad) 12px; font-size: .875rem;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden;
+}
+.ls-agenda summary, .ls-agenda button {
+  display: grid; gap: 8px; align-items: center; min-height: 44px; padding: 8px 10px;
+}
+.ls-agenda summary {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  list-style: none; background: var(--soft); color: var(--green);
+}
+.ls-agenda summary::-webkit-details-marker { display: none; }
+.ls-agenda summary span span { display: block; color: var(--muted); font-size: .8125rem; }
+.ls-agenda .ls-record { text-align: right; }
+.ls-agenda[open] summary svg { transform: rotate(180deg); }
+.ls-agenda p { padding: 8px 10px; }
+.ls-agenda button {
+  grid-template-columns: 4rem minmax(0, 1fr) auto; width: 100%; text-align: left;
+  background: var(--white); border: none; border-top: 1px solid var(--line);
+}
+.ls-agenda button span:last-child { text-align: right; font-size: .8125rem; color: var(--muted); }
+.ls-agenda button strong { display: block; color: var(--ink); }
+.ls-agenda button[aria-current] { background: var(--soft); box-shadow: inset 4px 0 var(--green); }
+.ls-agenda button:hover { background: var(--paper); }
+.ls-agenda :is(summary, button):focus-visible { outline-offset: -4px; }
 .ls-replay { margin-top: 10px; background: var(--soft); color: var(--forest); font-size: .875rem; }
 .ls-replay summary {
   display: flex; align-items: center; gap: var(--space-sm); padding: 8px var(--sg-pad);

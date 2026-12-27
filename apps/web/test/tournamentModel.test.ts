@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advanceSeasonDraft, sampleBoard, startSeasonDraft, type SampleResult } from '@howieszn/domain';
-import { tournamentModel } from '../src/tournamentModel.ts';
+import { managerSchedule, tournamentModel } from '../src/tournamentModel.ts';
 
 function completed(n = 4) {
   const seats = Array.from({ length: n }, (_, i) => ({ id: String(i), name: 'Seat ' + i }));
@@ -54,10 +54,84 @@ test('all sizes and both scoring formats map 63 pairings to one actual champion'
     assert.deepEqual(matches.map(m => m.game?.id), board.games.map(g => g.id));
     assert.deepEqual(matches[62].advancing, board.champion);
     assert.deepEqual(remaining, [board.champion]);
+    for (const member of draft.members) {
+      const rows = managerSchedule(rounds, board.playIns, member.id);
+      if (board.champion?.memberId === member.id) {
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].status, 'champion');
+        assert.deepEqual(rows[0].teams, [board.champion]);
+        assert.equal(rows[0].open.id, 'bracket-6-1');
+      } else assert.deepEqual(rows, []);
+    }
     for (const m of matches) {
       assert.equal(m.advancing?.memberId, m.game?.ownerId);
       assert.equal(m.advancing?.id, m.game?.winnerId);
     }
     assert.deepEqual(board, snapshot);
+  }
+});
+
+test('manager games follow the transferred team through a pending opponent and a same-manager matchup', () => {
+  const draft = completed();
+  const scores = [
+    { gameId: 'play-in-slot-61', homeScore: 74, awayScore: 81 },
+    { gameId: 'bracket-1-1', homeScore: 80, awayScore: 77 },
+  ];
+  const spread = sampleBoard(draft, scores, 'spread');
+  const { home, away } = spread.games[0];
+  const current = tournamentModel(spread);
+  const acquired = managerSchedule(current.rounds, spread.playIns, away!.memberId)[0];
+  assert.equal(acquired.status, 'waiting');
+  assert.equal(acquired.open.id, 'bracket-1-1');
+  assert.equal(acquired.number, 33);
+  assert.deepEqual(acquired.teams, [{ ...home, memberId: away!.memberId }]);
+  assert.deepEqual(acquired.opponent, { awaiting: 'Game 2 winner' });
+  const former = managerSchedule(current.rounds, spread.playIns, home.memberId);
+  assert.ok(!former.some(g => g.teams.some(t => t.id === home.id)));
+  for (const rules of ['outright', 'spread'] as const) {
+    const push = [{ ...scores[1], homeScore: rules === 'spread' ? 83 : 80 }, scores[0]];
+    const board = sampleBoard(draft, push, rules);
+    const [kept] = managerSchedule(tournamentModel(board).rounds, board.playIns, home.memberId);
+    assert.deepEqual(kept.teams, [home]);
+  }
+  scores.push({ gameId: 'bracket-1-2', homeScore: 83, awayScore: 77 });
+  const next = sampleBoard(draft, scores, 'spread');
+  const [meeting] = managerSchedule(tournamentModel(next).rounds, next.playIns, away!.memberId);
+  assert.equal(meeting.status, 'ready');
+  assert.equal(meeting.open.id, 'bracket-2-1');
+  assert.deepEqual(meeting.teams, [meeting.open.home, meeting.open.away]);
+  assert.equal(meeting.opponent, undefined);
+});
+
+test('play-ins link directly to the feeder and settled entrants keep their next matchup', () => {
+  const draft = completed(64);
+  const before = sampleBoard(draft, [], 'spread');
+  const play = before.playIns![0];
+  const owner = play.home.memberId;
+  const [slot] = managerSchedule(tournamentModel(before).rounds, before.playIns, owner);
+  assert.equal(slot.status, 'play-in');
+  assert.equal(slot.open.id, play.id);
+  assert.equal(slot.teams[0].id, play.slotId);
+  assert.deepEqual(slot.opponent, { side: before.games[0].home });
+  const after = sampleBoard(draft, [{ gameId: play.id, homeScore: 70, awayScore: 80 }], 'spread');
+  const [resolved] = managerSchedule(tournamentModel(after).rounds, after.playIns, owner);
+  assert.equal(resolved.status, 'ready');
+  assert.equal(resolved.open.id, play.matchupId);
+  assert.equal(resolved.teams[0].name, play.away!.name);
+});
+
+test('every team appears once across manager schedules for partial and older draws', () => {
+  for (const n of [2, 4, 8, 16, 32, 64]) {
+    const draft = completed(n);
+    const board = sampleBoard(draft, [
+      { gameId: 'bracket-1-2', homeScore: 80, awayScore: 77 },
+      { gameId: 'bracket-1-9', homeScore: 71, awayScore: 90 },
+    ], 'spread');
+    const { rounds, remaining } = tournamentModel(board);
+    const all = draft.members.flatMap(m => managerSchedule(rounds, board.playIns, m.id));
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    assert.deepEqual(all.flatMap(r => r.teams).sort(byId), [...remaining].sort(byId));
+    assert.ok(all.every(r => !!r.open));
+    assert.equal(managerSchedule(rounds, undefined, 'stranger').length, 0);
   }
 });

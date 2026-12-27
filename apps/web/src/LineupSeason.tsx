@@ -6,6 +6,7 @@ import {
 import { ArrowUpDown, Check, ChevronDown } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
 import { Standings } from './SampleGames';
+import { lineupSchedule } from './lineupSchedule';
 import './lineupSeason.css';
 
 type Props = {
@@ -97,6 +98,10 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
   const [action, setAction] = useState<{ revision: number; reserve?: Player }>();
   const focus = useRef<HTMLDivElement>(null);
   const board = sampleBoard(draft, [], 'outright');
+  // Stay anchored to the manager while inspecting other matchups. A commissioner follows the selected team.
+  const seat = memberId ?? team;
+  const season = lineupSchedule(board, seat, open);
+  const agenda = useRef<HTMLDetailsElement>(null);
   const schedule = board.games.filter(g => g.round === week);
   const game = schedule.find(g => g.home.id === team || g.away?.id === team)!;
   const sides = [game.home, game.away];
@@ -173,6 +178,29 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
           : 'Managers can adjust their own lineups until this week locks.'}
         {active && !simulate && ' The commissioner simulates the week for everyone.'}
       </p>
+      {season && <details className="ls-agenda" ref={agenda}>
+        <summary>
+          <span>
+            <b>{memberId ? 'My schedule' : draft.members.find(m => m.id === seat)!.name + '’s schedule'}</b>
+            <span>{season.summary}</span>
+            {season.rematch && <span>{season.rematch}</span>}
+          </span>
+          <span className="ls-record"><span>W–L–T</span><strong>{season.record}</strong></span>
+          <ChevronDown size={17} aria-hidden />
+        </summary>
+        <p className="sg-note">Select a week to see the lineup. Scores show this team first.</p>
+        {season.rows.map(row => <button key={row.gameId} type="button" disabled={busy}
+          aria-current={game.id === row.gameId ? 'true' : undefined}
+          onClick={() => {
+            if (agenda.current) agenda.current.open = false;
+            setWeek(row.week);
+            select(seat);
+          }}>
+          <span>Week {row.week}</span>
+          <b>{row.matchup}</b>
+          <span>{row.status}{row.score && <strong>{row.score}</strong>}</span>
+        </button>)}
+      </details>}
       <div className="sd-tabs ls-tabs" role="group" aria-label="View lineup">
         {sides.map(s => s && <button key={s.id} type="button" aria-pressed={s.id === team} disabled={busy}
             onClick={() => setTeam(s.id)}>{s.id === memberId ? 'My lineup' : s.name}</button>)}

@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { SampleBoard, SampleGame, SeasonDraft } from '@howieszn/domain';
-import { ArrowRightLeft, Check, Trophy } from 'lucide-react';
-import { regions, stages, tournamentModel, type TreeMatch } from './tournamentModel';
+import { ArrowRightLeft, Check, ChevronDown, ChevronRight, Trophy } from 'lucide-react';
+import { managerSchedule, regions, stages, tournamentModel, type TreeMatch } from './tournamentModel';
 import './tournamentTree.css';
 
 type Props = {
@@ -32,7 +32,17 @@ export function TournamentTree({ board, draft, memberId, selected, busy, onOpen 
   const owners = new Map(draft.picks.map(p => [p.assetId, p.memberId]));
   const name = (id: string) => names.get(id) ?? 'Unknown manager';
   const completed = columns.flat().filter(m => m.advancing).length;
-  const held = remaining.filter(s => s.memberId === following).length;
+  const schedule = following ? managerSchedule(rounds, board.playIns, following) : [];
+  const held = schedule.reduce((total, game) => total + game.teams.length, 0);
+  const mine = following === memberId;
+  const manager = mine ? 'My teams' : name(following) + '’s teams';
+  const ready = schedule.filter(g => g.status === 'ready').length;
+  const playIns = schedule.filter(g => g.status === 'play-in').length;
+  const waiting = schedule.filter(g => g.status === 'waiting').length;
+  const summary = board.champion ? 'Champion' : [
+    ready && ready + ' ready', playIns && playIns + (playIns === 1 ? ' play-in' : ' play-ins'),
+    waiting && waiting + ' waiting',
+  ].filter(Boolean).join(' · ');
   function go(index: number) {
     setView({ selected, region: index, pair: 0 });
   }
@@ -100,6 +110,39 @@ export function TournamentTree({ board, draft, memberId, selected, busy, onOpen 
         {following && <span role="status">{count(held)} left</span>}
       </div>
     </div>
+    {following && (held ? <details className="tt-schedule">
+      <summary>
+        <strong>{manager}</strong>
+        <span>{summary}</span>
+        <ChevronDown aria-hidden size={17} />
+      </summary>
+      <div className="tt-rows">
+        {schedule.map(({ number, round, teams, opponent, status, open }) => {
+          const step = status === 'waiting' ? 'Last result' : status === 'champion' ? 'Final score'
+            : status === 'play-in' ? 'Open play-in' : 'Game ' + number;
+          const matchup = status === 'champion' ? 'Tournament champion'
+            : !opponent ? 'Both teams have the same manager'
+            : 'awaiting' in opponent ? 'Awaiting ' + opponent.awaiting
+            : 'vs ' + opponent.side.name + ' · ' + name(opponent.side.memberId);
+          return <button type="button" key={number} disabled={busy} onClick={() => onOpen(open)}>
+            <span className="tt-summary">
+              <small>{stages[round - 1]} · {teams.map(t => t.detail).join(' / ')}</small>
+              <b>{teams.map(t => t.name).join(' vs ')}</b>
+              <span>{matchup}</span>
+              {teams.map(t => {
+                const original = owners.get(t.id);
+                if (!original || original === following) return null;
+                return <span key={t.id} className="tt-origin">
+                  <ArrowRightLeft size={12} aria-hidden />
+                  {teams.length > 1 && t.name + ' · '}Transferred · {draft.assignment ? 'Assigned to ' : 'Drafted by '}{name(original)}
+                </span>;
+              })}
+            </span>
+            <span className="tt-open">{step}<ChevronRight size={14} aria-hidden /></span>
+          </button>;
+        })}
+      </div>
+    </details> : <p className="tt-out">{mine ? 'You have' : name(following) + ' has'} no teams left. Follow another manager to see their games.</p>)}
     <div className="tt-tools">
       <div role="tablist" aria-label="Bracket region" className="tt-regions" onKeyDown={navigate}>
         {regions.map((label, i) => <button key={label} type="button" role="tab" id={uid + i}
