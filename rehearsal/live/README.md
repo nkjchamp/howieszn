@@ -1,5 +1,7 @@
 # Playoff Push NFL pilot
 
+**Standalone service** · These instructions apply to the existing pilot. The [account home in review](../../docs/validation/account-home/README.md) runs through a separate, optional host configuration. In that configuration the root is the shared league directory and `/push` opens seats stored in the current browser. The pilot keeps its own database in either configuration.
+
 This pilot is isolated from the simulated Push rehearsal, Classic and the shared product database. It covers the 2026 regular season from Week 17 or 18 through the playoff bracket. A seat belongs to one private league. My leagues is a list on this device. A saved recovery code can reopen a seat on a second device. Shared platform accounts, cross-league history and automatic stat corrections after posting remain outside this pilot.
 
 ## Open a league

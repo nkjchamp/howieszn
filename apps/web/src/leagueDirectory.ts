@@ -5,7 +5,10 @@ export type Season = {
   leagueId: string;
   open?: boolean;
   friendName?: string;
-  footballType?: 'postseason' | 'rehearsal' | 'week';
+  footballType?: 'postseason' | 'rehearsal' | 'week' | 'push';
+  week?: number;
+  organizer?: boolean;
+  mySeat?: string;
   playoffRound?: number;
   finals?: number;
   format?: 'draft' | 'random' | 'quick' | 'lineup';
@@ -26,6 +29,9 @@ export type Group = { id: string; name: string; social?: boolean; friendName?: s
 export type Opening = Pick<Season, 'id' | 'leagueId' | 'year' | 'mode' | 'count' | 'capacity' | 'name'>
   & { groupId: string; groupName: string };
 export type Directory = {
+  username?: string;
+  pushEnabled?: boolean;
+  pushUnavailable?: boolean;
   role: 'commissioner' | 'manager' | 'guest' | 'signed-out';
   name?: string;
   groups: Group[];
@@ -35,6 +41,15 @@ export type Preview = Pick<Season, 'mode' | 'name' | 'year' | 'capacity' | 'coun
 export const games = { playoffs: 'Fantasy Playoff Absorption', bracket: 'Fantasy Bracket', 'season-long': 'Season Long' };
 
 let viewerTag = '';
+// A background check must not adopt a new session tag for an old open form.
+export async function stillSignedIn() {
+  const expected = viewerTag;
+  const response = await fetch('/api/platform', {
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
+  });
+  return !!expected && response.ok && expected === viewerTag && response.headers.get('X-Howieszn-Viewer') === expected;
+}
+
 export async function platform<T>(body?: { action: string; [key: string]: unknown }, joining = false): Promise<T> {
   const response = await fetch('/api/platform' + (joining ? '?joining=1' : ''), {
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),

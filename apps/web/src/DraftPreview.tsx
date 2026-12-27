@@ -20,6 +20,7 @@ import { SeasonDraftRoom } from './SeasonDraftRoom';
 import { SeasonArchive } from './SeasonArchive';
 import { PlayoffRun, usePlayoffRun } from './PlayoffRun';
 import { LeagueHome } from './LeagueHome';
+import { initialLeagueView } from './leagueList';
 import { Rejected, type Season } from './leagueDirectory';
 import {
   finish, groupName, opening, people, sampleHistory, start, summer,
@@ -37,6 +38,7 @@ function Preview({ reset }: { reset: () => void }) {
   const [rooms, setRooms] = useState(initial.rooms);
   const [sharing, setSharing] = useState(initial.sharing);
   const [role, setRole] = useState(initial.role);
+  const directoryView = useState(initialLeagueView);
   const [room, setRoom] = useState(() => initial.rooms.find(r => r.id === initial.season));
   const [confirmReset, confirm] = useState(false);
   const [stored, setStored] = useState(true);
@@ -166,7 +168,7 @@ function Preview({ reset }: { reset: () => void }) {
         </div>}
         <p className="small demo-note">Fictional season · Return to My leagues to switch games.</p>
       </> : <>
-        <LeagueHome key={role} directory={{
+        <LeagueHome key={role} viewState={directoryView} directory={{
           role: admin ? 'commissioner' : role === 'Lee' ? 'manager' : 'guest', name: role,
           groups: [
             ...(role !== 'Morgan' ? [playoffs.group] : []),
@@ -176,7 +178,7 @@ function Preview({ reset }: { reset: () => void }) {
           ],
           openings: available ? [opening] : [],
         }}
-          toolbar={<select aria-label="View as" value={role} onChange={e => setRole(e.target.value)}>
+          toolbar={<select aria-label="View as" value={role} onChange={e => { directoryView[1](initialLeagueView()); setRole(e.target.value); }}>
             <option value="Lee">Lee · Manager</option>
             <option value="Morgan">Morgan · Bracket guest</option>
             <option>Commissioner</option>

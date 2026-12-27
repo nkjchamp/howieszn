@@ -99,7 +99,7 @@
 .ld-main-nav, .ld-group-title, .ld-openings > div:not(.panel-heading) {
   display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
 }
-.ld-main-nav { margin: 18px 0; border-bottom: 1px solid var(--line); }
+.ld-main-nav { margin: 12px 0; border-bottom: 1px solid var(--line); }
 .ld-main-nav nav { display: flex; gap: clamp(14px,3vw,32px); }
 .ld-main-nav nav button {
   color: var(--muted); padding: 12px 0; display: flex; align-items: center; gap: 6px; font-weight: 650;
@@ -107,19 +107,21 @@
 }
 .ld-main-nav nav button[aria-pressed=true] { color: var(--green); border-color: var(--green); }
 .ld-main-nav .button { min-height: 44px; padding-inline: 8px; }
-.ld-main-nav select, .ld-group-title select, .ld-filters select, .ld-season-tools select { font-size: 14px; max-width: 100%; min-height: 44px; }
+.ld-main-nav select, .ld-group-title select, .ld-filters select, .ld-season-tools select { font-size: 16px; max-width: 100%; min-height: 44px; }
 .ld-group-title { justify-content: start; margin: 22px 0 14px; }
 .ld-group-title h2 { font: 700 28px/1.1 var(--display); }
-.ld-group-title .button { margin-left: auto; }
+.ld-group-title .button { margin-left: auto; min-height: 44px; }
 .ld-openings > div:not(.panel-heading) { padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .ld-description { color: var(--muted); margin: 0; font-size: 13px; }
-.ld-filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
-.ld-filters input { min-height: 44px; flex: 1 1 245px; min-width: 0; font-size: 16px; }
-.ld-resume {
-  display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-weight: 680; margin-left: auto;
-  min-height: 44px; font-size: 14px; text-decoration: none;
-}
-.ld-resume:hover { text-decoration: underline; }
+.ld-filter-toggle { display: none; }
+.ld-filters:not(:empty) { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.ld-filters select { min-width: 0; max-width: 100%; }
+.ld-match-count { margin: -6px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+.ld-match-count .button { min-height: 44px; flex: none; padding-inline: 4px; }
+.ld-season-tools:empty { display: none; }
+.ld-league:has(> .ld-season-tools:empty) > .ld-season { padding-bottom: 18px; }
+.ld-search { display: flex; gap: 8px; min-width: 0; flex: 1 1 245px; }
+.ld-filters input { min-height: 44px; flex: 1; min-width: 0; font-size: 16px; }
 .ld-league .ld-count span { flex-basis: 100%; font-size: 12px; }
 @media (min-width: 721px) {
   .ld-league .ld-season { grid-template-columns: 42px minmax(0,1fr) 174px 138px 20px; }
@@ -131,16 +133,28 @@
 .ld-league .ld-count { flex-wrap: wrap; }
 .ld-season-tools { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; padding: 0 20px 12px 76px; }
 .ld-season-tools .button { min-height: 44px; padding: 8px; overflow-wrap: anywhere; max-width: 100%; white-space: normal; }
-.ld-season-tools > span { font-weight: 600; font-size: 13px; padding-right: 8px; }
+
 .ld-season-tools > .button:last-child:not(:only-child) { margin-left: auto; }
 @media (max-width: 720px) {
   .ld-league .ld-count span { flex-basis: auto; }
   .ld-league .ld-count span::before { content: '· '; }
-  .ld-filters select { flex-grow: 1; }
+  .ld-filters:not(:empty) { display: grid; gap: 8px; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
+  .ld-search, .ld-filters select:only-of-type { grid-column: 1 / -1; width: 100%; }
+  .ld-filters.ld-compact select { display: none; }
+  .ld-filter-toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 10px; background: white; color: var(--green); font-size: 14px;
+    font-weight: 650; border: 1px solid var(--outline); border-radius: var(--radius-md);
+  }
+  .ld-filter-toggle[aria-expanded=true] { border-color: var(--green); background: var(--soft); }
+  .ld-filters select { width: 100%; text-overflow: ellipsis; padding-inline-start: 10px; }
+  .ld-season-name { align-self: center; }
+  .ld-shortcut .ld-next { font-size: 12px; }
+  .ld-main-nav { gap: 2px 12px; }
   .ld-season-tools { padding: 0 12px 12px; }
   .ld-season-tools select { font-size: 16px; }
   .ld-season-tools .button { padding: 8px 4px; }
-  .ld-season-tools > span { padding-left: 4px; }
+
   .ld-banner > div { max-width: 100%; }
   .ld-banner p { max-width: 59vw; }
   .ld-banner h1 { max-width: 56vw; }
@@ -164,24 +178,27 @@
   .ld-spotlight span { font-size: 13px; }
 }
 
-.ld-banner:has(.ld-shortcuts) { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
-.ld-banner:has(.ld-shortcuts) > svg { height: 43%; top: 5%; right: 0; width: 34%; }
+.ld-banner:has(.ld-shortcuts) { padding: clamp(16px,2.4vw,28px); display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.ld-banner:has(.ld-shortcuts) > svg { height: clamp(70px,8vw,100px); top: 1%; right: 0; width: 32%; pointer-events: none; }
 .ld-shortcuts { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 12px; }
 .ld-shortcut {
   min-width: 0; display: grid; align-content: start; padding: 16px; text-align: left;
   background: #20453e; border: 1px solid #ffffff25; border-radius: 12px; color: white; text-decoration: none;
 }
 .ld-shortcut:hover, .ld-shortcut:focus-visible { background: #29574c; border-color: var(--lime); }
-.ld-shortcut span { display: flex; align-items: center; gap: 7px; font-size: .875rem; color: var(--lime); font-weight: 680; }
+.ld-shortcut > span { display: flex; align-items: center; gap: 7px; font-size: .875rem; color: var(--lime); font-weight: 680; }
+.ld-shortcut .ld-year { color: #c1d3ce; font-weight: 500; font-size: .8125rem; }
 .ld-shortcut strong { font-size: 1.125rem; margin: 9px 0 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ld-shortcut small { font-size: .875rem; color: #d8ece5; }
+.ld-shortcut small { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; font-size: .875rem; color: #d8ece5; }
+.ld-next { font-weight: 650; color: white; }
+.ld-shortcut.pick .ld-next { color: var(--forest); }
 .ld-shortcut.pick { background: var(--lime); }
 .ld-shortcut.pick :is(span,strong,small) { color: var(--forest); }
 @media (max-width: 740px) {
   .ld-banner:has(.ld-shortcuts) > svg { top: 11px; height: 78px; width: 42%; right: -2%; }
   .ld-shortcuts { gap: 7px; }
   .ld-shortcut { padding: 12px 9px; border-radius: 9px; }
-  .ld-shortcut span { gap: 5px; font-size: .8125rem; }
+  .ld-shortcut > span { gap: 5px; font-size: .8125rem; }
   .ld-shortcut strong { font-size: .9375rem; margin: 4px 0 1px; }
   .ld-shortcut small { font-size: .8125rem; }
 }
@@ -190,5 +207,35 @@
   .ld-shortcuts { gap: 6px; grid-auto-flow: row; }
   .ld-shortcut { grid-template-columns: minmax(0,1fr) fit-content(40%); align-items: center; padding: 8px 12px; column-gap: 6px; }
   .ld-shortcut strong { margin: 0 0 0 22px; font-size: .875rem; }
-  .ld-shortcut small { grid-area: 1 / 2 / 3 / 3; text-align: right; }
+  .ld-shortcut small { grid-area: 1 / 2 / 3 / 3; text-align: right; flex-direction: column; align-items: end; gap: 0; }
+}
+
+.ld-head a.wordmark { text-decoration: none; }
+.ld-backup {
+  display: inline-flex; align-items: center; gap: 5px; background: transparent; color: white;
+  border: none; font-size: 14px; min-height: 44px; padding-inline: 0; font-weight: 600;
+}
+.ld-backup:hover { text-decoration: underline; }
+.ld-switch-view { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-block: 8px; }
+.ld-switch-view .button { flex-shrink: 0; min-height: 44px; }
+.ld-switch-view > :first-child { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 520px) {
+  .ld-switch-view { flex-wrap: wrap; }
+  .ld-banner .ld-links { gap: 6px 12px; }
+}
+
+.ld-head .ld-account {
+  display: inline-flex; min-height: 44px; align-items: center; gap: 6px;
+  min-width: 0; color: white; border: 0; background: transparent;
+}
+.ld-account svg { flex: none; color: var(--lime); }
+.ld-head .ld-account:focus-visible { outline-color: var(--lime); }
+@media (min-width: 370px) and (max-width: 720px) {
+  .ld-main .ld-league .ld-season { grid-template-columns: 34px minmax(0,1fr) auto 16px; gap: 6px 8px; }
+  .ld-league .ld-season-name { grid-column: 2 / 4; }
+  .ld-league .ld-season > svg { grid-column: 4; grid-row: 1 / 3; }
+  .ld-league .ld-season .tag { grid-column: 3; max-width: 115px; white-space: normal; height: auto; }
+}
+@media (max-width: 369px) {
+  .ld-banner .ld-links .button { --btn-p: 8px; font-size: 12px; }
 }

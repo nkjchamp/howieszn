@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Copy, KeyRound, ShieldCheck } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowRight, Check, Copy, Eye, EyeOff, CalendarDays, GitFork, KeyRound, ShieldCheck, Trophy as Cup } from 'lucide-react';
 import { Button } from './controls';
 import { games, message, platform, useAction, type Directory, type Preview } from './leagueDirectory';
 import { Trophy } from './TrophyArt';
+import './memberEntry.css';
 
 export function Problem({ error, retry }: { error: string; retry?: () => void }) {
   return error ? <div role="alert" className="inline-error">{error}
@@ -24,8 +25,137 @@ export function CopyValue({ value, label }: { value: string; label: 'link' | 'co
   </div>;
 }
 
-function Invitation({ token, directory, submit, disabled }: {
-  token: string; directory: Directory; submit: (name: string) => void; disabled: boolean;
+
+// Each tab uses its own endpoint. Posting on the same object that listens here
+// avoids reloading the current tab before a new guest can save their backup code.
+export const sessionChannel = (() => {
+  try {
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      return new BroadcastChannel('howieszn-session');
+    }
+  } catch { /* Storage access may be restricted. */ }
+  return undefined;
+})();
+
+function notifySession() {
+  try { sessionChannel?.postMessage('changed'); } catch { /* Server viewer checks still apply. */ }
+}
+
+type Entry = 'login' | 'register' | 'recover' | 'invitation';
+
+function Credentials({ register, disabled }: { register: boolean; disabled: boolean }) {
+  const id = useId();
+  const [visible, show] = useState(false);
+  return <>
+    <div className="me-field">
+      <label htmlFor={id + '-user'}>Username</label>
+      <input id={id + '-user'} name="username" className="hz-input" autoComplete="username" autoCapitalize="none"
+        autoCorrect="off" spellCheck={false} disabled={disabled} required pattern="[a-zA-Z0-9_]{3,30}" minLength={3}
+        maxLength={30} title="Use 3–30 letters, numbers or underscores." aria-describedby={register ? id + '-user-hint' : undefined} />
+      {register && <p id={id + '-user-hint'} className="small">Use 3–30 letters (A–Z), numbers or underscores. Your username is your default display name.</p>}
+    </div>
+    <div className="me-field">
+      <label htmlFor={id + '-pass'}>Password</label>
+      <div className="me-password">
+        <input id={id + '-pass'} name="password" className="hz-input" type={visible ? 'text' : 'password'}
+          autoComplete={register ? 'new-password' : 'current-password'} autoCapitalize="none" autoCorrect="off"
+          spellCheck={false} required minLength={12} maxLength={128} disabled={disabled}
+          aria-describedby={register ? id + '-pass-hint' : undefined} />
+        <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} disabled={disabled}
+          onClick={() => show(!visible)}>{visible ? <EyeOff size={19} aria-hidden /> : <Eye size={19} aria-hidden />}</button>
+      </div>
+      {register && <p className="small" id={id + '-pass-hint'}>Use 12–128 characters. Save your login in a password manager.</p>}
+    </div>
+  </>;
+}
+
+function AccountForm({ register, onCancel, token, change, pushEnabled }: {
+  register: boolean; onCancel?: () => void; token?: string; change?: (entry: Entry) => void; pushEnabled?: boolean;
+}) {
+  const { busy, disabled, error, run, uncertain } = useAction();
+  const title = register ? 'Create account' : 'Sign in';
+  const problem = <Problem error={error} retry={uncertain ? () => location.reload() : undefined} />;
+  const submit = <Button type="submit" variant="primary" disabled={disabled}>
+    {busy ? (register ? 'Creating account…' : 'Signing in…') : title} <ArrowRight size={17} aria-hidden />
+  </Button>;
+  return <form className="me-form" method="post" aria-busy={busy} onSubmit={event => {
+    event.preventDefault();
+    if (disabled) return;
+    // Read the submitted values directly so browser autofill works. Never persist a password here.
+    const fields = new FormData(event.currentTarget);
+    void run(async () => {
+      await platform<{ ok: true }>({
+        action: register ? 'register' : 'login',
+        username: String(fields.get('username')).trim(), password: String(fields.get('password')),
+      });
+      notifySession();
+      // Refresh the server viewer tag and keep any invitation fragment in this tab.
+      location.reload();
+    });
+  }}>
+    <div className={onCancel ? 'modal-body ld-stack' : 'ld-stack'}>
+      {onCancel ? <p>Keep your leagues and sign in on any device. Your guest code will expire. Save a new backup code after creating your account.</p> : <div>
+        <h2>{register ? 'Create your account' : 'Sign in'}</h2>
+        {token && <p className="muted">You’ll return to your invitation before joining.</p>}
+      </div>}
+      <Credentials register={register} disabled={disabled} />
+      {problem}
+      {!onCancel && submit}
+    </div>
+    {onCancel ? <div className="modal-actions">
+      <Button disabled={busy} onClick={uncertain ? () => location.reload() : onCancel}>Cancel</Button>
+      {submit}
+    </div> : change && <>
+      <div className="me-switch">
+        {register ? 'Already have an account?' : 'New to Howie SZN?'}
+        <Button variant="quiet" disabled={disabled} onClick={() => change(register ? 'login' : 'register')}>
+          {register ? 'Sign in' : 'Create account'}
+        </Button>
+      </div>
+      {token && <Button className="me-back" disabled={disabled} onClick={() => change('invitation')}>Back to invitation</Button>}
+      {!busy && <div className="me-help">
+        <Button variant="quiet" disabled={disabled} onClick={() => change('recover')}><KeyRound size={16} aria-hidden />Use backup code</Button>
+        <FootballSignIn invite={!!token} />
+      </div>}
+      {pushEnabled && !token && !busy && <div className="me-push">
+        <strong>Playoff Push</strong>
+        <a href="/push">Open on this device</a>
+        <a href="/?create=1">Create league</a>
+      </div>}
+    </>}
+  </form>;
+}
+
+// Show inside the existing guest account modal so registration retains the verified guest identity.
+export function CreateLogin({ onCancel }: { onCancel: () => void }) {
+  return <AccountForm register onCancel={onCancel} />;
+}
+
+function FootballSignIn({ invite }: { invite: boolean }) {
+  return invite ? <p><a href="/sign-in" target="_blank" rel="noreferrer">Football sign-in</a> opens a new tab. Return here and reload to continue.</p>
+    : <a href="/sign-in">Football sign-in</a>;
+}
+
+function Welcome({ register, token, change, pushEnabled }: {
+  register: boolean; token: string; change: (entry: Entry) => void; pushEnabled?: boolean;
+}) {
+  return <section id="member-entry" className="panel me-welcome" tabIndex={-1}>
+    <div className="me-hero">
+      <svg viewBox="0 0 420 184" aria-hidden><Trophy /></svg>
+      <h1>My leagues</h1>
+      <p>Open the leagues linked to your account on any device.</p>
+      <ul>
+        <li><Cup aria-hidden size={18} />Playoffs</li>
+        <li><GitFork aria-hidden size={18} />Bracket</li>
+        <li><CalendarDays aria-hidden size={18} />Season Long</li>
+      </ul>
+    </div>
+    <AccountForm key={register ? 'register' : 'login'} register={register} token={token} change={change} pushEnabled={pushEnabled} />
+  </section>;
+}
+
+function Invitation({ token, directory, submit, disabled, change }: {
+  token: string; directory: Directory; submit: (name: string) => void; disabled: boolean; change: (entry: Entry) => void;
 }) {
   const [invite, setInvite] = useState<Preview>();
   const [failure, setFailure] = useState('');
@@ -44,10 +174,18 @@ function Invitation({ token, directory, submit, disabled }: {
       <h1>{invite.name}</h1>
       <p className="muted">{games[invite.mode]} · {invite.year} · {invite.count} of {invite.capacity} joined</p>
     </div>
+    {directory.role === 'signed-out' && <div className="me-before">
+      <p>Sign in before joining to keep this league with your others.</p>
+      <div>
+        <Button variant="primary" disabled={disabled} onClick={() => change('login')}>Sign in</Button>
+        <Button disabled={disabled} onClick={() => change('register')}>Create account</Button>
+      </div>
+    </div>}
     {invite.joined ? <p>You’ve already joined this season.</p>
       : directory.role === 'commissioner' ? <p>You’re signed in as the commissioner. Open the link in a separate browser to join as a player.</p>
       : invite.count >= invite.capacity ? <p>This season is full. Check with your commissioner about an opening.</p>
       : <form className="ld-stack" onSubmit={event => { event.preventDefault(); submit(name.trim()); }}>
+        {directory.role === 'signed-out' && <h2>Join as a guest</h2>}
         <label>Display name<input className="hz-input" maxLength={32} autoComplete="nickname" value={name} required
           onChange={e => setName(e.target.value)} placeholder="Your name" disabled={disabled} /></label>
         <p className="small">Join this season only. Other members can see your name. The draft uses fictional examples.</p>
@@ -60,7 +198,18 @@ function Invitation({ token, directory, submit, disabled }: {
 export function LeagueAccess({ directory, token, finish }: {
   directory: Directory; token: string; finish: (seasonId?: string) => void;
 }) {
-  const [recover, setRecover] = useState(!token);
+  const [entry, setEntry] = useState<Entry>(() => token ? 'invitation'
+    : new URLSearchParams(location.search).has('recover') ? 'recover' : 'login');
+  const moving = useRef(false);
+  function change(next: Entry) {
+    moving.current = true;
+    setEntry(next);
+  }
+  useEffect(() => {
+    if (!moving.current) return;
+    moving.current = false;
+    document.getElementById('member-entry')?.focus();
+  }, [entry]);
   const [code, setCode] = useState('');
   const [saved, setSaved] = useState<{ code: string; seasonId?: string }>();
   const { busy, disabled, error, run, uncertain } = useAction();
@@ -69,8 +218,10 @@ export function LeagueAccess({ directory, token, finish }: {
     void run(async () => {
       const result = await platform<{ seasonId: string; code?: string }>({ action: 'join', token, name });
       history.replaceState(null, '', location.pathname);
-      if (result.code) setSaved({ code: result.code, seasonId: result.seasonId });
-      else finish(result.seasonId);
+      if (result.code) {
+        setSaved({ code: result.code, seasonId: result.seasonId });
+        notifySession();
+      } else finish(result.seasonId);
     });
   }
   function restore() {
@@ -78,9 +229,13 @@ export function LeagueAccess({ directory, token, finish }: {
       const result = await platform<{ code: string }>({ action: 'recover', code: code.trim() });
       setCode('');
       setSaved({ code: result.code });
+      notifySession();
     });
   }
-  return <section className="panel ld-entry">
+  if (signedOut && (entry === 'login' || entry === 'register')) {
+    return <Welcome register={entry === 'register'} token={token} change={change} pushEnabled={directory.pushEnabled} />;
+  }
+  return <section id="member-entry" className="panel ld-entry" tabIndex={-1}>
     <div className="ld-art" aria-hidden><svg viewBox="0 0 420 184"><Trophy /></svg></div>
     <div className="ld-stack">
       {saved ? <>
@@ -90,22 +245,22 @@ export function LeagueAccess({ directory, token, finish }: {
         <CopyValue value={saved.code} label="code" />
         <Button variant="primary" onClick={() => saved.seasonId ? finish(saved.seasonId) : location.reload()}>I’ve saved it <ArrowRight size={17} /></Button>
       </> : <>
-        {signedOut && recover ? <>
-          <h1>Return to your leagues</h1>
+        {signedOut && entry === 'recover' ? <>
+          <h1>Restore access</h1>
           <form className="ld-stack" onSubmit={event => { event.preventDefault(); restore(); }}>
-            <label>Guest backup code<input required type="password" autoComplete="off" value={code} disabled={disabled}
+            <label>Backup code<input required type="password" autoComplete="off" value={code} disabled={disabled}
               placeholder="Enter your code" onChange={e => setCode(e.target.value)} /></label>
-            <p className="small">Signing in replaces this code. Save the new one for next time.</p>
+            <p className="small">Using a backup code signs out your other devices. Save the new code for next time.</p>
             <Button type="submit" variant="primary" disabled={!code.trim() || disabled}><KeyRound size={17} />Restore access</Button>
           </form>
-        </> : <Invitation token={token} directory={directory} disabled={disabled} submit={join} />}
+        </> : <Invitation token={token} directory={directory} disabled={disabled} submit={join} change={change} />}
         <Problem error={error} retry={uncertain ? () => location.reload() : undefined} />
         {busy && <p role="status">Saving…</p>}
         {signedOut ? <div className="ld-return">
-          {token && <Button variant="quiet" disabled={disabled} onClick={() => setRecover(!recover)}>
-            {recover ? 'Back to invitation' : 'Returning guest? Use your backup code'}
-          </Button>}
-          <p>Have a football account? <a href="/sign-in" target="_blank" rel="noreferrer">Sign in</a>{token && ' first, then reload this invitation to use that account'}.</p>
+          <Button variant="quiet" disabled={disabled} onClick={() => change(entry !== 'recover' ? 'recover' : token ? 'invitation' : 'login')}>
+            {entry !== 'recover' ? 'Returning guest? Use your backup code' : token ? 'Back to invitation' : 'Back to sign in'}
+          </Button>
+          <div><FootballSignIn invite={!!token} /></div>
         </div> : <Button disabled={busy} onClick={() => finish()}>Back to my leagues</Button>}
       </>}
     </div>

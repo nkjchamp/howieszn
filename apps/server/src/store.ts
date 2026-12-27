@@ -9,7 +9,8 @@ import { canonical, MAX_COMMAND_ID_LENGTH, RequestError } from './validation.ts'
 import type { CommandRequest } from './validation.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
-import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { memberSchema } from './member-login.ts';
+import { homeSchema, platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
 export const VIEWER_ID = 'alex';
 
@@ -170,7 +171,7 @@ export class LeagueStore {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-      if (version.user_version > 11) throw new Error('Local database schema is newer than this application.');
+      if (version.user_version > 12) throw new Error('Local database schema is newer than this application.');
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS command_receipts (
@@ -252,7 +253,10 @@ export class LeagueStore {
           league.publish(state, event.type, event.at);
         }
       }
-      this.db.exec('PRAGMA user_version = 11; COMMIT;');
+      if (version.user_version < 12) {
+        for (const statement of [...memberSchema, ...homeSchema]) this.db.exec(statement);
+      }
+      this.db.exec('PRAGMA user_version = 12; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
   }
   listLeagues(): LeagueSummary[] {

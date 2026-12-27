@@ -80,3 +80,16 @@ export const progressSchema = `CREATE TABLE IF NOT EXISTS season_progress (
   season_id TEXT PRIMARY KEY REFERENCES season_drafts(season_id),
   format TEXT NOT NULL, picks INTEGER NOT NULL, rounds INTEGER NOT NULL, finals INTEGER NOT NULL
 )`;
+
+// A registered user can run one competition and play in a different organizer's
+// league. Never infer either permission from the user's name or shared group.
+export const homeSchema = [
+  `CREATE TABLE IF NOT EXISTS league_organizers (
+    competition_id TEXT PRIMARY KEY REFERENCES platform_competitions(id),
+    account_id TEXT NOT NULL REFERENCES platform_accounts(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS platform_push_links (
+    id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES platform_accounts(id),
+    seat_hash TEXT NOT NULL UNIQUE, room_hash TEXT NOT NULL, UNIQUE(account_id,room_hash)
+  )`,
+];

@@ -9,6 +9,7 @@ type Room = { draft: SeasonDraft | null; memberId: string | null; now: number; m
 type Submission = { command: SeasonDraftCommand | (SampleResult & { type: 'result'; rules: SampleRules; revision: number }); commandId: string };
 
 export function SeasonDraftLive({ groupName, season }: { groupName: string; season: Season }) {
+  const managing = season.organizer && new URLSearchParams(location.search).has('manage');
   const [room, setRoom] = useState<Room>();
   const [failure, setFailure] = useState('');
   const [disconnected, setDisconnected] = useState(false);
@@ -34,7 +35,7 @@ export function SeasonDraftLive({ groupName, season }: { groupName: string; seas
     const id = ++request.current;
     reading.current = !submission;
     try {
-      const view = await platform<Room>({ action: 'draft', seasonId: season.id, ...submission });
+      const view = await platform<Room>({ action: 'draft', seasonId: season.id, ...(managing && { manage: true }), ...submission });
       if (request.current !== id) return;
       pending.current = undefined;
       setUncertain(undefined);
@@ -63,7 +64,7 @@ export function SeasonDraftLive({ groupName, season }: { groupName: string; seas
         setSaving(false);
       }
     }
-  }, [season.id]);
+  }, [season.id, managing]);
 
   useEffect(() => {
     const read = () => { void sync(); };
@@ -99,6 +100,11 @@ export function SeasonDraftLive({ groupName, season }: { groupName: string; seas
     </div>;
   return <>
     {disconnected && <p className="inline-error" role="alert">Reconnecting… Showing the last saved board. <a href="/leagues.html">Back to league</a></p>}
+    {season.organizer && <div className="ld-switch-view">
+      <span>{managing ? 'Commissioner view' : 'Manager view'}</span>
+      <Button disabled={saving || disconnected} onClick={() => location.assign('/leagues.html?draft=' + encodeURIComponent(season.id)
+        + (managing ? '' : '&manage=1'))}>{managing ? 'Play as manager' : 'Commissioner tools'}</Button>
+    </div>}
     <SeasonDraftRoom key={room.memberId ?? 'commissioner'} groupName={groupName}
       season={{ ...season, members: room.members ?? season.members }} draft={room.draft} memberId={room.memberId}
       rules={room.rules} results={room.results}

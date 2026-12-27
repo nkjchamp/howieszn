@@ -6,7 +6,9 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { browserToken, sessionCookie, type Viewer } from './access.ts';
-import { GUEST_SECONDS, checkGuestSession, platformRequest, type Identity } from './platform.ts';
+import { memberLogin } from './member-login.ts';
+import { changePushLink, includePush, resolveSeat, type PushHome } from './push-accounts.ts';
+import { type Result, GUEST_SECONDS, checkGuestSession, platformRequest, type Identity } from './platform.ts';
 import { managerLogin } from './manager-login.ts';
 import { serveJoin } from './join.ts';
 import { APP_PAGES, serveSignIn } from './sign-in.ts';
@@ -87,7 +89,7 @@ function sessionInfo(viewer: Viewer) {
   return viewer.id === VIEWER_ID && viewer.sessionHash ? { commissionerSession: true } : {};
 }
 
-export interface ServerOptions { nfl?: NflSource; dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
+export interface ServerOptions { push?: PushHome; nfl?: NflSource; dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
 export interface ServerApplication<Storage extends LeagueStorage = LeagueStorage> {
   server: Server;
   store: Storage;
@@ -235,6 +237,16 @@ export function createServer(options: ServerOptions): ServerApplication {
     const signingIn = preview && request.method === 'POST' && (formAction === '/sign-in' || !!action);
     try {
       const path = target.split('?')[0];
+      // Only the combined host serves the account directory at the root.
+      // Football pages with explicit league IDs still use their original access checks.
+      if (options.push && preview) {
+        if (await options.push.serve(request, response, path, async (id, viewer) => {
+          if (!transact) throw new RequestError(503, 'UNAVAILABLE', 'Sign in again.');
+          return transact(resolveSeat(await platformIdentity(request, true), viewer, now(), id));
+        })) return;
+        if (path === '/' && !destination && preview.directoryAsset('/leagues.html')
+          && await preview.serve(request, response, '/leagues.html')) return;
+      }
       if (preview && preview.directoryAsset(path) && await preview.serve(request, response, path)) return;
       if (path === '/api/platform') {
         const origin = request.headers.origin;
@@ -246,10 +258,17 @@ export function createServer(options: ServerOptions): ServerApplication {
         if (!transact) throw new RequestError(503, 'UNAVAILABLE', 'League membership is unavailable.');
         const input = post ? await readJson(request) : undefined;
         const entry = input && typeof input === 'object' && 'action' in input ? input.action : undefined;
-        const anonymous = post ? entry === 'join' || entry === 'preview' || entry === 'recover' : target === '/api/platform?joining=1';
+        const credentials = entry === 'login' || entry === 'register';
+        const anonymous = post ? credentials || entry === 'join' || entry === 'preview' || entry === 'recover' : target === '/api/platform?joining=1';
         const identity = await platformIdentity(request, anonymous);
         const expectedViewer = request.headers['x-howieszn-viewer'];
-        const result = await transact(platformRequest(identity, input, now, expectedViewer?.toString()));
+        const tag = expectedViewer?.toString();
+        const result: Result = credentials
+          ? await memberLogin(identity, input, now, tag, transact)
+          : entry === 'link-push' || entry === 'unlink-push'
+            ? await changePushLink(options.push, transact, identity, tag, now, input)
+            : await transact(platformRequest(identity, input, now, tag));
+        if (!post && options.push) await includePush(result, options.push, transact, identity, now());
         if (result.viewerTag) response.setHeader('X-Howieszn-Viewer', result.viewerTag);
         if (result.guestCookie !== undefined) {
           const guest = result.guestCookie;

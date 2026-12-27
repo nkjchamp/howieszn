@@ -114,10 +114,12 @@ export function dispatcher(store, handlers, probe = false) {
       const { players, ...rest } = view;
       view = rest;
     }
-    return { game: view, revision, seat, ...(seat === 0 && { invite: inviteFor(token) }), ...(claim && { token }) };
+    return { game: view, revision, seat, ...(seat === 0 && token && { invite: inviteFor(token) }), ...(claim && { token }) };
   }
 
-  return async (path, data, authorization) => {
+  // A linked seat can only come from the server's authenticated account
+  // resolver. Its digest never travels in an HTTP header or request body.
+  return async (path, data, authorization, linkedSeat) => {
     let reserved;
     if (authorization?.startsWith('Claim ') && ['/api/create', '/api/join', '/api/state'].includes(path)) {
       reserved = receiptToken(authorization);
@@ -171,14 +173,18 @@ export function dispatcher(store, handlers, probe = false) {
       throw stale();
     }
     const token = /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
-    const session = token && await store.seat(seatKey(token));
-    if (!session) throw unavailable();
+    const hash = linkedSeat ? await linkedSeat() : token && seatKey(token);
+    const session = hash && await store.seat(hash);
+    if (!session) throw linkedSeat ? denied() : unavailable();
     const { game, room, seat, revision } = session;
     if (path === '/api/state') return state(game, revision, seat, token, false, data.poolVersion);
     if (path !== '/api/act') throw new Problem(404, 'Not found.');
     if (!Number.isSafeInteger(data.revision) || !object(data.action)) throw new Problem(400, 'Choose a valid action and revision.');
     if (data.revision !== revision) throw stale();
     const next = await run(() => handlers.applyAction(game, seat, data.action));
+    // Scoring may have waited on a feed. Recheck the same account and seat
+    // before committing if the user signed out or removed access meanwhile.
+    if (linkedSeat && await linkedSeat() !== hash) throw denied();
     if (!await store.save(room, revision, next)) throw stale();
     return state(next, revision + 1, seat, token, false);
   };
@@ -239,10 +245,34 @@ function providerStatus(handlers, now) {
   };
 }
 
-export function createServer({
+const denied = () => new Problem(403, 'Sign in to My leagues and open this league again.');
+function accountSeat(request, path, resolveSeat) {
+  const link = request.headers['x-push-link'];
+  const viewer = request.headers['x-howieszn-viewer'];
+  if (link === undefined && viewer === undefined) return;
+  if (typeof resolveSeat !== 'function' || !['/api/state', '/api/act'].includes(path) ||
+      request.headers.authorization !== undefined ||
+      typeof link !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(link) ||
+      typeof viewer !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(viewer)) throw denied();
+  return async () => {
+    let hash;
+    try { hash = await resolveSeat(link, viewer); }
+    catch { throw denied(); }
+    if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) throw denied();
+    return hash;
+  };
+}
+
+export function createServer(options) {
+  const handle = createPushHandler(options);
+  return httpServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, (req, res) => handle(req, res));
+}
+
+// Shared by the standalone pilot and the optional same-origin account host.
+export function createPushHandler({
   store, handlers = live,
   origin = process.env.PUSH_ORIGIN || process.env.RENDER_EXTERNAL_URL,
-  now = Date.now, probe = false,
+  now = Date.now, probe = false, combined = false,
 } = {}) {
   const expected = origin && new URL(origin).origin;
   const dispatch = dispatcher(store, handlers, probe);
@@ -260,7 +290,7 @@ export function createServer({
     }
   }
 
-  return httpServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (request, response) => {
+  return async (request, response, target = request.url, resolveSeat) => {
     response.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -268,7 +298,7 @@ export function createServer({
     response.setHeader('X-Robots-Tag', 'noindex, nofollow');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     try {
-      const path = request.url.split('?')[0];
+      const path = target.split('?')[0];
       if (request.method === 'GET' || request.method === 'HEAD') {
         if (path === '/healthz' || path === '/api/status') {
           const refresh = path === '/api/status';
@@ -280,25 +310,29 @@ export function createServer({
         }
         const file = files.get(path);
         if (file) {
-          const bytes = await readFile(new URL(file[0], import.meta.url));
+          let bytes = await readFile(new URL(file[0], import.meta.url));
+          if (combined && file[0] === 'index.html') {
+            bytes = bytes.toString('utf8').replace('<html ', '<html data-push-home ');
+          }
           response.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8' });
           response.end(bytes);
           return;
         }
       }
-      if (!routes.has(request.url)) throw new Problem(404, 'Not found.');
+      if (!routes.has(target)) throw new Problem(404, 'Not found.');
       if (request.method !== 'POST') throw new Problem(405, 'Use POST.');
       checkOrigin(request, expected);
       limit(path);
+      const linkedSeat = combined ? accountSeat(request, path, resolveSeat) : undefined;
       const data = await readBody(request);
-      reply(response, 200, await dispatch(path, data, request.headers.authorization));
+      reply(response, 200, await dispatch(path, data, request.headers.authorization, linkedSeat));
     } catch (error) {
       request.resume();
       if (error instanceof Problem) reply(response, error.status, { error: error.message });
       else if (error?.code === 'ENOENT') reply(response, 404, { error: 'Not found.' });
       else reply(response, 503, { error: 'League unavailable. Refresh to check the latest changes.' });
     }
-  });
+  };
 }
 
 if (import.meta.main) {

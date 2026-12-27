@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceSeasonDraft, sampleBoard, startSeasonDraft, type SampleResult } from '@howieszn/domain';
-import { managerSchedule, tournamentModel } from '../src/tournamentModel.ts';
+import { advanceSeasonDraft, recordSampleResult, sampleBoard, startSeasonDraft, type SampleResult } from '@howieszn/domain';
+import { managerSchedule, previewMatches, previewOutcome, previewScores, tournamentModel } from '../src/tournamentModel.ts';
 
 function completed(n = 4) {
   const seats = Array.from({ length: n }, (_, i) => ({ id: String(i), name: 'Seat ' + i }));
@@ -134,4 +134,81 @@ test('every team appears once across manager schedules for partial and older dra
     assert.ok(all.every(r => !!r.open));
     assert.equal(managerSchedule(rounds, undefined, 'stranger').length, 0);
   }
+});
+
+test('the score preview skips unresolved play-ins, incomplete pairings and accepted finals', () => {
+  const draft = completed();
+  const before = sampleBoard(draft, [], 'spread');
+  const ready = previewMatches(tournamentModel(before).rounds, before.playIns);
+  assert.equal(ready.length, 28);
+  assert.ok(!ready.some(m => m.id === 'bracket-1-1'));
+  const match = ready.find(m => m.id === 'bracket-1-2')!;
+  const waiting = previewOutcome(draft, before, match, '82', '77');
+  assert.ok(typeof waiting !== 'string');
+  assert.equal(waiting.next, 33);
+  assert.deepEqual(waiting.opponent, { awaiting: 'Game 1 winner' });
+  for (const value of ['', '1.5', '-1', '1000', '077']) {
+    assert.equal(typeof previewOutcome(draft, before, match, value, '77'), 'string');
+  }
+  const board = sampleBoard(draft, [
+    { gameId: 'play-in-slot-61', homeScore: 74, awayScore: 81 },
+    { gameId: match.id, homeScore: 82, awayScore: 77 },
+  ], 'spread');
+  const options = previewMatches(tournamentModel(board).rounds, board.playIns);
+  assert.ok(!options.some(m => m.id === match.id || m.number === 33));
+  const opener = options.find(m => m.number === 1)!;
+  assert.equal(opener.game.away.name, 'Summit Tech');
+  const preview = previewOutcome(draft, board, opener, '80', '77');
+  assert.ok(typeof preview !== 'string');
+  assert.deepEqual(preview.opponent, { side: { ...match.game.home, memberId: match.game.away.memberId } });
+  const same = sampleBoard(draft, [
+    { gameId: 'play-in-slot-61', homeScore: 74, awayScore: 81 },
+    { gameId: match.id, homeScore: 83, awayScore: 77 },
+    { gameId: opener.id, homeScore: 80, awayScore: 77 },
+  ], 'spread');
+  const next = previewMatches(tournamentModel(same).rounds, same.playIns).find(m => m.number === 33)!;
+  const kept = previewOutcome(draft, same, next, '80', '77');
+  assert.ok(typeof kept !== 'string');
+  assert.equal(kept.reason, 'same-owner');
+  assert.equal(kept.advancing.memberId, preview.advancing.memberId);
+});
+
+test('manager previews agree with actual settlement on both sides of the line, a push, an upset and outright wins', () => {
+  const draft = completed(64);
+  const scores = [{ gameId: 'play-in-slot-61', homeScore: 74, awayScore: 81 }];
+  for (const rule of ['spread', 'outright'] as const) {
+    const board = sampleBoard(draft, scores, rule);
+    const match = previewMatches(tournamentModel(board).rounds, board.playIns)[0];
+    const before = structuredClone({ board, draft, scores });
+    const examples = previewScores(match.game.line);
+    const reasons = examples.map(([, a, b]) => {
+      const preview = previewOutcome(draft, board, match, a, b);
+      assert.ok(typeof preview !== 'string');
+      const result = { gameId: match.id, homeScore: Number(a), awayScore: Number(b) };
+      const settled = sampleBoard(draft, recordSampleResult(draft, scores, rule, result), rule);
+      assert.deepEqual(preview.advancing, tournamentModel(settled).rounds[0][0].advancing);
+      return preview.reason;
+    });
+    assert.deepEqual(reasons, rule === 'spread' ? ['transfer', 'push', 'cover', 'cover'] : ['outright', 'outright']);
+    assert.deepEqual({ board, draft, scores }, before);
+  }
+});
+
+test('the projected title belongs to the manager who controls the winner, even after a transfer', () => {
+  const draft = completed(64);
+  const scores: SampleResult[] = [];
+  for (let round = 1; round < 6; round++) {
+    for (let i = 1; i <= 64 / 2 ** round; i++) {
+      scores.push({ gameId: 'bracket-' + round + '-' + i, homeScore: 80, awayScore: 70 });
+    }
+  }
+  const board = sampleBoard(draft, scores, 'spread');
+  const [title] = previewMatches(tournamentModel(board).rounds, board.playIns);
+  const preview = previewOutcome(draft, board, title, '82', '77');
+  assert.ok(typeof preview !== 'string');
+  assert.equal(preview.advancing.memberId, title.game.away.memberId);
+  assert.equal(preview.advancing.id, title.game.home.id);
+  assert.equal(preview.next, undefined);
+  assert.equal(preview.opponent, undefined);
+  assert.equal(board.champion, null);
 });

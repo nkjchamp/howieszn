@@ -1,0 +1,115 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { query, type Steps } from './platform-db.ts';
+import { authenticate, viewerFor, type Identity, type Result } from './platform.ts';
+import { RequestError } from './validation.ts';
+
+type Snapshot = {
+  room: string; seat: number;
+  game: {
+    deadline?: number; phase: string; label: string; season: number; week: number; round: number;
+    config: { count: number; maxManagers?: number };
+    managers: { name: string; bot: boolean }[];
+    turns: { seat: number }[]; picks: unknown[];
+  };
+};
+
+export type PushHome = {
+  serve(req: IncomingMessage, res: ServerResponse, path: string,
+    resolveSeat: (id: string, viewer: string) => Promise<string>): Promise<boolean>;
+  lookup(hash: string): Promise<Snapshot | null | undefined>;
+};
+type Transact = <T>(steps: Steps<T>) => T | Promise<T>;
+type Link = { id: string; hash: string };
+function denied(): never {
+  throw new RequestError(403, 'MEMBER_REQUIRED', 'Sign in to the account that owns this spot.');
+}
+
+function* owner(identity: Identity, viewer: string | undefined, now: number): Steps<string> {
+  const actor = yield* authenticate(identity, now, false);
+  if (!actor.username || !actor.account || !viewer || viewerFor(actor, identity) !== viewer) denied();
+  return actor.account;
+}
+
+export function* resolveSeat(identity: Identity, viewer: string, now: number, id: string): Steps<string> {
+  const account = yield* owner(identity, viewer, now);
+  const [row] = yield query('SELECT seat_hash FROM platform_push_links WHERE id=$1 AND account_id=$2', id, account);
+  if (!row) denied();
+  return String(row.seat_hash);
+}
+
+function* links(identity: Identity, viewer: string | undefined, now: number): Steps<Link[]> {
+  const account = yield* owner(identity, viewer, now);
+  const rows = yield query('SELECT id,seat_hash FROM platform_push_links WHERE account_id=$1 ORDER BY id', account);
+  return rows.map(row => ({ id: String(row.id), hash: String(row.seat_hash) }));
+}
+
+function* attach(identity: Identity, viewer: string, now: number, hash: string, room: string): Steps<Result> {
+  const account = yield* owner(identity, viewer, now);
+  // No raw code, nickname, invitation or roster in the account store.
+  yield query(`INSERT INTO platform_push_links(id,account_id,seat_hash,room_hash)
+    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, randomUUID(), account, hash, room);
+  const [link] = yield query('SELECT id FROM platform_push_links WHERE seat_hash=$1 AND account_id=$2', hash, account);
+  if (!link) throw new RequestError(409, 'ALREADY_LINKED', 'This spot or league is already connected. Check your account.');
+  return { data: { ok: true } };
+}
+
+function* detach(identity: Identity, viewer: string, now: number, id: string): Steps<Result> {
+  const account = yield* owner(identity, viewer, now);
+  const [deleted] = yield query('DELETE FROM platform_push_links WHERE account_id=$1 AND id=$2 RETURNING id', account, id);
+  if (!deleted) denied();
+  return { data: { ok: true } };
+}
+
+export async function changePushLink(push: PushHome | undefined, transact: Transact, identity: Identity,
+  viewer: string | undefined, clock: () => number, input: unknown): Promise<Result> {
+  if (!push || !viewer) denied();
+  const body = input as Record<string, unknown>;
+  if (body.action === 'unlink-push' && typeof body.id === 'string') {
+    return transact(detach(identity, viewer, clock(), body.id));
+  }
+  if (body.action !== 'link-push' || typeof body.code !== 'string' || !/^[\w-]{43}$/.test(body.code)) {
+    throw new RequestError(400, 'INVALID_CODE', 'Enter the private recovery code from Playoff Push.');
+  }
+  await transact(owner(identity, viewer, clock()));
+  const hash = createHash('sha256').update('seat:' + body.code).digest('hex');
+  // Separately verify the pilot's own seat credential. Never hold a transaction
+  // while waiting on the other database. Authenticate again at commit.
+  const seat = await push.lookup(hash);
+  if (!seat || seat.game.managers[seat.seat]?.bot !== false) {
+    throw new RequestError(404, 'INVALID_CODE', 'Check your Playoff Push recovery code and try again.');
+  }
+  return transact(attach(identity, viewer, clock(), hash, seat.room));
+}
+
+function card(link: Link, snapshot: Snapshot, now: number) {
+  const { game, seat } = snapshot;
+  if (game.managers[seat]?.bot !== false) return;
+  const closed = game.phase === 'draft' && game.deadline !== undefined && game.deadline <= now;
+  const drafting = !closed && game.phase === 'draft' || game.phase === 'supplemental';
+  const id = link.id;
+  const count = game.managers.filter(m => !m.bot).length;
+  return { id, name: game.label, seasons: [{
+    id, leagueId: id, mode: 'playoffs', name: 'Playoff Push', year: game.season,
+    href: '/push?seat=' + id, footballType: 'push', week: game.week,
+    phase: game.phase === 'champion' ? 'archived' : closed ? 'closed' : game.phase, playoffRound: game.round + 1,
+    yourPick: drafting && game.turns[game.picks.length]?.seat === seat,
+    capacity: game.phase === 'lobby' ? game.config.maxManagers ?? game.config.count : count, count,
+  }] };
+}
+
+export async function includePush(result: Result, push: PushHome, transact: Transact, identity: Identity, now: number) {
+  const data = result.data as { username?: string; groups: unknown[]; pushEnabled?: boolean; pushUnavailable?: boolean };
+  data.pushEnabled = true;
+  if (!data.username) return;
+  const saved = await transact(links(identity, result.viewerTag, now));
+  // A pilot outage must not hide the other games or remove any links.
+  const rows = await Promise.allSettled(saved.map(async link => {
+    const seat = await push.lookup(link.hash);
+    return seat && card(link, seat, now);
+  }));
+  for (const row of rows) {
+    if (row.status === 'fulfilled' && row.value) data.groups.push(row.value);
+    else data.pushUnavailable = true;
+  }
+}

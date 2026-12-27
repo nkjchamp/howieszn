@@ -87,3 +87,35 @@
   .pr-rounds button { font-size: 11px; }
   .pr-row .button { font-size: 12px; }
 }
+
+.pr-note strong { color: var(--ink); }
+.pr-note p { margin-top: 3px; }
+.pr-list button small { font-weight: 650; color: var(--green); font-size: 12px; }
+.pr-lineup .pr-row { flex-wrap: wrap; padding-block: 6px; gap: 6px 12px; }
+.pr-lineup .pr-row h3 { overflow-wrap: anywhere; }
+.pr-review[open] {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  max-width: 570px; font-size: 14px;
+}
+.pr-review .modal-body { overflow-y: auto; overscroll-behavior: contain; }
+.pr-review .modal-body:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.pr-review section { margin-top: 18px; }
+.pr-review .pr-row { background: var(--soft); color: var(--forest); padding: 10px; border-radius: var(--radius-sm); }
+.pr-review h3 { font-size: 15px; }
+.pr-review .pr-row b { flex: none; font-size: 13px; color: var(--green); }
+.pr-swap {
+  display: grid; grid-template-columns: 42px minmax(0,1fr) 15px minmax(0,1fr);
+  align-items: center; gap: 12px; padding: 12px 2px; font-size: 14px;
+}
+.pr-swap + .pr-swap { border-top: 1px solid var(--line); }
+.pr-swap b, .pr-swap span { color: var(--muted); }
+.pr-swap b { font-size: 12px; }
+.pr-swap strong, .pr-swap svg { color: var(--green); }
+.pr-swap small { display: block; font-size: 12px; font-weight: 500; margin-top: 2px; }
+.pr-review .modal-actions .button { min-height: 44px; }
+@media (max-width: 460px) {
+  .pr-review .modal-heading h2 { font-size: 22px; }
+  .pr-swap { grid-template-columns: 38px minmax(0,1fr) 15px minmax(0,1fr); gap: 6px; font-size: 13px; }
+  .pr-swap b { font-size: 11px; }
+  .pr-review .modal-actions .button { flex: 1 1 auto; }
+}

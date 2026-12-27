@@ -10,7 +10,8 @@ import { inheritedStarters } from './playoffImpactModel';
 import type { Group, Season } from './leagueDirectory';
 import { slotAbsence } from './lineupPlan';
 import {
-  autoLineups, changeLineup, fillPlan, finishRound, nextRound, openPlayoffs, playHalf, rounds, transfers, winter,
+  changeLineup, finishRound, nextRound, openPlayoffs, playHalf, reviewLineups, rounds, transfers, winter,
+  type LineupSuggestion,
 } from './playoffRunModel';
 import './playoffRun.css';
 
@@ -68,7 +69,39 @@ function Absorption({ state, match }: { state: LeagueState; match: Matchup }) {
   </div>;
 }
 
+function SwapReview({ suggestions, kickoff, round, close, apply, skip }: {
+  suggestions: LineupSuggestion[]; kickoff: boolean; round: number;
+  close: () => void; apply: () => void; skip: () => void;
+}) {
+  const added = suggestions.reduce((n, s) => n + s.added, 0);
+  return <Modal title={kickoff ? 'Before kickoff' : 'Review swaps'} className="pr-review" onClose={close}>
+    <div className="modal-body" role="region" aria-label="Proposed lineup changes" tabIndex={0}>
+      <div className="eyebrow">{winter.name} · {rounds[round - 1]}</div>
+      <p>Start {added} more {added === 1 ? 'player' : 'players'} from your bench.
+        {kickoff && ' Playing the first half locks every lineup for this round.'}</p>
+      {suggestions.map(({ team, changes, added, unfilled }) => <section key={team.id}>
+        <div className="pr-row">
+          <h3>{team.name}</h3><b>+{added} {added === 1 ? 'starter' : 'starters'}</b>
+        </div>
+        {changes.map(({ slot, before, after, reason, source, fromSlot }) =>
+          <div key={slot} className="pr-swap">
+            <b>{slot}</b>
+            <span>{before?.name ?? 'Empty slot'}{before && <small>{reason ?? 'Moves to another slot'}</small>}</span>
+            <ArrowRight size={15} role="img" aria-label="changes to" />
+            <strong>{after?.name}<small>{fromSlot ? 'From ' + fromSlot : source ? 'Inherited from ' + source.name : 'From bench'}</small></strong>
+          </div>)}
+        {unfilled.length > 0 && <p className="small">No available replacement for {unfilled.join(', ')}.</p>}
+      </section>)}
+    </div>
+    <div className="modal-actions">
+      <Button onClick={kickoff ? skip : close}>{kickoff ? 'Play as set' : 'Cancel'}</Button>
+      <Button variant="primary" onClick={apply}>{kickoff ? 'Apply & play' : 'Apply swaps'}</Button>
+    </div>
+  </Modal>;
+}
+
 type LineupProps = {
+  review?: () => void;
   state: LeagueState;
   match: Matchup;
   team: Team;
@@ -76,7 +109,7 @@ type LineupProps = {
   save: (lineup: Team['lineup']) => void;
 };
 
-function Lineup({ state, match, team, started, save }: LineupProps) {
+function Lineup({ state, match, team, started, save, review }: LineupProps) {
   const index = match.teamIds.indexOf(team.id);
   // Never read today's roster to reconstruct a prior round.
   const lineup = match.lineupsAtSettlement?.[index] ?? roundLineup(team, match.round);
@@ -87,7 +120,6 @@ function Lineup({ state, match, team, started, save }: LineupProps) {
   const alive = nflAlive(state, match.round - 1);
   const bye = new Set(state.byeTeams?.[match.round]);
   const editable = !started && mine(state, team.id);
-  const plan = editable && fillPlan(state, team);
   const player = (id?: string) => roster.find(p => p.id === id);
   const reason = (id?: string) => slotAbsence(player(id), alive, bye, true);
   const ready = SLOTS.filter(slot => !reason(lineup[slot])).length;
@@ -95,7 +127,7 @@ function Lineup({ state, match, team, started, save }: LineupProps) {
     <div className="pr-row">
       <div><h3>{team.name}</h3>
         {!started && <small>{ready} of {SLOTS.length} playing{editable ? ' · You' : ' · Auto'}</small>}</div>
-      {plan && <Button onClick={() => save(plan.lineup)}>Fill gaps</Button>}
+      {editable && review && <Button onClick={review} aria-label={'Review swaps for ' + team.name}>Review swaps</Button>}
     </div>
     {SLOTS.map(slot => {
       const id = lineup[slot];
@@ -134,6 +166,11 @@ function Lineup({ state, match, team, started, save }: LineupProps) {
 export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffRun>; onExit: () => void }) {
   const state = useMemo(() => run.state ?? openPlayoffs(), [run.state]);
   const [restart, confirm] = useState(false);
+  const [preview, previewSwaps] = useState<{ teamId?: string; kickoff?: boolean }>();
+  const [updated, markUpdated] = useState<number>();
+  const review = useMemo(() => reviewLineups(state), [state]);
+  const plans = review?.suggestions ?? [];
+  const suggestions = preview?.teamId ? plans.filter(s => s.team.id === preview.teamId) : plans;
   const match = state.matchups.find(m => m.id === run.selected) ?? firstMatch(state, state.round);
   const matches = matchups(state, match.round);
   const games = state.games.filter(g => g.round === match.round);
@@ -141,16 +178,35 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
   const finished = !!match.winnerTeamId;
   const past = match.round < state.round;
   const champion = match.round === 4 && match.winnerTeamId;
-  const myTeams = state.teams.filter(t => mine(state, t.id) && !t.eliminatedRound);
-  const remaining = myTeams.length;
+  const remaining = state.teams.filter(t => mine(state, t.id) && !t.eliminatedRound).length;
   const teams = match.teamIds.map(id => teamById(state, id));
-  const names = (m: Matchup) => m.teamIds.map(id => teamById(state, id).name).join(' vs ');
+  const gapsFor = (m: Matchup) => started ? 0 :
+    plans.reduce((count, p) => count + (m.teamIds.includes(p.team.id) ? p.added : 0), 0);
+  const matchupRows = matches.map(m => {
+    const gaps = gapsFor(m);
+    const totals = started ? m.scoreAtSettlement ?? computeMatchup(state, m.id).scores : null;
+    const names = m.teamIds.map((id, i) => teamById(state, id).name + (totals ? ' ' + points(totals[i]) : ''));
+    const label = (gaps ? 'Fill ' + gaps + (gaps === 1 ? ' gap' : ' gaps') + ' · ' : '') + names.join(' vs ');
+    return { m, gaps, totals, label };
+  });
   const show = (round: number) => run.select(firstMatch(state, round).id);
   const stage = finished ? 'Final' : started ? 'Halftime' : 'Set lineups';
   const scores = match.scoreAtSettlement ?? computeMatchup(state, match.id).scores;
+  function update(next: LeagueState) {
+    markUpdated(next.revision);
+    run.save(next);
+  }
+  function applySwaps() {
+    const next = suggestions.reduce((s, plan) => changeLineup(s, plan.team.id, plan.lineup), state);
+    previewSwaps(undefined);
+    update(preview?.kickoff ? playHalf(next) : next);
+  }
   function advance() {
     if (past) return show(state.round);
-    if (!started) return run.save(playHalf(state));
+    if (!started) {
+      if (plans.length) return previewSwaps({ kickoff: true });
+      return run.save(playHalf(state));
+    }
     const next = finished ? nextRound(state) : finishRound(state);
     run.save(next);
     const follow = finished && mine(state, match.winnerTeamId!)
@@ -161,6 +217,7 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
   function reset() {
     run.save(openPlayoffs());
     run.select(undefined);
+    markUpdated(undefined);
     confirm(false);
   }
 
@@ -193,27 +250,29 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
       </button>)}
     </nav>
     {!started && <div className="pr-note">
-      <p>{remaining ? 'Lineups lock at kickoff. Byes, eliminated players and empty slots score zero.'
-        : 'The remaining managers have set their lineups. Simulate both halves to see who wins.'}
-        {remaining > 0 && match.round > 1 && ' New marks players from the last win.'}</p>
-      {remaining > 1 && myTeams.some(t => fillPlan(state, t)) &&
-        <Button onClick={() => run.save(autoLineups(state, 'mine'))}>Auto-fill my teams</Button>}
+      {review ? <>
+        <div role="status">
+          <strong>{updated === state.revision && 'Changes applied. '}{review.ready} of {review.slots} starters can play.</strong>
+          {review.added > 0 && <> Fill {review.added} {review.added === 1 ? 'gap' : 'gaps'} from the bench.</>}
+          <p>Lineups lock when you simulate the first half.{review.ready < review.slots && ' Byes, eliminated players and empty slots score zero.'}</p>
+        </div>
+        {plans.length > 0 && <Button onClick={() => previewSwaps({})}>Review all lineups</Button>}
+      </> : <p>The remaining managers have set their lineups. Simulate both halves to see who wins.</p>}
     </div>}
     {started && !finished && <p className="pr-note">Lineups are locked. Scores are provisional until you finish the round.</p>}
     <div className="pr-content">
       <Panel title="Matchups" accessory={<span className="small">{matches.length} {matches.length === 1 ? 'game' : 'games'}</span>} className="pr-list">
-        {matches.map(m => {
-          const totals = m.scoreAtSettlement ?? computeMatchup(state, m.id).scores;
-          return <button key={m.id} aria-pressed={m.id === match.id} onClick={() => run.select(m.id)}>
+        {matchupRows.map(({ m, totals, gaps }) =>
+          <button key={m.id} aria-pressed={m.id === match.id} onClick={() => run.select(m.id)}>
             {m.teamIds.map((id, i) => <span key={id} className={m.winnerTeamId === id ? 'pr-won' : ''}>
               {teamById(state, id).name}{m.winnerTeamId === id && <Check size={15} aria-label="Winner"/>}
-              {started && <b>{points(totals[i])}</b>}
+              {totals && <b>{points(totals[i])}</b>}
             </span>)}
-          </button>;
-        })}
+            {gaps > 0 && <small>{gaps} {gaps === 1 ? 'gap' : 'gaps'} to fill</small>}
+          </button>)}
       </Panel>
       <select className="pr-picker" aria-label="Choose matchup" value={match.id} onChange={e => run.select(e.target.value)}>
-        {matches.map(m => <option key={m.id} value={m.id}>{names(m)}</option>)}
+        {matchupRows.map(({ m, label }) => <option key={m.id} value={m.id}>{label}</option>)}
       </select>
       <Panel className="pr-match">
         {started && <div className="pr-score" aria-live="polite">
@@ -227,7 +286,8 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
         {finished && <Absorption key={match.id} state={state} match={match}/>}
         <div className="pr-sides">
           {teams.map(team => <Lineup key={match.id + team.id} {...{ state, match, team, started }}
-            save={lineup => run.save(changeLineup(state, team.id, lineup))}/>)}
+            review={plans.some(s => s.team.id === team.id) ? () => previewSwaps({ teamId: team.id }) : undefined}
+            save={lineup => update(changeLineup(state, team.id, lineup))}/>)}
         </div>
         {started && <details className="pr-games">
           <summary>Simulated football scores</summary>
@@ -236,6 +296,9 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
         </details>}
       </Panel>
     </div>
+    {preview && suggestions.length > 0 && <SwapReview suggestions={suggestions} round={state.round} kickoff={!!preview.kickoff}
+      close={() => previewSwaps(undefined)} apply={applySwaps}
+      skip={() => { previewSwaps(undefined); run.save(playHalf(state)); }} />}
     {restart && <Modal title="Restart playoffs?" onClose={() => confirm(false)}>
       <p className="modal-body">Clear this rehearsal and replay the same draft and games with fresh lineups. Your other leagues stay as they are.</p>
       <div className="modal-actions">

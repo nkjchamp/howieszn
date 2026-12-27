@@ -11,6 +11,12 @@ const flag=(s,kind='')=>'<span class="flag '+kind+'">'+s+'</span>';
 const summary=(a,b)=>'<div class="row"><div>'+a+'</div><b>'+b+'</b></div>';
 const pad=n=>String(n).padStart(2,'0');
 const key='howie.push.nfl.v1';
+const combined=document.documentElement.hasAttribute('data-push-home');
+const pushPath=combined?'/push':'/';
+const apiPath=combined?'/push/api/':'/api/';
+const links=combined&&location.pathname==='/push'?new URLSearchParams(location.search).getAll('seat'):[];
+const linked=links.length>0;
+let viewer='', hiddenAt=-1, ended=false;
 let invite=location.hash.slice(1),current=null,credential='',view='play',filter='',search='',limit=16;
 let savedRows=[],unfinished=[];
 let pending=false,checking=false,g,me,host,own,c,players,teamChoice=-1,flash,seq=0;
@@ -94,25 +100,64 @@ function setup(){
       '<button class="primary wide" type="submit">Create league &rarr;</button>'+
       small('Share your private invite after setup.'))+'</form>'+back;
   }else{
-    header='<div class="hero"><div class="eyebrow">Playoff Push</div><h1>My leagues</h1><p>'+
+    header='<div class="hero"><div class="eyebrow">Playoff Push</div><h1>'+(combined?'Local leagues':'My leagues')+'</h1><p>'+
       (list.length?'Open a league saved on this device.':'Draft twice. Make the cut and take your keepers to the Super Bowl.')+
       '</p><img class="pitch" src="/pitch.svg" width="480" height="300" alt=""></div>';
     main=panel(recent?'On this device':'Start a Playoff Push league',recent+
       (recent?'':small('Invite friends now. Start the draft with 2–32 managers when you’re ready.'))+
-      '<a class="create-league" href="/?create=1">Create league <span aria-hidden="true">&rarr;</span></a>'+
-      small('Joining friends? Open the private link from your commissioner.'))+recover;
+      '<a class="create-league" href="'+pushPath+'?create=1">Create league <span aria-hidden="true">&rarr;</span></a>'+
+      small('Joining friends? Open the private link from your commissioner.'))+recover+(combined?back:'');
   }
   root.innerHTML=header+layout(resume+main,
     '<section id="feed" aria-live="polite">Checking NFL schedule…</section>'+steps);
   root.querySelector('#room details')?.addEventListener('toggle',refreshMath);
   refreshMath();
   checkSchedule();
+  if(combined&&(joining||creating))void offerLink(root.querySelector('#room'));
+}
+
+// Keep consent on this form only. A resumed claim never inherits an old account.
+const linkOffers=new WeakMap();
+let linkStatus='',linkConfirmed=false;
+async function offerLink(form){
+  try{
+    const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+    const tag=r.headers.get('X-Howieszn-Viewer');
+    if(!r.ok||!tag)return;
+    const {username}=await r.json();
+    if(!form?.isConnected||pending||typeof username!=='string'||!username)return;
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.autocomplete='off';box.checked=false;
+    label.append(box,'Link this league to @'+username+' for access on other devices (optional)');
+    form.querySelector('button[type="submit"]').before(label);
+    linkOffers.set(form,{box,tag});
+  }catch{/* Account availability must never block local play. */}
+}
+async function linkNewSeat(tag,code,stored){
+  let ok=false;
+  try{
+    const r=await fetch('/api/platform',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{'Content-Type':'application/json','X-Howieszn-Viewer':tag},
+      body:JSON.stringify({action:'link-push',code}),signal:AbortSignal.timeout(15000)});
+    ok=r.ok&&(await r.json()).ok===true;
+  }catch{/* Keep the seat and its recovery code even when linking fails. */}
+  if(credential!==code)return;
+  linkConfirmed=ok;
+  linkStatus=ok?'League linked. Sign in on any device to play.':'Your seat is ready. Check My leagues to finish linking.';
+  const status=root.querySelector('[data-link-status]');
+  if(status)status.innerHTML=linkSummary();
+  if(stored&&!notice.textContent)toast(linkStatus,!ok);
+}
+function linkSummary(){
+  return (linkStatus?small(esc(linkStatus)):'')+(linkConfirmed?
+    '<a class="link" href="/leagues.html">My leagues</a>':
+    '<a class="link" href="/leagues.html?linkPush=1">Link this league to my account</a>');
 }
 async function checkSchedule(){
   const el=root.querySelector('#feed');
   if(!el)return;
   try{
-    const s=await (await fetch('/api/status',{cache:'no-store'})).json();
+    const s=await (await fetch(apiPath+'status',{cache:'no-store'})).json();
     const p=s.provider;
     if(!s.ok||!p?.ready)throw Error();
     const weeks=p.weeks.filter(x=>x.kickoff>p.asOf);
@@ -155,16 +200,18 @@ function rules(){
     '<p>Higher score wins. If scores tie, the team with more starters on advancing NFL clubs wins. If still tied, the earlier playoff draft seat wins. Winners take the entire losing roster. Suggested starters update after each round.</p></details>';
 }
 function access(){
-  return '<details class="card"><summary>Save my recovery code</summary>'+small('Keep this private. Anyone with your code controls your seat. Save it before changing phones or clearing browser data.')+
+  if(linked)return '';
+  const connect=combined?'<div data-link-status role="status">'+linkSummary()+'</div>':'';
+  return connect+'<details class="card"><summary>Save my recovery code</summary>'+small('Keep this private. Anyone with your code controls your seat. Save it before changing phones or clearing browser data.')+
     button('Reveal code','reveal','wide')+'<input hidden type="text" readonly id="code" aria-label="Private seat recovery code"></details>';
 }
 function entryControls(n){
   if(g.now>=g.deadline)return small('Kickoff passed. This draft is closed.');
   if(!host)return small('Waiting for the commissioner to start. This page updates automatically.');
-  const url=location.origin+'/#'+current.invite;
-  const inviteControls=n<c.maxManagers?
-    '<label>Private invitation<input readonly id="invite" value="'+esc(url)+'"></label><div class="buttons">'+
-    button('Copy invite','copy','primary')+(navigator.share?button('Share','share'):'')+'</div>':'';
+  const inviteControls=n>=c.maxManagers?'':linked?
+    small('To share the invite, open your saved seat on the original device.') :
+    '<label>Private invitation<input readonly id="invite" value="'+esc(location.origin+pushPath+'#'+current.invite)+'"></label><div class="buttons">'+
+    button('Copy invite','copy','primary')+(navigator.share?button('Share','share'):'')+'</div>';
   if(n<2)return inviteControls+small('Invite at least one more manager to start drafting.');
   const cuts=playoffCuts.filter(v=>v<=n);
   const choice=n<c.advance?
@@ -339,7 +386,7 @@ function myDraft(){
 }
 function league(){
   return layout(panel('League access',summary('Playing as',manager(me))+summary('Commissioner',manager(0))+
-    small('Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
+    small(linked?'This seat is linked to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
     panel('Save league history',small('Storage runs through Jan 25, 2027. Includes nicknames, rosters, picks and results. Keep the file private. Recovery codes are excluded.')+
       button('Download league data','export','wide')),
     rules()+scoring()+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
@@ -385,20 +432,46 @@ function refresh(data){
   }
   window.scrollTo(x,y);
 }
-async function request(route,body={},silent=false,claim=null){
-  if(pending||silent&&checking)return;
+function endLinked(message='Sign in to My leagues to open this seat again.'){
+  ended=true;seq++;viewer='';credential='';
+  current=g=players=c=own=null;
+  toast('');root.hidden=false;
+  root.innerHTML=panel('Playoff Push',small(message)+'<a class="link" href="/">Back to my leagues</a>');
+}
+async function openLinked(){
+  if(links.length!==1||invite||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(links[0]))return endLinked();
+  try{
+    const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+    if(ended)return;
+    viewer=r.headers.get('X-Howieszn-Viewer');
+    if(!r.ok||!viewer)return endLinked();
+    await request('state');
+  }catch{
+    endLinked('Could not verify this seat. Reload the page to try again.');
+  }
+}
+async function request(route,body={},silent=false,claim=null,linkTag=null){
+  if(ended||pending||silent&&checking)return;
   const stamp=++seq;
   if(silent)checking=true;
   else { pending=true;root.setAttribute('aria-busy','true'); }
   try{
     const headers={'Content-Type':'application/json'};
-    if(credential&&(route==='act'||route==='state'))headers.Authorization='Bearer '+credential;
-    if(claim)headers.Authorization='Claim '+claim.proof;
+    if(linked){
+      if(!viewer||claim||!['state','act'].includes(route))return endLinked();
+      headers['X-Push-Link']=links[0];
+      headers['X-Howieszn-Viewer']=viewer;
+    }else{
+      if(credential&&(route==='act'||route==='state'))headers.Authorization='Bearer '+credential;
+      if(claim)headers.Authorization='Claim '+claim.proof;
+    }
     if(route==='state'&&current)body.poolVersion=g.poolVersion;
-    const r=await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',referrerPolicy:'same-origin',signal:AbortSignal.timeout(45000)});
+    const r=await fetch(apiPath+route,{method:'POST',headers,...(linked&&{redirect:'error'}),body:JSON.stringify(body),cache:'no-store',referrerPolicy:'same-origin',signal:AbortSignal.timeout(45000)});
+    if(linked&&!ended&&[401,403,404].includes(r.status))return endLinked();
     const data=await r.json();
     if(stamp!==seq)return;
     if(!r.ok){
+      if(linked&&(!current||root.hidden))return endLinked('Could not reopen this seat. Reload the page to try again.');
       if(r.status===409&&route==='act')setTimeout(()=>request('state',{},true),50);
       if(claim&&route!=='state'){
         if(r.status<500)clearClaim(claim);
@@ -406,8 +479,12 @@ async function request(route,body={},silent=false,claim=null){
       }
       toast(data.error||'Could not save that action.',true);return;
     }
-    if(data.token)credential=data.token;
-    if(invite||location.search){invite='';history.replaceState(null,'','/');}
+    if(linked){
+      if(stamp>hiddenAt&&!document.hidden)root.hidden=false;
+    }else{
+      if(data.token)credential=data.token;
+      if(invite||location.search){invite='';history.replaceState(null,'',pushPath);}
+    }
     if(!data.game.players&&data.game.poolVersion===g?.poolVersion)data.game.players=g.players;
     const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||g.week!==data.game.week;
     if(silent&&!change){
@@ -425,17 +502,24 @@ async function request(route,body={},silent=false,claim=null){
     if(change||['pick','auto'].includes(body.action?.type))window.scrollTo(0,0);
     if(!silent){
       toast(body.action?.type==='swap'?'Lineup saved':'');
-      if(remember())clearClaim(claim);
+      if(linked)return;
+      const stored=remember();
+      if(stored)clearClaim(claim);
       else toast('Storage is blocked. Save your recovery code in League now.',true);
+      if(combined&&claim&&linkTag&&(route==='create'||route==='join')&&valid(data.token)){
+        void linkNewSeat(linkTag,data.token,stored);
+      }
     }
   }catch(error){
     if(stamp!==seq)return;
+    if(linked&&(!current||root.hidden))return endLinked('Could not reopen this seat. Reload the page to try again.');
     if(claim&&!current)showInterrupted(claim);
     if(!silent)toast('Connection interrupted. Check your league before retrying.',true);
     else toast('Connection interrupted. Scores may be delayed.',true);
   }finally{
     if(silent)checking=false;
     else{pending=false;root.removeAttribute('aria-busy');}
+    if(linked&&!ended&&current&&root.hidden&&!document.hidden&&!checking&&!pending)tick();
   }
 }
 function showInterrupted(claim){
@@ -446,17 +530,19 @@ function showInterrupted(claim){
 }
 root.addEventListener('submit',e=>{
   e.preventDefault();
-  if(pending)return;
+  if(pending||linked)return;
   const data=Object.fromEntries(new FormData(e.target));
   if(e.target.id==='restore'){
     if(!valid(data.code?.trim()))return toast('Check your recovery code.',true);
     credential=data.code.trim();return request('state');
   }
   const {name,...config}=data;
-  if(invite) request('join',{invite,name},false,beginClaim(name));
+  const offer=linkOffers.get(e.target);
+  const linkTag=offer?.box.checked?offer.tag:null;
+  if(invite) request('join',{invite,name},false,beginClaim(name),linkTag);
   else{
     for(const k of ['week','maxManagers','advance','size'])config[k]=Number(config[k]);
-    request('create',{name,config},false,beginClaim(name));
+    request('create',{name,config},false,beginClaim(name),linkTag);
   }
 });
 root.addEventListener('change',e=>{
@@ -526,10 +612,23 @@ root.addEventListener('click',async e=>{
   if(type==='advance'&&!confirm(g.phase==='cut'?'Lock all keepers and open the playoff draft?':'Post these results for everyone? This cannot be undone.'))return;
   await request('act',{revision:current.revision,action});
 });
-function tick(){if(current&&!document.hidden&&g.phase!=='champion')request('state',{},true)}
+function tick(){if(current&&!document.hidden&&(linked||g.phase!=='champion'))request('state',{},true)}
 window.addEventListener('hashchange',()=>location.reload());
-document.addEventListener('visibilitychange',tick);
+document.addEventListener('visibilitychange',()=>{
+  if(linked&&document.hidden&&!ended){root.hidden=true;hiddenAt=seq;}
+  else tick();
+});
 function poll(){
   tick();setTimeout(poll,g&&['lobby','draft','supplemental'].includes(g.phase)?4500:16000);
 }
-setup();setTimeout(poll,4500);
+if(linked){
+  // Never bootstrap an account session from a previously saved local credential.
+  try{
+    const sessions=new BroadcastChannel('howieszn-session');
+    sessions.onmessage=event=>{if(event.data==='changed')endLinked();};
+  }catch{/* Session changes are also checked on every poll and tab return. */}
+  window.addEventListener('pagehide',()=>{root.hidden=true;});
+  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+  openLinked();
+}else setup();
+setTimeout(poll,4500);

@@ -20,7 +20,7 @@ async function fixture() {
   await mkdir(web);
   await writeFile(resolve(web, 'index.html'), '<!doctype html><title>Protected fixture</title>');
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith('PREVIEW_') || key.startsWith('RENDER_')) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('PREVIEW_') || key.startsWith('RENDER_') || key.startsWith('PUSH_')) delete env[key];
   return { dir, env: { ...env, NODE_ENV: 'production', HOST: '127.0.0.1', DATABASE_URL: 'postgresql://fixture:unused@127.0.0.1:1/fixture', HOWIESZN_DB_SCHEMA: `preview_entry_${randomBytes(8).toString('hex')}`, HOWIESZN_DB_PATH: resolve(dir, 'legacy/league.sqlite'), PREVIEW_WEB_DIR: web, PREVIEW_USERNAME: 'preview' } };
 }
 async function freePort() {
@@ -158,6 +158,37 @@ test('actual PostgreSQL hosted launcher uses the host URL, protects the site, an
     if (child) await stop(child);
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
     try { await pool.query(`DROP SCHEMA IF EXISTS "${env.HOWIESZN_DB_SCHEMA}" CASCADE`); }
+    finally { await pool.end(); await rm(dir, { recursive: true, force: true }); }
+  }
+});
+
+test('the optional account home opens on the root and keeps the football API protected', {
+  skip: !process.env.TEST_DATABASE_URL || !process.env.PUSH_TEST_DATABASE_URL,
+}, async () => {
+  const { dir, env } = await fixture();
+  const port = await freePort();
+  const origin = 'http://127.0.0.1:' + port;
+  const web = env.PREVIEW_WEB_DIR;
+  const configured = { ...env, DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(port),
+    PREVIEW_ORIGIN: origin, PUSH_DATABASE_URL: process.env.PUSH_TEST_DATABASE_URL,
+    PREVIEW_PASSWORD: randomBytes(32).toString('hex') };
+  let child;
+  try {
+    await mkdir(resolve(web, '.vite'));
+    await writeFile(resolve(web, '.vite/manifest.json'), JSON.stringify({ 'leagues.html': { file: 'assets/home.js' } }));
+    await writeFile(resolve(web, 'leagues.html'), '<title>Personal league directory</title>');
+    child = await launch(configured, origin);
+    assert.match(await (await fetch(origin)).text(), /Personal league directory/);
+    assert.match(await (await fetch(origin + '/?create=1')).text(), /data-push-home/);
+    const entry = await (await fetch(origin + '/api/platform')).json();
+    assert.equal(entry.role, 'signed-out');
+    assert.equal(entry.pushEnabled, true);
+    assert.deepEqual(entry.groups, []);
+    assert.equal((await fetch(origin + '/api/league')).status, 401);
+  } finally {
+    if (child) await stop(child);
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    try { await pool.query('DROP SCHEMA IF EXISTS "' + env.HOWIESZN_DB_SCHEMA + '" CASCADE'); }
     finally { await pool.end(); await rm(dir, { recursive: true, force: true }); }
   }
 });
