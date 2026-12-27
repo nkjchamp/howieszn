@@ -231,3 +231,29 @@ test('Postgres commits the winning write and a second pool can recover both seat
       await first.close();
     }
   });
+
+test('a dropped response can be recovered privately without claiming another seat', async () => {
+  const store = memory();
+  const first = dispatcher(store, handlers);
+  const hostProof = 'Claim ' + 'K'.repeat(43), guestProof = 'Claim ' + 'G'.repeat(43);
+  const host = await first('/api/create', create, hostProof);
+  const guestInput = { invite: host.invite, name: 'Guest' };
+  await first('/api/join', guestInput, guestProof);
+  const fresh = dispatcher(store, handlers);
+  const a = await fresh('/api/state', {}, hostProof);
+  const b = await fresh('/api/state', {}, guestProof);
+  assert.equal(a.invite, host.invite);
+  assert.equal(a.token, host.token);
+  assert.equal(b.seat, 1);
+  assert.ok(!b.invite);
+  assert.notEqual(b.token, host.token);
+  assert.equal((await fresh('/api/join', guestInput, guestProof)).token, b.token);
+  assert.equal((await fresh('/api/create', create, hostProof)).token, a.token);
+  assert.equal((await fresh('/api/state', {}, bearer(b.token))).revision, 1);
+  await assert.rejects(fresh('/api/act', command(1), hostProof), {status:404});
+  await assert.rejects(fresh('/api/state', {}, 'Claim ' + 'Z'.repeat(43)), {status:404});
+  await assert.rejects(fresh('/api/join', {...guestInput, invite: 'X'.repeat(43)}, guestProof), {status:409});
+  await assert.rejects(fresh('/api/create', create, 'Claim invalid'), {status:400});
+  assert.equal(store.rooms.size, 1);
+  assert.equal(store.seats.size, 2);
+});

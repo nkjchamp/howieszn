@@ -12,6 +12,7 @@ const summary=(a,b)=>'<div class="row"><div>'+a+'</div><b>'+b+'</b></div>';
 const pad=n=>String(n).padStart(2,'0');
 const key='howie.push.nfl.v1';
 let invite=location.hash.slice(1),current=null,credential='',view='play',filter='',search='',limit=16;
+let savedRows=[],unfinished=[];
 let pending=false,checking=false,g,me,host,own,c,players,teamChoice=-1,flash,seq=0;
 const time = ms=>new Date(ms).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 const hour = ms=>new Date(ms).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
@@ -20,6 +21,24 @@ const step=(n,title,desc)=>'<div class="step"><b>'+n+'</b><div><strong>'+title+'
 const valid=s=>typeof s==='string'&&/^[\w-]{43}$/.test(s);
 function saved(){
   try{return JSON.parse(localStorage.getItem(key)||'[]').filter(x=>valid(x.token));}catch{return [];}
+}
+const pendingKey=key+'.pending.';
+function beginClaim(name){
+  const key=pendingKey+crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const proof=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  const claim={key,proof,name};
+  try{localStorage.setItem(key,JSON.stringify({proof,name}));}catch{}
+  return claim;
+}
+function interrupted(){
+  try{return Object.keys(localStorage).filter(k=>k.startsWith(pendingKey)).map(key=>{
+    const {name,proof}=JSON.parse(localStorage.getItem(key));
+    return {key,name,proof};
+  }).filter(row=>valid(row.proof));}catch{return [];}
+}
+function clearClaim(claim){
+  try{if(claim)localStorage.removeItem(claim.key);}catch{}
 }
 function remember(){
   try{
@@ -37,7 +56,11 @@ function team(i){const t=g.teams[i];return manager(t.seat)+(c.advance<16?' · '+
 function setup(){
   const joining=!!invite;
   const choices=(min,max,n,label)=>Array.from({length:max-min+1},(_,i)=>option(i+min,label(i+min),i+min===n)).join('');
-  const list=saved();
+  const list=savedRows=saved();
+  unfinished=interrupted();
+  const resume=unfinished.length?panel('Interrupted setup',small('Check for a saved seat before trying to join again.')+
+    unfinished.map((x,i)=>'<div class="row"><b>'+esc(x.name)+'</b>'+button('Check seat','resume','mini','data-i="'+i+'"')+
+    button('Dismiss','dismiss','quiet','data-i="'+i+'"')+'</div>').join('')):'';
   const recent=list.length?panel('My leagues',list.map((x,i)=>'<div class="row"><div class="identity"><b>'+esc(x.label)+'</b><small>'+esc(x.name)+'</small></div>'+button('Open','open','mini','data-i="'+i+'"')+'</div>').join('')):'';
   const recover='<details class="card" id="access"><summary>Return with a recovery code</summary><form id="restore"><label>Private code<input name="code" type="password" autocomplete="off" required maxlength="60"></label><button type="submit" class="wide">Open my league</button></form></details>';
   const form='<form id="room">'+panel(joining?'Claim your spot':'Create a league',
@@ -59,11 +82,12 @@ function setup(){
     step(3,'Draft again in January','Carry your players into the bracket, then absorb the roster of each team you beat.'))+scoring();
   const returning=!!recent&&!joining;
   const header=returning?'<div class="hero compact"><div class="eyebrow">2026 season</div><h1>Playoff Push</h1></div>':
-    '<div class="hero"><div class="eyebrow">NFL &nbsp; / &nbsp; 2026 season</div><h1>Playoff Push</h1><p>Two drafts. One champion. Take your team from the regular season to the Super Bowl.</p><img class="pitch" src="/pitch.svg" width="480" height="300" alt=""></div>';
+    '<div class="hero"><div class="eyebrow">Fantasy football</div><h1>Playoff Push</h1><p>Draft twice. Make the cut and take your keepers to the Super Bowl.</p><img class="pitch" src="/pitch.svg" width="480" height="300" alt=""></div>';
   root.innerHTML=header+
-    layout((returning?recent+recover+'<details class="card"><summary>Create another league</summary>'+form+'</details>':form+(joining?recent:'')+recover),
+    layout(resume+(returning?recent+recover+'<details class="card"><summary>Create another league</summary>'+form+'</details>':form+(joining?recent:'')+recover),
       '<section id="feed" aria-live="polite">Checking NFL schedule…</section>'+steps)+
     (joining?'<a class="link" href="/">Back to my leagues</a>':'');
+  root.querySelector('#room details')?.addEventListener('toggle',refreshMath);
   refreshMath();
   checkSchedule();
 }
@@ -96,8 +120,9 @@ function refreshMath(){
   for(const o of advance.options)o.disabled=Number(o.value)>Number(count.value);
   if(+advance.value>+count.value)advance.value=Array.from(advance.options).filter(o=>!o.disabled).at(-1).value;
   const weeks=19-Number(week.value),n=+advance.value, spots=128/n-Number(size.value);
-  document.querySelector('#math').innerHTML='<b>'+weeks+' week'+(weeks===1?'':'s')+' to qualify · '+(16/n)+' playoff team'+(n===16?'':'s')+' each</b><br>'+
-    (spots?'Week '+week.value+' · '+(method.value==='record'?'H2H':'Points')+' · '+size.value+' keepers + '+spots+' new picks per finalist.':'All slots filled. Reduce roster size for a second draft.')+
+  document.querySelector('#math').innerHTML='<b>Week '+week.value+(weeks>1?'–18':'')+' · '+(method.value==='record'?'Head-to-head':'Total points')+'</b><br>'+
+    (spots?'Per finalist · '+size.value+' keepers + '+spots+' picks':'All slots filled. Reduce roster size for a second draft.')+
+    (form.querySelector('details').open?'<br>'+(16/n)+' playoff team'+(n===16?'':'s')+' per finalist.':'')+
     (method.value==='record'&&weeks<Number(count.value)-1?'<br>Short schedule. Total points gives everyone the same number of scoring weeks.':'');
 }
 
@@ -301,11 +326,16 @@ function render(){
 }
 function refresh(data){
   const focus=document.activeElement, id=focus?.id;
+  const revealing=!!document.getElementById('code')?.value;
   const open=[...root.querySelectorAll('details')].map(d=>d.open);
   const choices=[...root.querySelectorAll('select')].map(d=>d.value);
   const pos=id==='search'?[focus.selectionStart,focus.selectionEnd]:null;
   const x=window.scrollX,y=window.scrollY;
   current=data;render();
+  if(revealing&&document.getElementById('code')){
+    const field=document.getElementById('code');field.hidden=false;field.value=credential;
+    root.querySelector('[data-act=reveal]').textContent='Hide code';
+  }
   root.querySelectorAll('details').forEach((el,i)=>{if(open[i])el.open=true;});
   root.querySelectorAll('select').forEach((el,i)=>{
     if([...el.options].some(o=>o.value===choices[i])&&el.id!=='team')el.value=choices[i];
@@ -317,7 +347,7 @@ function refresh(data){
   }
   window.scrollTo(x,y);
 }
-async function request(route,body={},silent=false){
+async function request(route,body={},silent=false,claim=null){
   if(pending||silent&&checking)return;
   const stamp=++seq;
   if(silent)checking=true;
@@ -325,12 +355,17 @@ async function request(route,body={},silent=false){
   try{
     const headers={'Content-Type':'application/json'};
     if(credential&&(route==='act'||route==='state'))headers.Authorization='Bearer '+credential;
+    if(claim)headers.Authorization='Claim '+claim.proof;
     if(route==='state'&&current)body.poolVersion=g.poolVersion;
     const r=await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',referrerPolicy:'same-origin',signal:AbortSignal.timeout(45000)});
     const data=await r.json();
     if(stamp!==seq)return;
     if(!r.ok){
-      if(r.status===409&&route==='act')setTimeout(()=>request('state'),50);
+      if(r.status===409&&route==='act')setTimeout(()=>request('state',{},true),50);
+      if(claim&&route!=='state'){
+        if(r.status<500)clearClaim(claim);
+        else showInterrupted(claim);
+      }
       toast(data.error||'Could not save that action.',true);return;
     }
     if(data.token)credential=data.token;
@@ -352,10 +387,12 @@ async function request(route,body={},silent=false){
     if(change||['pick','auto'].includes(body.action?.type))window.scrollTo(0,0);
     if(!silent){
       toast(body.action?.type==='swap'?'Lineup saved':'');
-      if(!remember())toast('Storage is blocked. Save your recovery code in League now.',true);
+      if(remember())clearClaim(claim);
+      else toast('Storage is blocked. Save your recovery code in League now.',true);
     }
   }catch(error){
     if(stamp!==seq)return;
+    if(claim&&!current)showInterrupted(claim);
     if(!silent)toast('Connection interrupted. Check your league before retrying.',true);
     else toast('Connection interrupted. Scores may be delayed.',true);
   }finally{
@@ -363,18 +400,25 @@ async function request(route,body={},silent=false){
     else{pending=false;root.removeAttribute('aria-busy');}
   }
 }
+function showInterrupted(claim){
+  if(unfinished.some(x=>x.key===claim.key))return;
+  const i=unfinished.push(claim)-1;
+  root.insertAdjacentHTML('afterbegin',panel('Did your seat save?',button('Check seat','resume','primary wide','data-i="'+i+'"')));
+  window.scrollTo(0,0);
+}
 root.addEventListener('submit',e=>{
   e.preventDefault();
+  if(pending)return;
   const data=Object.fromEntries(new FormData(e.target));
   if(e.target.id==='restore'){
     if(!valid(data.code?.trim()))return toast('Check your recovery code.',true);
     credential=data.code.trim();return request('state');
   }
   const {name,...config}=data;
-  if(invite) request('join',{invite,name});
+  if(invite) request('join',{invite,name},false,beginClaim(name));
   else{
     for(const k of ['week','count','advance','size'])config[k]=Number(config[k]);
-    request('create',{name,config});
+    request('create',{name,config},false,beginClaim(name));
   }
 });
 root.addEventListener('change',e=>{
@@ -392,7 +436,14 @@ root.addEventListener('click',async e=>{
   if(['play','picks','race','league'].includes(type)){view=type;render();window.scrollTo(0,0);return;}
   if(type==='check'){checkSchedule();return;}
   if(type==='home'){location.assign('/');return;}
-  if(type==='open'){credential=saved()[+b.dataset.i]?.token;request('state');return;}
+  if(type==='open'){credential=savedRows[+b.dataset.i]?.token;request('state');return;}
+  if(type==='resume'){request('state',{},false,unfinished[+b.dataset.i]);return;}
+  if(type==='dismiss'){
+    if(confirm('Forget this interrupted setup? You will lose this way to recover that seat.')){
+      clearClaim(unfinished[+b.dataset.i]);setup();
+    }
+    return;
+  }
   if(type==='reveal'){
     const field=root.querySelector('#code');
     field.hidden=!field.hidden;field.value=field.hidden?'':credential;b.textContent=field.hidden?'Reveal code':'Hide code';

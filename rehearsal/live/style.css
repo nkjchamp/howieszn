@@ -396,3 +396,18 @@ tr.cut td {
   nav button.active, tr.me { outline: 2px solid Highlight; outline-offset: -2px }
   .pitch { display: none }
 }
+
+/* Keep the primary action close to the settings it confirms. */
+#room .call { padding: 10px 12px; margin: 4px 0 0 }
+#room label { margin-top: 10px }
+#room button.wide { margin-top: 12px }
+#room details { margin-top: 10px }
+#room h2 { margin-bottom: 12px }
+@media (max-width: 859px) {
+  .hero:not(.compact) p { margin-top: 10px }
+  #room .grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (min-width: 860px) {
+  #room section { padding-block: 20px }
+  .hero:not(.compact) { padding-block: 28px }
+}

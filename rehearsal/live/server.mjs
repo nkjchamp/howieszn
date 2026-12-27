@@ -79,6 +79,13 @@ function handle(value) {
 // host can recompute the independent invite after a restart. Postgres sees hashes only.
 const inviteFor = token => createHmac('sha256', token).update('push-invite-v1').digest('base64url');
 const digest = (kind, value) => createHash('sha256').update(kind + ':' + value).digest('hex');
+// A client can save a fresh, random receipt BEFORE joining. If the response
+// gets lost, it can redeem the receipt without a second room or seat claim.
+function receiptToken(authorization) {
+  const match = /^Claim ([A-Za-z0-9_-]{43})$/.exec(authorization ?? '');
+  if (!match) throw new Problem(400, 'Invalid claim receipt.');
+  return createHmac('sha256', match[1]).update('push-receipt-v1').digest('base64url');
+}
 const roomKey = invite => digest('room', invite);
 const seatKey = token => digest('seat', token);
 const unavailable = () => new Problem(404, 'This recovery code is unavailable.');
@@ -111,11 +118,25 @@ export function dispatcher(store, handlers, probe = false) {
   }
 
   return async (path, data, authorization) => {
+    let reserved;
+    if (authorization?.startsWith('Claim ') && ['/api/create', '/api/join', '/api/state'].includes(path)) {
+      reserved = receiptToken(authorization);
+      const existing = await store.seat(seatKey(reserved));
+      if (existing) {
+        const { game, revision, seat, room } = existing;
+        if (path !== '/api/state' && (game.managers[seat].name !== handle(data.name)
+          || (path === '/api/create' ? seat !== 0 : seat === 0 || typeof data.invite !== 'string' || roomKey(data.invite) !== room))) {
+          throw stale();
+        }
+        return state(game, revision, seat, reserved, true);
+      }
+      if (path === '/api/state') throw new Problem(404, 'No seat found yet. Check again before rejoining.');
+    }
     if (path === '/api/create') {
       if (!object(data.config)) throw new Problem(400, 'Choose game settings.');
       const name = handle(data.name);
       const game = await run(() => handlers.createGame(data.config, name));
-      const token = secret();
+      const token = reserved ?? secret();
       if (!await store.create(roomKey(inviteFor(token)), seatKey(token), game, probe)) {
         throw new Problem(503, 'All pilot rooms are in use.');
       }
@@ -126,7 +147,7 @@ export function dispatcher(store, handlers, probe = false) {
       if (typeof data.invite !== 'string' || !/^[\w-]{43}$/.test(data.invite)) throw missing;
       const room = roomKey(data.invite);
       const name = handle(data.name);
-      const token = secret();
+      const token = reserved ?? secret();
       // Two simultaneous joins can claim different seats. Re-read winners
       // before assigning the next seat or reporting a full or closed room.
       for (let attempt = 0; attempt < 32; attempt++) {
@@ -221,10 +242,10 @@ function providerStatus(handlers, now) {
 export function createServer({
   store, handlers = live,
   origin = process.env.PUSH_ORIGIN || process.env.RENDER_EXTERNAL_URL,
-  now = Date.now,
+  now = Date.now, probe = false,
 } = {}) {
   const expected = origin && new URL(origin).origin;
-  const dispatch = dispatcher(store, handlers);
+  const dispatch = dispatcher(store, handlers, probe);
   const provider = providerStatus(handlers, now);
   // Bound work without trusting forwarded identity headers or retaining addresses.
   let windowEnds = 0, calls = 0, creates = 0, joins = 0;
@@ -288,6 +309,15 @@ if (import.meta.main) {
     const server = createServer({ store });
     server.listen(Number(process.env.PORT || 3000), '0.0.0.0');
     console.log('Push database check passed. Private league service starting.');
+    // Run privately while Week 17 entries are possible. Provider latency must
+    // never keep returning managers from accessing their saved league.
+    if (process.env.RENDER_SERVICE_ID && Date.now() < Date.UTC(2027, 0, 1, 1, 15)) {
+      import('./verify-draft.mjs')
+        .then(({verifyDraft})=>verifyDraft({createServer, roomKey, cleanup:store, url:process.env.DATABASE_URL}))
+        .then(()=>console.log('Push readiness passed. Two seats, NFL draft, lineup, HTTP restart, PostgreSQL reconnection, seat recovery and cleanup.'))
+        .catch(error=>console.warn(/^Pilot readiness check failed at [a-z]+$/.test(error?.message)
+          ? error.message : 'Push readiness check unavailable.'));
+    }
     const shutdown = () => server.close(() => { void store.close(); });
     process.once('SIGTERM', shutdown);
     process.once('SIGINT', shutdown);
