@@ -5,7 +5,10 @@ export type Season = {
   leagueId: string;
   open?: boolean;
   friendName?: string;
-  footballType?: 'postseason' | 'rehearsal' | 'week';
+  footballType?: 'postseason' | 'rehearsal' | 'week' | 'push';
+  week?: number;
+  organizer?: boolean;
+  mySeat?: string;
   playoffRound?: number;
   finals?: number;
   format?: 'draft' | 'random' | 'quick' | 'lineup';
@@ -26,6 +29,9 @@ export type Group = { id: string; name: string; social?: boolean; friendName?: s
 export type Opening = Pick<Season, 'id' | 'leagueId' | 'year' | 'mode' | 'count' | 'capacity' | 'name'>
   & { groupId: string; groupName: string };
 export type Directory = {
+  username?: string;
+  pushEnabled?: boolean;
+  pushUnavailable?: boolean;
   role: 'commissioner' | 'manager' | 'guest' | 'signed-out';
   name?: string;
   groups: Group[];

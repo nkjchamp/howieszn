@@ -17,8 +17,8 @@ export type Identity =
   | { role: 'guest'; token: string }
   | { role: 'signed-out' };
 
-type Actor = { role: Identity['role']; account?: string; name?: string; football?: string };
-type Result = { data: object; guestCookie?: string; viewerTag?: string };
+export type Actor = { username?: string; role: Identity['role']; account?: string; name?: string; football?: string };
+export type Result = { data: object; guestCookie?: string; viewerTag?: string };
 
 function invalid(message = 'Check the fields and try again.'): never {
   throw new RequestError(400, 'INVALID_REQUEST', message);
@@ -40,7 +40,7 @@ function identifier(id: unknown) {
   return id;
 }
 
-function* authenticate(identity: Identity, now: number, linking: boolean): Steps<Actor> {
+export function* authenticate(identity: Identity, now: number, linking: boolean): Steps<Actor> {
   switch (identity.role) {
     case 'signed-out': return identity;
     case 'commissioner': {
@@ -51,8 +51,12 @@ function* authenticate(identity: Identity, now: number, linking: boolean): Steps
       return { role: 'commissioner' };
     }
     case 'guest': {
-      const [row] = yield query('SELECT id,display_name FROM platform_accounts WHERE session_hash=$1 AND expires_at>$2', digest(identity.token), now);
-      return row ? { role: 'guest', account: String(row.id), name: String(row.display_name) } : { role: 'signed-out' };
+      const [row] = yield query(`SELECT a.id,a.display_name,c.username FROM platform_accounts a
+        LEFT JOIN platform_credentials c ON c.account_id=a.id WHERE
+        (a.session_hash=$1 AND a.expires_at>$2) OR a.id IN
+          (SELECT account_id FROM platform_sessions WHERE session_hash=$1 AND expires_at>$2)`, digest(identity.token), now);
+      return row ? { role: 'guest', account: String(row.id), name: String(row.display_name),
+        ...(row.username && { username: String(row.username) }) } : { role: 'signed-out' };
     }
     case 'manager': {
       // A verified football session can link one account on explicit acceptance.
@@ -71,6 +75,7 @@ function* authenticate(identity: Identity, now: number, linking: boolean): Steps
 }
 
 type Season = {
+  organizer?: boolean; mySeat?: string;
   leagueId: string; playoffRound?: number; footballType?: 'postseason' | 'rehearsal' | 'week'; yourPick?: boolean; open?: boolean; friendName?: string;
   id: string; name: string; mode: string; year: number | null; phase: string; href?: string;
   capacity: number; count: number; members?: { id: string; name: string }[]; inviteExpiresAt?: number;
@@ -118,6 +123,8 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
     }
   }
   if (admin || actor.account) {
+    const owned = actor.username && actor.account ? new Set((yield query(
+      'SELECT competition_id FROM league_organizers WHERE account_id=$1', actor.account)).map(r => String(r.competition_id))) : new Set<string>();
     const rows = yield query(games + (admin ? '' : ' WHERE' + allowed) + ' ORDER BY s.season_year DESC,c.name,s.id',
       ...(admin ? [] : [actor.account!]));
     const friends = actor.account ? yield query('SELECT group_id,name FROM group_friends WHERE account_id=$1', actor.account) : [];
@@ -136,6 +143,7 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
       const groupId = String(row.group_id);
       const group: Group = groups.get(groupId) ?? { id: groupId, name: String(row.group_name), seasons: [] };
       const id = String(row.id), members = rosters.get(id) ?? [];
+      const organizer = owned.has(String(row.competition_id));
       if (row.social) {
         group.social = true;
         group.joined = aliases.has(groupId);
@@ -148,16 +156,16 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
             rounds: Number(row.rounds), finals: Number(row.finals) } : undefined,
         };
       group.seasons.push({ id, leagueId: String(row.competition_id), name: String(row.name), year: Number(row.season_year), mode: String(row.mode),
-        ...summary,
-        ...(row.social && admin && { open: !!row.opening }),
+        ...summary, ...(organizer && { organizer: true, mySeat: members.find(m => mine.has(m.id))?.id }),
+        ...(row.social && (admin || organizer) && { open: !!row.opening }),
         ...(row.social && !admin && !group.joined && { friendName: members.find(member => mine.has(member.id))?.name }),
         phase, ...(phase === 'running' && mine.has(turn) && { yourPick: true }), capacity: Number(row.capacity), members, count: members.length,
-        ...(admin && Number(row.invite_expires) > now && { inviteExpiresAt: Number(row.invite_expires) }) });
+        ...((admin || organizer) && Number(row.invite_expires) > now && { inviteExpiresAt: Number(row.invite_expires) }) });
       groups.set(groupId, group);
     }
   }
   const openings = actor.account ? yield* friendOpenings(actor.account) : [];
-  return { role: actor.role, name, groups: [...groups.values()], ...(openings.length && { openings }) };
+  return { role: actor.role, name, ...(actor.username && { username: actor.username }), groups: [...groups.values()], ...(openings.length && { openings }) };
 }
 
 function* addSeason(leagueId: string, mode: string, year: unknown, capacity: unknown): Steps<object> {
@@ -308,6 +316,57 @@ function* acceptInvite(actor: Actor, body: Input, now: number): Steps<Result> {
   return { data: { seasonId, code: session?.code }, guestCookie: session?.token };
 }
 
+export function viewerFor(actor: Actor, identity: Identity) {
+  const session = actor.role === 'signed-out' ? '' : identity.role === 'guest' ? identity.token
+    : identity.role === 'signed-out' ? '' : identity.sessionHash ?? '';
+  return digest('directory:' + actor.role + ':' + session);
+}
+
+function forbidden(): never {
+  throw new RequestError(403, 'FORBIDDEN', 'Only commissioners can manage seasons.');
+}
+
+// Personal organizer permissions require a current seat in this exact season.
+function* requireOwner(actor: Actor, seasonId: string): Steps<string> {
+  if (!actor.account || !actor.username) forbidden();
+  const [owner] = yield query(`SELECT m.id FROM platform_memberships m
+    JOIN platform_seasons s ON s.id=m.season_id
+    JOIN league_organizers o ON s.competition_id=o.competition_id AND m.account_id=o.account_id
+    WHERE m.account_id=$1 AND s.id=$2 AND m.removed_at IS NULL`, actor.account, seasonId);
+  if (!owner) forbidden();
+  return String(owner.id);
+}
+
+function* managePersonal(actor: Actor, body: Input, now: number): Steps<object> {
+  if (!actor.username || !actor.account) forbidden();
+  if (body.action === 'create' || body.action === 'renew') {
+    if (body.action === 'renew') {
+      const [owned] = yield query(`SELECT s.id FROM platform_seasons s JOIN platform_memberships m ON s.id=m.season_id
+        WHERE m.account_id=$1 AND m.removed_at IS NULL AND s.competition_id=$2 LIMIT 1`, actor.account, identifier(body.leagueId));
+      if (!owned) forbidden();
+      yield* requireOwner(actor, String(owned.id));
+    } else if (Object.hasOwn(body, 'groupId')) {
+      const [friend] = yield query('SELECT 1 FROM group_friends WHERE account_id=$1 AND group_id=$2', actor.account, identifier(body.groupId));
+      if (!friend) forbidden();
+    }
+    const created = (yield* createSeason(body)) as { seasonId: string };
+    if (body.action === 'create') {
+      yield query(`INSERT INTO league_organizers(competition_id,account_id)
+        SELECT competition_id,$1 FROM platform_seasons WHERE id=$2`, actor.account, created.seasonId);
+    }
+    const name = label(actor.name, 32);
+    yield query(`INSERT INTO platform_memberships(id,season_id,account_id,name,name_key,joined_at)
+      VALUES($1,$2,$3,$4,$5,$6)`, randomUUID(), created.seasonId, actor.account, name, key(name), now);
+    if (body.action === 'create' && Object.hasOwn(body, 'friendGroupName')) {
+      yield* followGroup(created.seasonId, actor.account);
+    }
+    return created;
+  }
+  const mine = yield* requireOwner(actor, identifier(body.seasonId));
+  if (body.action === 'remove' && body.memberId === mine) forbidden();
+  return yield* organize(body, now);
+}
+
 // Each action runs to completion inside a storage transaction. A guest credential
 // only identifies a platform account and is never accepted by the football API.
 export function* platformRequest(identity: Identity, input: unknown, clock: () => number, expectedViewer?: string): Steps<Result> {
@@ -317,9 +376,7 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
   const actor = yield* authenticate(identity, now, body?.action === 'join');
   // Cookies can change in a different tab after the player sees the invite.
   // This precondition protects a stale form. It never grants permissions.
-  const session = actor.role === 'signed-out' ? '' : identity.role === 'guest' ? identity.token
-    : identity.role === 'signed-out' ? '' : identity.sessionHash ?? '';
-  const viewerTag = digest('directory:' + actor.role + ':' + session);
+  const viewerTag = viewerFor(actor, identity);
   if (input === undefined) return { data: yield* directory(actor, identity, now), viewerTag };
   if (expectedViewer !== undefined && expectedViewer !== viewerTag) {
     throw new RequestError(409, 'VIEWER_CHANGED', 'Your sign-in changed. Reload and check your account before continuing.');
@@ -342,8 +399,16 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
       const change = undo ? { batchId: Number(batchId) } : { rows: body.rows };
       return { data: yield* leagueArchive(id, { revision, change }) };
     }
-    case 'draft':
-      return { data: yield* seasonDraftRequest(identifier(body.seasonId), actor.role === 'commissioner', actor.account, body, now) };
+    case 'draft': {
+      const id = identifier(body.seasonId);
+      if (body.manage === true) {
+        yield* requireOwner(actor, id);
+        const request = { ...body };
+        delete request.manage;
+        return { data: yield* seasonDraftRequest(id, true, undefined, request, now) };
+      }
+      return { data: yield* seasonDraftRequest(id, actor.role === 'commissioner', actor.account, body, now) };
+    }
     case 'preview':
     case 'join':
     case 'enroll':
@@ -365,6 +430,7 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
       const [recovered] = yield query(`UPDATE platform_accounts SET session_hash=$1, expires_at=$2, recovery_hash=$3
         WHERE recovery_hash=$4 RETURNING id`, session.sessionHash, session.expires, session.recovery, digest(raw));
       if (!recovered) throw new RequestError(401, 'INVALID_CODE', 'Enter your current guest backup code.');
+      yield query('DELETE FROM platform_sessions WHERE account_id=$1', String(recovered.id));
       return { data: { code: session.code }, guestCookie: session.token };
     }
     case 'backup': {
@@ -377,7 +443,10 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
     case 'sign-out':
       requireFields(body);
       if (actor.role !== 'guest') throw new RequestError(403, 'GUEST_ONLY', 'Sign out from your football home.');
-      yield query('UPDATE platform_accounts SET session_hash=NULL,expires_at=NULL WHERE id=$1', actor.account!);
+      if (identity.role !== 'guest') forbidden();
+      const hash = digest(identity.token);
+      yield query('DELETE FROM platform_sessions WHERE session_hash=$1 AND account_id=$2', hash, actor.account!);
+      yield query('UPDATE platform_accounts SET session_hash=NULL,expires_at=NULL WHERE id=$1 AND session_hash=$2', actor.account!, hash);
       return { data: { ok: true }, guestCookie: '' };
     case 'create':
     case 'renew':
@@ -386,8 +455,7 @@ export function* platformRequest(identity: Identity, input: unknown, clock: () =
     case 'invite':
     case 'disable':
     case 'remove':
-      if (actor.role !== 'commissioner') throw new RequestError(403, 'FORBIDDEN', 'Only commissioners can manage seasons.');
-      return { data: yield* organize(body, now) };
+      return { data: actor.role === 'commissioner' ? yield* organize(body, now) : yield* managePersonal(actor, body, now) };
     default: invalid();
   }
 }

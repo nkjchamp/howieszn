@@ -209,3 +209,17 @@
   .ld-shortcut strong { margin: 0 0 0 22px; font-size: .875rem; }
   .ld-shortcut small { grid-area: 1 / 2 / 3 / 3; text-align: right; flex-direction: column; align-items: end; gap: 0; }
 }
+
+.ld-head a.wordmark { text-decoration: none; }
+.ld-backup {
+  display: inline-flex; align-items: center; gap: 5px; background: transparent; color: white;
+  border: none; font-size: 14px; min-height: 44px; padding-inline: 0; font-weight: 600;
+}
+.ld-backup:hover { text-decoration: underline; }
+.ld-switch-view { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-block: 8px; }
+.ld-switch-view .button { flex-shrink: 0; min-height: 44px; }
+.ld-switch-view > :first-child { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 520px) {
+  .ld-switch-view { flex-wrap: wrap; }
+  .ld-banner .ld-links { gap: 6px 12px; }
+}

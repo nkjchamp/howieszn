@@ -47,6 +47,14 @@ export function seasonProgress(s: Season) {
   const format = s.format === 'lineup' ? 'Full lineup' : s.format === 'quick' ? 'Quick draft'
     : s.format === 'random' ? 'Random draw' : s.format === 'draft' ? 'Draft' : '';
   const phase = phases[s.phase] ?? s.phase;
+  if (s.footballType === 'push') {
+    const stage: Record<string, string> = {
+      week: 'Week ' + s.week, draft: 'Opening draft', supplemental: 'Playoff draft', cut: 'Playoff cut',
+      playoff: ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'][(s.playoffRound ?? 1) - 1],
+    };
+    const action = s.yourPick ? 'Make pick' : s.phase === 'lobby' ? 'Open lobby' : s.phase === 'archived' ? 'View results' : 'Open league';
+    return { status: s.yourPick ? 'Your pick' : stage[s.phase] ?? phase, detail: '', action };
+  }
   if (s.phase === 'running' || s.phase === 'paused') {
     const round = s.rounds && s.picks != null && s.capacity > 0
       ? 'Round ' + Math.min(s.rounds, Math.floor(s.picks / s.capacity) + 1) + ' of ' + s.rounds : '';
@@ -96,7 +104,7 @@ export function gameShortcuts(leagues: League[]) {
     if (!item) return [];
     const { season } = item;
     const { status, action } = seasonProgress(season);
-    const label = season.footballType === 'week' ? 'Week 16'
+    const label = season.footballType === 'push' ? 'Playoff Push' : season.footballType === 'week' ? 'Week 16'
       : mode === 'playoffs' ? 'Playoffs' : mode === 'bracket' ? 'Bracket' : 'Season Long';
     const progress = resultsReady(season) ? 'Results'
       : mode === 'bracket' && season.phase === 'complete' && season.finals != null

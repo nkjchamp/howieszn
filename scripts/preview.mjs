@@ -29,10 +29,26 @@ const preview = {
 // PostgreSQL or performing any migration. Server validation repeats this gate.
 preparePreview(preview);
 let store;
+let pushStore;
 let app;
 try {
+  // The account home is optional. Verify the pilot's database identity before
+  // opening the separate account database. Never migrate the pilot as a platform.
+  const pushUrl = process.env.PUSH_DATABASE_URL;
+  let push;
+  if (pushUrl) {
+    const target = value => {
+      const url = new URL(value);
+      return url.hostname + ':' + (url.port || 5432) + decodeURIComponent(url.pathname);
+    };
+    if (target(pushUrl) === target(databaseUrl)) throw Error('Two isolated databases are required.');
+    const { openStore } = await import('../rehearsal/live/store.mjs');
+    const { createPushHome } = await import('../rehearsal/live/home.mjs');
+    pushStore = await openStore(pushUrl);
+    push = createPushHome(pushStore);
+  }
   store = await PostgresLeagueStore.open(databaseUrl, { schema: process.env.HOWIESZN_DB_SCHEMA || 'howieszn' });
-  app = createServer({ nfl, store, port, host: process.env.HOST || '0.0.0.0', preview });
+  app = createServer({ nfl, store, push, port, host: process.env.HOST || '0.0.0.0', preview });
   const address = await app.listen();
   console.log(`Howieszn protected PostgreSQL preview listening on port ${address.port}.`);
   console.log('Commissioner login and invited manager sessions protect league data.');
@@ -41,12 +57,14 @@ try {
     if (stopping) return;
     stopping = true;
     await app.close();
+    await pushStore?.close();
     process.exit(0);
   }
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 } catch (error) {
   try { if (app) await app.close(); else if (store) await store.close(); } catch { /* Preserve the startup failure. */ }
+  try { await pushStore?.close(); } catch { /* Preserve the startup failure. */ }
   const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code) ? ` (${error.code})` : '';
   // Driver errors can carry connection details; never dump raw errors or URLs.
   console.error(`Protected preview initialization failed${code}. Check database readiness, configuration, and migration compatibility.`);

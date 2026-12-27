@@ -1,0 +1,52 @@
+name: Account home integration checks
+on:
+  push:
+    branches: [review/account-home]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: push_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d push_test"
+          --health-interval 4s --health-timeout 4s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/home_test
+      PUSH_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/push_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - run: psql "$PUSH_TEST_DATABASE_URL" -c 'CREATE DATABASE home_test'
+      - run: npm ci --include=dev
+      - name: Typecheck server
+        run: npm run typecheck --workspace @howieszn/server
+      - name: Build web
+        if: success() || failure()
+        run: npm run build
+      - name: Test platform, games and upgrades
+        if: success() || failure()
+        run: |
+          npm test --workspace @howieszn/server
+          npm test --workspace @howieszn/web
+          node --test rehearsal/live/*.test.mjs
+          node --test scripts/preview.test.mjs scripts/hosted-build.test.mjs
+      - name: Exercise the account home in separate browser profiles
+        if: success() || failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/hometest"
+          cp scripts/account-home-review.mjs "$RUNNER_TEMP/hometest/check.mjs"
+          npm install --prefix "$RUNNER_TEMP/hometest" --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+          node "$RUNNER_TEMP/hometest/check.mjs"

@@ -39,7 +39,7 @@ function LeagueRow({ league, options, season, select, open, renew, archive, extr
   const label = <>
     <span className="ld-icon" aria-hidden><Icon size={22} /></span>
     <span className="ld-season-name"><strong>{name}</strong>
-      <small>{season.year && options.length === 1 ? season.year + ' · ' : ''}{games[season.mode]}{football && season.name !== games.playoffs && ' · ' + season.name}</small>
+      <small>{season.year && options.length === 1 ? season.year + ' · ' : ''}{season.footballType === 'push' ? 'Playoff Push' : games[season.mode]}{football && season.footballType !== 'push' && season.name !== games.playoffs && ' · ' + season.name}</small>
     </span>
     <span className="ld-count"><UsersRound size={15} aria-hidden />
       {season.count === season.capacity ? quantity(season.count, 'manager') : season.count + ' of ' + season.capacity + ' joined'}
@@ -276,11 +276,12 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
         <Button variant="quiet" onClick={clear}>Clear filters</Button>
       </div>}
       {!leagues.length ? <p className="callout">{admin ? 'Create a league to invite members.'
+        : directory.username ? 'Create a league or open an invitation from a friend. Leagues connected to this account will appear here on every device.'
         : 'Open an invitation from your commissioner to join a season.'}</p>
         : visible.length > 0 && <Panel>{visible.map(({ league, options, season }) =>
           <LeagueRow key={league.id} league={league} options={options} season={season}
             select={id => change({selected: {...view.selected, [league.id]: id}})} open={open}
-            renew={renew} archive={admin ? archive : undefined} extra={extra} visit={visit} />)}</Panel>}
+            renew={admin || season.organizer ? renew : undefined} archive={admin ? archive : undefined} extra={extra} visit={visit} />)}</Panel>}
     </>}
     {decision && <GroupDecision {...decision} directory={directory} follow={follow} enroll={enroll} close={() => decide(undefined)} />}
   </>;
