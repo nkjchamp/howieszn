@@ -115,6 +115,8 @@ npm run build
 npm run export:native
 ```
 
+Run `npm run check:rollout` to rehearse the [football upgrade and rollback](docs/deployment/rollout.md) on fictional data with local PostgreSQL 18 tools.
+
 The automated suite covers domain rules, the web draft order editor, pick schedules, practice, release checklists, transport, both database adapters, HTTP/WebSockets, native countdown and receipt reconstruction, and protected hosted startup. Database integration cases explicitly skip without `TEST_DATABASE_URL`. Set that variable to a disposable PostgreSQL 18 database and run `npm run test:postgres` for the complete suite. This command fails if the variable is missing. Tests create and remove their own isolated schemas. Never point the test suite at a live league database.
 
 Browser scenarios also exercised desktop/mobile layouts, cross-tab updates, stale forms, corrections, lost acknowledgements, and the preview gate over HTTPS/WSS backed by real PostgreSQL. See the [implementation report](docs/product/13-build-status-and-decisions.md) for evidence and limitations.

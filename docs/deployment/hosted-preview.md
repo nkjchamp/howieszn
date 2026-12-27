@@ -148,6 +148,10 @@ These user-reported checks predate the December releases. Live persistence after
 4. Read a fresh `/healthz` response. Check HTTP 200, `ok`, the release label and the first 12 characters of the release commit before sharing the link. A successful push alone cannot confirm deployment. If the service still reports the old build, check Blueprint sync and service build logs.
 5. Check the public entry point in a fresh browser session. Verify the home page, `/sign-in`, `/how-to-play`, `/draft`, `/teams`, `/matchups`, `/matchups/scores`, `/matchups/nfl`, `/setup/timing`, `/practice`, `/setup`, `/setup/rosters`, `/setup/order`, `/setup/scoring` and `/updates` show the commissioner form without a browser prompt, HTTP error text or private league data. Give commissioners the direct `/sign-in` URL or use `/practice` to return them to practice after sign-in. Managers join via a group or private invitation and can return with their own passkey or backup code.
 
+## Upgrading the football pilot
+
+Use the [v6 to v11 upgrade and recovery drill](rollout.md) before deploying the platform review branch. The current release serves the original football experience. The candidate adds a public `/leagues.html` entry and its public assets. A signed-out `GET /api/platform` returns an empty directory. Membership checks still gate private season data.
+
 ## Resources and cost boundary
 
 [render.yaml](../../render.yaml) declares two resources in the same Oregon region:

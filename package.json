@@ -20,6 +20,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspace @howieszn/domain && npm run test --workspace @howieszn/client && npm run test --workspace @howieszn/server && npm run test --workspace @howieszn/native && npm run test --workspace @howieszn/web && node --test scripts/preview.test.mjs",
     "test:postgres": "node scripts/test-postgres.mjs",
+    "check:rollout": "npm run build && node --test scripts/hosted-build.test.mjs && node scripts/check-football-continuity.mjs && node scripts/check-postgres-rollout.mjs",
     "build": "npm run build --workspace @howieszn/web",
     "export:native": "npm run export --workspace @howieszn/native"
   },
