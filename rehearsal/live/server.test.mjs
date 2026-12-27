@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import test from 'node:test';
+import { createServer, dispatcher, verifyStore } from './server.mjs';
+import { initialize, openStore } from './store.mjs';
+
+// No sports feed or real manager credentials in this suite.
+const create = { name: '  First   Manager ', config: {} };
+const command = revision => ({ revision, action: { type: 'start' } });
+const bearer = token => 'Bearer ' + token;
+const handlers = {
+  async createGame({ count = 3 }, name) {
+    const managers = Array.from({ length: count }, (_, i) => i ? { name: 'Bot ' + (i + 1), bot: true } : { name, bot: false });
+    return { phase: 'lobby', managers, poolVersion: 'pool-1', players: ['A'.repeat(5000)] };
+  },
+  async joinGame(game, name) {
+    Object.assign(game.managers.find(m => m.bot), { name, bot: false });
+    return game;
+  },
+  async applyAction(game, seat) {
+    if (seat !== 0) throw Object.assign(new Error('Host only.'), { public: true });
+    return { ...game, phase: 'draft' };
+  },
+  async viewGame(game, seat) { return { ...game, computedFor: seat }; },
+  async status() { return { ready: true }; },
+};
+
+function memory() {
+  const rooms = new Map(), seats = new Map();
+  return {
+    rooms, seats, async ping() {},
+    async create(room, hash, game, probe) {
+      rooms.set(room, { game: structuredClone(game), revision: 0, probe });
+      seats.set(hash, { room, seat: 0 });
+      return true;
+    },
+    async invitation(room) { return structuredClone(rooms.get(room)); },
+    async seat(hash) {
+      const entry = seats.get(hash);
+      return entry && { ...entry, ...await this.invitation(entry.room) };
+    },
+    async save(room, revision, game, claim) {
+      const current = rooms.get(room);
+      if (current.revision !== revision) return false;
+      current.revision++;
+      current.game = structuredClone(game);
+      if (claim) seats.set(claim.hash, { room, seat: claim.seat });
+      return true;
+    },
+    async discardProbe(room) {
+      assert.ok(rooms.get(room).probe);
+      rooms.delete(room);
+      for (const [key, row] of seats) if (row.room === room) seats.delete(key);
+    },
+  };
+}
+
+test('a new dispatcher restores only the bearer’s seat, with no plaintext codes at rest', async () => {
+  const store = memory();
+  const send = dispatcher(store, handlers);
+  const host = await send('/api/create', create);
+  const other = await send('/api/create', create);
+  const join = name => send('/api/join', { invite: host.invite, name });
+  assert.equal(host.game.managers[0].name, 'First Manager');
+  await assert.rejects(join('FIRST manager'), { status: 409 });
+  await assert.rejects(join('Bot 3'), { status: 400 });
+  const guests = await Promise.all([join('Lee'), join('Chris')]);
+  assert.deepEqual(guests.map(g => g.seat).sort(), [1, 2]);
+  for (const guest of guests) {
+    assert.ok(!guest.invite && guest.game.players.length === 1);
+    assert.equal(guest.game.computedFor, guest.seat);
+  }
+  const stored = JSON.stringify([[...store.rooms], [...store.seats]]);
+  for (const code of [host.invite, host.token, ...guests.map(g => g.token)]) {
+    assert.ok(/^[A-Za-z0-9_-]{43}$/.test(code));
+    assert.ok(!stored.includes(code));
+  }
+  assert.ok(!stored.includes('computedFor'));
+  const read = dispatcher(store, handlers);
+  await assert.rejects(read('/api/state', { token: host.token }), { status: 404 });
+  await assert.rejects(read('/api/state', {}, bearer(host.invite)), { status: 404 });
+  await assert.rejects(read('/api/join', { invite: host.token, name: 'Test' }), { status: 404 });
+  const restored = await read('/api/state', { invite: other.invite }, bearer(host.token));
+  assert.ok(restored.invite === host.invite && !restored.token);
+  assert.equal(restored.revision, 2);
+  const guest = await read('/api/state', { seat: 0 }, bearer(guests[0].token));
+  assert.ok(!guest.token && !guest.invite);
+  assert.equal(guest.seat, guests[0].seat);
+  await assert.rejects(read('/api/act', { ...command(2), seat: 0 }, bearer(guests[0].token)),
+    { status: 400, message: 'Host only.' });
+  const result = await read('/api/act', command(2), bearer(host.token));
+  assert.equal(result.revision, 3);
+  await assert.rejects(read('/api/act', command(2), bearer(host.token)), { status: 409 });
+  await assert.rejects(join('Late'), { status: 409 });
+  assert.equal((await read('/api/state', {}, bearer(other.token))).revision, 0);
+});
+
+test('concurrent last-seat claims grant exactly one credential and a failed view still returns that code', async () => {
+  const store = memory();
+  const send = dispatcher(store, { ...handlers, async viewGame() { throw Error('No feed'); } });
+  const host = await send('/api/create', { ...create, config: { count: 2 } });
+  const race = await Promise.allSettled(['A', 'B'].map(name => send('/api/join', { invite: host.invite, name })));
+  assert.equal(race.filter(r => r.status === 'rejected' && r.reason.status === 409).length, 1);
+  const guest = race.find(r => r.status === 'fulfilled').value;
+  assert.equal(store.seats.size, 2);
+  const restored = await dispatcher(store, handlers)('/api/state', {}, bearer(guest.token));
+  assert.equal(restored.seat, 1);
+  assert.equal(restored.revision, 1);
+});
+
+test('only exact nonempty pool versions on state polls omit players', async () => {
+  const send = dispatcher(memory(), handlers);
+  const host = await send('/api/create', { ...create, poolVersion: 'pool-1' });
+  assert.ok(host.game.players);
+  const auth = bearer(host.token);
+  const poll = poolVersion => send('/api/state', { poolVersion }, auth);
+  assert.ok(!('players' in (await poll('pool-1')).game));
+  for (const v of [undefined, null, '', 'pool-2', ['pool-1']]) assert.ok((await poll(v)).game.players);
+  assert.ok((await send('/api/act', { ...command(0), poolVersion: 'pool-1' }, auth)).game.players);
+});
+
+test('the startup probe removes its test room and seats, keeping other data', async () => {
+  const store = memory();
+  const send = dispatcher(store, handlers);
+  const host = await send('/api/create', create);
+  await verifyStore(store);
+  assert.equal(store.rooms.size, 1);
+  assert.equal(store.seats.size, 1);
+  assert.equal((await send('/api/state', {}, bearer(host.token))).revision, 0);
+});
+
+test('bootstrap rejects unrelated data and incomplete markers without DDL', async () => {
+  for (const [name, relations] of [
+    ['howieszn_preview', []],
+    ['other', [{ name: 'public.leagues' }]],
+    ['partial', [{ name: 'public.howie_push_rooms_v1' }]],
+    ['unmarked', [{ name: 'public.howie_push_rooms_v1' }, { name: 'public.howie_push_seats_v1' }]],
+  ]) {
+    const statements = [];
+    const client = { async query(sql) {
+      statements.push(sql);
+      return { rows: sql.includes('current_database') ? [{ name }] : relations };
+    } };
+    await assert.rejects(initialize(client), /dedicated/);
+    assert.ok(statements.every(sql => /^\s*SELECT/.test(sql)));
+  }
+});
+
+const origin = 'https://push.example';
+async function setup(t) {
+  const store = memory();
+  let now = 0, calls = 0;
+  const server = createServer({ store, origin, now: () => now, handlers: {
+    ...handlers,
+    async status() { if (++calls > 1) throw Error('Provider offline'); return { ready: true }; },
+    async applyAction() { throw Error('Private backend detail'); },
+  } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const get = path => fetch(base + path);
+  const post = (path, data, extra = {}) => fetch(base + '/api/' + path, {
+    method: 'POST', headers: { origin, 'content-type': 'application/json', ...extra },
+    body: typeof data === 'string' ? data : JSON.stringify(data),
+  });
+  return { get, post, store, tick: () => { now += 60_000; }, calls: () => calls };
+}
+
+test('health checks stay independent of the sports provider and report database failures', async t => {
+  const { get, store, calls, tick } = await setup(t);
+  const status = async (path, code = 200) => {
+    const r = await get(path);
+    assert.equal(r.status, code);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    return r.json();
+  };
+  assert.equal((await status('/healthz')).database, 'ready');
+  assert.equal(calls(), 0);
+  assert.ok((await status('/api/status')).provider.ready);
+  assert.ok((await status('/healthz')).provider.ready);
+  assert.ok((await status('/api/status')).provider.ready);
+  assert.equal(calls(), 1);
+  tick();
+  const offline = await status('/api/status');
+  assert.ok(offline.ok && !offline.provider.ready);
+  store.ping = async () => { throw Error('Database unreachable'); };
+  assert.equal((await status('/healthz', 503)).database, 'unavailable');
+  assert.equal(calls(), 2);
+});
+
+test('HTTP validation, gzip negotiation, throttling and private server errors', async t => {
+  const { get, post, tick } = await setup(t);
+  for (const path of ['/store.mjs', '/game.mjs', '/server.mjs', '/.env']) assert.equal((await get(path)).status, 404);
+  assert.equal((await get('/api/state')).status, 405);
+  assert.equal((await post('create', create, { origin: 'https://other.example' })).status, 403);
+  assert.equal((await post('create', create, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post('create', create, { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await post('create', '{')).status, 400);
+  assert.equal((await post('create', { more: 'x'.repeat(17_000) })).status, 413);
+  const response = await post('create', create, { 'accept-encoding': 'gzip' });
+  assert.equal(response.headers.get('content-encoding'), 'gzip');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const host = await response.json();
+  const authorization = bearer(host.token);
+  const plain = await post('state', {}, { authorization, 'accept-encoding': 'gzip;q=0' });
+  assert.equal(plain.headers.get('content-encoding'), null);
+  assert.equal((await plain.json()).seat, 0);
+  const failed = await post('act', command(0), { authorization });
+  assert.equal(failed.status, 503);
+  assert.ok(!(await failed.text()).includes('Private backend detail'));
+  tick();
+  for (let i = 0; i < 24; i++) assert.equal((await post('create', {})).status, 400);
+  assert.equal((await post('create', create)).status, 429);
+  tick();
+  assert.equal((await post('create', create)).status, 200);
+});
+
+// Opt in only with an isolated disposable database. Never default to DATABASE_URL.
+test('Postgres commits the winning write and a second pool can recover both seats',
+  { skip: !process.env.PUSH_TEST_DATABASE_URL }, async () => {
+    const first = await openStore(process.env.PUSH_TEST_DATABASE_URL);
+    let second;
+    try {
+      await verifyStore(first, async () => {
+        second = await openStore(process.env.PUSH_TEST_DATABASE_URL);
+        return second;
+      });
+    } finally {
+      await second?.close();
+      await first.close();
+    }
+  });

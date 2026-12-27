@@ -1,0 +1,299 @@
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
+import { createServer as httpServer } from 'node:http';
+import * as live from './game.mjs';
+import { openStore } from './store.mjs';
+
+const files = new Map([
+  ['/', ['index.html', 'text/html']],
+  ['/index.html', ['index.html', 'text/html']],
+  ['/app.mjs', ['app.mjs', 'text/javascript']],
+  ['/field.mjs', ['field.mjs', 'text/javascript']],
+  ['/pitch.svg', ['pitch.svg', 'image/svg+xml']],
+  ['/style.css', ['style.css', 'text/css']],
+]);
+const routes = new Set(['/api/create', '/api/join', '/api/state', '/api/act']);
+const maxBody = 16 * 1024;
+const secret = () => randomBytes(32).toString('base64url');
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+class Problem extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function reply(response, status, value) {
+  let bytes = Buffer.from(JSON.stringify(value));
+  response.setHeader('Vary', 'Accept-Encoding');
+  const encodings = response.req.headers['accept-encoding'] || '';
+  if (bytes.length > 4096 && encodings.split(',').some(entry => {
+    const match = /^\s*gzip\s*(?:;\s*q=([0-9.]+))?\s*$/i.exec(entry);
+    return match && Number(match[1] ?? 1) > 0;
+  })) {
+    bytes = gzipSync(bytes, { level: 1 });
+    response.setHeader('Content-Encoding', 'gzip');
+  }
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  response.end(bytes);
+}
+
+function checkOrigin(request, expected) {
+  const { host, origin } = request.headers;
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+  const target = expected || (local ? 'http://' : 'https://') + host;
+  if (!host || !origin || origin !== target || (request.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') {
+    throw new Problem(403, 'Open this league in its own browser tab.');
+  }
+}
+
+async function readBody(request) {
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    throw new Problem(415, 'Send a JSON request.');
+  }
+  const chunks = [];
+  let size = 0;
+  if (Number(request.headers['content-length']) > maxBody) throw new Problem(413, 'Request too large.');
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > maxBody) throw new Problem(413, 'Request too large.');
+    chunks.push(chunk);
+  }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new Problem(400, 'Invalid JSON.'); }
+  if (!object(data)) throw new Problem(400, 'Send a JSON object.');
+  return data;
+}
+
+function handle(value) {
+  const name = typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
+  if (!name || name.length > 32 || /\p{Cc}/u.test(name)) throw new Problem(400, 'Use a name of 1 to 32 characters.');
+  if (/^bot \d+$/i.test(name)) throw new Problem(400, 'Choose a name different from a bot.');
+  return name;
+}
+
+// A private random seat token doubles as a durable recovery code. Only the
+// host can recompute the independent invite after a restart. Postgres sees hashes only.
+const inviteFor = token => createHmac('sha256', token).update('push-invite-v1').digest('base64url');
+const digest = (kind, value) => createHash('sha256').update(kind + ':' + value).digest('hex');
+const roomKey = invite => digest('room', invite);
+const seatKey = token => digest('seat', token);
+const unavailable = () => new Problem(404, 'This recovery code is unavailable.');
+const stale = () => new Problem(409, 'The room changed. Refresh and try again.');
+
+async function run(operation) {
+  let game;
+  try { game = await operation(); }
+  catch (error) {
+    if (error?.public === true) throw new Problem(400, error.message || 'Invalid game request.');
+    throw error;
+  }
+  if (Buffer.byteLength(JSON.stringify(game)) > 4 * 1024 * 1024) throw new Problem(413, 'Room size limit reached.');
+  return game;
+}
+
+export function dispatcher(store, handlers, probe = false) {
+  async function state(game, revision, seat, token, claim, poolVersion) {
+    let view;
+    try { view = await handlers.viewGame(game, seat); }
+    catch {
+      // Don't lose a newly issued code if an external feed fails after commit.
+      view = { ...game, providerUnavailable: true };
+    }
+    if (typeof poolVersion === 'string' && poolVersion && poolVersion === view.poolVersion) {
+      const { players, ...rest } = view;
+      view = rest;
+    }
+    return { game: view, revision, seat, ...(seat === 0 && { invite: inviteFor(token) }), ...(claim && { token }) };
+  }
+
+  return async (path, data, authorization) => {
+    if (path === '/api/create') {
+      if (!object(data.config)) throw new Problem(400, 'Choose game settings.');
+      const name = handle(data.name);
+      const game = await run(() => handlers.createGame(data.config, name));
+      const token = secret();
+      if (!await store.create(roomKey(inviteFor(token)), seatKey(token), game, probe)) {
+        throw new Problem(503, 'All pilot rooms are in use.');
+      }
+      return state(game, 0, 0, token, true);
+    }
+    if (path === '/api/join') {
+      const missing = new Problem(404, 'This invitation is unavailable.');
+      if (typeof data.invite !== 'string' || !/^[\w-]{43}$/.test(data.invite)) throw missing;
+      const room = roomKey(data.invite);
+      const name = handle(data.name);
+      const token = secret();
+      // Two simultaneous joins can claim different seats. Re-read winners
+      // before assigning the next seat or reporting a full or closed room.
+      for (let attempt = 0; attempt < 32; attempt++) {
+        const snapshot = await store.invitation(room);
+        if (!snapshot) throw missing;
+        const { game, revision } = snapshot;
+        if (game.phase !== 'lobby') throw new Problem(409, 'This game has already started.');
+        const seat = game.managers.findIndex(m => m.bot);
+        if (seat < 0) throw new Problem(409, 'This room is full.');
+        if (game.managers.some(m => !m.bot && handle(m.name).toLowerCase() === name.toLowerCase())) {
+          throw new Problem(409, 'That name is taken. Choose a different name.');
+        }
+        const joined = await run(() => handlers.joinGame(game, name));
+        if (joined.managers[seat]?.bot !== false || joined.managers[seat].name !== name) {
+          throw Error('Unexpected seat allocation.');
+        }
+        if (await store.save(room, revision, joined, { hash: seatKey(token), seat })) {
+          return state(joined, revision + 1, seat, token, true);
+        }
+      }
+      throw stale();
+    }
+    const token = /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
+    const session = token && await store.seat(seatKey(token));
+    if (!session) throw unavailable();
+    const { game, room, seat, revision } = session;
+    if (path === '/api/state') return state(game, revision, seat, token, false, data.poolVersion);
+    if (path !== '/api/act') throw new Problem(404, 'Not found.');
+    if (!Number.isSafeInteger(data.revision) || !object(data.action)) throw new Problem(400, 'Choose a valid action and revision.');
+    if (data.revision !== revision) throw stale();
+    const next = await run(() => handlers.applyAction(game, seat, data.action));
+    if (!await store.save(room, revision, next)) throw stale();
+    return state(next, revision + 1, seat, token, false);
+  };
+}
+
+// A private, disposable startup probe exercises the actual persistence adapter
+// without contacting a sports provider or reading any user room.
+export async function verifyStore(store, reopen = async () => store) {
+  const fake = {
+    createGame: (_, name) => ({ phase: 'lobby', managers: [{ name, bot: false }, { bot: true }] }),
+    joinGame: (game, name) => ({ ...game, managers: [game.managers[0], { name, bot: false }] }),
+    applyAction: (game, seat) => ({ ...game, accepted: seat }),
+    viewGame: game => game,
+  };
+  const send = dispatcher(store, fake, true);
+  const host = await send('/api/create', { config: {}, name: 'Probe' });
+  try {
+    const guest = await send('/api/join', { invite: host.invite, name: 'Reader' });
+    const action = { revision: 1, action: { type: 'test' } };
+    const race = await Promise.allSettled([host, guest].map(m => send('/api/act', action, 'Bearer ' + m.token)));
+    const won = race.filter(r => r.status === 'fulfilled');
+    const lost = race.filter(r => r.status === 'rejected' && r.reason?.status === 409);
+    if (won.length !== 1 || lost.length !== 1) throw Error('Push write conflict check failed.');
+    const read = dispatcher(await reopen(), fake, true);
+    const first = await read('/api/state', {}, 'Bearer ' + host.token);
+    const second = await read('/api/state', {}, 'Bearer ' + guest.token);
+    if (first.invite !== host.invite || second.invite || first.seat !== 0 || second.seat !== 1 ||
+      first.revision !== 2 || second.revision !== 2 || first.game.accepted !== won[0].value.seat ||
+      second.game.accepted !== first.game.accepted || second.game.managers[1].name !== 'Reader') {
+      throw Error('Push persistence check failed.');
+    }
+  } finally {
+    await store.discardProbe(roomKey(host.invite));
+  }
+}
+
+function providerStatus(handlers, now) {
+  let expires = 0, pending, value = { ready: false };
+  // Only explicit status requests can trigger a fetch. Coalesce concurrent
+  // calls, and let health probes report the last recent observation.
+  return async refresh => {
+    if (now() < expires) return value;
+    if (!refresh) return { ready: false, stale: true };
+    if (!pending) {
+      let timer;
+      const timeout = new Promise(resolve => { timer = setTimeout(() => resolve({ ready: false }), 8000); });
+      const request = Promise.resolve().then(() => handlers.status()).catch(() => ({ ready: false }));
+      pending = Promise.race([request, timeout]).then(result => {
+        value = result ?? { ready: false };
+        expires = now() + 30_000;
+        return value;
+      }).finally(() => {
+        clearTimeout(timer);
+        pending = undefined;
+      });
+    }
+    return pending;
+  };
+}
+
+export function createServer({
+  store, handlers = live,
+  origin = process.env.PUSH_ORIGIN || process.env.RENDER_EXTERNAL_URL,
+  now = Date.now,
+} = {}) {
+  const expected = origin && new URL(origin).origin;
+  const dispatch = dispatcher(store, handlers);
+  const provider = providerStatus(handlers, now);
+  // Bound work without trusting forwarded identity headers or retaining addresses.
+  let windowEnds = 0, calls = 0, creates = 0, joins = 0;
+  function limit(path) {
+    const time = now();
+    if (time >= windowEnds) {
+      windowEnds = time + 60_000;
+      calls = creates = joins = 0;
+    }
+    if (++calls > 6000 || (path === '/api/create' && ++creates > 24) || (path === '/api/join' && ++joins > 300)) {
+      throw new Problem(429, 'Too many requests. Try again in a minute.');
+    }
+  }
+
+  return httpServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (request, response) => {
+    response.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    try {
+      const path = request.url.split('?')[0];
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        if (path === '/healthz' || path === '/api/status') {
+          const refresh = path === '/api/status';
+          if (refresh) limit(path);
+          const [ok, info] = await Promise.all([store.ping().then(() => true, () => false), provider(refresh)]);
+          return reply(response, ok ? 200 : 503, {
+            ok, commit: process.env.RENDER_GIT_COMMIT || 'local', database: ok ? 'ready' : 'unavailable', provider: info,
+          });
+        }
+        const file = files.get(path);
+        if (file) {
+          const bytes = await readFile(new URL(file[0], import.meta.url));
+          response.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8' });
+          response.end(bytes);
+          return;
+        }
+      }
+      if (!routes.has(request.url)) throw new Problem(404, 'Not found.');
+      if (request.method !== 'POST') throw new Problem(405, 'Use POST.');
+      checkOrigin(request, expected);
+      limit(path);
+      const data = await readBody(request);
+      reply(response, 200, await dispatch(path, data, request.headers.authorization));
+    } catch (error) {
+      request.resume();
+      if (error instanceof Problem) reply(response, error.status, { error: error.message });
+      else if (error?.code === 'ENOENT') reply(response, 404, { error: 'Not found.' });
+      else reply(response, 503, { error: 'League unavailable. Refresh to check the latest changes.' });
+    }
+  });
+}
+
+if (import.meta.main) {
+  let store;
+  try {
+    store = await openStore(process.env.DATABASE_URL);
+    await verifyStore(store);
+    const server = createServer({ store });
+    server.listen(Number(process.env.PORT || 3000), '0.0.0.0');
+    console.log('Push database check passed. Private league service starting.');
+    const shutdown = () => server.close(() => { void store.close(); });
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
+  } catch {
+    console.error('Push startup failed. Verify the dedicated pilot database and server settings.');
+    await store?.close();
+    process.exitCode = 1;
+  }
+}

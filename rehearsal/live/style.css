@@ -1,0 +1,398 @@
+/* Mirrors the shared web palette. This pilot also runs without a build step. */
+:root {
+  color-scheme: light;
+  --ink: #142b27;
+  --muted: #586961;
+  --paper: #f6f6ef;
+  --line: #dce3df;
+  --forest: #102e29;
+  --green: #00664e;
+  --green-hover: #00523e;
+  --soft: #e9f3ee;
+  --lime: #cbf564;
+  --danger: #ae302a;
+  --focus: #1068ad;
+  --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --display: "Barlow Semi Condensed", "Arial Narrow", var(--font);
+  --gutter: max(clamp(14px, 4vw, 48px), env(safe-area-inset-left), env(safe-area-inset-right));
+  --gap: clamp(14px, 2vw, 24px);
+  --pad: clamp(16px, 2.5vw, 26px);
+  --nav: 56px;
+  --offset: calc(var(--nav) + env(safe-area-inset-top));
+  font: 100%/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--paper);
+  scroll-padding-top: calc(var(--offset) + 12px);
+  -webkit-text-size-adjust: 100%;
+}
+*, *::before, *::after { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, h3, p { margin: 0 }
+body { overflow-wrap: anywhere }
+a { color: var(--green); text-underline-offset: 3px }
+::selection { background: var(--lime); color: var(--forest) }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
+header > div, main, footer { width: min(1120px, 100% - 2 * var(--gutter)); margin-inline: auto }
+header { color: white; background: var(--forest); padding-top: env(safe-area-inset-top) }
+header > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+}
+header a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 850;
+  font-size: 24px;
+  letter-spacing: -.065em;
+  text-decoration: none;
+  color: inherit;
+}
+header a:focus-visible { outline-color: var(--lime) }
+header svg { color: var(--lime); flex: none }
+header > div > span { text-align: right; font-size: 13px; color: #d6e5dc; font-weight: 600 }
+main { padding-top: var(--gap) }
+footer {
+  padding: 24px 0 calc(32px + env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Landing masthead and abbreviated in-room scoreboard */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-bottom: var(--gap);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 81% 36%, #256449, transparent 62%), var(--forest);
+  color: white;
+  padding: clamp(26px, 3.5vw, 40px);
+}
+.pitch {
+  position: absolute;
+  z-index: -1;
+  right: 1%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(44%, 430px);
+  height: auto;
+  pointer-events: none;
+}
+.eyebrow, h3 {
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: .105em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.eyebrow { color: var(--lime); margin-bottom: 10px }
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: .85em;
+  margin-inline: 2px 10px;
+  border-inline: 4px solid;
+  transform: skew(-18deg);
+  vertical-align: -.02em;
+}
+h1 {
+  font: 860 clamp(2.625rem, 6vw, 4.5rem)/.99 var(--display);
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.hero:not(.compact) h1 { max-width: 57%; font-style: italic }
+.hero p {
+  margin-top: 14px;
+  color: #e4f0e8;
+  max-width: min(54%, 29rem);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.hero.compact {
+  padding: 22px var(--pad);
+  margin-bottom: 8px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  column-gap: var(--gap);
+}
+.compact .eyebrow { margin-bottom: 6px }
+.compact h1 { font-size: clamp(1.75rem, 3vw, 2.5rem); letter-spacing: -.04em; line-height: 1.12 }
+.compact p { grid-area: 1 / 2 / 3; text-align: right; margin: 0; max-width: none; font-size: 15px }
+nav {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  margin-bottom: var(--gap);
+  padding-top: calc(env(safe-area-inset-top) + 5px);
+  padding-bottom: 5px;
+  background: var(--paper);
+  box-shadow: 0 1px var(--line);
+}
+nav button {
+  padding: 8px 2px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  min-height: calc(var(--nav) - 10px);
+}
+nav button:is(.active, [aria-selected="true"], [aria-current="page"]) { background: var(--forest); color: var(--lime) }
+
+/* Keep focus order and reading order together on phones. */
+.layout, .layout > :is(aside, div), .stack, form#room { display: grid; gap: var(--gap); min-width: 0; align-content: start }
+.layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start }
+.layout.draft { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) }
+.layout > *, .stack > *, .grid > * { min-width: 0 }
+section, .card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+  padding: var(--pad);
+  box-shadow: 0 2px 3px #132b2405, 0 1px 1px #132b2404;
+  min-width: 0;
+}
+h2 { margin-bottom: 16px; font: 770 clamp(1.25rem, 2vw, 1.5rem)/1.2 var(--display); letter-spacing: -.035em }
+h3 { margin: 22px 0 8px; color: #436455 }
+section > p, p.hint, details p { color: var(--muted); margin-block: 10px; font-size: .9rem; line-height: 1.5 }
+section > :first-child { margin-top: 0 }
+section > :last-child { margin-bottom: 0 }
+.step {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 16px 0;
+}
+h2 + .step { padding-top: 4px }
+.step + .step { border-top: 1px solid var(--line) }
+.step > b {
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  min-height: 32px;
+  color: var(--green-hover);
+  background: #e7f6c5;
+  font-size: .9rem;
+}
+.step strong { letter-spacing: -.015em }
+.step p { margin: 3px 0 0; font-size: .9rem; color: var(--muted) }
+.call { background: #eff7d9; color: #214735; border-radius: 10px; padding: 14px 16px; margin: 16px 0 10px; font-size: .92rem }
+.link { display: block; margin: 14px auto; padding: 10px; text-align: center; font-size: .9rem }
+details:not(.card) { margin-top: 14px; border-top: 1px solid var(--line) }
+details.card { padding-block: 6px }
+details.card[open] { padding-bottom: 16px }
+summary { cursor: pointer; font-size: .95rem; font-weight: 700; min-height: 46px; padding: 12px 0 }
+summary::marker { color: var(--green) }
+
+button, input, select {
+  min-width: 0;
+  min-height: 46px;
+  font: inherit;
+  background: white;
+  color: inherit;
+  border: 1px solid #9caea6;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  color: var(--forest);
+  font-weight: 700;
+  font-size: .92rem;
+  line-height: 1.25;
+}
+button.primary, button.mini { color: white; background: var(--green); border-color: transparent }
+button.wide { width: 100%; font-size: 1rem; margin-top: 16px; min-height: 50px }
+button.mini { font-size: .86rem; min-width: 56px; min-height: 44px }
+button.quiet { border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; color: var(--muted) }
+@media (hover: hover) {
+  button:where(:enabled):hover { background: var(--soft); border-color: var(--green) }
+  button:is(.mini, .primary):enabled:hover { background: var(--green-hover) }
+  summary:hover { color: var(--green) }
+}
+button:disabled { opacity: .55; cursor: not-allowed }
+main[aria-busy="true"] button { cursor: progress }
+label { display: block; margin-top: 14px; font-size: .875rem; font-weight: 660 }
+input, select { display: block; font-size: max(1rem, 16px); font-weight: 450; margin-top: 6px; width: 100% }
+input:read-only:not([type="checkbox"]) { color: var(--muted); background: #f5f8f6 }
+input[type="checkbox"] { display: inline-block; width: 20px; min-height: 20px; margin: 0 6px 0 0; vertical-align: middle; accent-color: var(--green) }
+input::placeholder { color: #63736b; opacity: 1 }
+.grid, .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px }
+.filters { grid-template-columns: minmax(0, 1fr) 96px; gap: 8px; background: white; padding: 8px 0; margin: -6px 0 4px }
+.filters :is(input, select, label) { margin: 0 }
+.buttons, .row, .swap { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.buttons { flex-wrap: wrap; margin: 14px 0 }
+.buttons button { flex: 1 1 auto; margin: 0 }
+.buttons.end { justify-content: center }
+.end button { flex: 0 1 auto }
+
+/* Rosters, available players and scorecards */
+.row { padding: 10px 0; min-height: 50px; border-bottom: 1px solid var(--line); font-size: .9rem }
+.row:last-child, .roster .row { border: 0 }
+.row > b { text-align: right; max-width: 52% }
+.row > button { flex-shrink: 0; max-width: 42% }
+.identity { flex: 1; min-width: 0 }
+.identity b { font-size: .96rem; letter-spacing: -.012em }
+.row small, .identity small, .duel small {
+  display: block;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  margin: 2px 0;
+  max-width: 102px;
+  color: #47594f;
+  background: #edf1ef;
+  border-radius: 6px;
+  font-size: .73rem;
+  font-weight: 740;
+  line-height: 1.25;
+  text-align: center;
+}
+.flag.green { background: #dff4e6; color: #135741 }
+.flag.gold { background: #fff2d0; color: #77520c }
+.roster { border-bottom: 1px solid var(--line) }
+.swap { align-items: end; justify-content: flex-end; padding-bottom: 12px }
+.swap label { margin: 0; min-width: 0; flex: 1 }
+.swap button { min-height: 46px }
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--green);
+  font-size: .81rem;
+  font-weight: 740;
+}
+:is(.hero, header) .live { color: var(--lime) }
+.live::before { content: ""; flex: none; width: 8px; height: 8px; background: currentColor; border-radius: 50% }
+.stat { display: block; font: 820 clamp(1.65rem, 4vw, 2.75rem)/1.12 var(--display); letter-spacing: -.045em; font-variant-numeric: tabular-nums }
+.duel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; text-align: center; margin-block: 18px }
+.duel > div { display: grid; grid-row: 1 / 4; grid-template-rows: 1fr auto 1fr; grid-template-rows: subgrid; align-items: end }
+.duel > div:last-child { grid-column: 3 }
+.duel > span { grid-area: 2 / 2; align-self: center; color: var(--muted); font-size: .77rem; font-weight: 700 }
+.duel small { align-self: start; margin: 0 }
+.duel > div:first-child .stat { color: var(--green) }
+progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--soft);
+  accent-color: var(--green);
+  appearance: none;
+}
+progress::-webkit-progress-bar { background: var(--soft) }
+progress::-webkit-progress-value { background: var(--green) }
+progress::-moz-progress-bar { background: var(--green) }
+table { width: 100%; font-size: .9rem; border-collapse: collapse; text-align: left }
+td, th { border-bottom: 1px solid var(--line); padding: 12px 5px }
+th { color: var(--muted); font-size: .78rem }
+td:first-child { width: 26px }
+td:nth-child(n+3), th:nth-child(n+3) { white-space: nowrap; text-align: right }
+tr.me { background: #ecf8cb; font-weight: 730 }
+tr.cut td {
+  padding: 6px;
+  color: var(--green);
+  border-top: 2px dashed var(--green);
+  text-transform: uppercase;
+  font-size: .71rem;
+  font-weight: 780;
+  letter-spacing: .085em;
+}
+#notice:not(:empty) {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(100% - 24px, 480px);
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--forest);
+  box-shadow: 0 4px 20px #102e2933;
+  color: white;
+  font-weight: 650;
+  pointer-events: none;
+}
+#notice.bad:not(:empty) { background: var(--danger) }
+
+/* Keep the player's pick and filters close together in long draft lists. */
+@media (min-height: 540px) {
+  .draft .filters { position: sticky; z-index: 2; top: var(--offset); box-shadow: 0 1px var(--line) }
+  .draft .athlete { scroll-margin-top: 70px }
+  .draft .athlete button { scroll-margin-top: 80px }
+}
+@media (min-width: 860px) and (min-height: 540px) {
+  .layout.draft > :first-child {
+    position: sticky;
+    top: calc(var(--offset) + 12px);
+    max-height: calc(100vh - var(--offset) - 24px);
+    max-height: calc(100dvh - var(--offset) - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 859px) {
+  header > div, main, footer { max-width: 700px }
+  header > div { min-height: 56px }
+  .layout, .layout.draft { grid-template-columns: minmax(0, 1fr) }
+  .layout.draft > :first-child:has(> .defer) { display: contents }
+  .layout.draft > :first-child > .defer { order: 2 }
+  .hero p { font-size: .96rem }
+}
+@media (max-width: 660px) {
+  .hero { padding: 20px; border-radius: 16px }
+  .hero:not(.compact) h1 { font-size: clamp(2.25rem, 10.5vw, 3.25rem); max-width: 4.35em }
+  .pitch { width: min(57%, 276px); right: -3%; top: clamp(72px, 18vw, 90px) }
+  .hero p { max-width: none; font-size: .92rem }
+  .hero.compact { display: block; padding: 16px var(--pad); margin-bottom: 4px }
+  .compact p { text-align: left; margin-top: 6px; font-size: .88rem }
+  header > div > span { font-size: 12px }
+  nav { gap: 2px }
+  nav button { font-size: .84rem; letter-spacing: -.02em }
+  .grid { gap: 0 10px }
+  .stat { font-size: clamp(1.55rem, 7vw, 2.45rem) }
+}
+@media (max-width: 400px) {
+  header a { font-size: 21px }
+  .hero { padding: 18px }
+  .hero:not(.compact) h1 { max-width: 55% }
+  .grid { column-gap: 8px }
+  input, select { padding-inline: 8px }
+  .row { gap: 6px }
+  .flag { max-width: 76px }
+  nav button { font-size: .8rem }
+  td, th { padding-inline: 3px }
+  .duel > div > b, table { font-size: .85rem }
+}
+@media (max-width: 350px) {
+  .grid { grid-template-columns: minmax(0, 1fr) }
+  .pitch { width: 52%; right: -3% }
+  nav button { font-size: .75rem }
+  .stat { font-size: 1.4rem }
+}
+@media (forced-colors: active) {
+  nav button.active, tr.me { outline: 2px solid Highlight; outline-offset: -2px }
+  .pitch { display: none }
+}

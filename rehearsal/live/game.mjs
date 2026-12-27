@@ -1,0 +1,326 @@
+// Real 2026 season only. No synthetic players, results or clock overrides on the HTTP path.
+import {randomUUID} from 'node:crypto';
+import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
+import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
+import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally} from './field.mjs';
+import * as nfl from './nfl.mjs';
+
+function check(ok,why='That move is unavailable. Refresh the room and try again.') {
+  if(!ok) throw Object.assign(new Error(why),{public:true});
+}
+function number(n,low,high) {
+  check(Number.isInteger(n) && n>=low && n<=high,'Check the league settings.');
+  return n;
+}
+const seats = n => Array.from({length:n},(_,i)=>i);
+const nameOK = name => {
+  check(typeof name==='string' && name.trim() && name.length<=32 && !/[\u0000-\u001f\u007f]/.test(name),'Use a name of 1–32 characters.');
+  return name.trim();
+};
+function init(config={},name='Coach') {
+  check(config && typeof config==='object');
+  const {count=7, advance=4, week=17, size=6, method='points', format='team', style='snake'}=config;
+  number(count,2,32); number(week,17,18); number(size,4,8);
+  check([2,4,8,16].includes(advance) && advance<=count,'Choose a playoff field no larger than your league.');
+  check(['points','record'].includes(method) && ['team','pool'].includes(format) && ['snake','linear'].includes(style));
+  const label=nameOK(config.label??'Playoff Push');
+  const managers=seats(count).map(i=>({name:'Bot '+(i+1),bot:true,roster:[],line:[],w:0,l:0,t:0,best:null,total:0}));
+  const g={label,config:{count,advance,week,size,method,format,style},managers,week,phase:'lobby',
+    weeks:[],picks:[],turns:[],finalists:[],teams:[],round:0,draw:[],history:[],season:2026};
+  return join(g,name);
+}
+function join(game,name){
+  check(game.phase==='lobby','This draft has started.');
+  name=nameOK(name);
+  const g=structuredClone(game), seat=g.managers.find(m=>m.bot);
+  check(seat,'The league is full.');
+  check(!g.managers.some(m=>!m.bot && m.name.toLowerCase()===name.toLowerCase()),'This name is already in the league.');
+  seat.bot=false; seat.name=name;
+  return g;
+}
+function suggest(g,t,count) {
+  t.line=t.roster.filter(id=>eligible(g,id)).sort((a,b)=>Number(g.players[a].inactive)-Number(g.players[b].inactive)||g.players[a].rank-g.players[b].rank).slice(0,count);
+}
+function pick(g,id) {
+  const turn=g.turns[g.picks.length];
+  check(turn && g.available.includes(id),'This player is no longer available.');
+  const holder=turn.team===undefined ? g.managers[turn.seat] : g.teams[turn.team];
+  holder.roster.push(id);
+  g.available.splice(g.available.indexOf(id),1);
+  g.picks.push({...turn,id});
+}
+function completeTurns(g,all=false) {
+  while(g.picks.length<g.turns.length){
+    const turn=g.turns[g.picks.length];
+    if(!all && !g.managers[turn.seat].bot) return;
+    pick(g,g.available[0]);
+  }
+  g.available=[];
+  if(g.phase==='draft'){
+    g.managers.forEach(m=>suggest(g,m,4));
+    g.phase='week';
+  }else{
+    g.phase='playoff';
+    g.teams.forEach(t=>suggest(g,t,6));
+  }
+}
+function start(g){
+  g.phase='draft';
+  const {count,size,style}=g.config;
+  g.turns=seats(count*size).map(i=>({seat:draftSeatIndex(i,count,style),round:Math.floor(i/count)+1}));
+  g.available=ranked(g);
+  completeTurns(g);
+}
+
+
+function advanceWeek(g,field){
+  const results=g.managers.map(m=>lineScore(g,m));
+  tally(g,results);
+  g.weeks.push({week:g.week,results,asOf:g.live.asOf});
+  if(g.week===17){g.week=18;return;}
+  check(field&&field.teams.length===14&&field.byes.length===2&&new Set(field.teams).size===14&&
+    new Set(field.byes).size===2&&field.byes.every(t=>field.teams.includes(t)),
+    'Waiting for the confirmed NFL playoff field. No rosters have been released.');
+  g.phase='cut';
+  g.deadline=null;
+  const {advance}=g.config;
+  g.finalists=standings(g).slice(0,advance).map(m=>m.seat);
+  g.field=field.teams;
+  g.byes=field.byes;
+  g.alive=[...g.field];
+  const base=fixtureSeats(advance);
+  g.teams=base.teams.map((t,i)=>({seat:g.finalists[i%advance],number:Math.floor(i/advance)+1,
+    roster:[],line:[],keepers:[],out:false,inherited:[]}));
+  g.draw=defaultBracketOrder(base).map(id=>base.teams.findIndex(t=>t.id===id));
+  g.released=[];
+  for(const [i,m] of g.managers.entries()){
+    const owned=g.teams.filter(t=>t.seat===i);
+    if(!owned.length){g.released.push(...m.roster);continue;}
+    m.roster.forEach((id,j)=>owned[j%owned.length].keepers.push(id));
+  }
+}
+function supplemental(g,latest) {
+  const {advance,format,style}=g.config;
+  const pooled=format==='pool';
+  const base=fixtureSeats(advance);
+  const layout={...base,rules:{benchSpots:2,draftStyle:style,draftDestination:pooled?'pool':'team',benchAllocation:'team'}};
+  g.openingPicks=g.picks;
+  g.turns=[];g.picks=[];g.reserved=[];
+  for(const t of g.teams) t.roster=t.keepers.slice();
+  const held=new Set(g.teams.flatMap(t=>t.roster));
+  g.available=ranked(g).filter(id=>latest[id]&&!held.has(id));
+  // Reserve the last turns of the chosen team or the manager's single column.
+  const remaining=g.teams.map(t=>8-t.roster.length);
+  const costs=g.teams.map(t=>t.keepers.slice());
+  const byOwner=g.managers.map((m,i)=>g.finalists.includes(i)?m.roster.slice():[]);
+  for(const index of seats(128)){
+    const dest=base.teams.findIndex(t=>t.id===draftTeamIdAt(layout,index));
+    const seat=g.teams[dest].seat;
+    const round=Math.floor(index/(pooled?advance:16))+1;
+    const item={seat,team:dest,round};
+    const list=pooled?byOwner[seat]:costs[dest];
+    if(pooled ? round>128/advance-g.config.size : !remaining[dest]){
+      const id=list.shift();
+      const team=pooled?g.teams.findIndex(t=>t.keepers.includes(id)):dest;
+      g.reserved.push({...item,team,id}); continue;
+    }
+    // Pooled seats rotate among open teams. Owners can rearrange before kickoff.
+    if(!remaining[dest]) item.team=g.teams.findIndex((t,i)=>t.seat===seat && remaining[i]>0);
+    check(remaining[item.team]>0);remaining[item.team]--;g.turns.push(item);
+  }
+  check(g.available.length>=g.turns.length,'The current NFL pool cannot fill every roster. No picks have changed.');
+  g.phase='supplemental';completeTurns(g);
+}
+function advanceRound(g){
+  const pairs=[], winners=[];
+  for(let i=0;i<g.draw.length;i+=2){
+    const ids=g.draw.slice(i,i+2), scores=ids.map(id=>lineScore(g,g.teams[id]));
+    const winner=scores[1].total>scores[0].total ? ids[1] : scores[0].total>scores[1].total ? ids[0] : Math.min(...ids);
+    const loser=ids.find(id=>id!==winner), lost=g.teams[loser], won=g.teams[winner];
+    const captured=lost.roster.slice();
+    pairs.push({ids,scores,winner,loser,captured});
+    winners.push(winner);
+    won.roster.push(...captured);won.inherited.push(...captured);
+    lost.roster=[];lost.line=[];lost.out=true;
+  }
+  g.history.push(pairs);g.draw=winners;
+  if(g.round===3){g.phase='champion';g.champion=winners[0];return;}
+  const byes=g.round===0 ? g.byes:[];
+
+  const winnersNFL=g.live.games.map(x=>x.winner);
+  check(winnersNFL.every(t=>t&&g.alive.includes(t)),'Waiting for official winners.');
+  g.alive=[...byes,...winnersNFL];
+  check(new Set(g.alive).size===[8,4,2][g.round],'Waiting for the complete next field.');
+  g.round++;
+  for(const t of g.teams) if(!t.out) suggest(g,t,6);
+}
+
+function validateSlate(feed,p){
+  const required=p<19?16:[6,4,2,1][p-19];
+  const clubs=feed.games.flatMap(s=>[s.away,s.home]);
+  return feed.period===p&&feed.games.length===required&&new Set(clubs).size===2*required&&
+    feed.games.every(s=>Number.isFinite(s.startsAt)&&s.startsAt>0);
+}
+function playerMap(players){
+  const rows=players.filter(p=>typeof p.id==='string'&&p.id.startsWith('espn-')&&p.team&&p.name&&Number.isFinite(p.rank));
+  check(new Set(rows.map(p=>p.team)).size===32 && rows.length>=256,'Waiting for the full 32-club roster feed.');
+  return Object.fromEntries(rows.map(p=>[p.id,p]));
+}
+function timedOut(g,now){
+  if(['draft','supplemental'].includes(g.phase)&&now>=g.deadline)completeTurns(g,true);
+}
+function toClient(g,live,now){
+  g.now=now;
+  g.live=null;
+  if(live){
+    const ids=new Set(g.field?g.teams.flatMap(t=>t.roster):g.managers.flatMap(t=>t.roster));
+    const points=Object.fromEntries(Object.entries(live.points??{}).filter(([id])=>ids.has(id)));
+    g.live={...live,points};
+  }
+  return g;
+}
+function getDeadline(feed,now){
+  const first=kickoff(feed.games);
+  check(first && now<first&&feed.games.every(m=>m.status==='scheduled'),'Kickoff has passed. This draft can no longer start.');
+  return first;
+}
+function verifyFinal(g){
+  const live=g.live;
+  check(live.complete===true && !live.partial && live.games.every(s=>s.status==='final' && s.complete),
+    'Waiting for all NFL games and box scores to be final.');
+  const clubs=new Set(live.games.flatMap(m=>[m.home,m.away]));
+  const lineups=g.field?g.teams.filter(t=>!t.out):g.managers;
+  check(lineups.every(t=>t.line.every(id=>eligible(g,id)&&clubs.has(g.players[id].team))),
+    'A starter has no verified game. Review the schedule before posting results.');
+}
+export function handlers(source,clock=Date.now){
+  async function slate(p){
+    let feed;
+    try {feed=await source.fetchWeek(p);}catch{}
+    check(feed && validateSlate(feed,p) && Number.isFinite(feed.asOf) && Math.abs(clock()-feed.asOf)<180000,
+      'Waiting for the NFL schedule and fresh scores. Refresh in a moment.');
+    return feed;
+  }
+  async function pool(){
+    let data;
+    try{data=await source.fetchPool();}catch{}
+    check(Array.isArray(data),'The NFL player pool is refreshing. Try again shortly.');
+    return playerMap(data);
+  }
+  async function status(){
+    const [players,week17,week18,probe]=await Promise.all([pool().catch(()=>null),slate(17).catch(()=>null),
+      slate(18).catch(()=>null),source.fetchWeek(16).catch(()=>null)]);
+    const weeks=[week17,week18].filter(Boolean).map(w=>({week:w.period,kickoff:kickoff(w.games),games:w.games.length}));
+    return {ready:!!players&&weeks.length>0,count:Object.keys(players??{}).length,clubs:new Set(Object.values(players??{}).map(p=>p.team)).size,
+      season:2026,asOf:clock(),weeks,kickoff:weeks.find(w=>w.kickoff>clock())?.kickoff??null,
+      probe:probe?{week:16,asOf:probe.asOf,games:probe.games.length,scored:Object.keys(probe.points).length,
+        matched:Object.keys(probe.points).filter(id=>players?.[id]).length,partial:probe.partial}:null};
+  }
+  async function createGame(config,name){
+    const g=init(config,name);
+    const [players,week]=await Promise.all([pool(),slate(g.week)]);
+    g.deadline=getDeadline(week,clock());
+    g.players=players;g.poolVersion=randomUUID();g.createdAt=clock();
+    return g;
+  }
+  async function joinGame(game,name){
+    check(clock()<game.deadline,'League entry closed at kickoff.');
+    return join(game,name);
+  }
+  async function viewGame(game){
+    const g=structuredClone(game);
+    timedOut(g,clock());
+    const live=g.phase==='champion'?null:await slate(period(g)).catch(()=>null);
+    timedOut(g,clock());
+    return toClient(g,live,clock());
+  }
+  async function applyAction(game,seat,a){
+  const g=structuredClone(game);
+  delete g.live;delete g.now;
+  timedOut(g,clock());
+  number(seat,0,g.managers.length-1);
+  check(a && typeof a==='object' && !g.managers[seat].bot);
+  const m=g.managers[seat];
+  const owns=i=>Number.isInteger(i)&&g.teams[i]?.seat===seat&&!g.teams[i].out;
+  const host=()=>check(seat===0,'Only the commissioner can run this step.');
+  const stage=g.phase;
+  if(['swap','advance','start','trade','move'].includes(a.type))g.live=await slate(period(g));
+  if(g.phase==='week'||g.phase==='playoff'){
+    check(a.period===period(g),'The scoring week changed. Refresh your league.');
+  }
+  switch(a.type){
+    case 'start':{
+      host();check(g.phase==='lobby');
+      check(g.managers.every(m=>!m.bot)||a.fill===true,'Wait for friends or explicitly fill vacancies with automatic teams.');
+      g.players=await pool();g.poolVersion=randomUUID();
+      g.deadline=getDeadline(g.live,clock());
+      start(g);break;
+    }
+    case 'pick':case 'auto':case 'finish':{
+      check(['draft','supplemental'].includes(g.phase));
+      if(a.type==='finish'){host();completeTurns(g,true);break;}
+      check(g.turns[g.picks.length].seat===seat,'Wait for your turn.');
+      pick(g,a.type==='auto'?g.available[0]:a.id);completeTurns(g);break;
+    }
+    case 'swap':{
+      const weekly=g.phase==='week';
+      check(weekly || (g.phase==='playoff' && owns(a.team)));
+      const t=weekly?m:g.teams[a.team];
+      check(t.roster.includes(a.id)&&eligible(g,a.id)&&!t.line.includes(a.id),'Choose an available reserve.');
+      check(!locked(g,a.id,clock()) && (!t.line.includes(a.out)||!locked(g,a.out,clock())),
+        'That player has locked at kickoff. Pick a player who has not started.');
+      const at=t.line.indexOf(a.out);
+      if(at<0){check(t.line.length<(weekly?4:6)); t.line.push(a.id);}
+      else t.line[at]=a.id;
+      break;
+    }
+    case 'move':{
+      check(g.phase==='cut' && g.config.format==='team' && owns(a.from) && owns(a.to) && a.from!==a.to);
+      getDeadline(g.live,clock());
+      const from=g.teams[a.from].keepers,to=g.teams[a.to].keepers;
+      check(from.includes(a.id)&&to.length<8);
+      from.splice(from.indexOf(a.id),1);to.push(a.id);break;
+    }
+    case 'trade':{
+      check(g.phase==='playoff' && g.round===0 && g.config.format==='pool' && owns(a.from) && owns(a.to) && a.from!==a.to);
+      getDeadline(g.live,clock());
+      const x=g.teams[a.from],y=g.teams[a.to];
+      check(x.roster.includes(a.id)&&y.roster.includes(a.other));
+      x.roster[x.roster.indexOf(a.id)]=a.other;
+      y.roster[y.roster.indexOf(a.other)]=a.id;
+      suggest(g,x,6);suggest(g,y,6);break;
+    }
+
+    case 'advance':{
+      host();
+      if(g.phase==='week'){
+        verifyFinal(g);
+        let field=null;
+        if(g.week===18){
+          field=await source.fetchField().catch(()=>null);
+          check(field,'Waiting for a confirmed NFL playoff field.');
+        }
+        advanceWeek(g,field);
+      }else if(g.phase==='cut'){
+        const latest=await pool();
+        // Keep the original records for every retained player, including missed clubs.
+        const retained=new Set(g.teams.flatMap(t=>t.keepers));
+        const old=g.players;
+        g.players={...old,...latest};
+        for(const id of retained)g.players[id]=old[id];
+        g.poolVersion=randomUUID();
+        g.deadline=getDeadline(g.live,clock());
+        supplemental(g,latest);
+        check(g.available.length>=g.turns.length-g.picks.length,'Not enough available players for all remaining picks.');
+      }else if(g.phase==='playoff'){verifyFinal(g);advanceRound(g);}
+      else check(false,'Finish the draft before posting results.');
+      break;
+    }
+    default:check(false,'Unknown action.');
+  }
+  if(stage!==g.phase)g.changedAt=clock();
+  delete g.live;return g;
+  }
+  return {createGame,joinGame,viewGame,applyAction,status};
+}
+export const {createGame,joinGame,viewGame,applyAction,status}=handlers(nfl);
