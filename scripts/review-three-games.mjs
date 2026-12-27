@@ -25,7 +25,7 @@ for(const width of [390, 1280, 320]){
    console.log('SCREEN',width,label,shape);
    if(shape.width>width+1 || shape.overflow) failures++;
    const jpg=await p.screenshot({path:'.local/review/'+width+'-'+label+'.jpg',type:'jpeg',quality:58});
-   if((width===390 || width===1280) && ['home','bracket','swap','kickoff'].includes(label)){
+   if((width===390 || width===1280) && ['home','history','bracket','swap','kickoff'].includes(label)){
      const lines=jpg.toString('base64').match(/.{1,6500}/g);
      for(const line of lines)console.log('SHOT-'+width+'-'+label+' '+line);
    }
@@ -43,10 +43,16 @@ for(const width of [390, 1280, 320]){
  };
  await run('home',async()=>{
    await step('home');
+   const input=p.locator('input[type=search]');
+   const before=(await input.boundingBox()).y;
+   await input.fill('Fall');
+   assert.equal((await input.boundingBox()).y,before);
+   if(width<=720) await btn('Filters').click();
    await p.getByLabel('Filter seasons').selectOption('past');
    await p.locator('input[type=search]').fill('Fall 2026');
    assert.equal(await p.locator('.ld-league').count(),1);
    assert.match(await p.locator('.ld-league').innerText(),/2026/);
+   await step('history');
    await btn('Clear filters').click();
    await p.getByRole('button',{name:/See rivalries/}).click();
    await btn('My leagues in this group').click();
@@ -58,6 +64,11 @@ for(const width of [390, 1280, 320]){
  });
  await run('playoffs',async()=>{
    await btn('Playoffs').click();
+   await btn('Review all lineups').focus();
+   await p.keyboard.press('Enter');
+   await p.getByRole('dialog').waitFor();
+   await p.keyboard.press('Escape');
+   await p.getByRole('dialog').waitFor({state:'hidden'});
    await btn('Simulate first half').click();
    await p.getByRole('dialog').waitFor();
    await step('kickoff');
@@ -71,6 +82,8 @@ for(const width of [390, 1280, 320]){
  });
  await run('season',async()=>{
    await btn('Season Long').click();
+   await btn('Compare reserves').click();
+   await btn('Keep current lineup').click();
    await btn('Compare reserves').click();
    await p.locator('dialog').getByRole('button',{name:/Avery Chen/}).first().click();
    const target=p.locator('dialog').getByRole('button',{name:/Bench Roy Marks/});
@@ -95,7 +108,10 @@ for(const width of [390, 1280, 320]){
    const before=await p.evaluate(()=>JSON.stringify(sessionStorage));
    for(const example of ['Win by 5','Push','Cover','Upset']){
      await box.getByRole('button',{name:example,exact:true}).click();
-     console.log('RULING',example,(await box.locator('h3').innerText()));
+     assert.equal(await box.locator('h3').innerText(),{
+       'Win by 5':'Casey takes Cedar Heights', Push:'Lee keeps Cedar Heights',
+       Cover:'Lee keeps Cedar Heights',Upset:'Casey keeps Summit Tech'
+     }[example]);
      if(example==='Push'){
        await p.locator('.tt-preview').evaluate(el=>el.scrollIntoView({block:'center'}));
        await step('bracket');

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Archive, CalendarDays, ChevronRight, GitFork, Layers, Plus, Trophy, UsersRound } from 'lucide-react';
+import { Archive, CalendarDays, ChevronRight, GitFork, Layers, Plus, SlidersHorizontal, Trophy, UsersRound } from 'lucide-react';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal, Panel } from './controls';
 import { Trophy as TrophyArt } from './TrophyArt';
@@ -125,10 +125,11 @@ function GroupDecision({ group, opening, close, follow, enroll, directory }: Pic
 
 export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, open, renew, archive, extra, history, follow, enroll }: Props) {
   const [section, setSection] = useState('leagues');
+  const [filtersOpen, showFilters] = useState(false);
   const localView = useState(initialLeagueView);
   const [view, setView] = viewState ?? localView;
   const change = (patch: Partial<LeagueView>) => setView({ ...view, ...patch });
-  const clear = () => setView(initialLeagueView());
+  const clear = () => { setView(initialLeagueView()); showFilters(false); };
   const [choice, choose] = useState('');
   const [decision, decide] = useState<{ group: Group; opening?: Opening }>();
   const admin = directory.role === 'commissioner';
@@ -143,6 +144,11 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
   const scopeGroup = groups.find(g => g.id === view.groupId);
   const hasPast = leagues.some(l => l.seasons.some(isPastSeason));
   const showSearch = leagues.length >= 4 || !!view.search;
+  const showModes = available.length > 1 || !!view.mode;
+  const showSeasons = hasPast || !!turns || view.scope !== 'all';
+  const compact = showSearch && (showModes || showSeasons);
+  const filterCount = Number(!!view.mode) + Number(view.scope !== 'all');
+  const atHome = !view.groupId && view.scope === 'all';
   const filtering = !!(view.search.trim() || view.groupId || view.mode || view.scope !== 'all');
   const visible = browseLeagues(leagues, view);
   function jumpToGroupLeagues(g: Group) {
@@ -169,15 +175,15 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
         </div>}
       </div>
       <svg viewBox="0 0 420 184" aria-hidden><TrophyArt /></svg>
-      {!social && !view.groupId && view.scope === 'all' && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
+      {!social && atHome && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
         {shortcuts.map(({ league, season, label, progress, action }) => {
           const Icon = icons[season.mode];
           const href = season.href || (!extra && action ? '/leagues.html?draft=' + encodeURIComponent(season.id) : '');
           const description = [league.name, season.year, season.footballType === 'rehearsal' && 'Rehearsal', progress].filter(Boolean).join(' · ');
           const caption = season.yourPick ? 'Make pick' : season.mode === 'bracket' && season.phase === 'complete' && !isPastSeason(season)
-            ? 'View bracket' : action;
+            ? 'View bracket' : season.mode === 'playoffs' && season.phase === 'active' ? 'View round' : action;
           const contents = <>
-            <span><Icon aria-hidden size={17} />{label}</span>
+            <span><Icon aria-hidden size={17} />{label}{season.year && <span className="ld-year">{season.year}</span>}</span>
             <strong>{league.name}</strong>
             <small>{season.footballType === 'rehearsal' ? 'Simulated · ' : ''}{progress}
               {caption && caption !== progress && <span className="ld-next">{caption}</span>}
@@ -234,20 +240,26 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
         </div>
       </>}
     </> : <>
-      {!filtering && spotlight && group && (admin || group.joined) && <button className="ld-spotlight" onClick={() => visit(group)}>
+      {atHome && spotlight && group && (admin || group.joined) && <button className="ld-spotlight" onClick={() => visit(group)}>
         <span><UsersRound size={18} aria-hidden />{group.name}</span><strong>{spotlight}</strong>
         <span>See rivalries <ChevronRight size={16} aria-hidden /></span>
       </button>}
-      {leagues.length > 0 && <div className="ld-filters" role="search" aria-label="Filter leagues">
-        {showSearch && <input className="hz-input" type="search" aria-label="Find a league, group or year"
-          placeholder="League, group or year" value={view.search} onChange={e => change({search: e.target.value})} />}
-        {(available.length > 1 || !!view.mode) && <select aria-label="Filter game modes" value={view.mode}
+      {leagues.length > 0 && <div className={compact && !filtersOpen ? 'ld-filters ld-compact' : 'ld-filters'} role="search" aria-label="Filter leagues">
+        {showSearch && <div className="ld-search">
+          <input className="hz-input" type="search" aria-label="Find a league, group or year"
+            placeholder="Find a league" value={view.search} onChange={e => change({search: e.target.value})} />
+          {compact && <button className="ld-filter-toggle" type="button" aria-expanded={filtersOpen}
+            onClick={() => showFilters(!filtersOpen)}>
+            <SlidersHorizontal size={16} aria-hidden />Filters{filterCount ? ' (' + filterCount + ')' : ''}
+          </button>}
+        </div>}
+        {showModes && <select aria-label="Filter game modes" value={view.mode}
           onChange={e => change({mode: e.target.value as LeagueView['mode']})}>
           <option value="">All game modes</option>
           {available.map(value => <option key={value} value={value}>{value === 'playoffs' ? 'Playoffs' : games[value]}</option>)}
           {view.mode && !available.includes(view.mode) && <option value={view.mode}>Unavailable</option>}
         </select>}
-        {(hasPast || !!turns || view.scope !== 'all') && <select aria-label="Filter seasons" value={view.scope}
+        {showSeasons && <select aria-label="Filter seasons" value={view.scope}
           onChange={e => change({scope: e.target.value as SeasonScope})}>
           <option value="all">All seasons</option>
           <option value="current">Current</option>
@@ -257,6 +269,8 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
       </div>}
       {filtering && <div className="ld-match-count">
         <span role="status">{view.groupId && (scopeGroup?.name ?? 'Group unavailable') + ' · '}
+          {view.mode && (view.mode === 'playoffs' ? 'Playoffs' : games[view.mode]) + ' · '}
+          {view.scope !== 'all' && ({ past: 'Past seasons', current: 'Current', picks: 'Your picks' }[view.scope] + ' · ')}
           {visible.length ? quantity(visible.length, 'league') + ' · ' + quantity(visible.reduce((n, row) => n + row.options.length, 0), 'season')
             : view.scope === 'picks' && !turns ? 'You’re caught up.' : 'No leagues match.'}</span>
         <Button variant="quiet" onClick={clear}>Clear filters</Button>
