@@ -8,9 +8,9 @@ import { games, platform, useAction, type Group, type Season } from './leagueDir
 
 type Changes = { close: () => void; refresh: (seasonId?: string) => Promise<void> };
 
-export function CreateSeason({ groups, latest, close, refresh }: Changes & { groups: Group[]; latest?: Season }) {
+export function CreateSeason({ groups, latest, close, refresh, personal, pushEnabled }: Changes & { personal?: boolean; pushEnabled?: boolean; groups: Group[]; latest?: Season }) {
   const [group, setGroup] = useState('');
-  const [mode, setMode] = useState<Season['mode']>(latest?.mode ?? 'playoffs');
+  const [mode, setMode] = useState<Season['mode']>(latest?.mode ?? (personal && !pushEnabled ? 'bracket' : 'playoffs'));
   const [nfl, setupNFL] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [name, setName] = useState('');
@@ -18,7 +18,10 @@ export function CreateSeason({ groups, latest, close, refresh }: Changes & { gro
   const [capacity, setCapacity] = useState(String(latest?.capacity ?? 16));
   const { busy, disabled, error, uncertain, run } = useAction();
   function create() {
-    if (mode === 'playoffs') return setupNFL(true);
+    if (mode === 'playoffs') {
+      if (personal) return location.assign('/?create=1');
+      return setupNFL(true);
+    }
     void run(async () => {
       const settings = { year: Number(year), capacity: Number(capacity) };
       const result = await platform<{ seasonId: string }>(latest ? {
@@ -40,22 +43,23 @@ export function CreateSeason({ groups, latest, close, refresh }: Changes & { gro
     <form onSubmit={event => { event.preventDefault(); create(); }}>
       <div className="modal-body ld-stack">
         {latest ? <div><h3>{latest.name}</h3><p>{games[latest.mode]}</p></div> : <>
-        <label>League name
+        {(!personal || mode !== 'playoffs') && <label>League name
           <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
             onChange={e => setName(e.target.value)} placeholder={mode === 'playoffs' ? 'Winter Classic' : mode === 'bracket' ? 'Spring Invitational' : 'Sunday League'} />
-        </label>
+        </label>}
         <fieldset className="ld-games" disabled={disabled}>
           <legend>Game mode</legend>
-          {(['playoffs', 'bracket', 'season-long'] as const).map(value => {
+          {(['playoffs', 'bracket', 'season-long'] as const).filter(value => value !== 'playoffs' || !personal || pushEnabled).map(value => {
             const Icon = value === 'playoffs' ? Trophy : value === 'bracket' ? GitFork : CalendarDays;
             return <label key={value}><input type="radio" name="mode" checked={mode === value}
               onChange={() => { setMode(value); setCapacity(value === 'bracket' ? '16' : '12'); }} />
-              <Icon size={18} aria-hidden />{games[value]}
+              <Icon size={18} aria-hidden />{personal && value === 'playoffs' ? 'Playoff Push' : games[value]}
             </label>;
           })}
         </fieldset>
         </>}
-        {mode === 'playoffs' ? <p>Choose live NFL playoffs or a four-round rehearsal on the next screen. This standalone league supports 2, 4, 8 or 16 managers, including you.</p> : <>
+        {mode === 'playoffs' && personal ? <p>Set up Playoff Push for up to 32 managers. Choose to link your seat during setup to play on all your devices.</p>
+          : mode === 'playoffs' ? <p>Choose live NFL playoffs or a four-round rehearsal on the next screen. This standalone league supports 2, 4, 8 or 16 managers, including you.</p> : <>
         {!latest && <>
         <label>Friend group (optional)
           <select disabled={disabled} value={group} onChange={e => setGroup(e.target.value)}>
@@ -85,8 +89,8 @@ export function CreateSeason({ groups, latest, close, refresh }: Changes & { gro
       </div>
       <div className="modal-actions">
         <Button disabled={busy} onClick={dismiss}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={disabled || mode !== 'playoffs' && group === 'new' && !groupName.trim() || !latest && !name.trim()}>
-          {busy ? 'Creating…' : mode === 'playoffs' ? 'Set up NFL league' : latest ? 'Create season' : 'Create league'}
+        <Button type="submit" variant="primary" disabled={disabled || mode !== 'playoffs' && group === 'new' && !groupName.trim() || !latest && !(personal && mode === 'playoffs') && !name.trim()}>
+          {busy ? 'Creating…' : mode === 'playoffs' ? personal ? 'Set up Playoff Push' : 'Set up NFL league' : latest ? 'Create season' : 'Create league'}
         </Button>
       </div>
     </form>
@@ -95,7 +99,8 @@ export function CreateSeason({ groups, latest, close, refresh }: Changes & { gro
 
 type Confirm = { action: 'remove'; memberId: string; name: string } | { action: 'invite' | 'disable' };
 
-export function SeasonLobby({ group, season, commissioner, close, refresh }: Changes & {
+export function SeasonLobby({ group, season, commissioner, close, refresh, renew }: Changes & {
+  renew?: () => void;
   group: Group; season: Season; commissioner: boolean;
 }) {
   const [invite, setInvite] = useState<{ url: string; expiresAt: number }>();
@@ -180,19 +185,20 @@ export function SeasonLobby({ group, season, commissioner, close, refresh }: Cha
           {season.members?.map(member => <div key={member.id}>
             <span className="avatar" aria-hidden>{Array.from(member.name)[0]?.toUpperCase()}</span>
             <strong>{member.name}</strong>
-            {commissioner && <Button variant="quiet" aria-label={'Remove ' + member.name} disabled={disabled}
+            {commissioner && member.id !== season.mySeat && <Button variant="quiet" aria-label={'Remove ' + member.name} disabled={disabled}
               onClick={() => setConfirm({ action: 'remove', memberId: member.id, name: member.name })}>
               <UserMinus size={15} aria-hidden />Remove
             </Button>}
           </div>)}
         </section>
       </>}
+      {renew && !started && !confirm && <Button variant="quiet" disabled={busy} onClick={renew}>Add another season</Button>}
       {busy && <p role="status">Saving…</p>}
       <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
     </div>
     <div className="modal-actions">
       <Button disabled={busy} onClick={dismiss}>{confirm ? 'Cancel' : 'Done'}</Button>
-      {!confirm && <Button disabled={disabled} variant="primary" onClick={() => location.assign('/leagues.html?draft=' + encodeURIComponent(season.id))}>
+      {!confirm && <Button disabled={disabled} variant="primary" onClick={() => location.assign('/leagues.html?draft=' + encodeURIComponent(season.id) + (season.organizer && !started ? '&manage=1' : ''))}>
         {season.phase === 'complete' ? seasonProgress(season).action : started ? 'View draft' : commissioner ? 'Draft setup' : 'Draft room'}
       </Button>}
       {confirm && <Button variant={confirm.action === 'invite' ? 'primary' : 'danger'} disabled={disabled} onClick={() => update(confirm)}>

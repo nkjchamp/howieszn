@@ -9,9 +9,10 @@ import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './s
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
-import { platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { memberSchema } from './member-login.ts';
+import { homeSchema, platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 export interface PostgresStoreOptions {
   now?: () => number;
@@ -74,6 +75,12 @@ export class PostgresLeagueStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // A pooler or DNS alias can make two URLs refer to the same pilot.
+      // Coordinate with its first-boot check and stop before any platform DDL.
+      await client.query('SELECT pg_advisory_xact_lock(71017, 1)');
+      const pilot = await client.query(`SELECT 1 WHERE to_regclass('public.howie_push_rooms_v1') IS NOT NULL
+        OR to_regclass('public.howie_push_seats_v1') IS NOT NULL`);
+      if (pilot.rowCount) throw new Error('The Playoff Push database cannot host the platform tables.');
       // Serialize boot migrations and first seed across independent API processes.
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`howieszn:migrations:${schema}`]);
       await client.query(`CREATE SCHEMA IF NOT EXISTS ${this.namespace}`);
@@ -183,6 +190,11 @@ export class PostgresLeagueStore {
             COALESCE(json_array_length(state->'scorebook'->'results'),0)
           FROM (SELECT season_id, state_json::json AS state FROM season_drafts) saved`);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [11, this.now()]);
+      }
+      if (!applied.has(12)) {
+        await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
+        for (const statement of [...memberSchema, ...homeSchema]) await client.query(statement);
+        await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [12, this.now()]);
       }
       await client.query('COMMIT');
     } catch (error) {

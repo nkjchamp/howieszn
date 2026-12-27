@@ -14,7 +14,8 @@ const legacy = ['schema_migrations', 'leagues', 'events', 'command_receipts', 'm
   'commissioner_sessions', 'group_invites'];
 const additions = ['platform_accounts', 'platform_groups', 'platform_competitions', 'platform_seasons',
   'platform_memberships', 'season_drafts', 'season_draft_receipts', 'friend_groups', 'group_friends',
-  'friend_openings', 'league_archives', 'season_progress'];
+  'friend_openings', 'league_archives', 'season_progress', 'platform_credentials', 'platform_sessions',
+  'league_organizers', 'platform_push_links'];
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -27,7 +28,7 @@ async function connected(url, work) {
 
 // Reject a partial, wrong or already-migrated backup before opening any app.
 // Compare full values, including invitation, passkey and session material, but
-// never print them. Ignore only the known v11 additions.
+// never print them. Ignore only the known v12 additions.
 async function inspect(url, schema, version) {
   check(/^[a-z_][a-z_0-9]{0,62}$/.test(schema), 'Invalid schema');
   return connected(url, async db => {
@@ -171,9 +172,9 @@ async function rehearse(input) {
       for (let i = 0; i < 2; i++) {
         const store = await PostgresLeagueStore.open(target, { schema });
         await store.close();
-        compare(baseline, await inspect(target, schema, 11));
+        compare(baseline, await inspect(target, schema, 12));
       }
-      console.log('PASS · v6 restored, upgraded to v11 and reopened with unchanged football data and event sequence');
+      console.log('PASS · v6 restored, upgraded to v12 and reopened with unchanged football data and event sequence');
     };
     const afterUpgrade = async () => {
       await restore('rollback');
@@ -198,7 +199,7 @@ async function rehearse(input) {
           refused = true;
         }
         check(refused, 'Older release unexpectedly opened upgraded data');
-        compare(baseline, await inspect(url('candidate'), schema, 11));
+        compare(baseline, await inspect(url('candidate'), schema, 12));
         const old = await Previous.open(restored, { schema });
         await old.close();
       });
@@ -211,7 +212,7 @@ async function rehearse(input) {
     } else {
       const result = await checkFootballContinuity({ databaseUrl: url('fixture'), schema, afterSeed, afterUpgrade });
       check(result.rollback, 'Rollback not exercised');
-      console.log('PASS · synthetic draft, receipts, recovery, live-week updates and reconnect on v11 and restored v6');
+      console.log('PASS · synthetic draft, receipts, recovery, live-week updates and reconnect on v12 and restored v6');
     }
   });
 }
