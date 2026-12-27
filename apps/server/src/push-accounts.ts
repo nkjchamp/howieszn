@@ -51,7 +51,9 @@ function* attach(identity: Identity, viewer: string, now: number, hash: string, 
     VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, randomUUID(), account, hash, room);
   const [link] = yield query('SELECT id FROM platform_push_links WHERE seat_hash=$1 AND account_id=$2', hash, account);
   if (!link) throw new RequestError(409, 'ALREADY_LINKED', 'This spot or league is already connected. Check your account.');
-  return { data: { ok: true } };
+  // Use the same account-scoped address as My leagues on a reload.
+  // The identifier alone grants no access.
+  return { data: { ok: true, id: String(link.id) } };
 }
 
 function* detach(identity: Identity, viewer: string, now: number, id: string): Steps<Result> {

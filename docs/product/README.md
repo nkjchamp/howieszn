@@ -1,6 +1,6 @@
 # Product foundation
 
-The [private NFL pilot](16-nfl-leagues.md) is live on mobile and desktop web. These documents guide implementation and future product decisions. The first tournament is the January 2027 postseason. A broader release is targeted before the 2027 NFL season. See the [repository README](../../README.md) to run the working local app.
+Start at [My leagues](../validation/primary-home/README.md) for all product tests. The [private NFL pilot](16-nfl-leagues.md) is live on mobile and desktop web. These documents guide implementation and future product decisions. The first tournament is the January 2027 postseason. A broader release is targeted before the 2027 NFL season. See the [repository README](../../README.md) to run the working local app.
 
 [Rehearse all four playoff rounds](23-three-games.md#fantasy-playoff-absorption) · [Week 16 live rehearsal](16-nfl-leagues.md#week-16-live-rehearsal) · [Open the device checklist](https://howieszn-preview.onrender.com/updates)
 

@@ -1,5 +1,7 @@
 # Playoff Push · Week 17 rehearsal
 
+This simulation is retained for isolated checks. Start product testing at [My leagues](../../docs/validation/primary-home/README.md) and make setup changes in [the NFL pilot](../live/README.md).
+
 Run with Node 24.22.1 from the repository root.
 
 ```sh

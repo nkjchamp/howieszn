@@ -82,13 +82,15 @@ test('linked Push seats follow the account across devices without exposing recov
   for (const mode of ['bracket', 'season-long']) {
     send(phone, { action: 'create', name: mode, mode, capacity: 4, year: 2027 });
   }
-  await link(phone, code);
-  await link(laptop, code);
+  const first = await link(phone, code);
+  const again = await link(laptop, code);
   const directory = await home(laptop);
   assert.equal(directory.pushEnabled, true);
   assert.deepEqual(directory.groups.flatMap(g => g.seasons.map(s => s.mode)).sort(), ['bracket', 'playoffs', 'season-long']);
   const card = directory.groups.find(g => g.name === pilot.game.label)!;
   const [entry] = card.seasons;
+  assert.deepEqual(first.data, { ok: true, id: card.id });
+  assert.deepEqual(again.data, first.data);
   assert.equal(entry.href, '/push?seat=' + card.id);
   assert.equal(entry.count, 2);
   assert.equal(entry.capacity, 32);

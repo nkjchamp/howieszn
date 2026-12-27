@@ -9,7 +9,14 @@ export function createPushHome(store, handlers, origin) {
   return {
     async serve(request, response, path, resolveSeat) {
       let target;
-      if (path === '/push' || (path === '/' && request.url === '/?create=1')) {
+      // Legacy create bookmarks lead to the same setup as New league.
+      // Keep the redirect on this origin. Invitation fragments stay in the browser.
+      if (path === '/' && request.url === '/?create=1' && ['GET', 'HEAD'].includes(request.method)) {
+        response.writeHead(302, { Location: '/push?create=1', 'Cache-Control': 'no-store' });
+        response.end();
+        return true;
+      }
+      if (path === '/push') {
         target = '/';
       } else if (assets.has(path)) {
         target = path;

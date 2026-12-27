@@ -91,14 +91,22 @@ function setup(){
       select('Start week','week',choices(17,18,17,v=>'Week '+v))+
       '<button class="primary wide" type="submit">Create league &rarr;</button>'+
       small('Next, customize your league rules and rosters. You can edit both until the draft starts.'))+'</form>'+back;
+  }else if(combined){
+    header='<div class="hero compact"><div class="eyebrow">Playoff Push</div><h1>Open a saved league</h1></div>';
+    main=(recent?panel('On this device',recent):small('Use your private recovery code to reopen a seat.'))+recover+
+      '<a class="link" href="/">Sign in or create a league in My leagues</a>';
   }else{
-    header='<div class="hero"><div class="eyebrow">Playoff Push</div><h1>'+(combined?'Local leagues':'My leagues')+'</h1><p>'+
+    header='<div class="hero"><div class="eyebrow">Playoff Push</div><h1>My leagues</h1><p>'+
       (list.length?'Open a league saved on this device.':'Draft twice. Make the cut and take your keepers to the Super Bowl.')+
       '</p><img class="pitch" src="/pitch.svg" width="480" height="300" alt=""></div>';
     main=panel(recent?'On this device':'Start a Playoff Push league',recent+
       (recent?'':small('Invite friends now. Start the draft with 2–32 managers when you’re ready.'))+
       '<a class="create-league" href="'+pushPath+'?create=1">Create league <span aria-hidden="true">&rarr;</span></a>'+
-      small('Joining friends? Open the private link from your commissioner.'))+recover+(combined?back:'');
+      small('Joining friends? Open the private link from your commissioner.'))+recover;
+  }
+  if(combined&&!joining&&!creating){
+    root.innerHTML=header+resume+main;
+    return;
   }
   root.innerHTML=header+layout(resume+main,
     '<section id="feed" aria-live="polite">Checking NFL schedule…</section>'+steps);
@@ -110,38 +118,65 @@ function setup(){
 const linkOffers=new WeakMap();
 let linkStatus='',linkConfirmed=false;
 async function offerLink(form){
+  const submit=form.querySelector('button[type="submit"]');
+  form.dataset.checkingAccount='true';
+  submit.disabled=true;
   try{
     const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
     const tag=r.headers.get('X-Howieszn-Viewer');
-    if(!r.ok||!tag)return;
+    if(!r.ok)throw Error();
     const {username}=await r.json();
-    if(!form?.isConnected||pending||typeof username!=='string'||!username)return;
+    if(!form.isConnected)return;
+    if(!username){
+      submit.insertAdjacentHTML('beforebegin',small('This seat will be saved on this device. You can link it to your account later.'));
+      return;
+    }
+    if(typeof username!=='string'||!tag)throw Error();
     const label=document.createElement('label'),box=document.createElement('input');
-    box.type='checkbox';box.autocomplete='off';box.checked=false;
-    label.append(box,'Link this league to @'+username+' for access on other devices (optional)');
-    form.querySelector('button[type="submit"]').before(label);
+    box.type='checkbox';box.autocomplete='off';box.checked=!invite;
+    label.append(box,'Save to My leagues for @'+username+' on all devices');
+    submit.before(label);
     linkOffers.set(form,{box,tag});
-  }catch{/* Account availability must never block local play. */}
+  }catch{
+    // An account outage shouldn't silently turn a new league into a local one.
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.required=true;
+    label.append(box,'Account unavailable. Save on this device only.');
+    submit.before(label);
+  }finally{
+    delete form.dataset.checkingAccount;
+    submit.disabled=!!form.dataset.closed;
+  }
 }
 async function linkNewSeat(tag,code,stored){
-  let ok=false;
+  let ok=false,id;
   try{
     const r=await fetch('/api/platform',{method:'POST',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/json','X-Howieszn-Viewer':tag},
       body:JSON.stringify({action:'link-push',code}),signal:AbortSignal.timeout(15000)});
-    ok=r.ok&&(await r.json()).ok===true;
+    if(r.ok){
+      const result=await r.json();
+      ok=result.ok===true;
+      id=result.id;
+    }
   }catch{/* Keep the seat and its recovery code even when linking fails. */}
   if(credential!==code)return;
   linkConfirmed=ok;
-  linkStatus=ok?'League linked. Sign in on any device to play.':'Your seat is ready. Check My leagues to finish linking.';
+  if(ok&&validLink(id)){
+    // Reopening a linked league always requires the signed-in account.
+    // Keep the commissioner's existing invite in this tab only, never in the seat URL.
+    if(host&&valid(current?.invite))try{sessionStorage.setItem(key+'.invite.'+id,current.invite);}catch{}
+    history.replaceState(null,'',pushPath+'?seat='+id);
+  }
+  linkStatus=ok?'Saved to My leagues.':'Seat saved. Choose My account → Link Playoff Push to finish linking.';
   const status=root.querySelector('[data-link-status]');
   if(status)status.innerHTML=linkSummary();
   if(stored&&!notice.textContent)toast(linkStatus,!ok);
 }
 function linkSummary(){
   return (linkStatus?small(esc(linkStatus)):'')+(linkConfirmed?
-    '<a class="link" href="/leagues.html">My leagues</a>':
-    '<a class="link" href="/leagues.html?linkPush=1">Link this league to my account</a>');
+    '<a class="link" href="/">My leagues</a>':
+    '<a class="link" href="/?linkPush=1">Link this league to my account</a>');
 }
 async function checkSchedule(editWeek=null){
   const el=root.querySelector('#feed');
@@ -161,7 +196,10 @@ async function checkSchedule(editWeek=null){
     // Never change an existing league's saved week in response to a feed refresh.
     if(editWeek)return;
     if(week.selectedOptions[0]?.disabled&&weeks.length)week.value=weeks[0].week;
-    root.querySelector('#room button').disabled=!weeks.length;
+    const form=week.form;
+    if(!weeks.length)form.dataset.closed='true';
+    else delete form.dataset.closed;
+    form.querySelector('button[type=submit]').disabled=!weeks.length||!!form.dataset.checkingAccount;
   }catch{
     if(el)el.innerHTML=small('Waiting for the NFL feed. New drafts require a verified schedule and all 32 rosters.')+button('Check again','check');
   }
@@ -221,9 +259,11 @@ function access(){
 function entryControls(n){
   if(g.now>=g.deadline)return small('Kickoff passed. This draft is closed.');
   if(!host)return small('Waiting for the commissioner to start. This page updates automatically.');
-  const inviteControls=n>=c.maxManagers?'':linked?
-    small('To share the invite, open your saved seat on the original device.') :
-    '<label>Private invitation<input readonly id="invite" value="'+esc(location.origin+pushPath+'#'+current.invite)+'"></label><div class="buttons">'+
+  let invitation=current.invite;
+  if(linked)try{invitation=sessionStorage.getItem(key+'.invite.'+links[0]);}catch{}
+  const inviteControls=n>=c.maxManagers?'':!valid(invitation)?
+    small('To invite friends, <a href="/push">open your saved seat</a> on the original device.') :
+    '<label>Private invitation<input readonly id="invite" value="'+esc(location.origin+pushPath+'#'+invitation)+'"></label><div class="buttons">'+
     button('Copy invite','copy','primary')+(navigator.share?button('Share','share'):'')+'</div>';
   if(n<2)return inviteControls+small('Invite at least one more manager to start drafting.');
   const cuts=playoffCuts.filter(v=>v<=n);
@@ -486,8 +526,9 @@ function endLinked(message='Sign in to My leagues to open this seat again.'){
   toast('');root.hidden=false;
   root.innerHTML=panel('Playoff Push',small(message)+'<a class="link" href="/">Back to my leagues</a>');
 }
+function validLink(id){return typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);}
 async function openLinked(){
-  if(links.length!==1||invite||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(links[0]))return endLinked();
+  if(links.length!==1||invite||!validLink(links[0]))return endLinked();
   try{
     const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
     if(ended)return;
@@ -531,7 +572,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       if(stamp>hiddenAt&&!document.hidden)root.hidden=false;
     }else{
       if(data.token)credential=data.token;
-      if(invite||location.search){invite='';history.replaceState(null,'',pushPath);}
+      if(!current&&(invite||location.search)){invite='';history.replaceState(null,'',pushPath);}
     }
     if(!data.game.players&&data.game.poolVersion===g?.poolVersion)data.game.players=g.players;
     const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||g.week!==data.game.week;
@@ -596,7 +637,7 @@ function showInterrupted(claim){
 }
 root.addEventListener('submit',e=>{
   e.preventDefault();
-  if(pending)return;
+  if(pending||e.target.dataset.checkingAccount||e.target.dataset.closed)return;
   if(e.target.id==='settings')return submitSettings(e.target);
   if(linked)return;
   const data=Object.fromEntries(new FormData(e.target));

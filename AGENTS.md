@@ -18,6 +18,10 @@ Aim for the best user experience in fantasy sports across all games. Use Yahoo F
 - Test the same journey on a narrow phone and a desktop. On a phone, keep the next action in reach. On desktop, put relevant information side by side for drafts, setup and game day.
 - Check that a returning user can find the right league, recognize who is locked, make a change and tell it saved. Check long names, large text, keyboard use, loading, partial feeds, interruptions and recovery. Report what was tried on each screen and what still needs a device check.
 
+## Use one product testing flow
+
+Follow [Repo C60](docs/validation/primary-home/README.md). Start product testing at the combined account host in the shared hub. Use My leagues → New league for all three games. Change Playoff Push setup in `rehearsal/live`. Test through the combined host, including a second account session and legacy invitations. Keep standalone simulations for focused checks. Send the existing home link at handoff. Before a release compare the current platform branch, pilot branch and hosted revision, and integrate concurrent work without replacing it.
+
 ## Start from current work
 
 - Check the working tree, the relevant branch or PR, and the latest release notes. Report the revision you reviewed. A local snapshot, a prototype, a merged change and a hosted release can all differ.

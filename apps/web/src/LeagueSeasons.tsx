@@ -19,7 +19,7 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
   const { busy, disabled, error, uncertain, run } = useAction();
   function create() {
     if (mode === 'playoffs') {
-      if (personal) return location.assign('/?create=1');
+      if (personal) return location.assign('/push?create=1');
       return setupNFL(true);
     }
     void run(async () => {
@@ -58,7 +58,7 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
           })}
         </fieldset>
         </>}
-        {mode === 'playoffs' && personal ? <p>Set up Playoff Push for up to 32 managers. Choose to link your seat during setup to play on all your devices.</p>
+        {mode === 'playoffs' && personal ? <p>Create your league, then set the rules and choose your roster positions. Invite up to 31 friends.</p>
           : mode === 'playoffs' ? <p>Choose live NFL playoffs or a four-round rehearsal on the next screen. This standalone league supports 2, 4, 8 or 16 managers, including you.</p> : <>
         {!latest && <>
         <label>Friend group (optional)

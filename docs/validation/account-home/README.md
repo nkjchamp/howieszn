@@ -1,6 +1,6 @@
 # One account across three games
 
-**December 27, 2026 · Web review**  
+See the [current product walkthrough](../primary-home/README.md) for the consolidated entry and screenshots.
 You can now open the same league list in two browsers and switch games without rejoining. These screens use fictional names, disposable databases and a simulated NFL feed. The hosted football and Playoff Push services have separate release schedules.
 
 [Phone sign-in](welcome-phone.jpg) · [Desktop sign-in](welcome-desktop.jpg) · [Desktop leagues](directory-desktop.jpg)
@@ -11,7 +11,7 @@ You can now open the same league list in two browsers and switch games without r
 
 1. At the combined host’s root, choose **Create account**. Use a unique password. An existing guest can choose the same action from My leagues to keep their verified memberships.
 2. Select **New league** and choose a mode. Bracket and Season Long automatically seat the creator and give them commissioner tools for their own league. The commissioner can add seasons. A friend can join the invited season without joining a group.
-3. For Push, check the box with your username during creation or signup. For an existing seat, choose **Link Playoff Push** from home and select the seat saved on that browser. On a different browser or host, enter the private recovery code from the original seat. An invitation lets someone join, but cannot prove ownership of an existing seat.
+3. For Push, check the username shown on the new seat. Signed-in creation defaults to saving across devices. Joining by invitation requires opting in. For an existing seat, choose **My account → Link Playoff Push** and select the seat saved on that browser. On a different browser or host, enter the private recovery code from the original seat. An invitation lets someone join, but cannot prove ownership of an existing seat.
 4. On a second device, sign in with the same username and password. Open a league from the list. Choose your username to save a backup code or sign out on just that device.
 5. Sign in as someone else to verify their list is separate. A copied league URL cannot grant access to the first account’s linked seat.
 
@@ -31,7 +31,7 @@ Use Node 24, `npm ci --include=dev`, `npm run build` and `npm run preview`. Set 
 | `DATABASE_URL` | Platform PostgreSQL database. The account host adds schema version 12. Never point it at the Push database. |
 | `PUSH_DATABASE_URL` | Dedicated Playoff Push PostgreSQL database. Setting it enables the combined home, game adapter and signed-in links. Omitting it preserves the protected football entry point. |
 | `/healthz` and `/push/api/status` | Check platform availability and Push provider readiness separately. |
-| `/?create=1` and `/push` | Direct Push creation and device access. Old invitation fragments also reach the join flow. |
+| `/push?create=1` and `/push` | New league setup and device recovery. The earlier `/?create=1` link redirects to setup. Old invitation fragments also reach the join flow. |
 
 Keep the original host when switching the pilot to preserve browser-local access. A separate origin needs the existing recovery code. Check [the upgrade and rollback drill](../../deployment/rollout.md) before any football database upgrade. Verify the hosted target separately before releasing it to managers.
 

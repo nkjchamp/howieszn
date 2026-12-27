@@ -1,0 +1,27 @@
+# One home for product testing
+
+[Repo C58–C60](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+
+Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
+
+[Phone home](home.png) · [Save to My leagues](create.png) · [Reopen from home](saved.png) · [Rules, rosters and draft](../push-commissioner/README.md)
+
+## Check the full flow
+
+1. Open the root in a clean browser. Create an account and select **New league → Playoff Push → Set up Playoff Push**.
+2. Check the username beside **Save to My leagues**. For a signed-in creator this starts enabled. Uncheck it to keep a device-only seat. Use a trusted device. Signing out of the account does not erase local recovery credentials.
+3. Set the rules, save separate regular-season and playoff rosters and refresh the lobby. Confirm the league, settings and invitation survive. Save your personal recovery code privately from League before leaving the original device session.
+4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee may explicitly save their new seat to their account. The original invitation format still works.
+5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. Invitations are available from the original commissioner tab or by opening the local seat on the original device.
+6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
+
+## Routing and maintenance
+
+- The combined root serves the account directory. A plain `/leagues.html` normalizes to the root on this host. Season, archive, invite and Classic football paths keep their own checks.
+- `/push?create=1` uses the single commissioner flow in `rehearsal/live`. Old `/?create=1` bookmarks redirect there. The bare `/push` path is reserved for recovery and invitations. After successful account linking, reloading opens the same authorized seat.
+- Integrate from `platform/league-memberships` and compare with the exact live SHA and `pilot/push-nfl-2026` before publishing. Bring forward both histories. Avoid concurrent releases of stale branches. Keep both databases and the existing origin. See [account host configuration](../account-home/README.md#deployment-boundaries).
+- Use standalone and simulated builds for focused engineering checks. Direct testers to the account home. Keep existing league access paths available and keep recovery codes, invite fragments and private test URLs out of handoffs.
+
+## Evidence
+
+The local release combined the account host at `7198851` and the three-step setup at `5869a52`. Chromium at 320, 390 and 1280 CSS pixels exercised registration, account recovery navigation, league creation, saving two custom rosters, refreshing the same lobby, joining via an older invitation, guest recovery and reopening the linked league on a clean desktop profile. No horizontal overflow or client errors appeared. Images show fictional test data. Hosted health and browser checks are distinct. A physical iPhone and live January scoring remain separate acceptance checks.

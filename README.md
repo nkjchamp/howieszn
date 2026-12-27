@@ -1,10 +1,12 @@
 # Howieszn
 
-Commissioner-first fantasy football, with React web and Expo/React Native clients sharing a TypeScript rules engine. The private web release supports 2, 4, 8 or 16 managers, a real NFL playoff pool, live drafting, scoring, stat tracking and postseason roster transfers. Local development uses SQLite. The protected hosted preview uses PostgreSQL.
+Start product testing at **My leagues → New league** on the combined Howie SZN host in the private product hub. See the [primary walkthrough](docs/validation/primary-home/README.md) and [account host setup](docs/validation/account-home/README.md#deployment-boundaries).
 
-[Create a league from Home](https://howieszn-preview.onrender.com/) · [Play with friends](docs/product/16-nfl-leagues.md) · [What’s new](https://howieszn-preview.onrender.com/updates) · [Release log in this repository](docs/product/CHANGELOG.md)
+Playoff Push uses real NFL players and persistent rooms. Fantasy Bracket and Season Long support account-based leagues with sample gameplay. [Friend groups](docs/product/21-friend-groups.md) are optional. [Standalone rehearsals](docs/product/23-three-games.md) are for isolated development checks.
 
-**In review** · [My leagues](docs/product/18-league-membership.md) lets a football manager and a guest join the same private season, [rehearse a draft](docs/product/19-season-draft.md) and [play through sample matchups](docs/product/20-season-results.md). Choose a year in each league or compare [rivalries and titles across optional friend groups](docs/product/21-friend-groups.md). Explore [the tournament bracket and private league archives](docs/product/22-game-handoffs.md). Run `npm run preview:draft` for a [standalone rehearsal of all three games](docs/product/23-three-games.md). Use a separate test database for the server. Startup upgrades the schema to v11.
+## Existing Classic football leagues
+
+The protected Classic football release keeps its own league access and data. [Football guide](docs/product/16-nfl-leagues.md) · [Release log](docs/product/CHANGELOG.md)
 
 Open **Home → [Commissioner tools](docs/product/16-nfl-leagues.md#commissioner-tools)** to refresh the NFL field, customize first-round fantasy matchups or reset a draft. A reset preserves league membership, settings, draft order and bracket pairings.
 

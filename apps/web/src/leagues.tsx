@@ -81,6 +81,9 @@ function Leagues() {
     try {
       const data = await platform<Directory>(undefined, joining);
       if (current !== sequence.current) return;
+      if (data.pushEnabled && location.pathname === '/leagues.html' && !location.search && !location.hash) {
+        history.replaceState(null, '', '/');
+      }
       setDirectory(data);
       if (next !== undefined) setDialog(next);
     } catch (error) {
@@ -161,7 +164,7 @@ function Leagues() {
   return <>
     <header className="app-header">
       <div className="header-content ld-head">
-        <a className="wordmark on-dark" href="/leagues.html" aria-label="My leagues"><Brand /></a>
+        <a className="wordmark on-dark" href={directory?.pushEnabled ? '/' : '/leagues.html'} aria-label="My leagues"><Brand /></a>
         {directory && directory.role !== 'signed-out' && <>
           {personal && !token && draftId === null && archiveId === null
             ? <button className="ld-account" type="button" aria-label="My account" aria-haspopup="dialog" onClick={() => setDialog('account')}>
@@ -191,10 +194,8 @@ function Leagues() {
               <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
               <a href={directory.pushEnabled ? '/index.html' : '/'}>Football home <ChevronRight size={15} /></a>
             </> : directory.role === 'guest' && <>
-              {personal ? <>
-                <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
-                {directory.pushEnabled && <Button variant="secondary" onClick={() => setDialog('link')} aria-haspopup="dialog">Link Playoff Push</Button>}
-              </> : <Button variant="accent" onClick={() => setDialog('upgrade')} aria-haspopup="dialog">Create account</Button>}
+              {personal ? <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
+                : <Button variant="accent" onClick={() => setDialog('upgrade')} aria-haspopup="dialog">Create account</Button>}
               {!personal && <button className="ld-backup" onClick={() => setDialog('backup')} aria-haspopup="dialog">
                 <KeyRound size={16} aria-hidden />Backup code
               </button>}
@@ -214,7 +215,7 @@ function Leagues() {
               <strong>@{directory.username}</strong>
               <p>Sign in with your username and password on any device. Save a backup code in case you lose access.</p>
               <Button onClick={() => setDialog('backup')}><KeyRound size={16} />Backup code</Button>
-              {directory.pushEnabled && <Button onClick={() => setDialog('link')}>Manage Playoff Push links</Button>}
+              {directory.pushEnabled && <Button onClick={() => setDialog('link')}>Link Playoff Push</Button>}
               <Button variant="quiet" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</Button>
             </div>
           </Modal>}

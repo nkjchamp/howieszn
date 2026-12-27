@@ -118,9 +118,7 @@ function AccountForm({ register, onCancel, token, change, pushEnabled }: {
         <FootballSignIn invite={!!token} />
       </div>}
       {pushEnabled && !token && !busy && <div className="me-push">
-        <strong>Playoff Push</strong>
-        <a href="/push">Open on this device</a>
-        <a href="/?create=1">Create league</a>
+        <a href="/push">Open or recover a Playoff Push league</a>
       </div>}
     </>}
   </form>;
