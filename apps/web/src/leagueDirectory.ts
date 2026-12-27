@@ -5,6 +5,8 @@ export type Season = {
   leagueId: string;
   open?: boolean;
   friendName?: string;
+  footballType?: 'postseason' | 'rehearsal' | 'week';
+  playoffRound?: number;
   finals?: number;
   format?: 'draft' | 'random' | 'quick' | 'lineup';
   picks?: number;

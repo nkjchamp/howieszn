@@ -12,7 +12,7 @@
 
 | Action | Result |
 | --- | --- |
-| New league | Choose one mode, a name and the first year. Standalone is the default. The new lobbies support Fantasy Bracket and Season Long. Continue using football Home for the playoff pilot. |
+| New league | Choose one mode and a name. Fantasy Playoff Absorption opens the existing standalone NFL setup. Fantasy Bracket and Season Long offer year, capacity and an optional friend group. |
 | New season on a league | Keep the same league and mode. Choose a year and capacity. The roster starts empty. A duplicate year is rejected. |
 | Join group | A current participant confirms the name they will share. Other group members and the commissioner can see results against participating friends and bracket titles for past and future seasons in this group. |
 | Open to friends | The commissioner lists a lobby for group members. A friend can choose **Join season** without asking for another link. Private links still work independently. |
@@ -22,10 +22,10 @@ A season that fills up or starts drafting disappears from openings. A removed pl
 
 ## Try a rivalry in two minutes
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This solo example starts with seven seasons across four leagues and resets on reload.
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This solo example starts with seven seasons across four leagues. Choose **Reset rehearsal → Reset all games** to clear this tab’s sample progress.
 
 1. As Lee, choose **See rivalries**. Casey leads 14–13 across two leagues. Compare **Fantasy Bracket** with **Season Long**. Select another friend or show older meetings. Check who won each tournament.
-2. Return to **Leagues**. Choose **Bracket → Push → Apply final**. Cedar Heights wins 83–77. The six-point margin matches the spread, so Lee keeps the team. Go **Back to league → Groups**. The series is tied at 14 wins each.
+2. Return to **Leagues**. Choose **Bracket → Open East play-in → Away win → Apply play-in**. Casey keeps the play-in slot. Choose **Open matchup → Push → Apply final**. Cedar Heights wins 83–77. The six-point margin matches the spread, so Lee keeps the team. Go **Back to league → Groups**. The series is tied at 14 wins each.
 3. Change Spring Invitational to 2025 and open the completed bracket. The 2027 result belongs to a separate season. The Office League and Winter Classic are standalone and contribute nothing to Fourth & Friends.
 4. Switch to Morgan. This guest starts with only the 2027 bracket. Check the disclosure in **Groups → Join group**, then try the Summer Cup opening. The sample fills the last seat and drafts automatically. On the multiplayer branch the commissioner starts the draft.
 

@@ -62,9 +62,13 @@ Working draft v0.1. Confirmed means explicitly requested by the user; proposed m
 | C54 | Make [My leagues](21-friend-groups.md) the main view across game modes. Each league runs one mode over multiple seasons. | The same manager can switch leagues and years. A standalone league works without any friend group. |
 | C55 | Let friends form optional groups across leagues, return without repeated invitations and track history and rivalries. | Social play is a core product priority. Group membership and competitive participation remain independent choices. |
 
+## Postseason priority · December 27, 2026
+
+The primary NFL use case is the four-round postseason after Week 18. Keep existing Week 16 rooms and results available under Repo C51. Give commissioners a clear path to invite managers before the field is final, then refresh and verify the playoff pool before the first pick. Starting a draft still locks its pool. See the [three-game rehearsal](23-three-games.md) for examples and pending live checks.
+
 ## Rehearsal implementation · December 26, 2026
 
-For [sample results](20-season-results.md), derive ownership and standings from the completed draft and recorded finals. Recording a final twice must leave ownership unchanged. The first final fixes the scoring mode for that rehearsal. The fictional lines, points, schedules and ranking rules are test settings. Real providers, corrections, keeper rules and historical imports remain open.
+For [sample results](20-season-results.md), derive ownership and standings from the completed draft and recorded finals. Recording a final twice must leave ownership unchanged. The first main tournament final fixes the bracket scoring mode. A play-in fills a slot and leaves that choice open. The fictional lines, points, schedules and ranking rules are test settings. Real providers, corrections, keeper rules and historical imports remain open.
 
 ## Private NFL pilot · December 15, 2026
 

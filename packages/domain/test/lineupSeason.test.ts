@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   actSeasonDraft, advanceSeasonDraft, autoSeasonAsset, eligibleSeasonAssets, eligibleSlots, friendHistory,
-  lineupResults, lineupRoster, recordSampleResult, sampleBoard, scoreFixturePerformance, seasonDraftTurn,
+  fitRoster, lineupReplay, lineupResults, lineupRoster, recordSampleResult, sampleBoard, scoreFixturePerformance, seasonDraftTurn,
   seasonDraftView, SeasonDraftError, SLOTS, startSeasonDraft, swappedLineup, weeklyStats, type SeasonDraft,
 } from '../src/public.ts';
 
@@ -157,4 +157,79 @@ test('all 14 weeks flow to standings and shared rivalries with no byes or duplic
   assert.equal(stats.all.rivalries.flatMap(r => r.meetings).length, 14);
   assert.throws(() => simulate(draft, 15), SeasonDraftError);
   assert.throws(() => actSeasonDraft(draft, { ...proposals(draft, 'm0'), week: 15 }, 'm0', 51_000), SeasonDraftError);
+});
+
+test('replay uses the locked lineup after subsequent edits and never changes records', () => {
+  const opening = finish(room(12));
+  assert.equal(lineupReplay(opening, 'm0', 1), null);
+  const played = simulate(opening, 1);
+  const frozen = structuredClone(played);
+  const first = lineupReplay(played, 'm0', 1)!;
+  assert.equal(lineupReplay(played, 'm0', 2), null);
+  assert.equal(lineupReplay(played, 'unknown', 1), null);
+  assert.equal(first.best.incoming.length, 2);
+  assert.equal(first.best.change, 10.92);
+  assert.equal(first.best.total, 87.1);
+  assert.deepEqual(played, frozen);
+  const edited = actSeasonDraft(played, { ...proposals(played, 'm0'), week: 2 }, 'm0', 51_000);
+  const next = simulate(edited, 2);
+  assert.deepEqual(lineupReplay(JSON.parse(JSON.stringify(next)), 'm0', 1), first);
+  assert.deepEqual(lineupReplay(seasonDraftView(next, 'm2'), 'm0', 1), first);
+  assert.equal(lineupResults(next)[0].homeScore, 76.18);
+  assert.equal(sampleBoard(next, [], 'outright').games[0].winnerId, 'm11');
+});
+
+test('replay keeps the original starters on ties, respects required slots and counts hundredths', () => {
+  const draft = simulate(finish(room(12)), 1);
+  const { lineups, scores, totals } = draft.lineupSeason!.weeks[0];
+  const roster = lineupRoster(draft, 'm0');
+  const bench = roster.filter(p => !Object.values(lineups.m0).includes(p.id));
+  for (const { id } of roster) scores[id] = 1.11;
+  totals.m0 = 6.66;
+  assert.deepEqual(lineupReplay(draft, 'm0', 1)!.best.lineup, lineups.m0);
+  scores[lineups.m0['DEF/K']] = -2.35;
+  totals.m0 = 3.2;
+  scores[bench[0].id] = 1.12;
+  const { best, swaps } = lineupReplay(draft, 'm0', 1)!;
+  assert.equal(best.change, 0.01);
+  assert.equal(best.total, 3.21);
+  assert.deepEqual(best.incoming, [bench[0]]);
+  assert.equal(best.lineup['DEF/K'], lineups.m0['DEF/K']);
+  // A TE can move out of FLEX to cover TE when a receiver starts.
+  assert.ok(swaps.some(s => s.outgoing[0].id === lineups.m0.TE && s.lineup.TE === lineups.m0.FLEX));
+  const damaged = structuredClone(draft);
+  const wrong = damaged.lineupSeason!.weeks[0].lineups.m0;
+  [wrong.WR, wrong['DEF/K']] = [wrong['DEF/K'], wrong.WR];
+  assert.equal(lineupReplay(damaged, 'm0', 1), null);
+  delete scores[bench[0].id];
+  assert.equal(lineupReplay(draft, 'm0', 1), null);
+});
+
+test('replay finds the best six across a full season and offers exactly the swaps allowed at lock', () => {
+  let draft = finish(room(12));
+  for (let week = 1; week <= 14; week++) {
+    draft = simulate(draft, week);
+    const final = draft.lineupSeason!.weeks[week - 1];
+    for (const { id } of draft.members) {
+      const { best, swaps } = lineupReplay(draft, id, week)!;
+      const roster = lineupRoster(draft, id);
+      const saved = Object.values(final.lineups[id]);
+      let maximum = -Infinity;
+      // Independent check with the draft's coverage test rather than its preference solver.
+      for (let mask = 0; mask < 256; mask++) {
+        const six = roster.filter((_, i) => mask & (1 << i));
+        if (six.length !== 6 || !fitRoster(six)) continue;
+        maximum = Math.max(maximum, six.reduce((sum, p) => sum + Math.round(final.scores[p.id] * 100), 0));
+      }
+      assert.equal(best.total, maximum / 100);
+      for (const reserve of roster.filter(p => !saved.includes(p.id))) {
+        for (const starter of saved) {
+          const swap = swaps.find(s => s.incoming[0].id === reserve.id && s.outgoing[0].id === starter);
+          assert.deepEqual(swap?.lineup ?? null, swappedLineup(draft, id, starter, reserve.id));
+        }
+      }
+    }
+  }
+  assert.equal(lineupResults(draft).length, 84);
+  assert.equal(sampleBoard(draft, [], 'outright').champion, null);
 });

@@ -1,7 +1,8 @@
 import { seasonProgress } from './leagueList';
 import { useState } from 'react';
-import { Ban, CalendarDays, GitFork, Link2, RefreshCw, UserMinus, UsersRound } from 'lucide-react';
+import { Ban, CalendarDays, GitFork, Link2, RefreshCw, Trophy, UserMinus, UsersRound } from 'lucide-react';
 import { Button, Modal } from './controls';
+import { NewFootballLeague } from './LeagueHub';
 import { CopyValue, Problem } from './LeagueAccess';
 import { games, platform, useAction, type Group, type Season } from './leagueDirectory';
 
@@ -9,13 +10,15 @@ type Changes = { close: () => void; refresh: (seasonId?: string) => Promise<void
 
 export function CreateSeason({ groups, latest, close, refresh }: Changes & { groups: Group[]; latest?: Season }) {
   const [group, setGroup] = useState('');
-  const [mode, setMode] = useState<'bracket' | 'season-long'>(latest?.mode === 'season-long' ? latest.mode : 'bracket');
+  const [mode, setMode] = useState<Season['mode']>(latest?.mode ?? 'playoffs');
+  const [nfl, setupNFL] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [name, setName] = useState('');
   const [year, setYear] = useState(String(latest?.year ? latest.year + 1 : new Date().getFullYear()));
   const [capacity, setCapacity] = useState(String(latest?.capacity ?? 16));
   const { busy, disabled, error, uncertain, run } = useAction();
   function create() {
+    if (mode === 'playoffs') return setupNFL(true);
     void run(async () => {
       const settings = { year: Number(year), capacity: Number(capacity) };
       const result = await platform<{ seasonId: string }>(latest ? {
@@ -32,24 +35,28 @@ export function CreateSeason({ groups, latest, close, refresh }: Changes & { gro
     if (uncertain) refresh();
     else if (!(groupName || name || latest && (Number(year) !== Number(latest.year) + 1 || Number(capacity) !== latest.capacity)) || window.confirm('Discard this new season?')) close();
   }
+  if (nfl) return <NewFootballLeague initialName={name.trim()} onClose={() => setupNFL(false)} onList={() => void refresh()} />;
   return <Modal title={latest ? 'New season' : 'New league'} className="ld-modal" onClose={dismiss}>
     <form onSubmit={event => { event.preventDefault(); create(); }}>
       <div className="modal-body ld-stack">
         {latest ? <div><h3>{latest.name}</h3><p>{games[latest.mode]}</p></div> : <>
         <label>League name
           <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
-            onChange={e => setName(e.target.value)} placeholder={mode === 'bracket' ? 'Spring Invitational' : 'Sunday League'} />
+            onChange={e => setName(e.target.value)} placeholder={mode === 'playoffs' ? 'Winter Classic' : mode === 'bracket' ? 'Spring Invitational' : 'Sunday League'} />
         </label>
         <fieldset className="ld-games" disabled={disabled}>
           <legend>Game mode</legend>
-          {(['bracket', 'season-long'] as const).map(value => {
-            const Icon = value === 'bracket' ? GitFork : CalendarDays;
+          {(['playoffs', 'bracket', 'season-long'] as const).map(value => {
+            const Icon = value === 'playoffs' ? Trophy : value === 'bracket' ? GitFork : CalendarDays;
             return <label key={value}><input type="radio" name="mode" checked={mode === value}
               onChange={() => { setMode(value); setCapacity(value === 'bracket' ? '16' : '12'); }} />
               <Icon size={18} aria-hidden />{games[value]}
             </label>;
           })}
         </fieldset>
+        </>}
+        {mode === 'playoffs' ? <p>Choose live NFL playoffs or a four-round rehearsal on the next screen. This standalone league supports 2, 4, 8 or 16 managers, including you.</p> : <>
+        {!latest && <>
         <label>Friend group (optional)
           <select disabled={disabled} value={group} onChange={e => setGroup(e.target.value)}>
             <option value="">Standalone league</option>
@@ -73,12 +80,13 @@ export function CreateSeason({ groups, latest, close, refresh }: Changes & { gro
             : <input required type="number" min={2} max={32} value={capacity} disabled={disabled} onChange={e => setCapacity(e.target.value)} />}</label>
         </div>
         <p className="small">Members join each season separately. Once all spots are filled, you can run a draft with fictional examples.</p>
+        </>}
         <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
       </div>
       <div className="modal-actions">
         <Button disabled={busy} onClick={dismiss}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={disabled || group === 'new' && !groupName.trim() || !latest && !name.trim()}>
-          {busy ? 'Creating…' : latest ? 'Create season' : 'Create league'}
+        <Button type="submit" variant="primary" disabled={disabled || mode !== 'playoffs' && group === 'new' && !groupName.trim() || !latest && !name.trim()}>
+          {busy ? 'Creating…' : mode === 'playoffs' ? 'Set up NFL league' : latest ? 'Create season' : 'Create league'}
         </Button>
       </div>
     </form>

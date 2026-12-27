@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  sampleBoard, type SampleBoard, type SampleGame, type SampleResult, type SampleRules,
+  sampleBoard, sampleFinalCount, type SampleBoard, type SampleGame, type SampleResult, type SampleRules,
   type SampleSide, type SeasonDraft,
 } from '@howieszn/domain';
 import { Check, ChevronDown, Trophy } from 'lucide-react';
@@ -20,7 +20,7 @@ type Props = {
   onDirty?: (dirty: boolean) => void;
 };
 
-const stage = (bracket: boolean, n: number) => bracket ? stages[n - 1] : 'Week ' + n;
+const stage = (bracket: boolean, n: number) => bracket ? n === 0 ? 'Play-ins' : stages[n - 1] : 'Week ' + n;
 const involves = (g: SampleGame, id: string | null) => g.home.memberId === id || g.away?.memberId === id;
 
 function initialGame(games: SampleGame[], id: string | null) {
@@ -29,7 +29,7 @@ function initialGame(games: SampleGame[], id: string | null) {
 }
 
 // The projected and saved explanations use the same ruling as the ownership ledger.
-function Outcome({ game, draft, projected }: { game: SampleGame; draft: SeasonDraft; projected: boolean }) {
+function Outcome({ game, draft, projected, opponent }: { game: SampleGame; draft: SeasonDraft; projected: boolean; opponent?: string }) {
   const { home, away, result, reason, ownerId, winnerId } = game;
   if (!result || !away) return null;
   const owner = draft.members.find(m => m.id === ownerId)?.name;
@@ -38,11 +38,12 @@ function Outcome({ game, draft, projected }: { game: SampleGame; draft: SeasonDr
   const gap = margin + (margin === 1 ? ' point' : ' points');
   const line = Math.abs(game.line ?? 0);
   const previous = draft.members.find(m => m.id === winner.memberId)?.name;
-  const title = reason === 'tie' ? 'A tie' : reason === 'points' ? winner.name + ' wins'
+  const title = opponent ? winner.name + ' faces ' + opponent
+    : reason === 'tie' ? 'A tie' : reason === 'points' ? winner.name + ' wins'
     : reason === 'transfer' ? owner + ' takes ' + winner.name
     : reason === 'push' ? 'Push · ' + owner + ' keeps ' + winner.name
     : owner + ' keeps ' + winner.name;
-  const detail = {
+  const detail = opponent ? owner + ' keeps the slot. Play-ins have no spread and don’t count toward rivalries.' : {
     transfer: winner.name + ' wins by ' + gap + ', short of the ' + line + '-point spread. The team advances and control passes from ' + previous + ' to ' + owner + '.',
     push: winner.name + ' wins by exactly ' + line + '. The spread is a tie, so the team advances with the same manager.',
     cover: winner.name + ' wins by ' + gap + (winner.id === home.id ? ' and covers the spread.' : ' as the underdog.') + ' The team advances.',
@@ -79,18 +80,24 @@ export function Standings({ board, draft, memberId }: { board: SampleBoard; draf
 
 export function SampleGames({ draft, results, rules, memberId, canRecord, busy, onRecord, onDirty }: Props) {
   const bracket = draft.mode === 'bracket';
-  const configurable = canRecord && bracket && !results.length;
+  const configurable = canRecord && bracket && !sampleFinalCount(results);
   const [choice, choose] = useState(rules);
   const scoring = !bracket ? 'outright' : configurable ? choice : rules;
-  const spread = scoring === 'spread';
   const board = sampleBoard(draft, results, scoring);
-  const { games, champion } = board;
+  const { games, champion, playIns = [] } = board;
   const [tree, setTree] = useState(false);
   const [selected, setSelected] = useState(() => results.at(-1)?.gameId ?? initialGame(games, memberId).id);
-  const game = games.find(g => g.id === selected) ?? initialGame(games, memberId);
+  const playIn = playIns.find(p => p.id === selected);
+  const main = games.find(g => g.id === (playIn?.matchupId ?? selected)) ?? initialGame(games, memberId);
+  const feeder = playIns.find(p => p.matchupId === main.id);
+  const waiting = !playIn && feeder && !feeder.result ? feeder : null;
+  const game = playIn ?? main;
   const { home, away, result, round } = game;
-  const input = canRecord && !!away && !result;
-  const presets: [string, string, string][] = bracket
+  const spread = scoring === 'spread' && !playIn;
+  const input = canRecord && !!away && !result && !waiting;
+  const presets: [string, string, string][] = playIn
+    ? [['Home win', '80', '77'], ['Overtime', '92', '91'], ['Away win', '74', '81']]
+    : bracket
     ? [['Win by 3', '80', '77'], [spread ? 'Push' : 'Win by 6', '83', '77'], ['Upset', '74', '81']]
     : [['Home win', '112', '98'], ['Tie', '105', '105'], ['Away win', '91', '109']];
   const [scores, setScores] = useState<[string, string] | null>(null);
@@ -98,8 +105,8 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
   const error = ![left,right].every(s => /^\d{1,3}$/.test(s)) ? 'Enter whole numbers from 0 to 999.'
     : bracket && Number(left) === Number(right) ? 'Tournament games need a winner. Include overtime.' : '';
   const candidate = { gameId: game.id, homeScore: Number(left), awayScore: Number(right) };
-  const projection = input && !error
-    ? sampleBoard(draft, [...results, candidate], scoring).games.find(g => g.id === game.id) : null;
+  const projected = input && !error ? sampleBoard(draft, [...results, candidate], scoring) : null;
+  const projection = (playIn ? projected?.playIns : projected?.games)?.find(g => g.id === game.id);
   const dirty = input && (left !== presets[0][1] || right !== presets[0][2]);
   const focus = useRef<HTMLDivElement>(null);
   const scheduleRef = useRef<HTMLDivElement>(null);
@@ -118,9 +125,9 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty, onDirty]);
 
-  const schedule = games.filter(g => g.round === round);
-  const total = bracket ? 64 / 2 ** round : schedule.length;
-  const open = games.filter(g => !!g.away && !g.result);
+  const schedule = playIn ? playIns : games.filter(g => g.round === round);
+  const total = bracket && !playIn ? 64 / 2 ** round : schedule.length;
+  const open = (playIn ? playIns : games).filter(g => !!g.away && !g.result);
   const next = open.find(g => g.round === round) ?? open[0];
   const name = (id: string) => draft.members.find(m => m.id === id)?.name;
   function show(g: SampleGame) {
@@ -141,10 +148,10 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     const original = bracket && draft.picks.find(pick => pick.assetId === side.id)?.memberId;
     return <div className="sg-team">
       <div>
-        <div className="sg-detail">{bracket ? side.detail : index ? 'Away' : 'Home'}
+        <div className="sg-detail">{bracket && !playIn ? side.detail : index ? 'Away' : 'Home'}
           {spread && <b>{index ? '+' : '−'}{Math.abs(game.line!)}</b>}</div>
         <strong id={'sg-side-' + index}>{side.name}</strong>
-        <span>{bracket && result && 'At tipoff · '}{bracket ? name(side.memberId) : side.detail}{side.memberId === memberId && ' · You'}</span>
+        {!playIn && <span>{bracket && result && 'At tipoff · '}{bracket ? name(side.memberId) : side.detail}{side.memberId === memberId && ' · You'}</span>}
         {original && original !== side.memberId && <span>{draft.assignment ? 'Assigned to' : 'Drafted by'} {name(original)}</span>}
       </div>
       {input ? <input type="text" inputMode="numeric" aria-label={index ? 'Away score' : 'Home score'}
@@ -157,9 +164,13 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
   const names = (g: SampleGame) => [g.home, g.away].map((side,i) =>
     <span key={i}><b>{side?.name ?? 'Bye'}</b>
       {g.result && <strong>{i ? g.result.awayScore : g.result.homeScore}</strong>}</span>);
+  const status = (g: SampleGame) => g.result ? 'Final' : !g.away ? 'Bye'
+    : playIns.some(p => p.matchupId === g.id && !p.result) ? 'Play-in' : 'Pending';
   return <>
     {bracket && <div className="sd-tabs tt-switch" role="group" aria-label="Tournament view">
-      <button type="button" aria-pressed={!tree} onClick={() => setTree(false)}>Matchups</button>
+      <button type="button" aria-pressed={!tree && !playIn} onClick={() => show(main)}>Matchups</button>
+      {!!playIns.length && <button type="button" aria-pressed={!tree && !!playIn}
+        onClick={() => show(feeder ?? playIns.find(p => !p.result) ?? playIns[0])}>Play-ins</button>}
       <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>Bracket</button>
     </div>}
     <div className="sg-layout" hidden={tree}>
@@ -169,9 +180,10 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
       <div ref={focus} tabIndex={-1} className="panel sg-match">
         <div className="sg-score">
           <div className="sg-heading">
-            <h2>{stage(bracket, round)}</h2>
-            <span>{result ? 'Final' : !away ? 'Bye' : input ? 'Sample score' : 'Upcoming'}</span>
+            <h2>{playIn ? playIn.region + ' play-in' : stage(bracket, round)}</h2>
+            <span>{result ? 'Final' : !away ? 'Bye' : waiting ? 'Awaiting play-in' : input ? 'Sample score' : 'Upcoming'}</span>
           </div>
+          {playIn && <div className="sg-detail">Slot · {main.away!.detail} · {name(home.memberId)}{home.memberId === memberId && ' · You'}</div>}
           {team(home,0)}
           {away && team(away,1)}
         </div>
@@ -181,24 +193,29 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
               disabled={busy} onClick={() => setScores([a,b])}>{label}</Button>)}
           </div>}
           <div aria-live="polite" aria-atomic="true">
-            {result ? <Outcome game={game} draft={draft} projected={false} />
+            {result ? <Outcome game={game} draft={draft} projected={false} opponent={playIn && main.home.name} />
               : !away ? <p>{home.name} has a bye this week. Their record stays the same.</p>
+              : waiting ? <div className="sg-outcome"><h3>{waiting.home.name} or {waiting.away!.name}?</h3>
+                  <p>{name(away.memberId)} has the slot. The winner will face {home.name}.</p></div>
               : !input ? <p>The commissioner will post the final score.</p>
-              : projection ? <Outcome game={projection} draft={draft} projected />
+              : projection ? <Outcome game={projection} draft={draft} projected opponent={playIn && main.home.name} />
               : <p className="sg-warning">{error}</p>}
           </div>
+          {waiting && <Button variant="primary" disabled={busy} onClick={() => show(waiting)}>Open {waiting.region} play-in</Button>}
           {input && <div className="sg-post">
-            {configurable && <label><span>Scoring</span>
+            {configurable && !playIn && <label><span>Scoring</span>
               <select aria-label="Scoring" value={choice} disabled={busy}
                 onChange={e => choose(e.target.value as SampleRules)}>
                 <option value="spread">Spread</option><option value="outright">Outright</option>
               </select></label>}
             <Button variant="primary" disabled={!!error || busy} onClick={() => onRecord(candidate, scoring)}>
-              {busy ? 'Saving…' : 'Apply final'}
+              {busy ? 'Saving…' : playIn ? 'Apply play-in' : 'Apply final'}
             </Button>
           </div>}
-          {input && <p className="sg-note">{configurable && 'The first final locks scoring. '}Final scores can’t be edited.</p>}
-          {!input && next && next.id !== game.id && <Button variant="primary" disabled={busy} onClick={() => show(next)}>Next matchup</Button>}
+          {input && <p className="sg-note">{configurable && !playIn && 'The first Round of 64 result locks scoring. '}Final scores can’t be edited.</p>}
+          {playIn && result && <Button variant="primary" disabled={busy} onClick={() => show(main)}>Open matchup</Button>}
+          {!input && !waiting && next && next.id !== game.id && <Button variant={playIn ? 'quiet' : 'primary'} disabled={busy}
+            onClick={() => show(next)}>{playIn ? 'Next play-in' : 'Next matchup'}</Button>}
           {!next && !bracket && <b>All 14 weeks complete</b>}
         </div>
       </div>
@@ -206,15 +223,16 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     <div className="sg-side">
       <Panel title="Schedule" accessory={<select aria-label={bracket ? 'Round' : 'Week'} value={round} disabled={busy}
         onChange={e => {
-          const options = games.filter(g => g.round === Number(e.target.value));
+          const options = Number(e.target.value) === 0 ? playIns : games.filter(g => g.round === Number(e.target.value));
           show(options.find(g => involves(g, memberId) && !g.result && g.away) ?? options.find(g => !g.result && g.away) ?? options[0]);
         }}>
+        {!!playIns.length && <option value={0}>Play-ins</option>}
         {Array.from({ length: bracket ? 6 : 14 }, (_,i) =>
           <option key={i} value={i+1} disabled={!games.some(g => g.round === i+1)}>{stage(bracket,i+1)}</option>)}
       </select>}>
         <div className="sg-note sg-count">
           {schedule.filter(g => !!g.result).length} of {bracket ? total : schedule.filter(g => g.away).length} final
-          {bracket && ' · ' + (spread ? 'Spread' : 'Outright')}
+          {bracket && ' · ' + (playIn ? 'Slot owners stay put' : spread ? 'Spread' : 'Outright')}
           {bracket && schedule.length < total && <p>New pairings appear when both teams advance.</p>}
           {bracket && round < 6 && !games.some(g => g.round === round+1) && <p>Finish two paired games to open the next round.</p>}
         </div>
@@ -222,7 +240,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
           {schedule.map(g => <button key={g.id} type="button" aria-pressed={g.id === game.id}
             disabled={busy} onClick={() => show(g)}>
             <span>{names(g)}</span>
-            <small>{g.result ? 'Final' : g.away ? 'Pending' : 'Bye'}{involves(g,memberId) && <b>You</b>}</small>
+            <small>{playIn && <b>{g.home.detail}</b>}{status(g)}{involves(g,memberId) && <b>You</b>}</small>
           </button>)}
         </div>
       </Panel>
@@ -230,7 +248,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     {!bracket && <Standings board={board} draft={draft} memberId={memberId} />}
     </div>
     {bracket && <div hidden={!tree}>
-      <TournamentTree board={board} draft={draft} memberId={memberId} selected={game.id} busy={busy} onOpen={show} />
+      <TournamentTree board={board} draft={draft} memberId={memberId} selected={main.id} busy={busy} onOpen={show} />
     </div>}
   </>;
 }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommand, computeMatchup, createFixtureLeague, nflAlive, type LeagueState } from '@howieszn/domain';
+import { applyCommand, computeMatchup, createFixtureLeague, nflAlive, scorePlayer, type LeagueState } from '@howieszn/domain';
 import { draftReport, managerResults, roundReport, savedLineups } from '../src/managerRecapModel.ts';
+import { inheritedStarters } from '../src/playoffImpactModel.ts';
 
 const clock = { now: 5, actorId: 'alex' };
 
@@ -95,6 +96,27 @@ test('the win recap follows the published score, separates inactive NFL teams an
   const semifinal = managerResults(later, winner.managerId);
   assert.deepEqual(semifinal.rounds, [0, 1, 2]);
   assert.deepEqual(roundReport(later, semifinal, 1)[0].inherited, win.inherited);
+});
+
+test('a shared-bench player can contribute on another team and keeps the source of the transfer', () => {
+  let state = applyCommand(settle(draft('shared')), { type: 'round.advance' }, clock);
+  const first = state.matchups.find(m => m.winnerTeamId === 'alex-1')!;
+  const player = state.players.find(p => p.position === 'RB' && first.capturedPlayerIds.includes(p.id) &&
+    nflAlive(state, 1).has(p.nflTeam))!;
+  const team = state.teams.find(t => t.id === 'alex-3')!;
+  const lineup = { ...team.lineup, RB: player.id };
+  state = applyCommand(state, { type: 'lineup.set', teamId: team.id, lineup }, clock);
+  const match = () => state.matchups.find(m => m.round === 2 && m.teamIds.includes(team.id))!;
+  assert.equal(inheritedStarters(state, match(), team), null);
+  state = settle(state);
+  const report = inheritedStarters(state, match(), team)!;
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].player.id, player.id);
+  assert.equal(report.rows[0].from.id, first.teamIds.find(id => id !== first.winnerTeamId));
+  assert.equal(report.total, scorePlayer(state, player.id, 2).total);
+  assert.ok(report.total! > 0);
+  state.rules.benchAllocation = 'team';
+  assert.deepEqual(inheritedStarters(state, match(), team)?.rows, []);
 });
 
 test('the recap only offers valid swaps, and drops its lineup actions as soon as a rehearsal starts', () => {

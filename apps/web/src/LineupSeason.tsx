@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  SEASON_WEEKS, SLOTS, lineupRoster, sampleBoard, scoreFixturePerformance, swappedLineup, weeklyStats,
-  type Player, type SeasonDraft, type SeasonDraftCommand,
+  SEASON_WEEKS, SLOTS, lineupReplay, lineupRoster, sampleBoard, scoreFixturePerformance, swappedLineup, weeklyStats,
+  type Player, type SampleGame, type SeasonDraft, type SeasonDraftCommand,
 } from '@howieszn/domain';
 import { ArrowUpDown, Check, ChevronDown } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
@@ -27,6 +27,65 @@ function Performance({ player, week, points }: { player: Player; week: number; p
     {score.parts.map(part => <span key={part.key}>
       <span>{part.label} · {part.raw}</span><b>{part.points.toFixed(2)}</b>
     </span>)}
+  </details>;
+}
+
+function LineupReplay({ draft, team, game, roster, bench }: {
+  draft: SeasonDraft; team: string; game: SampleGame; roster: Player[]; bench: Player[];
+}) {
+  const week = game.round;
+  const replay = useMemo(() => lineupReplay(draft, team, week), [draft, team, week]);
+  const [reserve, start] = useState('');
+  const [starter, sit] = useState('');
+  if (!replay) return null;
+
+  const { best, swaps } = replay;
+  const options = swaps.filter(s => s.incoming[0].id === reserve);
+  const choice = options.find(s => s.outgoing[0].id === starter) ?? options[0] ?? best;
+  const { totals, scores, lineups } = draft.lineupSeason!.weeks[week - 1];
+  const slots = SLOTS.filter(slot => choice.lineup[slot] !== lineups[team][slot]);
+  const [side, opponent] = game.home.id === team ? [game.home, game.away] : [game.away!, game.home];
+  const margin = opponent ? Math.round(choice.total * 100) - Math.round(totals[opponent.id] * 100) : 0;
+  const player = (id: string) => <td>{roster.find(p => p.id === id)!.name}<b>{scores[id].toFixed(2)}</b></td>;
+  return <details className="ls-replay">
+    <summary>
+      <strong>Lineup replay</strong>
+      <span>{best.change ? '+' + best.change.toFixed(2) + ' possible' : 'Best six started'}</span>
+      <ChevronDown size={17} aria-hidden />
+    </summary>
+    <div className="ls-compare">
+      <p className="sg-note">Try a different lineup for {side.name} using week {week} scores. The final stays locked.</p>
+      <div className="ls-scenario">
+        <label>Start
+          <select value={reserve} onChange={e => { start(e.target.value); sit(''); }}>
+            <option value="">Best six</option>
+            {bench.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        {options.length > 0 && <label>Bench
+          <select value={choice.outgoing[0].id} onChange={e => sit(e.target.value)}>
+            {options.map(({ outgoing: [p] }) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>}
+      </div>
+      <div role="status">
+        <div className="ls-totals">
+          <span>Final<b>{totals[team].toFixed(2)}</b></span>
+          <span>Replay<b>{choice.total.toFixed(2)}</b></span>
+          <span>Change<b>{choice.change > 0 && '+'}{choice.change.toFixed(2)}</b></span>
+        </div>
+        <p>{!opponent ? 'Bye week. No result to compare.'
+          : !margin ? side.name + ' would tie ' + opponent.name + '.'
+          : side.name + (margin > 0 ? ' would beat ' : ' would lose to ') + opponent.name
+            + ' by ' + (Math.abs(margin) / 100).toFixed(2) + '.'}</p>
+      </div>
+      {slots.length ? <table aria-label="Changed lineup slots">
+        <thead><tr><th>Slot</th><th>Started</th><th>Replay</th></tr></thead>
+        <tbody>{slots.map(slot => <tr key={slot}>
+          <th scope="row">{slot}</th>{player(lineups[team][slot])}{player(choice.lineup[slot])}
+        </tr>)}</tbody>
+      </table> : <p className="sg-note">No eligible combination would have scored more.</p>}
+    </div>
   </details>;
 }
 
@@ -118,7 +177,8 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
         {sides.map(s => s && <button key={s.id} type="button" aria-pressed={s.id === team} disabled={busy}
             onClick={() => setTeam(s.id)}>{s.id === memberId ? 'My lineup' : s.name}</button>)}
       </div>
-      <div key={team + week}>
+      <div key={team + ':' + week}>
+        {final && <LineupReplay draft={draft} team={team} game={game} roster={roster} bench={bench} />}
         {starters.map((player, i) => row(player, SLOTS[i]))}
         <h3 className="ls-bench">Bench · Excluded from score</h3>
         {bench.map(player => row(player, 'BN'))}

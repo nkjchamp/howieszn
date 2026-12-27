@@ -163,3 +163,32 @@
   .ld-spotlight strong { order: 3; width: 100%; font-size: 15px; }
   .ld-spotlight span { font-size: 13px; }
 }
+
+.ld-banner:has(.ld-shortcuts) { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.ld-banner:has(.ld-shortcuts) > svg { height: 43%; top: 5%; right: 0; width: 34%; }
+.ld-shortcuts { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 12px; }
+.ld-shortcut {
+  min-width: 0; display: grid; align-content: start; padding: 16px; text-align: left;
+  background: #20453e; border: 1px solid #ffffff25; border-radius: 12px; color: white; text-decoration: none;
+}
+.ld-shortcut:hover, .ld-shortcut:focus-visible { background: #29574c; border-color: var(--lime); }
+.ld-shortcut span { display: flex; align-items: center; gap: 7px; font-size: .875rem; color: var(--lime); font-weight: 680; }
+.ld-shortcut strong { font-size: 1.125rem; margin: 9px 0 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ld-shortcut small { font-size: .875rem; color: #d8ece5; }
+.ld-shortcut.pick { background: var(--lime); }
+.ld-shortcut.pick :is(span,strong,small) { color: var(--forest); }
+@media (max-width: 740px) {
+  .ld-banner:has(.ld-shortcuts) > svg { top: 11px; height: 78px; width: 42%; right: -2%; }
+  .ld-shortcuts { gap: 7px; }
+  .ld-shortcut { padding: 12px 9px; border-radius: 9px; }
+  .ld-shortcut span { gap: 5px; font-size: .8125rem; }
+  .ld-shortcut strong { font-size: .9375rem; margin: 4px 0 1px; }
+  .ld-shortcut small { font-size: .8125rem; }
+}
+@media (max-width: 540px) {
+  .ld-banner:has(.ld-shortcuts) { gap: 14px; }
+  .ld-shortcuts { gap: 6px; grid-auto-flow: row; }
+  .ld-shortcut { grid-template-columns: minmax(0,1fr) fit-content(40%); align-items: center; padding: 8px 12px; column-gap: 6px; }
+  .ld-shortcut strong { margin: 0 0 0 22px; font-size: .875rem; }
+  .ld-shortcut small { grid-area: 1 / 2 / 3 / 3; text-align: right; }
+}

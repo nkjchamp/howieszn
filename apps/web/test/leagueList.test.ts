@@ -1,7 +1,7 @@
 import { actSeasonDraft, lineupResults } from '@howieszn/domain';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterLeagues, leagueList, seasonProgress } from '../src/leagueList.ts';
+import { filterLeagues, gameShortcuts, leagueList, seasonProgress } from '../src/leagueList.ts';
 import { examples, fresh, pastScores, sampleHistory } from '../src/sampleLeagues.ts';
 import type { Season } from '../src/leagueDirectory.ts';
 
@@ -84,4 +84,22 @@ test('Fall Football has 96 picks and adds 14 weeks to opt-in history while prese
     scores[id] = {rules:'outright', results:lineupResults(next)};
   }
   assert.equal(meetings() - baseline, 84);
+});
+
+test('shortcuts prefer postseason, pending turns and active weeks over old or finished seasons', () => {
+  const rooms: Season[] = [
+    season('exhibition', 2026, { mode: 'playoffs', footballType:'week', phase:'active' }),
+    season('playoffs', 2026, { mode:'playoffs', phase:'active', footballType:'postseason', playoffRound:2, href:'/?league=league' }),
+    season('tourney', 2028), season('tourney', 2027, { phase:'running', yourPick:true }),
+    season('weekly', 2028, { mode:'season-long', phase:'archived' }),
+    season('weekly', 2027, { mode:'season-long', format:'lineup', finals:4 }),
+  ];
+  const shortcuts = (seasons: Season[]) => gameShortcuts(leagueList([{ id:'abc', name:'Championship', seasons }]));
+  const result = shortcuts(rooms);
+  assert.deepEqual(result.map(s => s.progress), ['Divisional', 'Your pick', 'Week 3']);
+  assert.deepEqual(result.map(s => s.season.id), ['playoffs2026','tourney2027','weekly2027']);
+  assert.equal(result[0].season.href, '/?league=league');
+  assert.deepEqual(shortcuts([rooms[2]]).map(s => s.label), ['Bracket']);
+  assert.deepEqual(shortcuts([]), []);
+  assert.equal(shortcuts([rooms[0]])[0].label, 'Week 16');
 });

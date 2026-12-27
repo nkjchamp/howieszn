@@ -9,11 +9,30 @@ export type SampleGame = {
   line: number | null; result: SampleResult | null; winnerId: string | null; ownerId: string | null;
   reason: 'pending' | 'bye' | 'tie' | 'outright' | 'cover' | 'transfer' | 'push' | 'same-owner' | 'points';
 };
+export type SamplePlayIn = SampleGame & {
+  slotId: string; matchupId: string; region: string;
+};
 export type SampleBoard = {
   games: SampleGame[];
+  playIns?: SamplePlayIn[];
   champion: SampleSide | null;
   standings: { memberId: string; wins: number; losses: number; ties: number; points: number }[];
 };
+
+// These IDs and fictional opponents are part of the saved scorebook format.
+// Keep them stable even if a future tournament uses a different field.
+const playInField = new Map([
+  ['slot-61', ['East', 'Elm Valley', 'Summit Tech']],
+  ['slot-62', ['South', 'Magnolia State', 'Oak Bay']],
+  ['slot-43', ['Midwest', 'Maple Grove', 'Flint College']],
+  ['slot-44', ['West', 'Redwood City', 'Silver Coast']],
+]);
+
+/** A play-in names the entrant. Only the 63 main games determine progress,
+ * scoring format and head-to-head results. */
+export function sampleFinalCount(results: readonly SampleResult[] = []) {
+  return results.filter(result => !result.gameId.startsWith('play-in-')).length;
+}
 
 export class SampleResultError extends Error {
   name = 'SampleResultError';
@@ -89,15 +108,38 @@ function bracket(draft: SeasonDraft, owners: Map<string, string>, scores: Map<st
     return { id, name: slot.name, detail: slot.detail, memberId: owners.get(id)! };
   });
   const games: SampleGame[] = [];
+  const playIns: SamplePlayIn[] = [];
   const line = rules === 'spread' ? -6 : null;
   for (let round = 1; sides.length > 1; round++) {
     // Keep each unresolved position empty. Finishing games out of order
     // must never move a team into a different path through the bracket.
     const next: (SampleSide | null)[] = Array(sides.length / 2).fill(null);
     for (let i = 0; i < sides.length; i += 2) {
-      const home = sides[i], away = sides[i + 1];
+      const home = sides[i];
+      let away = sides[i + 1];
       if (!home || !away) continue;
-      const game = matchup('bracket-' + round + '-' + (i / 2 + 1), round, home, away, line, scores);
+      const id = 'bracket-' + round + '-' + (i / 2 + 1);
+      const field = round === 1 && playInField.get(away.id);
+      if (field && away.name === field[0] + ' play-in winner') {
+        const [region, first, second] = field;
+        const slotId = away.id;
+        const play = matchup('play-in-' + slotId, 0,
+          { ...away, id: slotId + '-a', name: first },
+          { ...away, id: slotId + '-b', name: second }, null, scores);
+        if (play.result) {
+          const margin = play.result.homeScore - play.result.awayScore;
+          check(margin !== 0, 'A play-in needs a winner. Include overtime.');
+          const winner = margin > 0 ? play.home : play.away!;
+          play.winnerId = winner.id;
+          play.ownerId = away.memberId;
+          play.reason = 'outright';
+          away = { ...away, name: winner.name };
+        }
+        // Older scorebooks can have an accepted opener and no play-in.
+        // Preserve that historical label, with no opportunity to rename it.
+        if (play.result || !scores.has(id)) playIns.push({ ...play, slotId, matchupId: id, region });
+      }
+      const game = matchup(id, round, home, away, line, scores);
       games.push(game);
       if (!game.result) continue;
       const margin = game.result.homeScore - game.result.awayScore;
@@ -114,7 +156,7 @@ function bracket(draft: SeasonDraft, owners: Map<string, string>, scores: Map<st
     }
     sides = next;
   }
-  return { games, champion: sides[0], standings: [] };
+  return { games, playIns, champion: sides[0], standings: [] };
 }
 
 function football(draft: SeasonDraft, scores: Map<string, SampleResult>): SampleBoard {
@@ -175,6 +217,14 @@ export function recordSampleResult(draft: SeasonDraft, results: readonly SampleR
   checkResult(result);
   const { gameId, homeScore, awayScore } = result;
   const updated = [...results, { gameId, homeScore, awayScore }];
+  const existing = results.some(r => r.gameId === gameId);
+  if (draft.mode === 'bracket' && !existing) {
+    const { playIns } = sampleBoard(draft, results, rules);
+    check(!playIns?.some(p => p.matchupId === gameId && !p.result),
+      'Finish the play-in for this matchup first.');
+    if (gameId.startsWith('play-in-')) check(playIns?.some(p => p.id === gameId),
+      'Choose a play-in before its first-round game is final.');
+  }
   sampleBoard(draft, updated, rules);
-  return results.some(r => r.gameId === gameId) ? [...results] : updated;
+  return existing ? [...results] : updated;
 }

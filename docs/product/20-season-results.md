@@ -6,19 +6,25 @@
 
 [Follow an advancing team](22-game-handoffs.md#follow-an-advancing-team) · [Review a Season Long archive](22-game-handoffs.md#review-a-league-archive)
 
+## Fill a play-in slot
+
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. The 2027 seasons start with completed sample drafts. As Lee, open **Spring Invitational → Open East play-in → Away win → Apply play-in**. Summit Tech beats Elm Valley 81–74. Casey still holds the No. 16 slot in the East. Check **Draft recap** for Casey’s original pick, then return to **View matchups → Open matchup**.
+
+On the **Play-ins** tab, use **Next play-in** or select a game under **Schedule** to settle the other three slots. East and South each have a No. 16 seed to fill. Midwest and West each have a No. 11 seed. A play-in has no spread and awards no rivalry win. Each linked matchup waits for its own entrant. Other games can proceed independently. Previously recorded tournament results keep their original labels where no play-in was saved.
+
 ## Try the first two games
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. The 2027 seasons start with completed sample drafts. Choose **Bracket**. Keep **Spread** selected and try the presets. Read the projected result before selecting **Apply final**.
+Keep **Spread** selected for the Round of 64. Try the presets and read the projected result before selecting **Apply final**.
 
 | Score with Cedar Heights favored by 6 | Team that advances | Who controls it in the next round |
 | --- | --- | --- |
 | 80–77 | Cedar Heights | Casey takes control from Lee. A three-point win falls short of six. |
 | 83–77 | Cedar Heights | Lee keeps control. A win by exactly six is a push. |
-| 74–81 | East play-in winner | Casey keeps the winning underdog. |
+| 74–81 | Summit Tech | Casey keeps the winning underdog. |
 
 Choose **Win by 3 → Apply final**. Record the next pairing. Under **Schedule**, switch to the round of 32. Check that Casey controls Cedar Heights. **Draft recap** still shows Lee as the original manager. A later result can change the team's owner again.
 
-Reload the standalone example to start over. Choose **Outright** before the first final and repeat 80–77. Lee keeps Cedar Heights. The first final locks the scoring choice in both versions. Pending pairings appear when both winners are known. The seeded draw has four regions, 64 slots and 63 games. Tied tournament scores require overtime. Every spread in this rehearsal has a fixed six-point home favorite.
+Return to My leagues and use **Reset rehearsal** to restart all three examples. Repeat the East play-in, then choose **Outright** before posting 80–77. Lee keeps Cedar Heights. The first main bracket final locks the scoring choice in both versions. Pending pairings appear when both winners are known. The seeded draw has four regions, 64 slots and 63 games. Tied tournament scores require overtime. Every spread in this rehearsal has a fixed six-point home favorite.
 
 ## Try a football season
 
@@ -32,4 +38,4 @@ After all picks are complete, choose **My leagues → season → View matchups**
 
 The [server](../../apps/server/src/season-draft.ts) saves each final in its own season's v8 draft snapshot with a command receipt in the same transaction. Draft snapshots made before score entry was introduced start with no results. [Group records](21-friend-groups.md) read the same finals. Replaying the same final cannot award a team twice. A different score for a settled game is rejected. Score correction and an official data feed need separate decisions before live use.
 
-The [rules](../../packages/domain/src/rehearsalResults.ts) derive standings and next-round ownership from the original picks and finals. [Domain tests](../../packages/domain/test/rehearsalResults.test.ts) cover both paths to a champion, a full 14-week schedule and out-of-order games. [Integration tests](../../apps/server/test/platform.test.ts) cover overlapping game IDs across years, concurrent submissions, restart, removal and guest access on SQLite and PostgreSQL. The private sample and multiplayer builds share these rules. Only the multiplayer build persists scores across reloads.
+The [rules](../../packages/domain/src/rehearsalResults.ts) derive standings and next-round ownership from the original picks and finals. [Play-in tests](../../packages/domain/test/bracketPlayIns.test.ts) cover all room sizes, both assignment methods, historical results and advancing to a title. [Domain tests](../../packages/domain/test/rehearsalResults.test.ts) cover both paths to a champion, a full 14-week schedule and out-of-order games. [Integration tests](../../apps/server/test/platform.test.ts) cover overlapping game IDs across years, concurrent submissions, restart, removal and guest access on SQLite and PostgreSQL. The private sample can restore progress after a refresh in the same tab when session storage is available. Only multiplayer saves results on the server.

@@ -20,6 +20,8 @@ export function ReadyStart({ state, commissioner, setupDirty, serverOffsetMs, di
       <strong><CheckCircle2 size={18} aria-hidden />Everyone’s ready</strong>
       <p>{!commissioner ? 'Waiting for the commissioner to start the draft.' : issue ||
         <>{first?.name} picks first · {clock ? clock.seconds + 's per pick' : 'No pick clock'}</>}</p>
+      {state.nfl?.projected && !state.liveWeek && !state.rehearsal && !issue &&
+        <p><b>Projected field.</b> Starting now locks the pool. Refresh playoff teams after Week 18 before drafting.</p>}
     </div>
     {commissioner && !issue && <Button variant="primary" disabled={disabled} onClick={start}>
       <Play size={16} fill="currentColor" aria-hidden />Start draft now

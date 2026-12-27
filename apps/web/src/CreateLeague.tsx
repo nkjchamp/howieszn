@@ -6,6 +6,7 @@ import { useDraftNow } from './DraftTime';
 import { localDraftTime } from './draftTimeModel';
 import { allocation } from './SetupSteps';
 import type { Directory } from './LeagueHub';
+import './setup.css';
 
 function PlayoffField({ field, playerCount, rehearsal, live }: Pick<Directory, 'field' | 'playerCount'> & { rehearsal: boolean; live: boolean }) {
   const asOf = new Date(field.asOf).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -34,15 +35,17 @@ function PlayoffField({ field, playerCount, rehearsal, live }: Pick<Directory, '
       ? 'The draft pool locks when you start. All 14 clubs play in Week 16, including the top seeds.'
       : rehearsal
       ? 'You can refresh the field until the draft starts. It then stays fixed for all four rounds.'
-      : 'The pool locks at draft start.' + (field.projected ? ' Players who miss the playoffs score zero.' : '')}</p>
+      : field.projected
+      ? 'Invite managers now. After Week 18, refresh playoff teams before drafting. The pool locks at draft start and players who miss the playoffs score zero.'
+      : 'The pool locks at draft start. The two top seeds have Wild Card byes.'}</p>
   </div>;
 }
 
-export default function CreateLeague({ data, directory, commissioner, serverOffsetMs, onClose, onList }: {
-  data: Directory; directory: () => Promise<Directory>; commissioner: string; serverOffsetMs: number; onClose: () => void; onList: () => void;
+export default function CreateLeague({ data, directory, commissioner, serverOffsetMs, onClose, onList, initialName = '' }: {
+  initialName?: string; data: Directory; directory: () => Promise<Directory>; commissioner: string; serverOffsetMs: number; onClose: () => void; onList: () => void;
 }) {
   const [naming, setNaming] = useState(false);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [format, setFormat] = useState<'postseason' | 'simulation' | 'week'>('postseason');
   const rehearsal = format === 'simulation';
   const live = format === 'week';
@@ -151,7 +154,8 @@ export default function CreateLeague({ data, directory, commissioner, serverOffs
     </label>;
   }
 
-  return <Modal className="league-dialog" title={naming ? 'Set up your group' : 'Create league'} onClose={() => { if (!sending) onClose(); }}>
+  return <Modal className="league-dialog" title={naming ? 'Set up your managers' : 'Create league'}
+    onClose={() => { if (!sending) uncertain ? onList() : onClose(); }}>
     <form onSubmit={submit} aria-busy={sending}>
       <div className="league-body" ref={body} tabIndex={-1}>
         {naming ? <>
@@ -183,7 +187,7 @@ export default function CreateLeague({ data, directory, commissioner, serverOffs
           <fieldset className="su-choices su-count league-type">
             <legend>League type</legend>
             <div>
-              {data.liveWeek && <label className="league-week">
+              {data.liveWeek && (!closed || live) && <label className="league-week">
                 <input type="radio" name="league-type" aria-label="Week 16 live rehearsal" aria-describedby="week-cutoff"
                   disabled={!available} checked={live} onChange={() => setFormat('week')} />
                 <Radio size={20} aria-hidden /><strong>Week 16 live rehearsal</strong>

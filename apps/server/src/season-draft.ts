@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import {
   actSeasonDraft, advanceSeasonDraft, assignBracket, lineupResults, SeasonDraftError, seasonDraftTurn, seasonDraftView, startSeasonDraft,
-  recordSampleResult, SampleResultError, type SampleRules, type SampleResult,
+  recordSampleResult, sampleFinalCount, SampleResultError, type SampleRules, type SampleResult,
   type SeasonDraft, type SeasonDraftCommand, type SeasonDraftMode,
 } from '@howieszn/domain';
 import { query, type Steps } from './platform-db.ts';
@@ -70,10 +70,13 @@ function score(draft: SavedDraft, cmd: SampleScoreCommand): SavedDraft {
   if (draft.seasonFormat === 'lineup') conflict('Simulate the week to score the starting lineups.');
   const { gameId, homeScore, awayScore, rules } = cmd;
   if (draft.mode === 'season-long' && rules !== 'outright') invalid();
-  if (draft.scorebook && draft.scorebook.rules !== rules) conflict('Scoring is locked after the first final.');
   const previous = draft.scorebook?.results ?? [];
   const final = previous.find(r => r.gameId === gameId);
-  if (final && final.homeScore === homeScore && final.awayScore === awayScore) return draft;
+  const duplicate = final && final.homeScore === homeScore && final.awayScore === awayScore;
+  // Retrying a play-in is independent of the scoring rule chosen later.
+  if (duplicate && gameId.startsWith('play-in-')) return draft;
+  if (draft.scorebook && sampleFinalCount(previous) && draft.scorebook.rules !== rules) conflict('Scoring is locked after the first final.');
+  if (duplicate) return draft;
   if (cmd.revision !== draft.revision) conflict('The results changed. Check the latest scores before submitting.');
   const results = recordSampleResult(draft, previous, rules, { gameId, homeScore, awayScore });
   return { ...draft, revision: draft.revision + 1, scorebook: { results, rules } };
@@ -81,7 +84,7 @@ function score(draft: SavedDraft, cmd: SampleScoreCommand): SavedDraft {
 
 function progress(draft: SavedDraft) {
   const format = draft.assignment ?? draft.seasonFormat ?? (draft.mode === 'bracket' ? 'draft' : 'quick');
-  return { format, picks: draft.picks.length, rounds: draft.rounds, finals: draft.scorebook?.results.length ?? 0 };
+  return { format, picks: draft.picks.length, rounds: draft.rounds, finals: sampleFinalCount(draft.scorebook?.results) };
 }
 
 function* save(id: string, draft: SavedDraft): Steps<void> {

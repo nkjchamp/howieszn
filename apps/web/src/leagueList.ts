@@ -31,6 +31,17 @@ const phases: Record<string, string> = {
   running: 'Drafting', paused: 'Paused', complete: 'Matchups', closed: 'Closed',
 };
 
+function scheduledGames(s: Season) {
+  return s.mode === 'bracket' ? 63 : SEASON_WEEKS * Math.floor(s.capacity / 2);
+}
+
+// A completed draft can have a full season left to play.
+function resultsReady(s: Season) {
+  if (s.phase === 'archived') return true;
+  return s.phase === 'complete' && s.mode !== 'playoffs' && s.finals != null
+    && s.finals > 0 && s.finals === scheduledGames(s);
+}
+
 // The directory only has aggregate counts. A missing summary means progress is unknown.
 export function seasonProgress(s: Season) {
   const format = s.format === 'lineup' ? 'Full lineup' : s.format === 'quick' ? 'Quick draft'
@@ -42,11 +53,15 @@ export function seasonProgress(s: Season) {
     return { status: s.yourPick ? 'Your pick' : phase, detail: [format, round].filter(Boolean).join(' · '),
       action: s.yourPick ? 'Make pick' : 'View draft' };
   }
+  if (s.mode === 'playoffs' && s.phase === 'active' && s.playoffRound) {
+    const rounds = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
+    return { status: rounds[s.playoffRound - 1] ?? phase, detail: '', action: '' };
+  }
   if (s.mode === 'playoffs' || s.phase !== 'complete') return { status: phase, detail: format, action: '' };
   const lineup = s.format === 'lineup';
   const perWeek = Math.floor(s.capacity / 2);
-  const total = s.mode === 'bracket' ? 63 : SEASON_WEEKS * perWeek;
-  const finished = s.finals != null && total > 0 && s.finals === total;
+  const total = scheduledGames(s);
+  const finished = resultsReady(s);
   const week = s.finals != null && lineup && perWeek ? Math.floor(s.finals / perWeek) + 1 : null;
   const detail = [format, s.finals != null && !lineup && s.finals + '/' + total + ' finals'].filter(Boolean).join(' · ');
   return {
@@ -59,4 +74,33 @@ export function filterLeagues(leagues: League[], mode: string, query: string) {
   const key = query.trim().toLowerCase();
   return leagues.filter(l => (!mode || l.seasons[0].mode === mode)
     && (!key || [l.name, l.group?.name].some(value => value?.toLowerCase().includes(key))));
+}
+
+// Work only from the authorized directory, including when a manager changes roles.
+// Active turns win across years. Prefer a live postseason to its one-week rehearsal.
+export function gameShortcuts(leagues: League[]) {
+  const candidates = leagues.flatMap(league => league.seasons.map(season => ({ league, season })));
+  function priority(s: Season) {
+    if (s.yourPick) return 0;
+    if (s.phase === 'closed' || resultsReady(s)) return 6;
+    if (s.footballType === 'week') return 5;
+    if (s.footballType === 'rehearsal') return 4;
+    if (['running', 'draft', 'paused'].includes(s.phase)) return 1;
+    if (s.phase === 'active' || s.phase === 'complete') return 2;
+    return 3;
+  }
+  candidates.sort((a, b) => priority(a.season) - priority(b.season)
+    || (b.season.year ?? 0) - (a.season.year ?? 0));
+  return (['playoffs','bracket','season-long'] as const).flatMap(mode => {
+    const item = candidates.find(c => c.season.mode === mode);
+    if (!item) return [];
+    const { season } = item;
+    const { status, action } = seasonProgress(season);
+    const label = season.footballType === 'week' ? 'Week 16'
+      : mode === 'playoffs' ? 'Playoffs' : mode === 'bracket' ? 'Bracket' : 'Season Long';
+    const progress = resultsReady(season) ? 'Results'
+      : mode === 'bracket' && season.phase === 'complete' && season.finals != null
+      ? season.finals + '/' + scheduledGames(season) + ' final' : status;
+    return [{ ...item, label, progress, action }];
+  });
 }

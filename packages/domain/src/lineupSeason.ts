@@ -108,25 +108,61 @@ export function weeklyStats(player: Player, week: number): StatFact['stats'] {
   }
 }
 
+// Sum hundredths so fractional points do not turn a tie into a win.
+function lineupHundredths(lineup: Lineup, scores: LineupWeek['scores']) {
+  return Object.values(lineup).reduce((n, id) => n + Math.round(scores[id] * 100), 0);
+}
+
+function validLineup(roster: Player[], lineup: Lineup) {
+  return roster.length === LINEUP_ROUNDS && lineup && Object.keys(lineup).length === SLOTS.length
+    && new Set(Object.values(lineup)).size === SLOTS.length && SLOTS.every(slot =>
+      roster.some(p => p.id === lineup[slot] && eligibleSlots(p).includes(slot)));
+}
+
 export function simulateWeek(draft: SeasonDraft, lineups: Lineups, week: number): LineupWeek | null {
   // Recheck persisted rosters at lock, including after a restart or an upgrade.
   for (const { id } of draft.members) {
-    const lineup = lineups[id];
-    const roster = lineupRoster(draft, id);
-    if (roster.length !== LINEUP_ROUNDS || !lineup || Object.keys(lineup).length !== SLOTS.length
-      || new Set(Object.values(lineup)).size !== SLOTS.length || !SLOTS.every(slot =>
-        roster.some(p => p.id === lineup[slot] && eligibleSlots(p).includes(slot)))) return null;
+    if (!validLineup(lineupRoster(draft, id), lineups[id])) return null;
   }
   const players = new Map(draft.assets.map(a => [a.id, a.player]));
   const scores = Object.fromEntries(draft.picks.map(({ assetId }) => {
     const player = players.get(assetId)!;
     return [assetId, scoreFixturePerformance(player, weeklyStats(player, week)).total];
   }));
-  // Sum hundredths so fractional points do not turn a tie into a win.
   const totals = Object.fromEntries(draft.members.map(({ id }) => [
-    id, Object.values(lineups[id]).reduce((n, playerId) => n + Math.round(scores[playerId] * 100), 0) / 100,
+    id, lineupHundredths(lineups[id], scores) / 100,
   ]));
   return { week, lineups: structuredClone(lineups), scores, totals };
+}
+
+/** Compare only the locked week's scores. Never project stats or change a saved lineup. */
+export function lineupReplay(draft: SeasonDraft, memberId: string, week: number) {
+  const final = draft.lineupSeason?.weeks[week - 1];
+  if (draft.seasonFormat !== 'lineup' || !final || final.week !== week) return null;
+  const saved = final.lineups[memberId];
+  const roster = lineupRoster(draft, memberId);
+  if (!validLineup(roster, saved) || !roster.every(p => Number.isFinite(final.scores[p.id]))) return null;
+  const starters = new Set(Object.values(saved));
+  const actual = Math.round(final.totals[memberId] * 100);
+  if (lineupHundredths(saved, final.scores) !== actual) return null;
+
+  // Exactly two reserves. Check all 28 bench pairs, including both reserves
+  // starting together, and let the draft's slot solver handle flex moves.
+  const choices = [];
+  for (let i = 0; i < roster.length; i++) {
+    for (let j = i + 1; j < roster.length; j++) {
+      const six = roster.filter((_, index) => index !== i && index !== j);
+      const lineup = fitDraftRoster(six, saved) as Lineup | null;
+      if (!lineup) continue;
+      const score = lineupHundredths(lineup, final.scores);
+      const incoming = six.filter(p => !starters.has(p.id));
+      const outgoing = [roster[i], roster[j]].filter(p => starters.has(p.id));
+      choices.push({ lineup, total: score / 100, change: (score - actual) / 100, incoming, outgoing });
+    }
+  }
+  // Prefer the recorded six when tied, then the fewest substitutions.
+  choices.sort((a, b) => b.change - a.change || a.incoming.length - b.incoming.length);
+  return choices.length ? { best: choices[0], swaps: choices.filter(c => c.incoming.length === 1) } : null;
 }
 
 // Circle schedule. Fix the last team (a vacant position for odd leagues)

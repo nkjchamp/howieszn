@@ -71,7 +71,7 @@ function* authenticate(identity: Identity, now: number, linking: boolean): Steps
 }
 
 type Season = {
-  leagueId: string; yourPick?: boolean; open?: boolean; friendName?: string;
+  leagueId: string; playoffRound?: number; footballType?: 'postseason' | 'rehearsal' | 'week'; yourPick?: boolean; open?: boolean; friendName?: string;
   id: string; name: string; mode: string; year: number | null; phase: string; href?: string;
   capacity: number; count: number; members?: { id: string; name: string }[]; inviteExpiresAt?: number;
 };
@@ -92,7 +92,7 @@ const allowed = ` EXISTS (SELECT 1 FROM platform_memberships mine WHERE mine.sea
 // Both engines support JSON -> and ->>. Avoid loading player pools, scores and
 // private queues for every league just to render the switcher.
 const footballRooms = `SELECT l.id, state_json->>'name' AS name, state_json->>'phase' AS phase,
-    state_json->>'rehearsal' AS rehearsal, state_json->>'liveWeek' AS live_week,
+    state_json->>'rehearsal' AS rehearsal, state_json->>'liveWeek' AS live_week, state_json->>'round' AS playoff_round,
     state_json->'nfl'->>'season' AS season_year, CAST(state_json->'managers' AS TEXT) AS managers,
     (SELECT COUNT(*) FROM manager_access ma WHERE ma.league_id=l.id AND ma.claimed) AS claims
   FROM leagues l WHERE CAST(state_json->>'fixture' AS TEXT) IN ('false','0') AND `;
@@ -112,6 +112,8 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
       const title = row.live_week ? 'Week 16 live rehearsal' : row.rehearsal ? 'Multiplayer rehearsal' : 'Fantasy Playoff Absorption';
       groups.set(id, { id, name: String(row.name), seasons: [{ id, leagueId: id, mode: 'playoffs', name: title,
         year: row.season_year == null ? null : Number(row.season_year), phase: String(row.phase), href: '/?league=' + encodeURIComponent(id),
+        footballType: row.live_week ? 'week' : row.rehearsal ? 'rehearsal' : 'postseason',
+        ...(!row.live_week && row.phase === 'active' && { playoffRound: Number(row.playoff_round) }),
         capacity: managers.length, count: Number(row.claims) + 1 }] });
     }
   }

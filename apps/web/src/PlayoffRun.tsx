@@ -5,6 +5,8 @@ import {
   type LeagueState, type Matchup, type Team,
 } from '@howieszn/domain';
 import { Button, Modal, Panel, PositionBadge } from './controls';
+import { ChampionshipRun, InheritedStarters } from './PlayoffImpact';
+import { inheritedStarters } from './playoffImpactModel';
 import type { Group, Season } from './leagueDirectory';
 import { slotAbsence } from './lineupPlan';
 import {
@@ -13,12 +15,12 @@ import {
 import './playoffRun.css';
 
 // Held by DraftPreview across navigation. Defer the draft until this league is opened.
-export function usePlayoffRun() {
-  const [state, save] = useState<LeagueState>();
-  const [selected, select] = useState<string>();
+export function usePlayoffRun(initial?: LeagueState, matchup?: string) {
+  const [state, save] = useState(initial);
+  const [selected, select] = useState(matchup);
   const season: Season = {
     id: winter.id + '-' + winter.year, leagueId: winter.id, mode: 'playoffs', year: winter.year,
-    name: rounds[(state?.round ?? 1) - 1], count: 4, capacity: 4, phase: state?.phase ?? 'active',
+    name: 'Fantasy Playoff Absorption', playoffRound: state?.round ?? 1, count: 4, capacity: 4, phase: state?.phase ?? 'active',
   };
   const group: Group = { id: winter.id, name: winter.name, seasons: [season] };
   return { state, save, selected, select, season, group };
@@ -52,6 +54,7 @@ function Absorption({ state, match }: { state: LeagueState; match: Matchup }) {
     <h3>{winner.name} absorbed {captured.length} players</h3>
     <p>{reason} The winner takes {loser.name}’s entire roster, including the bench.
       {!last && <> {available} can play next round.</>}</p>
+    {!last && <InheritedStarters impact={inheritedStarters(state, match, winner)} />}
     <details open={!last}>
       <summary>Transferred players</summary>
       <div className="pr-players">
@@ -171,7 +174,7 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
         <div className="eyebrow">Fantasy Playoff Absorption · {winter.year}</div>
         <h1>{winter.name}</h1>
         <p>Manage Lee’s four teams in a 16-team bracket. Win to absorb your opponent’s entire roster.</p>
-        <small>Fictional rehearsal · Progress resets on refresh</small>
+        <small>Fictional rehearsal · Simulated NFL games</small>
       </div>
       <div className="pr-turn" aria-live="polite">
         {champion ? <><Trophy size={24}/><strong>{teamById(state, champion).name} wins!</strong></>
@@ -220,6 +223,7 @@ export function PlayoffRun({ run, onExit }: { run: ReturnType<typeof usePlayoffR
           </div>)}
           <span>{stage}</span>
         </div>}
+        {champion && <ChampionshipRun state={state} />}
         {finished && <Absorption key={match.id} state={state} match={match}/>}
         <div className="pr-sides">
           {teams.map(team => <Lineup key={match.id + team.id} {...{ state, match, team, started }}

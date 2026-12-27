@@ -4,7 +4,7 @@ import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal, Panel } from './controls';
 import { Trophy as TrophyArt } from './TrophyArt';
 import { games, message, useAction, type Directory, type Group, type Opening, type Season } from './leagueDirectory';
-import { filterLeagues, leagueList, seasonProgress, type League } from './leagueList';
+import { filterLeagues, gameShortcuts, leagueList, seasonProgress, type League } from './leagueList';
 import { FriendRecords } from './FriendRecords';
 import { Problem } from './LeagueAccess';
 
@@ -128,6 +128,7 @@ export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew
   const [decision, decide] = useState<{ group: Group; opening?: Opening }>();
   const admin = directory.role === 'commissioner';
   const leagues = leagueList(directory.groups);
+  const shortcuts = gameShortcuts(leagues);
   const groups = directory.groups.filter(g => g.social);
   const group = groups.find(g => g.id === choice)
     ?? groups.find(g => directory.openings?.some(o => o.groupId === g.id)) ?? groups.find(g => g.joined) ?? groups[0];
@@ -151,6 +152,22 @@ export function LeagueHome({ directory, actions, spotlight, toolbar, open, renew
         {!social && actions && <div className="ld-links">{actions}</div>}
       </div>
       <svg viewBox="0 0 420 184" aria-hidden><TrophyArt /></svg>
+      {!social && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
+        {shortcuts.map(({ league, season, label, progress, action }) => {
+          const Icon = icons[season.mode];
+          const href = season.href || (!extra && action ? '/leagues.html?draft=' + encodeURIComponent(season.id) : '');
+          const description = [league.name, season.year, season.footballType === 'rehearsal' && 'Rehearsal', progress].filter(Boolean).join(' · ');
+          const contents = <>
+            <span><Icon aria-hidden size={17} />{label}</span>
+            <strong>{league.name}</strong>
+            <small>{season.footballType === 'rehearsal' ? 'Simulated · ' : ''}{progress}</small>
+          </>;
+          const shared = { 'aria-label': label, 'aria-description': description, title: description,
+            className: season.yourPick ? 'ld-shortcut pick' : 'ld-shortcut' };
+          return href ? <a key={season.id} href={href} {...shared}>{contents}</a>
+            : <button key={season.id} type="button" onClick={() => open(season.id)} {...shared}>{contents}</button>;
+        })}
+      </nav>}
     </section>
     <div className="ld-main-nav">
       <nav aria-label="My fantasy sports">

@@ -1,0 +1,36 @@
+.pi-run, .pi-starters { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pi-run { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; margin-top: var(--space-lg); }
+.pr .pi-run { margin: var(--space-lg); }
+.pi-run header, .pi-game, .pi-starters summary {
+  display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+}
+.pi-run header { background: var(--forest); color: var(--white); padding: var(--space-md) var(--space-lg); }
+.pi-run header svg, .pi-total strong { color: var(--lime); }
+.pi-run header h3, .pi-total strong { display: block; font: 700 21px/1.15 var(--display); }
+.pi-run header span { font-size: 12px; }
+.pi-total { margin-left: auto; text-align: right; }
+.pi-run ol, .pi-starters ul { list-style: none; padding: 0; margin: 0; }
+.pi-run ol > li { padding: var(--space-md) var(--space-lg); }
+.pi-run ol > li + li { border-top: 1px solid var(--line); }
+.pi-game { justify-content: space-between; font-size: 14px; }
+.pi-game strong { font: 700 20px/1.15 var(--display); }
+.pi-run small, .pi-starters small { display: block; color: var(--muted); font: 500 12px/1.4 var(--font); }
+.pi-game div:last-child { margin-left: auto; text-align: right; }
+.pi-starters summary {
+  font-weight: 650; min-height: 44px; list-style: none; color: var(--green); font-size: 13px;
+  padding: var(--space-xs) 0; cursor: pointer;
+}
+.pi-starters summary::-webkit-details-marker { display: none; }
+.pi-starters summary > span { margin-right: auto; }
+.pi-starters[open] summary svg { transform: rotate(180deg); }
+.pi-starters li {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: var(--space-sm);
+  align-items: center; border-top: 1px solid var(--line); padding: var(--space-sm) 0; font-size: 13px;
+}
+.pi-starters li > span:last-child { text-align: right; font-weight: 670; }
+@media (max-width: 480px) {
+  .pr .pi-run { margin: var(--space-md); }
+  .pi-run header, .pi-run ol > li { padding: var(--space-md); }
+  .pi-total { display: flex; gap: var(--space-xs); align-items: baseline; width: 100%; flex-wrap: wrap; }
+  .pi-total strong { font-size: 18px; }
+}

@@ -29,6 +29,28 @@
 .ls-points > span {
   display: flex; justify-content: space-between; padding: 6px 10px; background: var(--soft); font-size: .875rem;
 }
+.ls-replay { margin-top: 10px; background: var(--soft); color: var(--forest); font-size: .875rem; }
+.ls-replay summary {
+  display: flex; align-items: center; gap: var(--space-sm); padding: 8px var(--sg-pad);
+  min-height: 44px; color: var(--green); list-style: none;
+}
+.ls-replay summary::-webkit-details-marker { display: none; }
+.ls-replay summary:focus-visible { outline-offset: -4px; }
+.ls-replay summary span { margin-left: auto; text-align: right; }
+.ls-replay summary svg { flex-shrink: 0; }
+.ls-replay[open] summary svg { transform: rotate(180deg); }
+.ls-compare { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 0 var(--sg-pad) 14px; }
+.ls-scenario { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.ls-scenario label { flex: 1 1 155px; font-weight: 650; min-width: 0; }
+.ls-scenario select { width: 100%; margin-top: 4px; font-weight: 450; }
+.ls-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
+.ls-totals b { display: block; font: 700 1.5rem/1.25 var(--display); }
+.ls-compare table { border-collapse: collapse; table-layout: fixed; width: 100%; text-align: left; }
+.ls-compare th { font-size: .8125rem; color: var(--green); }
+.ls-compare th:first-child { width: 3.5rem; }
+.ls-compare tbody tr { border-top: 1px solid var(--line); }
+.ls-compare th, .ls-compare td { vertical-align: top; padding: 5px 4px 2px 0; }
+.ls-compare td b { display: block; }
 @media (max-width: 760px) {
   .ls-layout { grid-template-columns: minmax(0, 1fr); }
   .ls-actions > * { flex: 1 auto; }

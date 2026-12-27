@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, ListOrdered, Trophy } from 'lucide-react';
 import { canArrangePool, matchLabel, SLOTS, type LeagueState, type Player } from '@howieszn/domain';
 import { Button, Modal, PositionBadge } from './controls';
+import { ChampionshipRun, InheritedStarters } from './PlayoffImpact';
+import { inheritedStarters } from './playoffImpactModel';
 import type { LineupPlan } from './lineupPlan';
 import { draftReport, managerResults, roundReport, savedLineups, teamLabel, type Results } from './managerRecapModel';
 import './manager-recap.css';
@@ -80,6 +82,7 @@ function RoundSummary({ state, results, round }: { state: LeagueState; results: 
           <strong data-win={won}>{won ? 'Won' : 'Lost'} {scores}</strong>
         </div>
         <p className="small">vs {opponent.name}{match.status === 'review' ? ' · Under review' : ''}</p>
+        {!(won && final && state.phase === 'archived') && <InheritedStarters impact={inheritedStarters(state, match, mine)} />}
         {!!inherited.length && nextRound && <details className="mr-group" open={wins.length === 1 && inherited.length <= 8}>
           <summary>
             <strong>{inherited.length} inherited</strong><span>{inPlay} in play</span>
@@ -129,6 +132,7 @@ export function ManagerRecap(props: Props) {
   const results = managerResults(state, viewerId);
   const { latest, rounds, summary } = results;
   if (!results.teams.length || state.draft.status !== 'complete') return null;
+  const complete = !state.liveWeek && state.phase === 'archived';
   const label = (round: number) => (round ? matchLabel(round) : 'Your draft') + ' recap';
   const current = selected !== null && rounds.includes(selected) ? selected : latest;
   const Icon = latest ? Trophy : ListOrdered;
@@ -136,7 +140,8 @@ export function ManagerRecap(props: Props) {
   return <>
     <button type="button" className="mr-open" onClick={() => setSelected(latest)} aria-haspopup="dialog">
       <Icon size={18} aria-hidden />
-      <span><strong>{label(latest)}</strong><small>{summary}</small></span>
+      <span><strong>{complete ? 'Playoff recap' : label(latest)}</strong>
+        <small>{summary}{complete && ' · Road to the title'}</small></span>
       <ArrowRight size={18} aria-hidden />
     </button>
     {selected !== null && <Modal title={label(current)} className="mr-modal" onClose={close}>
@@ -148,6 +153,7 @@ export function ManagerRecap(props: Props) {
       <div className="modal-body" key={current}>
         {current ? <RoundSummary state={state} results={results} round={current} />
           : <DraftSummary {...props} results={results} />}
+        {complete && current === latest && <ChampionshipRun state={state} />}
         {current === latest && <NextLineups {...props} results={results}
           onTeam={id => { close(); props.onTeam(id); }}
           onArrange={onArrange && (() => { close(); onArrange(); })}

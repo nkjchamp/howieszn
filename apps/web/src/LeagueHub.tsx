@@ -19,26 +19,59 @@ export interface Directory {
 
 const phaseLabels = { setup: 'Setting up', draft: 'Drafting', active: 'In play', archived: 'Season complete' };
 
+class CommissionerRequired extends Error {}
+
 async function directory(): Promise<Directory> {
   const response = await fetch('/api/leagues', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000) });
+  if (response.status === 401 || response.status === 403) throw new CommissionerRequired();
   if (!response.ok) throw new Error();
   return response.json();
 }
 
+function useFootballDirectory(active: boolean) {
+  const [data, setData] = useState<Directory | null>(null);
+  const [failed, setFailed] = useState<'access' | 'network'>();
+  useEffect(() => {
+    if (!active || failed || data) return;
+    let ignore = false;
+    directory().then(value => { if (!ignore) setData(value); }).catch(error => {
+      if (!ignore) setFailed(error instanceof CommissionerRequired ? 'access' : 'network');
+    });
+    return () => { ignore = true; };
+  }, [active, failed, data]);
+  return { data, failed, reset: () => { setData(null); setFailed(undefined); } };
+}
+
+function DirectoryError({ access, retry }: { access: boolean; retry: () => void }) {
+  return <>
+    <p role="alert" className="inline-error">{access
+      ? <><a href="/sign-in" target="_blank" rel="noreferrer">Sign in as commissioner</a> in a new tab, then try again here.</>
+      : 'Couldn’t load your leagues. Check your connection and try again.'}</p>
+    <Button onClick={retry}>Try again</Button>
+  </>;
+}
+
+// The platform directory and football home share one commissioner flow.
+export function NewFootballLeague({ onClose, onList, initialName }: {
+  onClose: () => void; onList: () => void; initialName: string;
+}) {
+  const { data, failed, reset } = useFootballDirectory(true);
+  const loading = <Modal title="NFL playoffs" onClose={onClose}>
+    <div className="modal-body">{failed ? <DirectoryError access={failed === 'access'} retry={reset} />
+      : <p role="status">Loading playoff teams…</p>}</div>
+  </Modal>;
+  return data ? <Suspense fallback={loading}>
+    <CreateLeague data={data} directory={directory} initialName={initialName} commissioner="" onClose={onClose}
+      serverOffsetMs={0} onList={onList} />
+  </Suspense> : loading;
+}
+
 export function LeagueHub({ state, setupDirty = false, serverOffsetMs = 0 }: { state: LeagueState; setupDirty?: boolean; serverOffsetMs?: number }) {
   const [mode, setMode] = useState<'list' | 'new' | null>(null);
-  const [data, setData] = useState<Directory | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { data, failed, reset } = useFootballDirectory(!!mode);
   const recovery = useContext(RecoveryContext);
 
-  useEffect(() => {
-    if (!mode || failed || data) return;
-    let ignore = false;
-    directory().then(result => { if (!ignore) setData(result); }).catch(() => { if (!ignore) setFailed(true); });
-    return () => { ignore = true; };
-  }, [mode, failed, data]);
-
-  function close() { setMode(null); setData(null); setFailed(false); }
+  function close() { setMode(null); reset(); }
   function canLeave() { return !setupDirty || window.confirm('Leaving this league will discard your unsaved setup changes. Continue?'); }
   function create() { if (canLeave()) setMode('new'); }
 
@@ -51,14 +84,12 @@ export function LeagueHub({ state, setupDirty = false, serverOffsetMs = 0 }: { s
       <Plus aria-hidden="true" size={17} /> Create league
     </Button>
     {mode && (!data ? <Modal title={mode === 'list' ? 'My leagues' : 'Create league'} onClose={close}>
-      <div className="modal-body">{failed ? <>
-        <p role="alert" className="inline-error">Couldn’t load your leagues. Check your connection and try again.</p>
-        <Button onClick={() => setFailed(false)}>Try again</Button>
-      </> : <p role="status">Loading your leagues…</p>}</div>
+      <div className="modal-body">{failed ? <DirectoryError access={failed === 'access'} retry={reset} />
+        : <p role="status">Loading your leagues…</p>}</div>
     </Modal> : mode === 'new' ?
       <Suspense fallback={<Modal title="Create league" onClose={close}><p className="modal-body" role="status">Loading league options…</p></Modal>}>
         <CreateLeague data={data} directory={directory} commissioner={state.fixture ? '' : state.managers.find(m => m.commissioner)?.name ?? ''} onClose={close}
-          serverOffsetMs={serverOffsetMs} onList={() => { setData(null); setMode('list'); }} />
+          serverOffsetMs={serverOffsetMs} onList={() => { reset(); setMode('list'); }} />
       </Suspense> :
       <Modal className="league-dialog" title="My leagues" onClose={close}>
         <div className="league-list">

@@ -12,13 +12,13 @@ The bracket and Season Long branches share an older base, `9a5290c`, 63 commits 
 
 ## Try the solo rehearsal
 
-Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This file runs in one tab. Reloading clears all sample changes.
+Run `npm run preview:draft` and open `.local/Howie-SZN-Draft.html`. This file runs in one tab. With session storage available, game progress survives a refresh. Private archive imports always clear on refresh.
 
 ### Follow an advancing team
 
 [Desktop bracket](../validation/game-handoffs/tree-web.png) · [Phone bracket](../validation/game-handoffs/tree-mobile.png)
 
-1. As Lee choose **Bracket → Win by 3 → Apply final**. Open **Bracket** and the East region. Cedar Heights won 80–77 but Casey controls it because the margin was below six.
+1. As Lee, open **Spring Invitational → Open East play-in → Away win → Apply play-in**. Casey keeps the East slot with Summit Tech. Select **Open matchup → Win by 3 → Apply final**. Open **Bracket** and the East region. Cedar Heights won 80–77 but Casey controls it because the margin was below six.
 2. Switch between **Teams** and **Managers**. Follow Casey. Open Game 2 and choose **Push → Apply final**. Return to the bracket. Game 33 now has two entrants. Both can belong to Casey. A meeting between two teams with the same manager contributes no rivalry result.
 3. Choose **Back to league** and select 2026 for Spring Invitational. Open that season and switch to **Bracket → Final Four** to see the settled tournament. The original picks are still in **Draft recap**.
 

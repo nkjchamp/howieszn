@@ -48,8 +48,9 @@ export function TournamentTree({ board, draft, memberId, selected, busy, onOpen 
   function card(match: TreeMatch) {
     const { game, advancing } = match;
     const transfer = game?.reason === 'transfer';
+    const playIn = board.playIns?.some(p => p.matchupId === match.id && !p.result);
     const status = transfer ? 'Transfer' : game?.reason === 'push' ? 'Push'
-      : advancing ? 'Final' : game ? 'Ready' : 'Waiting';
+      : advancing ? 'Final' : playIn ? 'Play-in' : game ? 'Ready' : 'Waiting';
     const title = 'Game ' + match.number + ' · ' + match.slots.map(s => 'side' in s
       ? s.side.name + ' (' + name(s.side.memberId) + ')' : s.awaiting).join(' vs ') + ' · ' + status
       + (advancing ? ' · ' + game!.result!.homeScore + '–' + game!.result!.awayScore + ' · '

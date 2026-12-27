@@ -32,7 +32,7 @@ type DraftView = {
 };
 type Link = { token: string; expiresAt: number };
 type Game = {
-  format?: string; picks?: number; rounds?: number; finals?: number;
+  footballType?: string; playoffRound?: number; format?: string; picks?: number; rounds?: number; finals?: number;
   yourPick?: boolean; leagueId: string; year: number; open?: boolean; friendName?: string;
   id: string; name: string; mode: string; phase: string; count: number; href?: string;
   members?: { id: string; name: string }[]; inviteExpiresAt?: number;
@@ -223,6 +223,42 @@ for (const postgres of [false, true]) {
   const engine = postgres ? 'PostgreSQL' : 'SQLite';
   const options = { skip: postgres && !databaseUrl ? 'Set TEST_DATABASE_URL for PostgreSQL.' : false };
 
+  test(engine + ' bracket play-ins are commissioner-only, keep the original slots and survive a retry after restart', options, async t => {
+    const { admin, create, invite, guest, view, room, restart } = await fixture(t, { postgres });
+    const id = await create(tournament);
+    const { token } = await invite(id);
+    const { cookie } = await guest(token, 'Lee', id);
+    for (const name of ['Kim', 'Jo', 'Sam']) await guest(token, name, id);
+    const host = room(id, admin), player = room(id, cookie);
+    const { draft } = await host.submit('assign', randomBracketStart);
+    const { revision, picks } = draft!;
+    const east = { gameId: 'play-in-slot-61', homeScore: 70, awayScore: 73 };
+    const cmd = { type: 'result', rules: 'spread', revision, ...east } as const;
+    await denied(await player.send('mine', cmd), 403);
+    await denied(await host.send('skip', { ...cmd, gameId: 'bracket-1-1' }), 409);
+    await denied(await host.send('tie', { ...cmd, homeScore: 73 }), 409);
+    const results = await Promise.all([host.submit('one', cmd), host.submit('two', cmd)]);
+    assert.deepEqual(results.map(r => r.duplicate).sort(), [false, true]);
+    assert.equal(games(await view(cookie))[0].finals, 0);
+    await restart();
+    const retry = await host.submit('one', cmd);
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.draft!.revision, revision + 1);
+    assert.deepEqual(retry.results, [east]);
+    const joined = await player.view();
+    const board = sampleBoard(joined.draft!, joined.results!, joined.rules!);
+    assert.equal(board.games[0].away!.name, 'Summit Tech');
+    assert.equal(board.games[0].away!.memberId, picks.find(p => p.assetId === 'slot-61')!.memberId);
+    await denied(await host.send('alter', { ...cmd, revision: revision + 1, homeScore: 80 }), 409);
+    await denied(await host.send('stale', { ...cmd, gameId: 'play-in-slot-62' }), 409);
+    const final = await host.submit('open', { ...cmd, gameId: 'bracket-1-1', rules: 'outright', revision: revision + 1 });
+    assert.equal(final.rules, 'outright');
+    assert.deepEqual(final.draft!.picks, picks);
+    assert.equal(games(await view(cookie))[0].finals, 1);
+    assert.equal((await host.submit('repeat', cmd)).duplicate, true);
+    await denied(await host.send('rule', { ...cmd, gameId: 'bracket-1-2', revision: revision + 2 }), 409);
+  });
+
   test(engine + ' random bracket locks one draw, including concurrent requests and retries after a restart', options, async t => {
     const { admin, create, invite, guest, view, post, room, restart } = await fixture(t, { postgres });
     const seasonId = await create({ ...tournament, friendGroupName: 'Friends' });
@@ -247,8 +283,8 @@ for (const postgres of [false, true]) {
     for (const seat of draft.members) assert.equal(draft.picks.filter(p => p.memberId === seat.id).length, 16);
     await denied(await host.send('reroll', randomBracketStart), 409);
     const scored = await host.submit('score', { type: 'result', rules: 'spread', revision: draft.revision,
-      gameId: 'bracket-1-1', homeScore: 80, awayScore: 77 });
-    const game = sampleBoard(draft, scored.results!, 'spread').games[0];
+      gameId: 'bracket-1-2', homeScore: 80, awayScore: 77 });
+    const game = sampleBoard(draft, scored.results!, 'spread').games[1];
     assert.equal(game.ownerId, game.away!.memberId);
     await restart();
     const replay = await host.submit('assign', randomBracketStart);
@@ -804,7 +840,9 @@ for (const postgres of [false, true]) {
     await lee.submit('queue', queue(early.revision, [opened.draft!.assets[0].id]));
     advance(5_000);
     const draft = (await host.view()).draft!;
-    const command = { ...early, revision: draft.revision };
+    const playIn = { gameId: 'play-in-slot-61', homeScore: 83, awayScore: 82 };
+    await host.submit('playIn', { ...early, ...playIn, revision: draft.revision });
+    const command = { ...early, revision: draft.revision + 1 };
     await denied(await lee.send('score', command), 403);
     for (const homeScore of [-1, 0.5, 1000, '80', null]) {
       await denied(await post({ action: 'draft', seasonId, commandId: 'invalid', command: { ...command, homeScore } }, admin), 400);
@@ -812,22 +850,22 @@ for (const postgres of [false, true]) {
     const replies = await Promise.all([host.submit('score', command), host.submit('resend', command)]);
     assert.deepEqual(replies.map(reply => reply.duplicate).sort(), [false, true]);
     for (const reply of replies) {
-      assert.deepEqual(reply.results, [score]);
-      assert.equal(reply.draft!.revision, draft.revision + 1);
+      assert.deepEqual(reply.results, [playIn, score]);
+      assert.equal(reply.draft!.revision, draft.revision + 2);
       assert.deepEqual(reply.draft!.queues, {});
       assert.equal(reply.draft!.picks[0].source, 'auto');
     }
     await restart();
     const replay = await host.submit('score', command);
     assert.equal(replay.duplicate, true);
-    assert.deepEqual(replay.results, [score]);
+    assert.deepEqual(replay.results, [playIn, score]);
     const revision = replay.draft!.revision;
     await denied(await host.send('alter', { ...command, revision, awayScore: 70 }), 409);
     await denied(await host.send('stale', { ...command, gameId: 'bracket-1-2' }), 409);
     await denied(await host.send('switch', { ...command, revision, gameId: 'bracket-1-2', rules: 'outright' }), 409);
     const viewer = await lee.view();
     assert.equal(viewer.rules, 'spread');
-    assert.deepEqual(viewer.results, [score]);
+    assert.deepEqual(viewer.results, [playIn, score]);
     assert.equal('scorebook' in viewer.draft!, false);
     assert.equal(viewer.draft!.picks[0].source, 'queue');
     assert.deepEqual(Object.keys(viewer.draft!.queues), [viewer.memberId]);
@@ -838,7 +876,7 @@ for (const postgres of [false, true]) {
     await body(await post({ action: 'remove', seasonId, memberId: viewer.memberId, draftStarted: true }, admin));
     await denied(await lee.read(), 403);
     await denied(await lee.send('score', command), 403);
-    assert.deepEqual((await host.view()).results, [score]);
+    assert.deepEqual((await host.view()).results, [playIn, score]);
   });
 
   test(engine + ' the same Week 1 and command ID settle independently in successive seasons', options, async t => {
@@ -924,6 +962,8 @@ for (const postgres of [false, true]) {
     const original = await view(manager);
     visible(original, 'manager', 'playoffs');
     assert.equal(games(original)[0].href, '/' + query);
+    assert.equal(games(original)[0].footballType, 'postseason');
+    assert.equal(games(original)[0].playoffRound, undefined);
     const preview = await post({ action: 'preview', token });
     assert.equal(preview.headers.has('set-cookie'), false);
     assert.deepEqual(await body(preview), { groupName: 'Sundays', ...tournament, count: 0, joined: false });

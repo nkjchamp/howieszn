@@ -91,7 +91,7 @@ for (const rules of ['spread', 'outright'] as const) {
   test('all 63 ' + rules + ' finals resolve a champion without changing the original picks', () => {
     const draft = completed('bracket', 64);
     const original = structuredClone(draft);
-    let results: SampleResult[] = [];
+    let results: SampleResult[] = sampleBoard(draft, [], rules).playIns!.map(g => score(g));
     for (let round = 1; round <= 6; round++) {
       const games = sampleBoard(draft, results, rules).games.filter(g => !g.result);
       assert.equal(games.length, 64 / 2 ** round);

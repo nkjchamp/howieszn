@@ -51,7 +51,7 @@ async function connect(base: string, query: string, Cookie: string, since: numbe
 }
 
 for (const backend of ['sqlite', 'postgres'] as const) {
-  test(backend + ' · four managers go from a group link through two server restarts to a playoff champion',
+  test(backend + ' · four managers keep an inherited lineup and the playoff champion across server restarts',
     { skip: backend === 'postgres' && !databaseUrl && 'Set TEST_DATABASE_URL to run the PostgreSQL rehearsal.' }, async t => {
     const dir = await mkdtemp(join(tmpdir(), 'howieszn-season-'));
     const schema = 'howieszn_season_' + randomUUID().replaceAll('-', '');
@@ -118,14 +118,15 @@ for (const backend of ['sqlite', 'postgres'] as const) {
     let room = await open();
     async function send(command: Command, cookie = admin) {
       time += 1000;
-      const result = await json<CommandEnvelope>(await request('/api/commands' + query, cookie,
-        { commandId: randomUUID(), expectedRevision: state.revision, command }));
+      const payload = { commandId: randomUUID(), expectedRevision: state.revision, command };
+      const result = await json<CommandEnvelope>(await request('/api/commands' + query, cookie, payload));
       assert.equal(result.state.revision, state.revision + 1, command.type);
       for (const client of room) {
         const update = await client.next<{ revision: number }>('changed');
         assert.equal(update.revision, result.state.revision, command.type);
       }
       state = result.state;
+      return payload;
     }
     async function blocked(command: Command, cookie: string, status: number, code: string) {
       const result = await json<LeagueEnvelope & { error: { code: string } }>(await request('/api/commands' + query,
@@ -142,6 +143,7 @@ for (const backend of ['sqlite', 'postgres'] as const) {
         assert.equal(initial.state.revision, state.revision);
         assert.deepEqual(initial.state.draft.picks, state.draft.picks);
         assert.deepEqual(initial.state.matchups, state.matchups);
+        assert.deepEqual(initial.state.teams, state.teams);
         assert.deepEqual(initial.state.stats, state.stats);
       }
     }
@@ -202,6 +204,7 @@ for (const backend of ['sqlite', 'postgres'] as const) {
     assert.equal(state.draft.arrangedBy?.length, 4);
     assert.ok(state.teams.every(team => team.playerIds.length === 8 && Object.keys(team.lineup).length === 6));
 
+    let saved: { teamId: string; playerId: string; lineup: Team['lineup'] } | undefined;
     for (const round of [1, 2, 3, 4]) {
       assert.equal(state.round, round);
       const matches = () => state.matchups.filter(m => m.round === round);
@@ -209,13 +212,29 @@ for (const backend of ['sqlite', 'postgres'] as const) {
       if (round > 1) {
         // Take a surviving player from a defeated opponent off the bench.
         const alive = nflAlive(state, round - 1);
-        const inherited = state.matchups.filter(m => m.round === round - 1)
-          .find(m => m.capturedPlayerIds.some(id => alive.has(players.get(id)!.nflTeam)));
+        const options = state.matchups.filter(m => m.round === round - 1).flatMap(m => {
+          const team = state.teams.find(t => t.id === m.winnerTeamId)!;
+          const player = m.capturedPlayerIds.map(id => players.get(id)!).find(p => alive.has(p.nflTeam) && !p.inactive);
+          return player ? [{ team, player }] : [];
+        });
+        const inherited = round === 2 ? options.find(({ team }) => owner(team) !== admin) : options[0];
+        if (round === 2) assert.ok(inherited, 'An invited manager must have a surviving transfer');
         if (inherited) {
-          const team = state.teams.find(t => t.id === inherited.winnerTeamId)!;
-          const player = players.get(inherited.capturedPlayerIds.find(id => alive.has(players.get(id)!.nflTeam))!)!;
+          const { team, player } = inherited;
           const lineup = { ...team.lineup, [eligibleSlots(player)[0]]: player.id };
-          await send({ type: 'lineup.set', teamId: team.id, lineup }, owner(team));
+          const payload = await send({ type: 'lineup.set', teamId: team.id, lineup }, owner(team));
+          if (round === 2) {
+            saved = { teamId: team.id, playerId: player.id, lineup };
+            await restart();
+            const again = await json<CommandEnvelope>(await request('/api/commands' + query, owner(team), payload));
+            assert.equal(again.duplicate, true);
+            assert.equal(again.committedRevision, state.revision);
+            assert.equal(again.state.revision, state.revision);
+            assert.equal(again.viewerId, team.managerId);
+            assert.deepEqual(again.state.teams.find(t => t.id === team.id)!.lineup, lineup);
+            await blocked({ type: 'lineup.set', teamId: team.id, lineup: {} },
+              friends.find(cookie => cookie !== owner(team))!, 403, 'FORBIDDEN');
+          }
         }
       }
       assert.deepEqual(state.rehearsalReady ?? [], []);
@@ -284,10 +303,22 @@ for (const backend of ['sqlite', 'postgres'] as const) {
     assert.equal(state.matchups.length, 15);
     assert.equal(state.games.length, 13);
     const champion = state.matchups.at(-1)!.winnerTeamId;
+    assert.ok(champion);
+    assert.ok(saved);
+    const { teamId, playerId, lineup } = saved;
+    await restart();
     for (const view of await Promise.all(cookies.map(read))) {
       assert.equal(view.state.phase, 'archived');
       assert.deepEqual(view.state.matchups, state.matchups);
+      assert.equal(view.state.matchups.at(-1)!.winnerTeamId, champion);
+      assert.deepEqual(view.state.teams.filter(t => !t.eliminatedRound).map(t => t.id), [champion]);
       assert.deepEqual(new Set(view.state.teams.find(t => t.id === champion)!.playerIds), drafted);
+      const divisional = view.state.matchups.find(m => m.round === 2 && m.teamIds.includes(teamId))!;
+      const side = divisional.teamIds.indexOf(teamId);
+      assert.deepEqual(divisional.lineupsAtSettlement![side], lineup);
+      assert.ok(view.state.matchups.some(m => m.round === 1 && m.winnerTeamId === teamId && m.capturedPlayerIds.includes(playerId)));
+      assert.ok(Object.values(lineup).includes(playerId));
+      assert.equal(scorePlayer(view.state, playerId, 2).provisional, false);
     }
   });
 }
