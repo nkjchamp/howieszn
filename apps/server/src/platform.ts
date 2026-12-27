@@ -354,7 +354,7 @@ function* managePersonal(actor: Actor, body: Input, now: number): Steps<object> 
       yield query(`INSERT INTO league_organizers(competition_id,account_id)
         SELECT competition_id,$1 FROM platform_seasons WHERE id=$2`, actor.account, created.seasonId);
     }
-    const name = label(actor.name, 32);
+    const name = label(actor.username, 32);
     yield query(`INSERT INTO platform_memberships(id,season_id,account_id,name,name_key,joined_at)
       VALUES($1,$2,$3,$4,$5,$6)`, randomUUID(), created.seasonId, actor.account, name, key(name), now);
     if (body.action === 'create' && Object.hasOwn(body, 'friendGroupName')) {

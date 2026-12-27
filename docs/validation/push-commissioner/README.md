@@ -1,12 +1,12 @@
 # Playoff Push commissioner setup
 
-**December 27, 2026 · Review branch** · [Repo C56, C57 and C59](../../product/06-decisions.md#confirmed-product-requirements) · [Operating notes](../../../rehearsal/live/README.md)
+**December 27, 2026 · Review branch** · [Repo C56, C57, C59 and C62](../../product/06-decisions.md#confirmed-product-requirements) · [Operating notes](../../../rehearsal/live/README.md)
 
 Create a league before deciding the rules. Both setup screens can be skipped or revisited from Lobby or League until the opening draft or kickoff. A guest can see the saved rules and rosters. Only the commissioner can change them.
 
 | Task | Phone | Desktop |
 | --- | --- | --- |
-| Enter the league name, nickname and start week | [Create](390-create.png) | [Create](1280-create.png) |
+| Enter the league name and choose the start week | [Create](390-create.png) | [Create](1280-create.png) |
 | Choose the manager limit, cut, ranking, order and playoff draft format | [Settings](390-settings.png) | [Settings](1280-settings.png) |
 | Set positions and check the total | [Regular season](390-roster.png) | [Regular season](1280-roster.png) |
 | Check keeper capacity and the number of new picks | [Playoffs](390-playoff.png) | [Playoffs](1280-playoff.png) |

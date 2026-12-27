@@ -335,23 +335,26 @@ export function createPushHandler({
       const auth = request.headers.authorization;
       const viewer = request.headers['x-howieszn-viewer'];
       const creating = path === '/api/create';
+      // The combined creator comes from My leagues. Legacy standalone tabs
+      // still use /api/create, and invitees can continue joining as guests.
+      if (combined && creating && request.url.startsWith('/push/api/') && viewer === undefined) throw denied();
       if (combined && (creating || path === '/api/join') && viewer !== undefined) {
         if (request.headers['x-push-link'] !== undefined || typeof prepareClaim !== 'function'
             || typeof viewer !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(viewer) || !auth?.startsWith('Claim ')) throw denied();
         const token = receiptToken(auth);
         const invitation = creating ? inviteFor(token) : data.invite;
         if (typeof invitation !== 'string' || !/^[\w-]{43}$/.test(invitation)) throw new Problem(404, 'This invitation is unavailable.');
-        let save;
-        try { save = await prepareClaim(viewer, seatKey(token), roomKey(invitation)); }
+        let claim;
+        try { claim = await prepareClaim(viewer, seatKey(token), roomKey(invitation)); }
         catch (error) {
           if (error?.status === 409) throw new Problem(409, 'You already joined. Open this league in My leagues.');
           if ([401, 403].includes(error?.status)) throw denied();
           throw error;
         }
-        const result = await dispatch(path, data, auth);
+        const result = await dispatch(path, creating ? { ...data, name: claim.username } : data, auth);
         // Finish the account write even when the browser closes during setup.
         // If it fails, preserve the committed seat so the client can retry.
-        try { result.linkId = await save(); } catch { result.linkPending = true; }
+        try { result.linkId = await claim.save(); } catch { result.linkPending = true; }
         return reply(response, 200, result);
       }
       const linkedSeat = combined ? accountSeat(request, path, resolveSeat) : undefined;

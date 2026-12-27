@@ -17,7 +17,7 @@ type Snapshot = {
 export type PushHome = {
   serve(req: IncomingMessage, res: ServerResponse, path: string,
     resolveSeat: (id: string, viewer: string) => Promise<string>,
-    prepareClaim: (viewer: string, hash: string, room: string) => Promise<() => Promise<string>>): Promise<boolean>;
+    prepareClaim: (viewer: string, hash: string, room: string) => Promise<{ username: string; save: () => Promise<string> }>): Promise<boolean>;
   lookup(hash: string): Promise<Snapshot | null | undefined>;
 };
 type Transact = <T>(steps: Steps<T>) => T | Promise<T>;
@@ -26,27 +26,27 @@ function denied(): never {
   throw new RequestError(403, 'MEMBER_REQUIRED', 'Sign in to the account that owns this spot.');
 }
 
-function* owner(identity: Identity, viewer: string | undefined, now: number): Steps<string> {
+function* owner(identity: Identity, viewer: string | undefined, now: number): Steps<{ account: string; username: string }> {
   const actor = yield* authenticate(identity, now, false);
   if (!actor.username || !actor.account || !viewer || viewerFor(actor, identity) !== viewer) denied();
-  return actor.account;
+  return { account: actor.account, username: actor.username };
 }
 
 export function* resolveSeat(identity: Identity, viewer: string, now: number, id: string): Steps<string> {
-  const account = yield* owner(identity, viewer, now);
+  const { account } = yield* owner(identity, viewer, now);
   const [row] = yield query('SELECT seat_hash FROM platform_push_links WHERE id=$1 AND account_id=$2', id, account);
   if (!row) denied();
   return String(row.seat_hash);
 }
 
 function* links(identity: Identity, viewer: string | undefined, now: number): Steps<Link[]> {
-  const account = yield* owner(identity, viewer, now);
+  const { account } = yield* owner(identity, viewer, now);
   const rows = yield query('SELECT id,seat_hash FROM platform_push_links WHERE account_id=$1 ORDER BY id', account);
   return rows.map(row => ({ id: String(row.id), hash: String(row.seat_hash) }));
 }
 
 function* attach(identity: Identity, viewer: string, now: number, hash: string, room: string): Steps<string> {
-  const account = yield* owner(identity, viewer, now);
+  const { account } = yield* owner(identity, viewer, now);
   // No raw code, nickname, invitation or roster in the account store.
   yield query(`INSERT INTO platform_push_links(id,account_id,seat_hash,room_hash)
     VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, randomUUID(), account, hash, room);
@@ -61,20 +61,21 @@ function* attach(identity: Identity, viewer: string, now: number, hash: string, 
 // hold an account transaction across an NFL request or a pilot database write.
 export async function preparePushClaim(transact: Transact, identity: Identity, viewer: string,
   clock: () => number, hash: string, room: string) {
-  await transact((function* (): Steps<void> {
-    const account = yield* owner(identity, viewer, clock());
-    const [prior] = yield query('SELECT seat_hash FROM platform_push_links WHERE account_id=$1 AND room_hash=$2', account, room);
+  const username = await transact((function* (): Steps<string> {
+    const actor = yield* owner(identity, viewer, clock());
+    const [prior] = yield query('SELECT seat_hash FROM platform_push_links WHERE account_id=$1 AND room_hash=$2', actor.account, room);
     if (prior && prior.seat_hash !== hash) {
       throw new RequestError(409, 'ALREADY_LINKED', 'Open your existing seat in My leagues.');
     }
+    return actor.username;
   })());
   // Only the pilot calls this after it has committed or replayed the claim.
   // attach validates the same session again and is idempotent on retries.
-  return async () => transact(attach(identity, viewer, clock(), hash, room));
+  return { username, save: async () => transact(attach(identity, viewer, clock(), hash, room)) };
 }
 
 function* detach(identity: Identity, viewer: string, now: number, id: string): Steps<Result> {
-  const account = yield* owner(identity, viewer, now);
+  const { account } = yield* owner(identity, viewer, now);
   const [deleted] = yield query('DELETE FROM platform_push_links WHERE account_id=$1 AND id=$2 RETURNING id', account, id);
   if (!deleted) denied();
   return { data: { ok: true } };

@@ -12,7 +12,7 @@ The isolated server below is for local engineering checks. It uses device seats 
 
 The [setup walkthrough](../../docs/validation/push-commissioner/README.md) covers the review branch. Check the hosted revision before using these directions in a real league.
 
-1. **Create league** with your league name, nickname and start week. The league is saved immediately. The default limit is 32, including you.
+1. **Create league** with your league name and start week. The server uses the signed-in username for the commissioner. Invited managers still choose how their names appear. The league is saved immediately. The default limit is 32, including you.
 2. In **Commissioner settings**, set the manager limit, qualifying cut, start week, total points or head-to-head ranking, snake or linear order and playoff draft format. Save to continue.
 3. In **Roster settings**, set QB, RB, WR, TE, Flex (RB/WR/TE), Superflex (also QB) and bench counts separately for the regular season and each playoff team. Review the keeper and pick totals before saving. Existing defaults are four Superflex plus two bench spots in qualifying weeks and six Superflex plus two bench spots per playoff team.
 4. Skip either screen to keep its saved values. Reopen either editor from **Lobby** or **League** before the opening draft or kickoff, whichever comes first. Share only the invitation link. Save your recovery code privately in League. Anyone with the code controls the seat.
@@ -49,7 +49,7 @@ Set PUSH_TEST_DATABASE_URL only to an empty disposable PostgreSQL database to ex
 node rehearsal/live/server.mjs
 ```
 
-Use the Blueprint in this directory. Keep automatic deploys and Blueprint sync off. The public landing page allows league creation. Invite links and recovery codes are high-entropy credentials. Use nicknames, protect browser data and avoid capturing links or private codes in test logs. The pilot has a limit of 64 rooms. The free web service may need time to wake after inactivity.
+Use the Blueprint in this directory. Keep automatic deploys and Blueprint sync off. The public landing page allows league creation. Invite links and recovery codes are high-entropy credentials. Protect browser data and avoid capturing links or private codes in test logs. The pilot has a limit of 64 rooms. The free web service may need time to wake after inactivity.
 
 - GET /healthz reports the release and a database read. It does not poll the sports provider.
 - GET /api/status checks nflverse rosters and production plus ESPN schedule coverage. During Week 16 the probe measures matched real players from ESPN box scores. Confirm provider readiness, 32 clubs, 16 Week 17 games and the correct first kickoff before opening invitations.

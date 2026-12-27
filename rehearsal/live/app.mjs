@@ -87,7 +87,7 @@ function setup(){
   }else if(creating){
     header='<div class="hero compact"><div class="eyebrow">Playoff Push · Step 1 of 3</div><h1>Create a league</h1></div>';
     main='<form id="room">'+panel('',
-      '<label>League name<input required maxlength="32" name="label" autocomplete="off" placeholder="Sunday crew"></label>'+nickname+
+      '<label>League name<input required maxlength="32" name="label" autocomplete="off" placeholder="Sunday crew"></label>'+(combined?'':nickname)+
       select('Start week','week',choices(17,18,17,v=>'Week '+v))+
       '<button class="primary wide" type="submit">Create league &rarr;</button>'+
       small('Next, customize your league rules and rosters. You can edit both until the draft starts.'))+'</form>'+back;
@@ -130,8 +130,12 @@ async function checkAccount(form){
     if(!form.isConnected)return;
     if(username){
       if(typeof username!=='string'||!tag)throw Error();
-      formViewers.set(form,tag);
+      formViewers.set(form,{tag,username});
       submit.insertAdjacentHTML('beforebegin',small('Playing as @'+esc(username)));
+    }else if(!invite){
+      // A signed-out legacy creation bookmark opens the same account entry as New league.
+      location.replace('/');
+      return;
     }else{
       submit.insertAdjacentHTML('beforebegin',small('Guest access stays on this device. Save your recovery code after joining.'));
     }
@@ -647,11 +651,14 @@ root.addEventListener('submit',e=>{
     credential=data.code.trim();return request('state');
   }
   const {name,...config}=data;
-  const linkTag=formViewers.get(e.target);
+  const account=formViewers.get(e.target);
+  const linkTag=account?.tag;
   if(invite) request('join',{invite,name},false,beginClaim(name),linkTag);
   else{
     config.week=Number(config.week);
-    request('create',{name,config},false,beginClaim(name),linkTag);
+    // The username here only labels an interrupted setup on this device.
+    // The server assigns the commissioner's name from the verified session.
+    request('create',combined?{config}:{name,config},false,beginClaim(account?.username??name),linkTag);
   }
 });
 root.addEventListener('change',e=>{

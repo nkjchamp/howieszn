@@ -5,6 +5,48 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { createPushHome } from './home.mjs';
 
+test('account creation uses the verified username with no nickname and ignores a submitted alias on retry', async t => {
+  let saved;
+  const store = {
+    async create(room, hash, game) {
+      assert.equal(saved, undefined);
+      saved = { room, hash, game, seat: 0, revision: 0 };
+      return true;
+    },
+    async seat(hash) { return saved?.hash === hash ? saved : null; },
+  };
+  const push = createPushHome(store, {
+    createGame: (config, name) => ({ label: config.label, managers: [{ name, bot: false }] }),
+    viewGame: game => game,
+  });
+  const prepareClaim = async viewer => {
+    if (viewer !== 'creator') throw Object.assign(new Error(), { status: 403 });
+    return { username: 'coach_23', save: async () => 'verified-link' };
+  };
+  const app = createServer((req, res) => push.serve(req, res, req.url, undefined, prepareClaim));
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => app.close());
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  const authorization = 'Claim ' + randomBytes(32).toString('base64url');
+  const create = (viewer, name) => fetch(origin + '/push/api/create', {
+    method: 'POST', body: JSON.stringify({ name, config: { label: 'Sunday' } }),
+    headers: { 'Content-Type': 'application/json', Origin: origin, authorization,
+      ...(viewer && { 'X-Howieszn-Viewer': viewer }) },
+  });
+  assert.equal((await create(undefined, 'Guest')).status, 403);
+  assert.equal((await create('expired', 'Wrong user')).status, 403);
+  assert.equal(saved, undefined);
+  for (const name of [undefined, 'Old alias']) {
+    const response = await create('creator', name);
+    assert.equal(response.status, 200);
+    const { game, linkId } = await response.json();
+    assert.equal(game.managers[0].name, 'coach_23');
+    assert.equal(game.label, 'Sunday');
+    assert.equal(linkId, 'verified-link');
+  }
+});
+
 test('an open pilot tab keeps its draft across the account rollout and ordinary football joins stay separate', async t => {
   const seats = new Map();
   let current;

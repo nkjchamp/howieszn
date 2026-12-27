@@ -12,6 +12,7 @@ type Directory = {
   pushEnabled?: boolean; pushUnavailable?: boolean;
   groups: { id: string; name: string; seasons: {
     id: string; mode: string; phase: string; href?: string; capacity: number; count: number; yourPick?: boolean;
+    members?: { id: string; name: string }[];
   }[] }[];
 };
 
@@ -73,6 +74,23 @@ function fixture(t: TestContext) {
     expire: () => { time += GUEST_SECONDS * 1000; } };
 }
 
+test('commissioners use their account username even if their existing display name differs', async t => {
+  const { tx, now, tag, room, send, home } = fixture(t);
+  const result = await memberLogin(anonymous, {
+    action: 'register', username: 'Gridiron_Coach', displayName: 'Old nickname', password: secret(),
+  }, now, tag(anonymous), tx);
+  const creator: Identity = { role: 'guest', token: result.guestCookie };
+  const league = room('Push');
+  const claim = await preparePushClaim(tx, creator, tag(creator), now, seatHash(league.codes[0]), league.room);
+  assert.equal(claim.username, 'gridiron_coach');
+  for (const mode of ['bracket', 'season-long']) {
+    send(creator, { action: 'create', name: mode, mode, capacity: 4, year: 2027 });
+  }
+  const leagues = (await home(creator)).groups;
+  assert.equal(leagues.length, 2);
+  for (const group of leagues) assert.equal(group.seasons[0].members?.[0].name, claim.username);
+});
+
 test('new Push seats save to the signed-in creator and invitee on every device without a second request', async t => {
   const { account, room, home, tx, tag, now } = fixture(t);
   const creator = account('commissioner'), friend = account('friend');
@@ -82,12 +100,13 @@ test('new Push seats save to the signed-in creator and invitee on every device w
     preparePushClaim(tx, actor, viewer, now, seatHash(league.codes[seat]), league.room);
   await assert.rejects(prepare(first, 0, tag(second)), denied);
   await assert.rejects(prepare(anonymous, 1), denied);
-  const save = await prepare(first, 0);
+  const { username, save } = await prepare(first, 0);
+  assert.equal(username, 'commissioner');
   assert.deepEqual((await home(first)).groups, []);
   const id = await save();
-  assert.equal(await (await prepare(first, 0))(), id);
+  assert.equal(await (await prepare(first, 0)).save(), id);
   await assert.rejects(prepare(first, 1), duplicate);
-  const other = await (await prepare(second, 1))();
+  const other = await (await prepare(second, 1)).save();
   assert.notEqual(id, other);
   assert.deepEqual((await home(await creator('login'))).groups.map(g => g.id), [id]);
   assert.deepEqual((await home(await friend('login'))).groups.map(g => g.id), [other]);
@@ -98,7 +117,7 @@ test('a session change during league creation cannot attach the new seat to a di
   const creator = account('coach');
   const first = await creator(), next = await account('next_user')();
   const league = room('Private league');
-  const save = await preparePushClaim(tx, first, tag(first), now, seatHash(league.codes[0]), league.room);
+  const { save } = await preparePushClaim(tx, first, tag(first), now, seatHash(league.codes[0]), league.room);
   send(first, { action: 'sign-out' });
   await assert.rejects(save(), denied);
   assert.deepEqual((await home(next)).groups, []);
