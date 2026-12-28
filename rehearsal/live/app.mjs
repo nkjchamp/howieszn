@@ -733,7 +733,7 @@ function render(){
   }
   players=g.players;c=g.config;me=current.seat;own=g.managers[me];host=me===0;
   const stage={lobby:'Draft room',draft:'Opening draft',week:'Week '+g.week,cut:'Playoff cut',supplemental:'Playoff draft',playoff:rounds[g.round],champion:'Season complete'}[g.phase];
-  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['race','Standings'],['bracket','Bracket'],['picks','Picks'],['league','League']];
+  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['race','Standings'],['picks','Picks'],['league','League']];
   root.dataset.screen=editor?editor.section:view==='play'?g.phase:view;
   const initials=g.label.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
   const title='<div class="league-head"><div class="crest" aria-hidden="true">'+esc(initials)+'</div>'+
@@ -756,11 +756,15 @@ function render(){
     if(editor.section==='settings')void checkSchedule(root.querySelector('#setting-week'));
     return;
   }
-  const head=title+'<nav aria-label="League">'+nav.map(([key,label])=>button(label,key,view===key?'active':'',view===key?'aria-current="page"':'')).join('')+'</nav>';
+  const tab=view==='bracket'?'race':view;
+  const head=title+'<nav aria-label="League">'+nav.map(([key,label])=>button(label,key,tab===key?'active':'',tab===key?'aria-current="page"':'')).join('')+'</nav>';
+  const switcher=tab==='race'?'<div class="standings-switch" role="group" aria-label="Standings view">'+
+    button('Rankings','rankings','','aria-pressed="'+(view==='race')+'"')+
+    button('Bracket','bracket','','aria-pressed="'+(view==='bracket')+'"')+'</div>':'';
   const contents=view==='bracket'?()=>renderBracket(g,me,bracketPath,{esc,manager,icon,number,lineup,canEdit:host&&canPlanDraft(g)}):
     view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myDraft:
     ({lobby,draft,week,cut:keepers,supplemental:draft,playoff:playoffs,champion:seasonResult})[g.phase];
-  root.innerHTML=head+backToDraft()+contents();
+  root.innerHTML=head+backToDraft()+switcher+contents();
 }
 function refresh(data){
   const focus=document.activeElement, id=focus?.id;
@@ -1004,6 +1008,10 @@ root.addEventListener('click',async e=>{
     if(editor?.section==='scoring'||editor?.section==='draft')editor=editor.parent;
     else {editor=null;view='play';}
     render();window.scrollTo(0,0);return;
+  }
+  if(type==='rankings'){
+    view='race';render();window.scrollTo(0,0);
+    root.querySelector('[data-act=rankings]').focus({preventScroll:true});return;
   }
   if(['play','picks','race','league'].includes(type)){view=type;render();window.scrollTo(0,0);return;}
   if(type==='check'){checkSchedule();return;}

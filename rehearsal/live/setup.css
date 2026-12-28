@@ -48,7 +48,7 @@
   font-size: .9rem;
   font-weight: 600;
 }
-#settings .phase-switch {
+#settings .phase-switch, .standings-switch {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   background: var(--soft);
@@ -56,9 +56,9 @@
   border-radius: 12px;
   gap: 4px;
 }
-#settings .phase-switch button { border-color: transparent; padding: 6px; min-height: 44px }
-#settings .phase-switch button[aria-pressed=false] { background: transparent }
-#settings .phase-switch button[aria-pressed=true] { color: var(--lime); background: var(--forest) }
+#settings .phase-switch button, .standings-switch button { border-color: transparent; padding: 6px; min-height: 44px }
+#settings .phase-switch button[aria-pressed=false], .standings-switch button[aria-pressed=false] { background: transparent }
+#settings .phase-switch button[aria-pressed=true], .standings-switch button[aria-pressed=true] { color: var(--lime); background: var(--forest) }
 #settings .match-roster {
   display: flex;
   align-items: center;
@@ -147,7 +147,7 @@
   #settings .grid { row-gap: 12px }
 }
 @media (forced-colors: active) {
-  #settings [aria-pressed=true] { outline: 2px solid Highlight }
+  #settings [aria-pressed=true], .standings-switch [aria-pressed=true] { outline: 2px solid Highlight }
 }
 
 /* Keep the scoring grid readable at phone widths and large type sizes. */

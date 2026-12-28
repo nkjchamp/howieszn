@@ -35,7 +35,7 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 
 ## Bracket
 
-Open **Bracket** to see all 16 fantasy teams. The board shows seed and team numbers before scoring begins. Once games start, it projects the current qualifiers using the same points or head-to-head standings and tiebreakers as **Standings**. Posting Week 18 locks the field. Tap a section or the Final Four, then a matchup for the two teams, scores and feeder games. Posted results keep that round’s starters and absorbed players even when the roster changes later.
+Open **Standings → Bracket** to see all 16 fantasy teams. The board shows seed and team numbers before scoring begins. Once games start, it projects the current qualifiers using the same points or head-to-head standings and tiebreakers as **Rankings**. Posting Week 18 locks the field. Tap a section or the Final Four, then a matchup for the two teams, scores and feeder games. Posted results keep that round’s starters and absorbed players even when the roster changes later.
 
 ## Draft controls
 
