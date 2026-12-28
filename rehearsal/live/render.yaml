@@ -25,7 +25,8 @@ services:
           property: connectionString
 databases:
   - name: howieszn-push-2026-db
-    plan: free
+    plan: 0.1c-256mb
+    diskSizeGB: 1
     postgresMajorVersion: "18"
     region: oregon
     ipAllowList: []
