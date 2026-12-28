@@ -26,7 +26,23 @@ export const pickSeconds=Object.freeze([0,30,60,90,120]);
 export function draftPlan(g,playoff=!!g.field){
   const saved=g.draftPlans?.[playoff?'playoff':'opening'];
   const order=saved?.order??(playoff?g.finalists:lobbyMembers(g).map((_,i)=>i));
-  return {style:saved?.style??g.config.style,order:[...order],scheduledAt:saved?.scheduledAt??null,seconds:saved?.seconds??0};
+  const plan={style:saved?.style??g.config.style,order:[...order],scheduledAt:saved?.scheduledAt??null,seconds:saved?.seconds??0};
+  if(!playoff&&saved?.playoffOrder){
+    plan.playoffOrder=Array.isArray(saved.playoffOrder)?playoffSeedOrder(saved.playoffOrder,g.config.advance):saved.playoffOrder;
+  }
+  return plan;
+}
+
+// Before qualification, custom priorities are finishing positions, not seats.
+// A smaller cut drops absent seeds. New qualifying positions go at the end.
+export function playoffSeedOrder(rule,count){
+  const seeds=Array.from({length:count},(_,i)=>i+1);
+  if(Array.isArray(rule))return [...rule.filter(seed=>seed<=count),...seeds.filter(seed=>!rule.includes(seed))];
+  return rule==='reverse'?seeds.reverse():seeds;
+}
+export function playoffDraftOrder(g,finalists=g.finalists){
+  if(g.field)return draftPlan(g,true).order;
+  return playoffSeedOrder(g.draftPlans?.opening?.playoffOrder,finalists.length).map(seed=>finalists[seed-1]);
 }
 
 // Keep a manager's teams evenly spaced. Pooled drafts rotate through the

@@ -2,8 +2,8 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder} from './field.mjs';
-import {planDraft,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
+import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder,playoffDraftOrder} from './field.mjs';
+import {planDraft,planPlayoffOrder,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
 import * as nfl from './nfl.mjs';
 import {defaultScoring, isDefaultScoring, normalizeScoring, scoreFeed} from './scoring.mjs';
 import {rosterSpec, normalizeRoster, rosterSize, fitLine, bestLine, createEligibility, canFill} from './roster.mjs';
@@ -172,7 +172,8 @@ function advanceWeek(g,field){
   g.deadline=null;
   const {advance}=g.config;
   g.finalists=standings(g).slice(0,advance).map(m=>m.seat);
-  if(g.draftPlans?.playoff)g.draftPlans.playoff.order=[...g.finalists];
+  // Freeze pick priority on the final standings, independently of bracket seeds.
+  if(g.draftPlans)g.draftPlans.playoff={...draftPlan(g,true),order:playoffDraftOrder(g)};
   g.field=field.teams;
   g.byes=field.byes;
   g.alive=[...g.field];
@@ -447,6 +448,11 @@ export function handlers(source,clock=Date.now){
       check(clock()<prior,'The original draft deadline has passed.');
       g.deadline=getDeadline(feed,clock());
       checkMeeting(draftPlan(g).scheduledAt,g.deadline);
+      break;
+    }
+    case 'playoff-order':{
+      host();
+      planPlayoffOrder(g,a);
       break;
     }
     case 'draft-plan':{

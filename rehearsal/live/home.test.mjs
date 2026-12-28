@@ -5,6 +5,29 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { createPushHome } from './home.mjs';
 
+test('the combined host serves the bracket modules and Classic styles without league data', async t => {
+  const push = createPushHome({}, {});
+  const app = createServer(async (req, res) => {
+    if (!await push.serve(req, res, req.url)) res.writeHead(404).end();
+  });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => app.close());
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  for (const [path, type, expected] of [
+    ['/push', 'text/html', 'href="/classic-bracket.css"'],
+    ['/bracket-view.mjs', 'text/javascript', 'function renderBracket'],
+    ['/bracket.mjs', 'text/javascript', 'function playoffBracket'],
+    ['/classic-bracket.css', 'text/css', '.bt-board'],
+  ]) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    assert.ok(response.headers.get('content-type').startsWith(type));
+    assert.ok((await response.text()).includes(expected), path);
+  }
+  assert.equal((await fetch(origin + '/game.mjs')).status, 404);
+});
+
 test('account creation uses the verified username with no nickname and ignores a submitted alias on retry', async t => {
   let saved;
   const store = {

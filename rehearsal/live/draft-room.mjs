@@ -1,5 +1,5 @@
 // Presentation and local edits only. The server owns order, clocks and picks.
-import {draftPlan, pickSeconds, kickoff, period} from './field.mjs';
+import {draftPlan, pickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
 import {rosterSize, rosterSpec} from './roster.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,6 +13,15 @@ const phaseTitle=g=>g.field?'Playoff draft':'Opening draft';
 const meetingLabel=plan=>plan.scheduledAt?esc(time(plan.scheduledAt)):'On demand';
 const seatName=(g,seat)=>esc(g.managers[seat].name);
 const invited=g=>g.field?g.finalists:g.managers.map((m,i)=>i).filter(i=>!g.managers[i].bot);
+const orderNames={standings:'Standings',reverse:'Reverse standings',custom:'Custom'};
+function playoffMode(g,plan){
+  if(!g.field)return Array.isArray(plan.playoffOrder)?'custom':plan.playoffOrder??'standings';
+  if(plan.order.every((seat,i)=>seat===g.finalists[i]))return 'standings';
+  return plan.order.every((seat,i)=>seat===g.finalists.at(-i-1))?'reverse':'custom';
+}
+export function playoffOrderLabel(g){
+  return orderNames[playoffMode(g,draftPlan(g))];
+}
 export const waiting=g=>g.phase==='lobby'||g.phase==='cut';
 export const drafting=g=>g.phase==='draft'||g.phase==='supplemental';
 export const missingSeats=g=>draftPlan(g).order.filter(i=>!g.readySeats?.includes(i));
@@ -58,6 +67,13 @@ export function firstRounds(g,plan){
   });
 }
 function preview(g,plan){
+  if(g.phase==='week'){
+    const current=withLive(g);
+    const ranked=current!==g||g.weeks.length?standings(current):null;
+    const note=ranked?(g.live?.partial?'Partial scores':'Based on current standings'):'Names appear when scoring begins';
+    return '<p>'+note+' · Final after Week 18</p>'+playoffSeedOrder(plan.playoffOrder,g.config.advance).map((seed,i)=>
+      '<div class="row"><span>'+(ranked?(i+1)+'. '+seatName(g,ranked[seed-1].seat):'Pick '+(i+1))+'</span><b>Seed '+seed+'</b></div>').join('');
+  }
   const turns=firstRounds(g,plan);
   const width=turns[0]?.length??0;
   const lines=turns.map((seats,i)=>'<div><h3>Round '+(i+1)+'</h3>'+
@@ -69,41 +85,68 @@ function preview(g,plan){
 
 export function draftEditor(g,plan){
   const scheduled=!!plan.scheduledAt;
-  const title=phaseTitle(g);
-  return '<form id="settings" data-editor="draft" aria-labelledby="setup-title" novalidate>'+
-    '<section><h2 id="setup-title">'+title+' settings</h2>'+
+  const mode=playoffMode(g,plan);
+  const qualifying=g.phase==='week';
+  const timing=qualifying?'':
     '<label>Draft time<select name="meeting">'+option('now','On demand',!scheduled)+option('scheduled','Set a meeting time',scheduled)+'</select></label>'+
     '<label data-schedule'+(scheduled?'':' hidden')+'>Your local date and time<input type="datetime-local" name="scheduledAt" value="'+localDate(plan.scheduledAt)+'"></label>'+
     '<p class="hint" data-time-hint></p>'+
-    '<div class="grid"><label>Draft order<select name="style">'+option('snake','Snake',plan.style==='snake')+option('linear','Linear',plan.style==='linear')+'</select></label>'+
+    '<div class="grid"><label>Draft format<select name="style">'+option('snake','Snake',plan.style==='snake')+option('linear','Linear',plan.style==='linear')+'</select></label>'+
     '<label>Pick clock<select name="seconds">'+timerOptions(plan.seconds)+'</select></label></div>'+
-    '<p class="hint" data-clock-hint></p>'+
-    '<div class="order-header"><h3>Manager order</h3><span data-seat-count></span></div>'+
-    '<p class="hint">'+(g.field?'Finalists keep their teams and matchups.':'New managers join at the end.')+' Choose a rank or use the arrows.</p>'+
-    '<div class="buttons order-actions"><button type="button" data-shuffle>Randomize</button><button type="button" data-original>'+(g.field?'Seed order':'Join order')+'</button></div>'+
-    '<div data-order></div><span data-announcement class="visually-hidden" role="status"></span></section>'+
-    '<aside><section class="setup-preview"><h3>Pick preview</h3><div class="setup-summary"></div></section>'+
+    '<p class="hint" data-clock-hint></p>';
+  const seats=qualifying?'':
+    '<div class="order-header"><h3>'+(g.field?'Finalists':'Opening draft order')+'</h3><span data-seat-count></span></div>'+
+    (g.field?'':'<p class="hint">New managers join at the end.</p>')+
+    '<div class="buttons order-actions"><button type="button" data-shuffle>Randomize</button><button type="button" data-original>'+(g.field?'Standings':'Join order')+'</button></div>'+
+    '<div data-order></div>';
+  return '<form id="settings" data-editor="draft" aria-labelledby="setup-title" novalidate>'+
+    '<section><h2 id="setup-title">'+(qualifying?'Playoff draft':phaseTitle(g))+' settings</h2>'+timing+
+    '<label>Playoff draft order<select name="playoffOrder" aria-describedby="order-hint">'+
+      Object.entries(orderNames).map(([value,name])=>option(value,name,value===mode)).join('')+'</select></label>'+
+    '<p class="hint" id="order-hint"></p><div data-seed-order hidden></div>'+seats+
+    '<span data-announcement class="visually-hidden" role="status"></span></section>'+
+    '<aside><section class="setup-preview"><h3>'+(qualifying?'Projected order':'Pick preview')+'</h3><div class="setup-summary"></div></section>'+
     '<div class="setup-footer"><p role="alert" hidden></p><div>'+button('Cancel','cancel-settings')+
-    '<button type="submit" class="primary">Save draft settings</button></div></div></aside></form>';
+    '<button type="submit" class="primary">'+(qualifying?'Save playoff order':'Save draft settings')+'</button></div></div></aside></form>';
 }
 
 export function bindDraftEditor(form,editor,g){
   const plan=editor.draft;
   const get=selector=>form.querySelector(selector);
-  const {meeting,scheduledAt,style,seconds}=form.elements;
-  function orderRows(){
-    const count=plan.order.length;
-    get('[data-seat-count]').textContent=count+' joined';
-    get('[data-shuffle]').disabled=get('[data-original]').disabled=count<2;
-    get('[data-order]').innerHTML=plan.order.map((seat,index)=>{
-      const name=seatName(g,seat);
-      const rank=plan.order.map((_,j)=>option(j,j+1,index===j)).join('');
-      return '<div class="seat-row" data-draft-seat="'+seat+'"><select aria-label="Draft position for '+name+'">'+rank+'</select>'+
-        '<b>'+name+'</b><button type="button" data-up aria-label="Move '+name+' up"'+(!index?' disabled':'')+'>↑</button>'+
-        '<button type="button" data-down aria-label="Move '+name+' down"'+(index===count-1?' disabled':'')+'>↓</button></div>';
+  const {meeting,scheduledAt,style,seconds,playoffOrder}=form.elements;
+  const hasRule=!!plan.playoffOrder;
+  const positions=()=>g.field?plan.order:playoffSeedOrder(plan.playoffOrder,g.config.advance);
+  let custom=playoffOrder.value==='custom'?positions():null;
+  function orderRowsFor(order,seeds=false){
+    return order.map((id,index)=>{
+      const name=seeds?'Seed '+id:seatName(g,id);
+      const seed=g.field&&!seeds?'<small>Seed '+(g.finalists.indexOf(id)+1)+'</small>':'';
+      const rank=order.map((_,j)=>option(j,j+1,index===j)).join('');
+      return '<div class="seat-row" '+(seeds?'data-draft-seed':'data-draft-seat')+'="'+id+'"><select aria-label="Draft position for '+name+'">'+rank+'</select>'+
+        '<b>'+name+seed+'</b><button type="button" data-up aria-label="Move '+name+' up"'+(!index?' disabled':'')+'>↑</button>'+
+        '<button type="button" data-down aria-label="Move '+name+' down"'+(index===order.length-1?' disabled':'')+'>↓</button></div>';
     }).join('');
   }
+  function orderRows(){
+    if(g.phase!=='week'){
+      const count=plan.order.length;
+      get('[data-seat-count]').textContent=count+(g.field?' qualified':' joined');
+      get('[data-shuffle]').disabled=get('[data-original]').disabled=count<2;
+      get('[data-order]').innerHTML=orderRowsFor(plan.order);
+    }
+    const seeds=get('[data-seed-order]');
+    seeds.hidden=g.field!=null||playoffOrder.value!=='custom';
+    seeds.innerHTML=seeds.hidden?'':orderRowsFor(plan.playoffOrder,true);
+    const priority=playoffOrder.value==='standings'?'First place picks first.':
+      playoffOrder.value==='reverse'?'The last qualifier picks first.':
+      g.field?'Set the pick order below.':'Arrange qualifiers by finishing position after Week 18.';
+    get('#order-hint').textContent=priority+' Matchups stay the same. Draft order is the last playoff tiebreaker.';
+  }
   function update(){
+    if(g.phase==='week'){
+      get('.setup-summary').innerHTML=preview(g,plan);
+      return;
+    }
     const scheduled=meeting.value==='scheduled',end=draftDeadline(g);
     get('[data-schedule]').hidden=!scheduled;
     const when=scheduledAt.value?new Date(scheduledAt.value).valueOf():NaN;
@@ -126,30 +169,56 @@ export function bindDraftEditor(form,editor,g){
     get('.setup-summary').innerHTML=preview(g,plan);
   }
   function move(row,to,selector){
-    const seat=Number(row.dataset.draftSeat);
-    moveSeat(plan.order,plan.order.indexOf(seat),to);
+    const seeds=row.hasAttribute('data-draft-seed');
+    const id=Number(seeds?row.dataset.draftSeed:row.dataset.draftSeat);
+    const order=seeds?plan.playoffOrder:plan.order;
+    moveSeat(order,order.indexOf(id),to);
+    if(g.field||seeds){
+      playoffOrder.value='custom';
+      custom=order.slice();
+    }
     orderRows();update();
-    const after=get('[data-draft-seat="'+seat+'"]');
+    const after=get((seeds?'[data-draft-seed="':'[data-draft-seat="')+id+'"]');
     (after.querySelector(selector+':enabled')??after.querySelector('select')).focus({preventScroll:true});
     after.scrollIntoView({block:'nearest'});
-    get('[data-announcement]').textContent=g.managers[seat].name+' moved to position '+(to+1)+'.';
+    get('[data-announcement]').textContent=(seeds?'Seed '+id:g.managers[id].name)+' moved to position '+(to+1)+'.';
+  }
+  function setPriority(){
+    const mode=playoffOrder.value;
+    if(mode==='custom'){
+      custom??=positions();
+      if(g.field)plan.order=custom.slice();
+      else plan.playoffOrder=custom.slice();
+    }else if(g.field){
+      plan.order=g.finalists.slice();
+      if(mode==='reverse')plan.order.reverse();
+    }else if(mode==='standings'&&!hasRule){
+      delete plan.playoffOrder;
+    }else plan.playoffOrder=mode;
+    orderRows();
   }
   form.addEventListener('change',event=>{
-    const row=event.target.closest('[data-draft-seat]');
+    if(event.target===playoffOrder)setPriority();
+    const row=event.target.closest('.seat-row');
     if(row)move(row,Number(event.target.value),'select');
     else update();
   });
-  scheduledAt.addEventListener('input',update);
+  scheduledAt?.addEventListener('input',update);
   form.addEventListener('click',event=>{
     const b=event.target.closest('button');
     if(!b)return;
     if(b.matches('[data-up],[data-down]')){
-      const row=b.closest('[data-draft-seat]');
+      const row=b.closest('.seat-row');
       const up=b.hasAttribute('data-up');
-      move(row,plan.order.indexOf(Number(row.dataset.draftSeat))+(up?-1:1),up?'[data-up]':'[data-down]');
+      move(row,row.querySelector('select').selectedIndex+(up?-1:1),up?'[data-up]':'[data-down]');
     }else if(b.matches('[data-shuffle],[data-original]')){
-      if(b.hasAttribute('data-shuffle'))shuffle(plan.order);
-      else plan.order=invited(g).slice();
+      if(b.hasAttribute('data-shuffle')){
+        shuffle(plan.order);
+        if(g.field){custom=plan.order.slice();playoffOrder.value='custom';}
+      }else{
+        plan.order=invited(g).slice();
+        if(g.field)playoffOrder.value='standings';
+      }
       orderRows();update();
       get('[data-announcement]').textContent='Draft order updated. '+g.managers[plan.order[0]].name+' picks first.';
     }
@@ -157,6 +226,11 @@ export function bindDraftEditor(form,editor,g){
   orderRows();update();
   return next=>{
     g=next;
+    if(!g.field&&custom&&custom.length!==g.config.advance){
+      custom=playoffSeedOrder(custom,g.config.advance);
+      if(Array.isArray(plan.playoffOrder))plan.playoffOrder=custom.slice();
+      orderRows();
+    }
     // Append arrivals without discarding the commissioner's pending reorder.
     const additions=invited(g).filter(seat=>!plan.order.includes(seat));
     if(additions.length){

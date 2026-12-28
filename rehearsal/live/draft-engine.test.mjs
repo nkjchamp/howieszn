@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handlers} from './game.mjs';
-import {draftPlan,period,pickSeconds,playoffTeamOrder,standings} from './field.mjs';
+import {draftPlan,period,pickSeconds,playoffDraftOrder,playoffTeamOrder,standings} from './field.mjs';
 
 const clubs='DEN NE JAX PIT HOU BUF LAC SEA CHI PHI CAR LAR SF WSH IND BAL MIA CIN KC CLE LV NYJ TEN GB MIN DET TB ATL DAL NO NYG ARI'.split(' ');
 const hour=3_600_000;
@@ -40,7 +40,7 @@ async function setup(config={},count=4){
         status:clock.started?'live':complete?'final':'scheduled',complete,winner:complete?slate[2*i]:null,
       }));
       if(clock.missing)games.pop();
-      return {games,period:p,asOf:clock.now-(clock.stale?180001:0),complete,points:{}};
+      return {games,period:p,asOf:clock.now-(clock.stale?180001:0),complete,points:clock.points??{}};
     },
   };
   const api=handlers(source,()=>clock.now);
@@ -59,6 +59,118 @@ async function toCut(format,order=[2,1,3,0]){
   const cut=await act(week,advance(18));
   assert.equal(cut.phase,'cut');
   return {...api,cut};
+}
+
+test('custom playoff priorities survive old clients, changes to the cut and a smaller confirmed field',async()=>{
+  const {room,act,clock}=await setup({},3);
+  const custom=[3,2,4,1];
+  const legacy=saved(room);
+  delete legacy.draftPlans;
+  const planned=await act(legacy,edit(legacy,{playoffOrder:custom}));
+  custom.reverse();
+  assert.deepEqual(draftPlan(planned).playoffOrder,[3,2,4,1]);
+  const older=edit(planned,{seconds:30});
+  delete older.plan.playoffOrder;
+  const changed=await act(saved(planned),older);
+  assert.deepEqual(playoffDraftOrder(changed,[0,1,2,3]),[2,1,3,0]);
+  const wider=await act(changed,{type:'settings',config:{advance:8}});
+  assert.deepEqual(draftPlan(wider).playoffOrder,[3,2,4,1,5,6,7,8]);
+  const smaller=await act(wider,{type:'settings',config:{advance:2}});
+  assert.deepEqual(draftPlan(smaller).playoffOrder,[2,1]);
+  const reduced=await act(changed,{type:'start',advance:2});
+  const week=await act(reduced,finish);
+  clock.now=kickoff(18)+hour;
+  const cut=await act(week,advance(18));
+  assert.deepEqual(cut.finalists,[2,1]);
+  assert.deepEqual(draftPlan(cut).order,[1,2]);
+  assert.equal(draftPlan(cut).seconds,0);
+});
+
+test('only the commissioner may set a valid playoff policy and only finalists may be ordered at the cut',async()=>{
+  const {room,act}=await setup();
+  const before=saved(room);
+  for(const playoffOrder of [false,0,null,'custom','unknown',[1,2],[0,1,2,3],[4,4,2,1],[1,2,3,5],[1,2,'3',4],{}]){
+    await assert.rejects(act(room,edit(room,{playoffOrder})),/qualifying seed/);
+  }
+  await assert.rejects(act(room,edit(room,{playoffOrder:'reverse'}),2),/commissioner/);
+  const playoffs=await toCut('pool');
+  await assert.rejects(playoffs.act(playoffs.cut,edit(playoffs.cut,{playoffOrder:'reverse'})),/draft settings/);
+  const reversed=await act(room,edit(room,{playoffOrder:'reverse'}));
+  const regular=await act(reversed,edit(reversed,{playoffOrder:'standings'}));
+  assert.deepEqual(draftPlan(regular),draftPlan(room));
+  assert.deepEqual(room,before);
+});
+
+test('during qualification only the commissioner may change playoff priority, independent of posted scores and opening picks',async()=>{
+  const {room,act,clock}=await setup({week:17},5);
+  const priority=(rule,period=17)=>({type:'playoff-order',playoffOrder:rule,period});
+  const opening=await act(room,edit(room,{order:[4,2,3,0,1],seconds:60,scheduledAt:clock.now+1000}));
+  const draft=await act(opening,start);
+  await assert.rejects(act(draft,priority('reverse')),/during qualification/);
+  const week=await act(draft,finish);
+  clock.now=kickoff(17)+hour;
+  const original=saved(week);
+  await assert.rejects(act(week,priority('reverse'),1),/commissioner/);
+  await assert.rejects(act(week,priority([3,2,2,1])),/qualifying seed/);
+  await assert.rejects(act(week,{...priority('reverse'),style:'linear'}),/Only the playoff/);
+  await assert.rejects(act(week,{type:'playoff-order',period:17}),/qualifying seed/);
+  await assert.rejects(act(week,{...edit(week,{seconds:0}),period:17}),/locks/);
+  const reverse=await act(week,priority('reverse'));
+  original.draftPlans.opening.playoffOrder='reverse';
+  assert.deepEqual(reverse,original);
+  const last=await act(reverse,advance(17));
+  await assert.rejects(act(last,priority('standings')),/week changed/);
+  const seeds=[3,1,2,4];
+  const revised=await act(last,priority(seeds,18));
+  const expected=saved(last);
+  expected.draftPlans.opening.playoffOrder=seeds;
+  assert.deepEqual(revised,expected);
+  assert.deepEqual(standings(revised),standings(last));
+  clock.now=kickoff(18)+hour;
+  const cut=await act(revised,advance(18));
+  assert.deepEqual(draftPlan(cut).order,seeds.map(n=>cut.finalists[n-1]));
+  await assert.rejects(act(cut,priority('reverse',18)),/during qualification/);
+  const next=await act(cut,advance(19));
+  await assert.rejects(act(next,priority('standings',19)),/during qualification/);
+});
+
+for(const [method,format] of [['points','pool'],['record','team']]){
+  test(method+' qualification sets playoff pick priority from the final standings without reseeding teams',async()=>{
+    const {room,act,clock}=await setup({format,method,week:17},5);
+    let original;
+    for(const rule of ['standings','reverse',[2,4,1,3]]){
+      clock.now=kickoff(17)-hour;
+      const opening=rule==='standings'?room:await act(room,edit(room,{playoffOrder:rule}));
+      const draft=await act(saved(opening),start);
+      assert.deepEqual(draft.turns.slice(0,5).map(t=>t.seat),[0,1,2,3,4]);
+      const week=await act(draft,finish);
+      const scores=values=>Object.fromEntries(week.managers.map((m,i)=>[m.line[0],values[i]]));
+      clock.points=scores([1,2,3,4,5]);
+      clock.now=kickoff(17)+hour;
+      const last=await act(week,advance(17));
+      const provisional=standings(last).slice(0,4).map(m=>m.seat);
+      const projected=playoffDraftOrder(last,provisional);
+      clock.points=scores([10,4,30,9,15]);
+      clock.now=kickoff(18)+hour;
+      const cut=await act(saved(last),advance(18));
+      const finalists=standings(cut).slice(0,4).map(m=>m.seat);
+      assert.deepEqual(cut.finalists,finalists);
+      if(method==='points')assert.deepEqual(finalists,[2,4,3,0]);
+      const seeds=rule==='standings'?[1,2,3,4]:rule==='reverse'?[4,3,2,1]:rule;
+      assert.deepEqual(projected,seeds.map(rank=>provisional[rank-1]));
+      const order=seeds.map(rank=>finalists[rank-1]);
+      assert.notDeepEqual(order,projected);
+      assert.deepEqual(playoffDraftOrder(cut),order);
+      assert.deepEqual(draftPlan(cut).order,order);
+      original??=cut;
+      for(const key of ['managers','finalists','teams','draw','released'])assert.deepEqual(cut[key],original[key]);
+      const supplemental=await act(saved(cut),advance(19));
+      assert.deepEqual(supplemental.turns.slice(0,4).map(t=>t.seat),order);
+      const override=await act(cut,edit(cut,{order:finalists}));
+      assert.deepEqual(playoffDraftOrder(override),finalists);
+      assert.deepEqual(override.teams,cut.teams);
+    }
+  });
 }
 
 test('new meetings are reminders only, order follows claims until customized and seats never move',async()=>{

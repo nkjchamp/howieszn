@@ -206,11 +206,13 @@
 #settings [type="datetime-local"] { appearance: none; max-width: 100%; min-width: 0 }
 #settings [type="datetime-local"]::-webkit-date-and-time-value { text-align: left }
 #settings .order-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
+#settings [data-seed-order]:not([hidden]) { margin-bottom: 20px }
 #settings .order-header h3 { margin: 0 }
 #settings [data-seat-count] { font-size: .85rem; font-weight: 650; color: var(--green) }
 .seat-row { display: grid; align-items: center; grid-template-columns: 4.1rem 1fr 44px 44px; gap: 7px; padding: 8px 0; border-top: 1px solid var(--line) }
 .seat-row select, .seat-row button { margin: 0; min-height: 44px; padding: 4px; font-weight: 700 }
 .seat-row b { min-width: 0; font-size: .91rem }
+.seat-row b small { display: block; color: var(--muted); font-weight: 500; font-size: .78rem }
 .seat-row button { font-size: 1.25rem; color: var(--green); border-color: var(--line) }
 .seat-row button:disabled { opacity: .38 }
 .seat-row:last-child { padding-bottom: 0 }

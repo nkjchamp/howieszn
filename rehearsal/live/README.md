@@ -33,9 +33,15 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 9. Post each final round to absorb defeated rosters. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. The pilot cannot backdate a missed January draft deadline.
 10. Choose **League → Download league data** for a private record of rosters, picks and results. To resume play, sign in or use your guest recovery code. The download cannot restore the league.
 
+## Bracket
+
+Open **Bracket** to see all 16 fantasy teams. The board shows seed and team numbers before scoring begins. Once games start, it projects the current qualifiers using the same points or head-to-head standings and tiebreakers as **Standings**. Posting Week 18 locks the field. Tap a section or the Final Four, then a matchup for the two teams, scores and feeder games. Posted results keep that round’s starters and absorbed players even when the roster changes later.
+
 ## Draft controls
 
-Open **Lobby → Draft settings** or **League → Draft settings** for the opening draft. At the playoff cut, open **Playoff draft settings** for the finalists. The playoff draft starts with the same snake or linear format, in seed order. Changing that order leaves the bracket and keeper assignments intact.
+Open **Lobby → Draft settings** or **League → Draft settings** for the opening draft. Select **Playoff draft order** independently of the opening order and the snake or linear format. **Standings** gives first place priority by default. **Reverse standings** gives the last qualifier priority. **Custom** lets you move finishing positions. For example, putting seed 3 first gives priority to whoever finishes third.
+
+During qualification, commissioners can still change that rule in **League → Playoff draft order**. **Bracket** shows the projected order below the field. At the cut, **Playoff draft settings** lets you reorder named finalists until the draft starts or the deadline passes. Keeper slots are skipped. Priority also decides the last playoff tiebreaker. Changing priority leaves the bracket and keeper assignments intact.
 
 - **Order.** Start with join order, randomize, choose a rank or use the arrows. Later arrivals go to the end. Preview the first two rounds before saving. Snake reverses each round and Linear repeats. In team mode, a manager’s teams are spaced evenly and keeper slots are skipped. The opening order breaks otherwise tied standings in favor of the later seat. In the playoffs, the earlier draft seat wins the final tiebreak.
 - **Time.** Choose **On demand** or set a meeting before kickoff. Managers see their local time and can download a one-hour calendar event with a 15-minute reminder. Replace the downloaded event if plans change. The commissioner always starts the draft manually, even when the meeting time passes.

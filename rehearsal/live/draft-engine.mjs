@@ -13,10 +13,25 @@ function save(g,plan){
 export function checkMeeting(time,deadline){
   check(time===null||time<deadline,'Move or clear the scheduled draft time before choosing this kickoff.');
 }
+function setPlayoffOrder(plan,rule,count){
+  check(rule==='standings'||rule==='reverse'||(Array.isArray(rule)&&rule.length===count&&
+    Array.from({length:count},(_,i)=>i+1).every(seed=>rule.includes(seed))),
+    'Choose standings, reverse standings or include each qualifying seed once.');
+  if(rule==='standings')delete plan.playoffOrder;
+  else plan.playoffOrder=Array.isArray(rule)?[...rule]:rule;
+}
+export function planPlayoffOrder(g,action){
+  check(g.phase==='week','Playoff priority can only change during qualification. Refresh your league.');
+  check(Object.keys(action).every(k=>['type','period','playoffOrder'].includes(k)),'Only the playoff draft order can change.');
+  // Keep the opening order, clock, meeting, and picks exactly as committed.
+  const plan={...(g.draftPlans?.opening??draftPlan(g,false))};
+  setPlayoffOrder(plan,action.playoffOrder,g.config.advance);
+  save(g,plan);
+}
 export function planDraft(g,input,now,deadline){
   const members=g.field?g.finalists:lobbyMembers(g).map((_,i)=>i);
   check(input && typeof input==='object' && !Array.isArray(input) &&
-    Object.keys(input).every(k=>['style','order','seconds','scheduledAt'].includes(k)),
+    Object.keys(input).every(k=>['style','order','seconds','scheduledAt'].includes(k)||(!g.field&&k==='playoffOrder')),
     'Review the draft settings.');
   const {style,order,scheduledAt,seconds}=input;
   check(style==='snake'||style==='linear','Choose snake or linear draft order.');
@@ -25,7 +40,13 @@ export function planDraft(g,input,now,deadline){
   check(pickSeconds.includes(seconds),'Choose a valid pick clock.');
   check(scheduledAt===null||Number.isSafeInteger(scheduledAt)&&scheduledAt>now&&scheduledAt<deadline,
     'Choose a future draft time before the first NFL kickoff or clear the time.');
-  save(g,{style,order:[...order],scheduledAt,seconds});
+  const plan={style,order:[...order],scheduledAt,seconds};
+  if(!g.field){
+    // Older clients editing an opening draft can omit the playoff preference.
+    const rule=Object.hasOwn(input,'playoffOrder')?input.playoffOrder:draftPlan(g).playoffOrder??'standings';
+    setPlayoffOrder(plan,rule,g.config.advance);
+  }
+  save(g,plan);
   if(!g.field){
     g.config.style=style;
     if(g.draftPlans.playoff)g.draftPlans.playoff.style=style;

@@ -10,6 +10,9 @@ import { openStore } from './store.mjs';
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
+  ['/bracket.mjs', ['bracket.mjs', 'text/javascript']],
+  ['/bracket-view.mjs', ['bracket-view.mjs', 'text/javascript']],
+  ['/classic-bracket.css', ['../../apps/web/src/bracket.css', 'text/css']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/field.mjs', ['field.mjs', 'text/javascript']],
   ['/roster.mjs', ['roster.mjs', 'text/javascript']],

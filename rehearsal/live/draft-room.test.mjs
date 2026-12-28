@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {draftPlan} from './field.mjs';
 import {attendance, calendarFile, canReset, countdown, draftActivity, draftControls, draftEditor,
-  firstRounds, localDate, meetingText, missingSeats, moveSeat, picksFile} from './draft-room.mjs';
+  firstRounds, localDate, meetingText, missingSeats, moveSeat, picksFile, playoffOrderLabel} from './draft-room.mjs';
 
 const now=Date.UTC(2026,11,27,16);
 function league(){
@@ -53,6 +53,36 @@ test('the January preview skips earned keepers and keeps bracket ownership fixed
   g.config.format='pool';
   assert.deepEqual(firstRounds(g,plan).map(row=>row.map(t=>t.seat)),[[1,2],[2,1]]);
   assert.doesNotMatch(attendance(g,0),/data-act="ready"/);
+});
+
+test('draft settings distinguish playoff priority from the opening order and round format',()=>{
+  const g=league();
+  g.config.advance=2;
+  for(const [rule,label] of [[undefined,'Standings'],['reverse','Reverse standings'],[[2,1],'Custom']]){
+    g.draftPlans.opening.playoffOrder=rule;
+    const form=draftEditor(g,draftPlan(g));
+    assert.equal(playoffOrderLabel(g),label);
+    assert.match(form,/Opening draft order/);
+    assert.match(form,/<select name="playoffOrder"/);
+    assert.match(form,new RegExp(' selected>'+label+'</option>'));
+    assert.deepEqual(firstRounds(g,draftPlan(g))[0].map(t=>t.seat),[2,0,1]);
+  }
+  g.phase='week';
+  const weekly=draftEditor(g,draftPlan(g));
+  assert.match(weekly,/Projected order/);
+  assert.match(weekly,/Save playoff order/);
+  assert.doesNotMatch(weekly,/name="(meeting|scheduledAt|seconds|style)"|Randomize|Join order|data-draft-seat/);
+  g.phase='cut';
+  g.field=['DEN','SEA'];
+  g.finalists=[2,1,0];
+  for(const [order,label] of [[[2,1,0],'Standings'],[[0,1,2],'Reverse standings'],[[2,0,1],'Custom']]){
+    // A saved playoff room predating the selector only has its seat order.
+    g.draftPlans.playoff={style:'snake',scheduledAt:null,seconds:90,order};
+    assert.equal(playoffOrderLabel(g),label);
+    const form=draftEditor(g,draftPlan(g));
+    assert.match(form,new RegExp(' selected>'+label+'</option>'));
+    assert.doesNotMatch(form,/Join order/);
+  }
 });
 
 test('draft meeting exports use UTC and contain no league credentials',()=>{

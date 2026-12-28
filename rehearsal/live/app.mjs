@@ -1,8 +1,10 @@
-import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, lineScore, withLive, playoffCuts, lobbyMembers, draftPlan} from './field.mjs';
+import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, withLive, playoffCuts, lobbyMembers, draftPlan} from './field.mjs';
+import {visibleScore} from './bracket.mjs';
+import {renderBracket, matchSection} from './bracket-view.mjs';
 import {allowsPosition, positions, rosterSpec, starters, rosterSize, createEligibility, fitLine} from './roster.mjs';
 import {setupPanel, bindSetup, slotName, supplyNotice} from './setup.mjs';
 import {scoreEditor, bindScoreEditor, rateSummary, scoringReview} from './score-editor.mjs';
-import {drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,
+import {drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,playoffOrderLabel,
   attendance,calendarFile,meetingText,download,reviewReset,countdown,draftControls,draftActivity} from './draft-room.mjs';
 const root=document.querySelector('main'), notice=document.querySelector('#notice');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,6 +23,7 @@ const icons={
   arrow:'<path d="m9 6 6 6-6 6"/>',
   time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  zoom:'<path d="M14 4h6v6M20 4l-6 6M4 14v6h6M4 20l6-6"/>',
   trophy:'<path d="M7 3h10v6c0 8-10 8-10 0zM7 5H3c0 5 2 7 5 7m9-7h4c0 5-2 7-5 7m-4 3v5m-5 1h10"/>',
 };
 const icon=k=>'<svg aria-hidden="true" class="symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9">'+icons[k]+'</svg>';
@@ -304,13 +307,19 @@ function submitSettings(form){
   form.inert=true;
   const submit=form.querySelector('[type=submit]'),label=submit.textContent;
   submit.textContent='Saving…';
-  const action=section==='draft'?{type:'draft-plan',plan:draft}:{type:'settings',config};
+  const action=section!=='draft'?{type:'settings',config}:g.phase==='week'?
+    {type:'playoff-order',period:period(g),playoffOrder:draft.playoffOrder??'standings'}:
+    {type:'draft-plan',plan:draft};
   return request('act',{revision:current.revision,action}).finally(()=>{
     form.inert=false;
     submit.textContent=label;
   });
 }
+function canPlanDraft(game){
+  return game.phase==='week'||waiting(game)&&game.now<draftDeadline(game);
+}
 function settingsButtons(){
+  if(host&&g.phase==='week')return button('Playoff draft order','draft-settings','wide');
   if(!host||!waiting(g)||g.now>=draftDeadline(g))return '';
   if(g.phase==='cut')return button('Playoff draft settings','draft-settings','wide');
   const item=(action,label,value)=>button('<span>'+label+'</span><small>'+value+'</small>'+icon('arrow'),action,'','aria-label="'+label+'"');
@@ -371,6 +380,7 @@ function lobby(){
     summary('Start','Week '+c.week)+summary('Draft order',plan.style==='snake'?'Snake':'Linear')+
     summary('Playoff cut','Top '+c.advance+' by '+(c.method==='points'?'points':'record'))+
     summary('Playoff draft',c.format==='team'?'Per team':'Manager pool')+
+    summary('Playoff draft order',esc(playoffOrderLabel(g)))+
     (c.scoring?summary('Scoring',rateSummary(c.scoring)):'')+
     '<h3>Regular season</h3>'+small(rosterText())+
     (rosterText()===rosterText(true)?small('Same lineup for each playoff team.'):'<h3>Playoffs · per team</h3>'+small(rosterText(true))));
@@ -527,11 +537,7 @@ function advance(label){
   return button(label,'advance','primary wide');
 }
 // A missing feed or an entirely unplayed lineup is not a confirmed zero.
-function visibleTotal(t){
-  if(!g.live)return '–';
-  const score=lineScore(g,t);
-  return score.points.some(p=>p!==null)||g.live.complete?number(score.total):'–';
-}
+function visibleTotal(t){return number(visibleScore(g,t));}
 function raceSummary(){
   const live=withLive(g), ranked=standings(live);
   const pos=ranked.findIndex(m=>m.seat===me);
@@ -664,12 +670,58 @@ function myDraft(){
 function league(){
   const controls=host&&drafting(g)?button('Go to draft controls','play','wide'):draftControls(g,host);
   return layout(panel('League access',settingsButtons()+summary('Playing as',manager(me))+summary('Commissioner',manager(0))+
-    summary(g.field?'Playoff draft':'Opening draft',draftSummary(g))+controls+
+    summary(g.field?'Playoff draft':'Opening draft',draftSummary(g))+summary('Playoff draft order',esc(playoffOrderLabel(g)))+controls+
     small(linked?'This league is saved to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
     panel('Save league history',small('Includes manager names, rosters, picks and results. Keep the file private. It can’t restore a league or sign you in.')+
       button('Download league data','export','wide')),
     draftActivity(g)+rules()+scoring()+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
       (m.roster.length?m.roster.map(id=>summary(esc(players[id].name),esc(players[id].team))).join(''):small('No draft picks yet.'))+'</details>').join('')));
+}
+// Only section and matchup indices go in history. Keep account and guest
+// credentials out, and ignore old entries from another page or signed-out tab.
+const bracketSession=crypto.randomUUID();
+let bracketPath={},backSection='';
+function bracketPage(path,method){
+  if(method)history[method]({bracketSession,path},'');
+  view='bracket';
+  bracketPath=path;
+  render();
+  window.scrollTo(0,0);
+  root.querySelector('h2[tabindex]')?.focus({preventScroll:true});
+}
+window.addEventListener('popstate',event=>{
+  if(!current||ended||editor||event.state?.bracketSession!==bracketSession)return;
+  const section=backSection;
+  backSection='';
+  if(section)bracketPage({section},'replaceState');
+  else bracketPage(event.state.path);
+});
+function openMatch(game){
+  bracketPage({section:matchSection(game),game},bracketPath.game?'replaceState':'pushState');
+}
+function bracketNav(type,id){
+  if(type==='bracket'){
+    if(view!=='bracket')bracketPage({},'replaceState');
+    else if(bracketPath.section)history.go(bracketPath.game?-2:-1);
+    else window.scrollTo(0,0);
+    return;
+  }
+  if(type==='bracket-team'){
+    teamChoice=Number(id);view='play';render();window.scrollTo(0,0);return;
+  }
+  if(type==='bracket-back'){
+    if(bracketPath.game)backSection=bracketPath.section;
+    history.back();return;
+  }
+  if(type==='bracket-match')return openMatch(id);
+  const old=root.querySelector('[data-section="'+id+'"]')?.getBoundingClientRect();
+  bracketPage({section:id},type==='bracket-zoom'?'pushState':'replaceState');
+  const zoom=root.querySelector('.bt-zoom');
+  if(old&&zoom?.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const box=zoom.getBoundingClientRect();
+    const transform='translate('+(old.x-box.x)+'px,'+(old.y-box.y)+'px) scale('+(old.width/box.width)+','+(old.height/box.height)+')';
+    zoom.animate([{transformOrigin:'top left',transform,opacity:.7},{transformOrigin:'top left',transform:'none',opacity:1}],{duration:180,easing:'ease-out'});
+  }
 }
 function render(){
   g=current.game;
@@ -681,7 +733,7 @@ function render(){
   }
   players=g.players;c=g.config;me=current.seat;own=g.managers[me];host=me===0;
   const stage={lobby:'Draft room',draft:'Opening draft',week:'Week '+g.week,cut:'Playoff cut',supplemental:'Playoff draft',playoff:rounds[g.round],champion:'Season complete'}[g.phase];
-  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['race','Standings'],['picks','Picks'],['league','League']];
+  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['race','Standings'],['bracket','Bracket'],['picks','Picks'],['league','League']];
   root.dataset.screen=editor?editor.section:view==='play'?g.phase:view;
   const initials=g.label.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
   const title='<div class="league-head"><div class="crest" aria-hidden="true">'+esc(initials)+'</div>'+
@@ -705,7 +757,8 @@ function render(){
     return;
   }
   const head=title+'<nav aria-label="League">'+nav.map(([key,label])=>button(label,key,view===key?'active':'',view===key?'aria-current="page"':'')).join('')+'</nav>';
-  const contents=view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myDraft:
+  const contents=view==='bracket'?()=>renderBracket(g,me,bracketPath,{esc,manager,icon,number,lineup,canEdit:host&&canPlanDraft(g)}):
+    view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myDraft:
     ({lobby,draft,week,cut:keepers,supplemental:draft,playoff:playoffs,champion:seasonResult})[g.phase];
   root.innerHTML=head+backToDraft()+contents();
 }
@@ -814,7 +867,8 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       toast(canReset(data.game)?'The draft changed. Review the latest picks before resetting.':'Reset is unavailable. Check the NFL schedule.',true);
     }
     const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||g.week!==data.game.week;
-    if(silent&&editor&&!change&&waiting(data.game)){
+    const editingAllowed=waiting(data.game)||data.game.phase==='week'&&editor?.section==='draft';
+    if(silent&&editor&&!change&&editingAllowed){
       // Keep in-progress form values, focus and scroll intact while others join.
       current=data;g=data.game;c=g.config;players=g.players;
       editor.refresh(g);
@@ -828,7 +882,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
         g.phase==='draft'&&JSON.stringify(g.eliminated)!==JSON.stringify(next.eliminated)||
         waiting(g)&&((g.now<draftDeadline(g))!==(next.now<draftDeadline(next)));
       if(!changed&&(view==='league'||view==='picks'||!['week','playoff','cut'].includes(g.phase)||g.live?.asOf===next.live?.asOf))return;
-      if(!changed&&document.activeElement?.matches('input,select'))return;
+      if(!changed&&document.activeElement?.matches('input,select:not(#bracket-game)'))return;
       refresh(data);return;
     }
     if(body.checkedIn!==undefined&&!change){
@@ -840,15 +894,15 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       refresh(data);toast('Draft filter saved');return;
     }
     current=data;
-    const planned=body.action?.type==='draft-plan';
+    const planned=['draft-plan','playoff-order'].includes(body.action?.type);
     const edited=body.action?.type==='settings'||planned;
     const scored=edited&&editor?.section==='scoring';
-    if(change){view='play';teamChoice=-1;}
+    if(change){if(view!=='bracket'||editor)view='play';teamChoice=-1;}
     if(change||route==='act'){search='';filter='';limit=16;}
-    if(change||!waiting(data.game))editor=null;
+    if(change||!editingAllowed)editor=null;
     if(route==='create')beginEdit('settings',data.game.config,true);
     else if(edited){
-      if(scored||planned)editor=editor.parent;
+      if(scored||planned)editor=editor?.parent??null;
       else if(editor?.section==='settings'&&editor.wizard)beginEdit('roster',data.game.config,true);
       else {editor=null;view='play';}
     }
@@ -856,7 +910,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     if(change||edited||['pick','auto'].includes(body.action?.type))window.scrollTo(0,0);
     if(!silent){
       const feedback={'reset-draft':'Draft reset. Check in again.',pause:'Draft paused',resume:'Draft resumed',
-        undo:'Pick undone. Draft is paused.',timer:'Pick clock saved','draft-plan':'Draft settings saved',swap:'Lineup saved',trade:'Players swapped. Check both lineups.',move:'Keeper moved'};
+        undo:'Pick undone. Draft is paused.',timer:'Pick clock saved','draft-plan':'Draft settings saved','playoff-order':'Playoff draft order saved',swap:'Lineup saved',trade:'Players swapped. Check both lineups.',move:'Keeper moved'};
       toast(feedback[body.action?.type]??(scored?'Scoring saved':edited&&!editor?'Settings saved':''));
       if(linked)return;
       const stored=remember();
@@ -917,6 +971,7 @@ root.addEventListener('submit',e=>{
   }
 });
 root.addEventListener('change',e=>{
+  if(e.target.id==='bracket-game')return openMatch(e.target.value);
   if(e.target.id==='exclude-eliminated'){
     const box=e.target,enabled=box.checked;
     if(pending){box.checked=!!own.excludeEliminated;return;}
@@ -937,6 +992,7 @@ root.addEventListener('input',e=>{
 root.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]'); if(!b||pending)return;
   const type=b.dataset.act;
+  if(type==='bracket'||type.startsWith('bracket-'))return bracketNav(type,b.dataset.id);
   if(type==='draft-settings'){
     beginEdit('draft',c);render();window.scrollTo(0,0);return;
   }
