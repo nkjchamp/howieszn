@@ -67,7 +67,7 @@ export function LinkedLeagues({ directory, close, refresh }: {
   if (removing) return <UnlinkLeague league={removing} cancel={() => setRemoving(undefined)} refresh={refresh} />;
   return <Modal title="Link Playoff Push" onClose={() => { if (!busy) close(); }}>
     <div className="modal-body ld-stack">
-      <p>Connect your spot to <b>@{directory.username}</b> to play on your other devices. Only link your own leagues.</p>
+      <p>Connect your spot to <b>{directory.phoneOnly ? directory.name : '@' + directory.username}</b> to play on your other devices. Only link your own leagues.</p>
       {!!saved.length && <div className="ld-stack">
         <h3>Saved on this device</h3>
         {saved.map((row, i) => <div className="ld-switch-view" key={i}>

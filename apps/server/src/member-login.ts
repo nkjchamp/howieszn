@@ -84,6 +84,30 @@ function derive(password: string, salt: string): Promise<Buffer> {
   });
 }
 
+async function verifyPassword(password: string, record?: Credential) {
+  // Phone-only accounts have no password. Unknown handles take the same slow path.
+  const valid = record?.hash.startsWith(version);
+  const key = await derive(password, valid ? record!.salt : randomBytes(16).toString('base64url'));
+  const expected = valid ? Buffer.from(record!.hash.slice(version.length), 'base64url') : Buffer.alloc(32);
+  if (key.length !== expected.length || !timingSafeEqual(key, expected) || !valid) throw denied();
+}
+
+// A signed-in browser alone cannot add a new login method to a password account.
+export async function confirmPassword(id: string, username: string, password: unknown, now: number, transact: Transact) {
+  if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw denied();
+  const bucket = 'login:' + username;
+  reserve(bucket, now);
+  try {
+    const record = await transact((function* (): Steps<Credential | undefined> {
+      const [row] = yield query('SELECT password_salt,password_hash FROM platform_credentials WHERE account_id=$1 AND username=$2',
+        id, username);
+      return row && { id, salt: String(row.password_salt), hash: String(row.password_hash) };
+    })());
+    await verifyPassword(password, record);
+    attempts.delete(bucket);
+  } finally { running--; }
+}
+
 function* viewer(api: Platform, identity: Identity, now: number, expected: string | undefined, registering: boolean)
   : Steps<{ tag: string; account?: string }> {
   const actor = yield* api.authenticate(identity, now, false);
@@ -118,20 +142,27 @@ function* commit(api: Platform, identity: Identity, now: number, tag: string, ac
       VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING account_id`, id, data.username, account.salt, account.hash);
     if (!created) throw new RequestError(409, 'USERNAME_TAKEN', 'That username is already in use. Choose another.');
     if (actor.account && identity.role === 'guest') {
-      // Upgrade in place. Do not carry the old guest cookie forward as a login.
-      const prior = digest(identity.token);
-      yield query('UPDATE platform_accounts SET session_hash=NULL,expires_at=NULL,recovery_hash=NULL WHERE id=$1 AND session_hash=$2', id, prior);
-      yield query('DELETE FROM platform_sessions WHERE account_id=$1 AND session_hash=$2', id, prior);
+      yield* retireGuest(id, identity.token);
     }
   } else {
     const [valid] = yield query(`SELECT 1 FROM platform_credentials
       WHERE account_id=$1 AND username=$2 AND password_salt=$3 AND password_hash=$4`, id, data.username, account.salt, account.hash);
     if (!valid) throw denied();
   }
+  return yield* memberSession(id, now, api.GUEST_SECONDS);
+}
+
+export function* retireGuest(id: string, token: string): Steps<void> {
+  const prior = digest(token);
+  yield query('UPDATE platform_accounts SET session_hash=NULL,expires_at=NULL,recovery_hash=NULL WHERE id=$1 AND session_hash=$2', id, prior);
+  yield query('DELETE FROM platform_sessions WHERE account_id=$1 AND session_hash=$2', id, prior);
+}
+
+export function* memberSession(id: string, now: number, seconds: number): Steps<{ data: { ok: true }; guestCookie: string }> {
   yield query('DELETE FROM platform_sessions WHERE expires_at<=$1', now);
   const token = randomBytes(32).toString('base64url');
   yield query('INSERT INTO platform_sessions(session_hash,account_id,expires_at) VALUES($1,$2,$3)',
-    digest(token), id, now + api.GUEST_SECONDS * 1000);
+    digest(token), id, now + seconds * 1000);
   return { data: { ok: true }, guestCookie: token };
 }
 
@@ -144,16 +175,14 @@ export async function memberLogin(identity: Identity, input: unknown, clock: () 
     // Stores import memberSchema while platform.ts itself imports the stores.
     const api = await import('./platform.ts');
     const { tag, existing } = await transact(prepare(api, identity, clock(), expectedViewer, data));
-    const salt = existing?.salt ?? randomBytes(16).toString('base64url');
-    const key = await derive(data.password, salt);
-    const hash = version + key.toString('base64url');
-    if (!data.registering) {
-      // Unknown handles take the same slow path and return the same error.
-      const expected = existing?.hash.startsWith(version)
-        ? Buffer.from(existing.hash.slice(version.length), 'base64url') : Buffer.alloc(32);
-      if (key.length !== expected.length || !timingSafeEqual(key, expected) || !existing) throw denied();
+    let account = existing;
+    if (data.registering) {
+      const salt = randomBytes(16).toString('base64url');
+      account = { id: randomUUID(), salt, hash: version + (await derive(data.password, salt)).toString('base64url') };
+    } else {
+      await verifyPassword(data.password, existing);
+      if (!account) throw denied();
     }
-    const account = existing ?? { id: randomUUID(), salt, hash };
     const result = await transact(commit(api, identity, clock(), tag, account, data));
     attempts.delete(bucket);
     return result;

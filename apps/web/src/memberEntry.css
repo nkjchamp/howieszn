@@ -86,3 +86,4 @@
 .me-form .button { white-space: normal; }
 .me-form .button.primary { text-wrap: balance; }
 .me-help > a { font-weight: 620; }
+.me-field input.me-code { font-variant-numeric: tabular-nums; font-size: 1.35rem; letter-spacing: .28em; }

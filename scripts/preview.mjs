@@ -51,7 +51,13 @@ try {
     push = createPushHome(pushStore, undefined, origin);
   }
   store = await PostgresLeagueStore.open(databaseUrl, { schema: process.env.HOWIESZN_DB_SCHEMA || 'howieszn' });
-  app = createServer({ nfl, store, push, port, host: process.env.HOST || '0.0.0.0', preview });
+  let phone;
+  if (push && process.env.HOWIESZN_PHONE_LOGIN === 'true') {
+    const { connectPhone } = await import('../apps/server/src/phone-login.ts');
+    const { twilioVerify } = await import('../apps/server/src/twilio-verify.ts');
+    phone = await connectPhone(store, twilioVerify(process.env), process.env.HOWIESZN_PHONE_KEY);
+  }
+  app = createServer({ nfl, store, push, phone, port, host: process.env.HOST || '0.0.0.0', preview });
   const address = await app.listen();
   console.log(`Howieszn protected PostgreSQL preview listening on port ${address.port}.`);
   console.log('Commissioner login and invited manager sessions protect league data.');

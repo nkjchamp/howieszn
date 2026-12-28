@@ -30,6 +30,9 @@ export type Opening = Pick<Season, 'id' | 'leagueId' | 'year' | 'mode' | 'count'
   & { groupId: string; groupName: string };
 export type Directory = {
   username?: string;
+  phoneEnabled?: boolean;
+  phoneLinked?: boolean;
+  phoneOnly?: boolean;
   pushEnabled?: boolean;
   pushUnavailable?: boolean;
   role: 'commissioner' | 'manager' | 'guest' | 'signed-out';
@@ -58,7 +61,7 @@ export async function platform<T>(body?: { action: string; [key: string]: unknow
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status < 500) throw new Rejected(data?.error?.message || 'Check your details and try again.', response.status, data?.error?.code);
+    if (response.status < 500 || data?.error?.code === 'SMS_UNAVAILABLE') throw new Rejected(data?.error?.message || 'Check your details and try again.', response.status, data?.error?.code);
     throw new Error();
   }
   if (!body) viewerTag = response.headers.get('X-Howieszn-Viewer') || '';

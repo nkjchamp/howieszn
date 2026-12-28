@@ -13,6 +13,7 @@ import { LeagueHome } from './LeagueHome';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { message, platform, stillSignedIn, useAction, type Directory, type Group } from './leagueDirectory';
+import { PhoneEntry } from './PhoneEntry';
 import { LinkedLeagues } from './LinkedLeagues';
 import { CopyValue, LeagueAccess, Problem, CreateLogin, sessionChannel } from './LeagueAccess';
 import { CreateSeason, SeasonLobby } from './LeagueSeasons';
@@ -136,6 +137,7 @@ function Leagues() {
     };
   }, [directory]);
   const personal = !!directory?.username;
+  const accountLabel = directory?.username && !directory.phoneOnly ? '@' + directory.username : directory?.name;
   const commissioner = directory?.role === 'commissioner';
   const groups = directory?.groups ?? [];
   const renew = groups.flatMap(g => g.seasons).find(s => dialog === 'renew-' + s.id);
@@ -168,9 +170,9 @@ function Leagues() {
         {directory && directory.role !== 'signed-out' && <>
           {personal && !token && draftId === null && archiveId === null
             ? <button className="ld-account" type="button" aria-label="My account" aria-haspopup="dialog" onClick={() => setDialog('account')}>
-              <span className="ld-user">@{directory.username}</span><ChevronDown size={16} aria-hidden />
+              <span className="ld-user">{accountLabel}</span><ChevronDown size={16} aria-hidden />
             </button>
-            : <span className="ld-user">{directory.username ? '@' + directory.username : directory.name || (commissioner ? 'Commissioner' : 'Member')}</span>}
+            : <span className="ld-user">{accountLabel || (commissioner ? 'Commissioner' : 'Member')}</span>}
           {directory.role === 'guest' && !personal && !token && draftId === null && archiveId === null && <button className="ld-signout" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</button>}
         </>}
       </div>
@@ -212,19 +214,24 @@ function Leagues() {
             }} />
           {personal && dialog === 'account' && <Modal title="My account" onClose={close}>
             <div className="modal-body ld-stack">
-              <strong>@{directory.username}</strong>
-              <p>Sign in with your username and password on any device. Save a backup code in case you lose access.</p>
+              <strong>{accountLabel}</strong>
+              <p>{directory.phoneLinked ? 'Phone sign-in is active.' : directory.phoneOnly ? 'Phone sign-in is paused.' : 'Sign in with your username and password on any device.'} Save a backup code in case you lose access.</p>
+              {directory.phoneEnabled && !directory.phoneLinked && <Button onClick={() => setDialog('phone')}>Add phone sign-in</Button>}
               <Button onClick={() => setDialog('backup')}><KeyRound size={16} />Backup code</Button>
               {directory.pushEnabled && <Button onClick={() => setDialog('link')}>Link Playoff Push</Button>}
               <Button variant="quiet" onClick={() => setDialog('signout')}><LogOut size={16} />Sign out</Button>
             </div>
           </Modal>}
+          {personal && directory.phoneEnabled && !directory.phoneLinked && dialog === 'phone' &&
+            <Modal title="Add phone sign-in" onClose={close}>
+              <PhoneEntry mode="link" cancel={close} done={() => { close(); void refresh(); notify('Phone sign-in added.'); }} />
+            </Modal>}
           {personal && directory.pushEnabled && dialog === 'link' &&
             <LinkedLeagues directory={directory} close={close} refresh={async () => {
               close(); await refresh(); notify('Playoff Push connections updated.');
             }} />}
           {directory.role === 'guest' && !personal && (dialog === 'upgrade' || dialog === 'link') &&
-            <Modal title="Create account" onClose={close}><CreateLogin onCancel={close} /></Modal>}
+            <Modal title="Create account" onClose={close}><CreateLogin onCancel={close} phone={directory.phoneEnabled} /></Modal>}
           {(commissioner || personal) && (dialog === 'create' || renew) &&
             <CreateSeason personal={personal} pushEnabled={directory.pushEnabled} groups={groups.filter(g => g.social && (commissioner || g.joined))} latest={renew} close={close} refresh={refresh} />}
           {directory.role === 'guest' && (dialog === 'signout' || dialog === 'backup') &&

@@ -17,7 +17,7 @@ export type Identity =
   | { role: 'guest'; token: string }
   | { role: 'signed-out' };
 
-export type Actor = { username?: string; role: Identity['role']; account?: string; name?: string; football?: string };
+export type Actor = { phoneOnly?: true; username?: string; role: Identity['role']; account?: string; name?: string; football?: string };
 export type Result = { data: object; guestCookie?: string; viewerTag?: string };
 
 function invalid(message = 'Check the fields and try again.'): never {
@@ -26,7 +26,7 @@ function invalid(message = 'Check the fields and try again.'): never {
 function requireFields(body: Input, ...fields: string[]) {
   if (Object.keys(body).length !== fields.length + 1 || fields.some(k => !Object.hasOwn(body, k))) invalid();
 }
-function label(value: unknown, max = 64) {
+export function label(value: unknown, max = 64) {
   if (typeof value !== 'string' || /[\p{Cc}\p{Cs}\p{Bidi_Control}\u200b\u2060\ufeff]/u.test(value)) invalid();
   const name = value.normalize().trim().replace(/\s+/gu, ' ');
   if (name.length > max || !/[\p{L}\p{N}\p{S}]/u.test(name.replace(/\p{Default_Ignorable_Code_Point}/gu, ''))) {
@@ -51,12 +51,12 @@ export function* authenticate(identity: Identity, now: number, linking: boolean)
       return { role: 'commissioner' };
     }
     case 'guest': {
-      const [row] = yield query(`SELECT a.id,a.display_name,c.username FROM platform_accounts a
+      const [row] = yield query(`SELECT a.id,a.display_name,c.username,c.password_hash='!' AS phone_only FROM platform_accounts a
         LEFT JOIN platform_credentials c ON c.account_id=a.id WHERE
         (a.session_hash=$1 AND a.expires_at>$2) OR a.id IN
           (SELECT account_id FROM platform_sessions WHERE session_hash=$1 AND expires_at>$2)`, digest(identity.token), now);
       return row ? { role: 'guest', account: String(row.id), name: String(row.display_name),
-        ...(row.username && { username: String(row.username) }) } : { role: 'signed-out' };
+        ...(row.phone_only && { phoneOnly: true as const }), ...(row.username && { username: String(row.username) }) } : { role: 'signed-out' };
     }
     case 'manager': {
       // A verified football session can link one account on explicit acceptance.
@@ -165,7 +165,7 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
     }
   }
   const openings = actor.account ? yield* friendOpenings(actor.account) : [];
-  return { role: actor.role, name, ...(actor.username && { username: actor.username }), groups: [...groups.values()], ...(openings.length && { openings }) };
+  return { role: actor.role, name, ...(actor.phoneOnly && { phoneOnly: true }), ...(actor.username && { username: actor.username }), groups: [...groups.values()], ...(openings.length && { openings }) };
 }
 
 function* addSeason(leagueId: string, mode: string, year: unknown, capacity: unknown): Steps<object> {
@@ -354,7 +354,7 @@ function* managePersonal(actor: Actor, body: Input, now: number): Steps<object> 
       yield query(`INSERT INTO league_organizers(competition_id,account_id)
         SELECT competition_id,$1 FROM platform_seasons WHERE id=$2`, actor.account, created.seasonId);
     }
-    const name = label(actor.username, 32);
+    const name = label(actor.phoneOnly ? actor.name : actor.username, 32);
     yield query(`INSERT INTO platform_memberships(id,season_id,account_id,name,name_key,joined_at)
       VALUES($1,$2,$3,$4,$5,$6)`, randomUUID(), created.seasonId, actor.account, name, key(name), now);
     if (body.action === 'create' && Object.hasOwn(body, 'friendGroupName')) {

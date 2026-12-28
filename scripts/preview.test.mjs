@@ -170,7 +170,7 @@ test('the optional account home opens on the root and keeps the football API pro
   const origin = 'http://127.0.0.1:' + port;
   const web = env.PREVIEW_WEB_DIR;
   const configured = { ...env, DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(port),
-    PREVIEW_ORIGIN: origin, PUSH_DATABASE_URL: process.env.PUSH_TEST_DATABASE_URL,
+    PREVIEW_ORIGIN: origin, PUSH_DATABASE_URL: process.env.PUSH_TEST_DATABASE_URL, HOWIESZN_PHONE_LOGIN: 'false',
     PREVIEW_PASSWORD: randomBytes(32).toString('hex') };
   let child;
   try {
@@ -183,7 +183,20 @@ test('the optional account home opens on the root and keeps the football API pro
     const entry = await (await fetch(origin + '/api/platform')).json();
     assert.equal(entry.role, 'signed-out');
     assert.equal(entry.pushEnabled, true);
+    assert.equal(entry.phoneEnabled, undefined);
     assert.deepEqual(entry.groups, []);
+    assert.equal((await fetch(origin + '/api/league')).status, 401);
+    await stop(child);
+    // Only check capability discovery and origin validation. Never request a real text.
+    child = await launch({ ...configured, HOWIESZN_PHONE_LOGIN: 'true',
+      HOWIESZN_PHONE_KEY: randomBytes(32).toString('hex'), TWILIO_API_KEY_SECRET: randomBytes(32).toString('hex'),
+      TWILIO_API_KEY_SID: 'SK' + 'a'.repeat(32), TWILIO_VERIFY_SERVICE_SID: 'VA' + 'b'.repeat(32) }, origin);
+    const enabled = await fetch(origin + '/api/platform');
+    assert.deepEqual(await enabled.json(), { role: 'signed-out', groups: [], pushEnabled: true, phoneEnabled: true });
+    const denied = await fetch(origin + '/api/platform', { method: 'POST', headers: {
+      'Content-Type': 'application/json', Origin: 'https://other.example', 'X-Howieszn-Viewer': enabled.headers.get('X-Howieszn-Viewer'),
+    }, body: JSON.stringify({ action: 'phone-send', phone: 'invalid' }) });
+    assert.equal(denied.status, 403);
     assert.equal((await fetch(origin + '/api/league')).status, 401);
   } finally {
     if (child) await stop(child);

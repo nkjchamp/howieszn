@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Check, Copy, Eye, EyeOff, CalendarDays, GitFork, KeyRound, ShieldCheck, Trophy as Cup } from 'lucide-react';
 import { Button } from './controls';
 import { games, message, platform, useAction, type Directory, type Preview } from './leagueDirectory';
+import { PhoneEntry } from './PhoneEntry';
 import { Trophy } from './TrophyArt';
 import './memberEntry.css';
 
@@ -41,7 +42,12 @@ function notifySession() {
   try { sessionChannel?.postMessage('changed'); } catch { /* Server viewer checks still apply. */ }
 }
 
-type Entry = 'login' | 'register' | 'recover' | 'invitation';
+type Entry = 'login' | 'register' | 'recover' | 'invitation' | 'phone';
+
+function signedIn() {
+  notifySession();
+  location.reload();
+}
 
 function Credentials({ register, disabled }: { register: boolean; disabled: boolean }) {
   const id = useId();
@@ -69,7 +75,8 @@ function Credentials({ register, disabled }: { register: boolean; disabled: bool
   </>;
 }
 
-function AccountForm({ register, onCancel, token, change, pushEnabled }: {
+function AccountForm({ register, onCancel, token, change, pushEnabled, phoneEnabled }: {
+  phoneEnabled?: boolean;
   register: boolean; onCancel?: () => void; token?: string; change?: (entry: Entry) => void; pushEnabled?: boolean;
 }) {
   const { busy, disabled, error, run, uncertain } = useAction();
@@ -88,9 +95,8 @@ function AccountForm({ register, onCancel, token, change, pushEnabled }: {
         action: register ? 'register' : 'login',
         username: String(fields.get('username')).trim(), password: String(fields.get('password')),
       });
-      notifySession();
       // Refresh the server viewer tag and keep any invitation fragment in this tab.
-      location.reload();
+      signedIn();
     });
   }}>
     <div className={onCancel ? 'modal-body ld-stack' : 'ld-stack'}>
@@ -112,6 +118,7 @@ function AccountForm({ register, onCancel, token, change, pushEnabled }: {
           {register ? 'Sign in' : 'Create account'}
         </Button>
       </div>
+      {phoneEnabled && <Button className="me-back" disabled={disabled} onClick={() => change('phone')}>Use a phone number</Button>}
       {token && <Button className="me-back" disabled={disabled} onClick={() => change('invitation')}>Back to invitation</Button>}
       {!busy && <div className="me-help">
         <Button variant="quiet" disabled={disabled} onClick={() => change('recover')}><KeyRound size={16} aria-hidden />Use backup code</Button>
@@ -125,7 +132,9 @@ function AccountForm({ register, onCancel, token, change, pushEnabled }: {
 }
 
 // Show inside the existing guest account modal so registration retains the verified guest identity.
-export function CreateLogin({ onCancel }: { onCancel: () => void }) {
+export function CreateLogin({ onCancel, phone }: { onCancel: () => void; phone?: boolean }) {
+  const [password, setPassword] = useState(false);
+  if (phone && !password) return <PhoneEntry mode="guest" done={signedIn} cancel={onCancel} password={() => setPassword(true)} />;
   return <AccountForm register onCancel={onCancel} />;
 }
 
@@ -134,8 +143,8 @@ function FootballSignIn({ invite }: { invite: boolean }) {
     : <a href="/sign-in">Football sign-in</a>;
 }
 
-function Welcome({ register, token, change, pushEnabled }: {
-  register: boolean; token: string; change: (entry: Entry) => void; pushEnabled?: boolean;
+function Welcome({ entry, token, change, directory }: {
+  entry: Entry; token: string; change: (entry: Entry) => void; directory: Directory;
 }) {
   return <section id="member-entry" className="panel me-welcome" tabIndex={-1}>
     <div className="me-hero">
@@ -148,7 +157,11 @@ function Welcome({ register, token, change, pushEnabled }: {
         <li><CalendarDays aria-hidden size={18} />Season Long</li>
       </ul>
     </div>
-    <AccountForm key={register ? 'register' : 'login'} register={register} token={token} change={change} pushEnabled={pushEnabled} />
+    {entry === 'phone' ? <PhoneEntry mode="home" invited={!!token} done={signedIn}
+      password={() => change('login')} recovery={() => change('recover')} push={directory.pushEnabled}
+      cancel={token ? () => change('invitation') : undefined} />
+      : <AccountForm key={entry} register={entry === 'register'} token={token} change={change} pushEnabled={directory.pushEnabled}
+        phoneEnabled={directory.phoneEnabled} />}
   </section>;
 }
 
@@ -175,8 +188,10 @@ function Invitation({ token, directory, submit, disabled, change }: {
     {directory.role === 'signed-out' && <div className="me-before">
       <p>Sign in before joining to keep this league with your others.</p>
       <div>
-        <Button variant="primary" disabled={disabled} onClick={() => change('login')}>Sign in</Button>
-        <Button disabled={disabled} onClick={() => change('register')}>Create account</Button>
+        {directory.phoneEnabled ? <Button variant="primary" disabled={disabled} onClick={() => change('phone')}>Continue with phone</Button> : <>
+          <Button variant="primary" disabled={disabled} onClick={() => change('login')}>Sign in</Button>
+          <Button disabled={disabled} onClick={() => change('register')}>Create account</Button>
+        </>}
       </div>
     </div>}
     {invite.joined ? <p>You’ve already joined this season.</p>
@@ -197,7 +212,7 @@ export function LeagueAccess({ directory, token, finish }: {
   directory: Directory; token: string; finish: (seasonId?: string) => void;
 }) {
   const [entry, setEntry] = useState<Entry>(() => token ? 'invitation'
-    : new URLSearchParams(location.search).has('recover') ? 'recover' : 'login');
+    : new URLSearchParams(location.search).has('recover') ? 'recover' : directory.phoneEnabled ? 'phone' : 'login');
   const moving = useRef(false);
   function change(next: Entry) {
     moving.current = true;
@@ -230,8 +245,8 @@ export function LeagueAccess({ directory, token, finish }: {
       notifySession();
     });
   }
-  if (signedOut && (entry === 'login' || entry === 'register')) {
-    return <Welcome register={entry === 'register'} token={token} change={change} pushEnabled={directory.pushEnabled} />;
+  if (signedOut && (entry === 'login' || entry === 'register' || entry === 'phone')) {
+    return <Welcome entry={entry} token={token} change={change} directory={directory} />;
   }
   return <section id="member-entry" className="panel ld-entry" tabIndex={-1}>
     <div className="ld-art" aria-hidden><svg viewBox="0 0 420 184"><Trophy /></svg></div>
@@ -255,7 +270,7 @@ export function LeagueAccess({ directory, token, finish }: {
         <Problem error={error} retry={uncertain ? () => location.reload() : undefined} />
         {busy && <p role="status">Saving…</p>}
         {signedOut ? <div className="ld-return">
-          <Button variant="quiet" disabled={disabled} onClick={() => change(entry !== 'recover' ? 'recover' : token ? 'invitation' : 'login')}>
+          <Button variant="quiet" disabled={disabled} onClick={() => change(entry !== 'recover' ? 'recover' : token ? 'invitation' : directory.phoneEnabled ? 'phone' : 'login')}>
             {entry !== 'recover' ? 'Returning guest? Use your backup code' : token ? 'Back to invitation' : 'Back to sign in'}
           </Button>
           <div><FootballSignIn invite={!!token} /></div>

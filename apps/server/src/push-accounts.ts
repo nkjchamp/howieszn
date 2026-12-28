@@ -29,7 +29,8 @@ function denied(): never {
 function* owner(identity: Identity, viewer: string | undefined, now: number): Steps<{ account: string; username: string }> {
   const actor = yield* authenticate(identity, now, false);
   if (!actor.username || !actor.account || !viewer || viewerFor(actor, identity) !== viewer) denied();
-  return { account: actor.account, username: actor.username };
+  // The public seat uses the chosen name, never the internal phone-account handle.
+  return { account: actor.account, username: actor.phoneOnly ? actor.name! : actor.username };
 }
 
 export function* resolveSeat(identity: Identity, viewer: string, now: number, id: string): Steps<string> {

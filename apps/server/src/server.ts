@@ -7,6 +7,7 @@ import { DomainError } from '@howieszn/domain';
 import type { LeagueState } from '@howieszn/domain';
 import { browserToken, sessionCookie, type Viewer } from './access.ts';
 import { memberLogin } from './member-login.ts';
+import type { PhoneLogin } from './phone-login.ts';
 import { changePushLink, includePush, preparePushClaim, resolveSeat, type PushHome } from './push-accounts.ts';
 import { type Result, GUEST_SECONDS, checkGuestSession, platformRequest, type Identity } from './platform.ts';
 import { managerLogin } from './manager-login.ts';
@@ -89,7 +90,7 @@ function sessionInfo(viewer: Viewer) {
   return viewer.id === VIEWER_ID && viewer.sessionHash ? { commissionerSession: true } : {};
 }
 
-export interface ServerOptions { push?: PushHome; nfl?: NflSource; dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
+export interface ServerOptions { phone?: PhoneLogin; push?: PushHome; nfl?: NflSource; dbPath?: string; store?: LeagueStorage; port?: number; host?: string; now?: () => number; seed?: LeagueState; preview?: PreviewOptions }
 export interface ServerApplication<Storage extends LeagueStorage = LeagueStorage> {
   server: Server;
   store: Storage;
@@ -262,16 +263,20 @@ export function createServer(options: ServerOptions): ServerApplication {
         const input = post ? await readJson(request) : undefined;
         const entry = input && typeof input === 'object' && 'action' in input ? input.action : undefined;
         const credentials = entry === 'login' || entry === 'register';
-        const anonymous = post ? credentials || entry === 'join' || entry === 'preview' || entry === 'recover' : target === '/api/platform?joining=1';
+        const phone = entry === 'phone-send' || entry === 'phone-check' || entry === 'phone-create';
+        const anonymous = post ? phone || credentials || entry === 'join' || entry === 'preview' || entry === 'recover' : target === '/api/platform?joining=1';
         const identity = await platformIdentity(request, anonymous);
         const expectedViewer = request.headers['x-howieszn-viewer'];
         const tag = expectedViewer?.toString();
-        const result: Result = credentials
+        const result: Result = phone && options.phone
+          ? await options.phone.handle(identity, input, now, tag)
+          : credentials
           ? await memberLogin(identity, input, now, tag, transact)
           : entry === 'link-push' || entry === 'unlink-push'
             ? await changePushLink(options.push, transact, identity, tag, now, input)
             : await transact(platformRequest(identity, input, now, tag));
         if (!post && options.push) await includePush(result, options.push, transact, identity, now());
+        if (!post && options.phone) Object.assign(result.data, await options.phone.flags(identity, now(), result.viewerTag));
         if (result.viewerTag) response.setHeader('X-Howieszn-Viewer', result.viewerTag);
         if (result.guestCookie !== undefined) {
           const guest = result.guestCookie;

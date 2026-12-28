@@ -130,12 +130,12 @@ async function checkAccount(form){
     const r=await fetch('/api/platform',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
     const tag=r.headers.get('X-Howieszn-Viewer');
     if(!r.ok)throw Error();
-    const {username}=await r.json();
+    const {username,phoneOnly,name}=await r.json();
     if(!form.isConnected)return;
     if(username){
       if(typeof username!=='string'||!tag)throw Error();
       formViewers.set(form,{tag,username});
-      submit.insertAdjacentHTML('beforebegin',small('Playing as @'+esc(username)));
+      submit.insertAdjacentHTML('beforebegin',small('Playing as '+(phoneOnly?esc(name):'@'+esc(username))));
     }else if(!invite){
       // A signed-out legacy creation bookmark opens the same account entry as New league.
       location.replace('/');
