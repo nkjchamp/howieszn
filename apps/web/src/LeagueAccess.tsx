@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, Check, Copy, Eye, EyeOff, CalendarDays, GitFork, KeyRound, ShieldCheck, Trophy as Cup } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { Button } from './controls';
 import { games, message, platform, useAction, type Directory, type Preview } from './leagueDirectory';
 import { PhoneEntry } from './PhoneEntry';
-import { Trophy } from './TrophyArt';
 import './memberEntry.css';
 
 export function Problem({ error, retry }: { error: string; retry?: () => void }) {
@@ -75,9 +74,9 @@ function Credentials({ register, disabled }: { register: boolean; disabled: bool
   </>;
 }
 
-function AccountForm({ register, onCancel, token, change, pushEnabled, phoneEnabled }: {
+function AccountForm({ register, onCancel, invited, change, phoneEnabled }: {
   phoneEnabled?: boolean;
-  register: boolean; onCancel?: () => void; token?: string; change?: (entry: Entry) => void; pushEnabled?: boolean;
+  register: boolean; onCancel?: () => void; invited?: boolean; change?: (entry: Entry) => void;
 }) {
   const { busy, disabled, error, run, uncertain } = useAction();
   const title = register ? 'Create account' : 'Sign in';
@@ -101,8 +100,8 @@ function AccountForm({ register, onCancel, token, change, pushEnabled, phoneEnab
   }}>
     <div className={onCancel ? 'modal-body ld-stack' : 'ld-stack'}>
       {onCancel ? <p>Keep your leagues and sign in on any device. Your guest code will expire. Save a new backup code after creating your account.</p> : <div>
-        <h2>{register ? 'Create your account' : 'Sign in'}</h2>
-        {token && <p className="muted">You’ll return to your invitation before joining.</p>}
+        <h1>{register ? 'Create your account' : 'Sign in'}</h1>
+        {invited && <p className="muted">You’ll review the invitation before joining.</p>}
       </div>}
       <Credentials register={register} disabled={disabled} />
       {problem}
@@ -119,14 +118,6 @@ function AccountForm({ register, onCancel, token, change, pushEnabled, phoneEnab
         </Button>
       </div>
       {phoneEnabled && <Button className="me-back" disabled={disabled} onClick={() => change('phone')}>Use a phone number</Button>}
-      {token && <Button className="me-back" disabled={disabled} onClick={() => change('invitation')}>Back to invitation</Button>}
-      {!busy && <div className="me-help">
-        <Button variant="quiet" disabled={disabled} onClick={() => change('recover')}><KeyRound size={16} aria-hidden />Use backup code</Button>
-        <FootballSignIn invite={!!token} />
-      </div>}
-      {pushEnabled && !token && !busy && <div className="me-push">
-        <a href="/push">Open or recover a Playoff Push league</a>
-      </div>}
     </>}
   </form>;
 }
@@ -140,28 +131,24 @@ export function CreateLogin({ onCancel, phone }: { onCancel: () => void; phone?:
 
 function FootballSignIn({ invite }: { invite: boolean }) {
   return invite ? <p><a href="/sign-in" target="_blank" rel="noreferrer">Football sign-in</a> opens a new tab. Return here and reload to continue.</p>
-    : <a href="/sign-in">Football sign-in</a>;
+    : <a href="/sign-in">Classic football sign-in</a>;
 }
 
-function Welcome({ entry, token, change, directory }: {
-  entry: Entry; token: string; change: (entry: Entry) => void; directory: Directory;
+function Welcome({ entry, back, change, directory }: {
+  entry: Entry; back?: () => void; change: (entry: Entry) => void; directory: Directory;
 }) {
-  return <section id="member-entry" className="panel me-welcome" tabIndex={-1}>
-    <div className="me-hero">
-      <svg viewBox="0 0 420 184" aria-hidden><Trophy /></svg>
-      <h1>My leagues</h1>
-      <p>Open the leagues linked to your account on any device.</p>
-      <ul>
-        <li><Cup aria-hidden size={18} />Playoffs</li>
-        <li><GitFork aria-hidden size={18} />Bracket</li>
-        <li><CalendarDays aria-hidden size={18} />Season Long</li>
-      </ul>
-    </div>
-    {entry === 'phone' ? <PhoneEntry mode="home" invited={!!token} done={signedIn}
-      password={() => change('login')} recovery={() => change('recover')} push={directory.pushEnabled}
-      cancel={token ? () => change('invitation') : undefined} />
-      : <AccountForm key={entry} register={entry === 'register'} token={token} change={change} pushEnabled={directory.pushEnabled}
+  return <section id="member-entry" className="me-welcome" tabIndex={-1}>
+    {back && <Button variant="quiet" className="me-invite-back" onClick={back}><ArrowLeft size={16} />Back to invitation</Button>}
+    {entry === 'phone' ? <PhoneEntry mode="home" invited={!!back} done={signedIn}
+      password={() => change('login')} />
+      : <AccountForm key={entry} register={entry === 'register'} invited={!!back} change={change}
         phoneEnabled={directory.phoneEnabled} />}
+    <details className="me-help">
+      <summary>More sign-in options</summary>
+      <Button variant="quiet" onClick={() => change('recover')}>Use backup code</Button>
+      {directory.pushEnabled && !back && <a href="/push">Recover a Playoff Push guest league</a>}
+      <FootballSignIn invite={!!back} />
+    </details>
   </section>;
 }
 
@@ -208,7 +195,8 @@ function Invitation({ token, directory, submit, disabled, change }: {
   </>;
 }
 
-export function LeagueAccess({ directory, token, finish }: {
+export function LeagueAccess({ directory, token, finish, returnToPush }: {
+  returnToPush?: () => void;
   directory: Directory; token: string; finish: (seasonId?: string) => void;
 }) {
   const [entry, setEntry] = useState<Entry>(() => token ? 'invitation'
@@ -246,10 +234,9 @@ export function LeagueAccess({ directory, token, finish }: {
     });
   }
   if (signedOut && (entry === 'login' || entry === 'register' || entry === 'phone')) {
-    return <Welcome entry={entry} token={token} change={change} directory={directory} />;
+    return <Welcome entry={entry} back={returnToPush ?? (token ? () => change('invitation') : undefined)} change={change} directory={directory} />;
   }
-  return <section id="member-entry" className="panel ld-entry" tabIndex={-1}>
-    <div className="ld-art" aria-hidden><svg viewBox="0 0 420 184"><Trophy /></svg></div>
+  return <section id="member-entry" className="ld-entry" tabIndex={-1}>
     <div className="ld-stack">
       {saved ? <>
         <div className="eyebrow"><ShieldCheck size={17} /> {saved.seasonId ? 'Season joined' : 'Access restored'}</div>
@@ -270,10 +257,11 @@ export function LeagueAccess({ directory, token, finish }: {
         <Problem error={error} retry={uncertain ? () => location.reload() : undefined} />
         {busy && <p role="status">Saving…</p>}
         {signedOut ? <div className="ld-return">
+          {returnToPush && <Button variant="quiet" disabled={disabled} onClick={returnToPush}>Back to invitation</Button>}
           <Button variant="quiet" disabled={disabled} onClick={() => change(entry !== 'recover' ? 'recover' : token ? 'invitation' : directory.phoneEnabled ? 'phone' : 'login')}>
             {entry !== 'recover' ? 'Returning guest? Use your backup code' : token ? 'Back to invitation' : 'Back to sign in'}
           </Button>
-          <div><FootballSignIn invite={!!token} /></div>
+          <div><FootballSignIn invite={!!token || !!returnToPush} /></div>
         </div> : <Button disabled={busy} onClick={() => finish()}>Back to my leagues</Button>}
       </>}
     </div>

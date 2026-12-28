@@ -1,13 +1,8 @@
 .demo-main { font-size: 1rem; }
-.demo-main .ld-banner p { font-size: 1rem; }
 .demo-main .ld-main-nav select { font-size: 1rem; }
 .demo-hint { margin-top: 20px; max-width: 600px; gap: 10px; }
 .demo-finish { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
 .demo-note { margin:20px 0 0; }
-@media(max-width:740px) {
-  .demo-main .ld-banner p { font-size:.875rem; max-width:55vw; }
-  .demo-main .ld-banner .ld-links { margin-top:16px; }
-}
 @media(max-width:550px) {
   .demo-main .ld-main-nav { flex-direction: column-reverse; align-items: start; }
 }

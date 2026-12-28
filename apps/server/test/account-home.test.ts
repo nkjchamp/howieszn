@@ -159,13 +159,50 @@ test('linked Push seats follow the account across devices without exposing recov
   const fresh = async () => (await home(laptop)).groups.find(g => g.id === card.id)!.seasons[0];
   assert.equal((await fresh()).yourPick, true);
   pilot.game.deadline = Date.UTC(2026, 11, 26);
-  assert.equal((await fresh()).phase, 'closed');
+  assert.equal((await fresh()).phase, 'week');
   assert.equal((await fresh()).yourPick, false);
   pilot.game.deadline = Date.UTC(2026, 11, 31);
   pilot.game.picks.push({ seat: 0 });
   assert.equal((await fresh()).yourPick, false);
   pilot.game.phase = 'champion';
   assert.equal((await fresh()).phase, 'archived');
+});
+
+test('My leagues only offers a pick while the manager can act in either draft', async t => {
+  const { account, room, home, link, now } = fixture(t);
+  const manager = await account('devon')();
+  const { game, codes } = room('Five friends');
+  await link(manager, codes[1]);
+  game.turns = [{ seat: 0 }, { seat: 1 }];
+  game.picks = [{ seat: 0 }];
+  const check = async (phase: string, yourPick: boolean) => {
+    const before = structuredClone(game);
+    const season = (await home(manager)).groups[0].seasons[0];
+    assert.equal(season.phase, phase);
+    assert.equal(season.yourPick, yourPick);
+    assert.deepEqual(game, before);
+  };
+  game.deadline = now();
+  await check('closed', false);
+  for (const phase of ['draft', 'supplemental']) {
+    game.phase = phase;
+    game.deadline = now() + 90_000;
+    game.paused = false;
+    game.pickDeadline = now() + 1;
+    await check(phase, true);
+    game.pickDeadline = now();
+    await check(phase, false);
+    game.pickDeadline = now() - 1;
+    await check(phase, false);
+    game.pickDeadline = null;
+    await check(phase, true);
+    game.paused = true;
+    await check('paused', false);
+    game.deadline = now();
+    await check(phase === 'draft' ? 'week' : 'playoff', false);
+    game.paused = false;
+    await check(phase === 'draft' ? 'week' : 'playoff', false);
+  }
 });
 
 test('each account can link one distinct seat per room and only its owner can open or unlink it', async t => {

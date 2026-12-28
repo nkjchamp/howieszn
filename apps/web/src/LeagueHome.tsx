@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Archive, CalendarDays, ChevronRight, GitFork, Layers, Plus, SlidersHorizontal, Trophy, UsersRound } from 'lucide-react';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal, Panel } from './controls';
-import { Trophy as TrophyArt } from './TrophyArt';
+import { LeagueMark } from './LeagueMark';
 import { games, message, useAction, type Directory, type Group, type Opening, type Season } from './leagueDirectory';
 import { browseLeagues, initialLeagueView, isPastSeason, leagueList, priorityShortcuts, seasonProgress, type League, type LeagueView, type SeasonScope } from './leagueList';
 import { FriendRecords } from './FriendRecords';
@@ -31,25 +31,25 @@ function LeagueRow({ league, options, season, select, open, renew, archive, extr
   league: League; options: Season[]; season: Season; select: (id: string) => void; visit: (group: Group) => void;
 }) {
   const { name, seasons, group } = league;
-  const Icon = icons[season.mode];
   const football = season.mode === 'playoffs';
   const { status, detail, action } = seasonProgress(season);
   const direct = !extra && !season.href && !!action;
   const href = season.href || (direct ? '/leagues.html?draft=' + encodeURIComponent(season.id) : '');
   const label = <>
-    <span className="ld-icon" aria-hidden><Icon size={22} /></span>
+    <LeagueMark mode={season.mode} />
     <span className="ld-season-name"><strong>{name}</strong>
-      <small>{season.year && options.length === 1 ? season.year + ' · ' : ''}{season.footballType === 'push' ? 'Playoff Push' : games[season.mode]}{football && season.footballType !== 'push' && season.name !== games.playoffs && ' · ' + season.name}</small>
+      <small>{season.footballType === 'push' ? 'Playoff Push' : games[season.mode]}{football && season.footballType !== 'push' && season.name !== games.playoffs && ' · ' + season.name}{season.year && options.length === 1 ? ' · ' + season.year : ''}</small>
     </span>
     <span className="ld-count"><UsersRound size={15} aria-hidden />
-      {season.count === season.capacity ? quantity(season.count, 'manager') : season.count + ' of ' + season.capacity + ' joined'}
+      {season.footballType === 'push' || season.count === season.capacity ? quantity(season.count, 'manager') : season.count + ' of ' + season.capacity + ' joined'}
       {detail && <span>{detail}</span>}
     </span>
-    <span className={season.yourPick ? 'tag ld-turn' : 'tag'}>{status}</span>
+    <span className={season.yourPick ? 'ld-status ld-turn' : 'ld-status'}>{status}</span>
     <ChevronRight size={19} aria-hidden />
   </>;
-  const title = 'Open ' + name + (season.year ? ' ' + season.year : '') + ' · ' + status + (detail ? ' · ' + detail : '')
-    + (direct ? ' · ' + action : '');
+  const title = 'Open ' + name + (season.year ? ' ' + season.year : '') + ' · '
+    + (season.footballType === 'push' ? 'Playoff Push' : games[season.mode]) + ' · ' + status + (detail ? ' · ' + detail : '')
+    + ' · ' + quantity(season.count, 'manager') + (direct ? ' · ' + action : '');
   return <article className="ld-league">
     {href ? <a className="ld-season" href={href} aria-label={title}>{label}</a>
       : <button className="ld-season" onClick={() => open(season.id)} aria-label={title}>{label}</button>}
@@ -134,7 +134,8 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
   const [decision, decide] = useState<{ group: Group; opening?: Opening }>();
   const admin = directory.role === 'commissioner';
   const leagues = leagueList(directory.groups);
-  const { items: shortcuts, count: turns } = priorityShortcuts(leagues);
+  const { items, count: turns } = priorityShortcuts(leagues);
+  const firstLeague = !leagues.length && !directory.pushUnavailable;
   const groups = directory.groups.filter(g => g.social);
   const group = groups.find(g => g.id === choice)
     ?? groups.find(g => directory.openings?.some(o => o.groupId === g.id)) ?? groups.find(g => g.joined) ?? groups[0];
@@ -145,12 +146,17 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
   const hasPast = leagues.some(l => l.seasons.some(isPastSeason));
   const showSearch = leagues.length >= 4 || !!view.search;
   const showModes = (available.length > 1 && (!directory.username || showSearch)) || !!view.mode;
-  const showSeasons = hasPast || !!turns || view.scope !== 'all';
+  const showSeasons = hasPast || (!!turns && (leagues.length > 1 || turns > 1)) || view.scope !== 'all';
   const compact = showSearch && (showModes || showSeasons);
   const filterCount = Number(!!view.mode) + Number(view.scope !== 'all');
-  const atHome = !view.groupId && view.scope === 'all';
+  const atHome = !view.groupId && view.scope === 'all' && (!directory.username || !view.mode && !view.search.trim());
   const filtering = !!(view.search.trim() || view.groupId || view.mode || view.scope !== 'all');
   const visible = browseLeagues(leagues, view);
+  // Picks already sort first. Keep a shortcut for a turn hidden under a
+  // different season, without duplicating every league above the list.
+  const shortcuts = directory.username
+    ? items.filter(({ season }) => season.yourPick && !visible.some(row => row.season.id === season.id))
+    : items;
   function jumpToGroupLeagues(g: Group) {
     setView({ ...initialLeagueView(), groupId: g.id });
     setSection('leagues');
@@ -162,20 +168,17 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
     window.scrollTo(0, 0);
   }
   return <>
-    <section className="ld-banner">
-      <div>
+    <section className="ld-heading">
+      <div className="ld-title">
         <h1>{social ? 'Friend groups' : 'My leagues'}</h1>
-        <p>{social ? 'Records, rivalries and titles' : quantity(leagues.length, 'league') + ' · '
-          + quantity(leagues.reduce((n, l) => n + l.seasons.length, 0), 'season')}</p>
-        {!social && (actions || turns > 1) && <div className="ld-links">
+        {!social && !firstLeague && (actions || turns > 1) && <div className="ld-links">
           {turns > 1 && <Button variant="accent" onClick={() => setView({ ...initialLeagueView(), scope: 'picks' })}>
             {turns} picks waiting
           </Button>}
           {actions}
         </div>}
       </div>
-      <svg viewBox="0 0 420 184" aria-hidden><TrophyArt /></svg>
-      {!social && atHome && (!directory.username || turns > 0) && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
+      {!social && atHome && shortcuts.length > 0 && <nav className="ld-shortcuts" aria-label="Game shortcuts">
         {shortcuts.map(({ league, season, label, progress, action }) => {
           const Icon = icons[season.mode];
           const href = season.href || (!extra && action ? '/leagues.html?draft=' + encodeURIComponent(season.id) : '');
@@ -275,10 +278,15 @@ export function LeagueHome({ directory, viewState, actions, spotlight, toolbar, 
             : view.scope === 'picks' && !turns ? 'You’re caught up.' : 'No leagues match.'}</span>
         <Button variant="quiet" onClick={clear}>Clear filters</Button>
       </div>}
-      {!leagues.length ? <p className="callout">{admin ? 'Create a league to invite members.'
-        : directory.username ? 'Create a league or open an invitation from a friend. Leagues connected to this account will appear here on every device.'
-        : 'Open an invitation from your commissioner to join a season.'}</p>
-        : visible.length > 0 && <Panel>{visible.map(({ league, options, season }) =>
+      {firstLeague ? <section className="ld-empty">
+        <div className="ld-marks"><LeagueMark mode="bracket" /><LeagueMark mode="playoffs" /><LeagueMark mode="season-long" /></div>
+        <h2>No leagues yet</h2>
+        <p>{admin ? 'Create a league to invite your managers.'
+          : directory.username ? 'Start a league with friends or open an invite from your commissioner.'
+          : 'Open an invitation from your commissioner to join a season.'}</p>
+        {actions && <div className="ld-links">{actions}</div>}
+      </section>
+        : visible.length > 0 && <Panel className="ld-list">{visible.map(({ league, options, season }) =>
           <LeagueRow key={league.id} league={league} options={options} season={season}
             select={id => change({selected: {...view.selected, [league.id]: id}})} open={open}
             renew={admin || season.organizer ? renew : undefined} archive={admin ? archive : undefined} extra={extra} visit={visit} />)}</Panel>}

@@ -6,6 +6,7 @@ import { createPushHome } from './home.mjs';
 import test from 'node:test';
 import { createServer, dispatcher, verifyStore } from './server.mjs';
 import { handlers as gameHandlers } from './game.mjs';
+import { defaultScoring } from './scoring.mjs';
 import { initialize, openStore } from './store.mjs';
 
 // No sports feed or real manager credentials in this suite.
@@ -169,6 +170,69 @@ test('a linked commissioner can invite from a fresh session without transferring
   assert.equal(store.seats.size, 3);
 });
 
+test('either invitation previews only league terms, without a claim, account or game mutation', async t => {
+  const store = memory(), send = dispatcher(store, handlers);
+  const host = await send('/api/create', { ...create, config: { count: 2 } });
+  const [{ hash, room }] = await store.commissionerSeats();
+  const linked = await send('/api/state', {}, undefined, () => hash);
+  const game = store.rooms.get(room).game;
+  const deadline = Date.now() + 86_400_000, scheduledAt = deadline - 3_600_000;
+  const scoring = defaultScoring();
+  scoring.base.receptions.value = 1;
+  scoring.base.passingTouchdowns.value = 6;
+  game.label = 'Sunday league';
+  game.deadline = deadline;
+  game.config = { count: 2, maxManagers: 2, advance: 2, week: 18, method: 'record', format: 'team', size: 7, style: 'snake', scoring };
+  game.draftPlans = { opening: { style: 'linear', order: [0], scheduledAt, seconds: 30 } };
+  const snapshot = structuredClone(store.rooms);
+  const push = createPushHome(store, handlers);
+  const app = httpServer((req, res) => push.serve(req, res, req.url));
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => app.close());
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  const preview = async (invite, status = 200, source = origin) => {
+    const response = await fetch(origin + '/push/api/invitation', {
+      method: 'POST', headers: { origin: source, 'Content-Type': 'application/json' }, body: JSON.stringify({ invite }),
+    });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json();
+    if (status !== 200) assert.deepEqual(Object.keys(body), ['error']);
+    return body;
+  };
+  for (const invite of [host.invite, linked.invite]) {
+    assert.deepEqual(await preview(invite), {
+      label: 'Sunday league', week: 18, advance: 2, method: 'record', joined: 1, maxManagers: 2, deadline,
+      scheduledAt, seconds: 30, style: 'linear', format: 'team', size: 7, scoringLabel: 'Full PPR · 6 pt pass TD',
+    });
+  }
+  await preview(host.invite, 403, 'https://other.example');
+  for (const invalid of [undefined, 'bad', host.token, randomBytes(32).toString('base64url')]) await preview(invalid, 404);
+  assert.deepEqual(store.rooms, snapshot);
+  assert.equal(store.seats.size, 1);
+
+  delete game.config.scoring;
+  delete game.config.maxManagers;
+  delete game.draftPlans;
+  const legacy = await preview(host.invite);
+  assert.equal(legacy.scoringLabel, 'Half PPR');
+  assert.equal(legacy.maxManagers, 2);
+  assert.equal(legacy.scheduledAt, null);
+  assert.equal(legacy.seconds, 0);
+  assert.equal(legacy.style, 'snake');
+  game.deadline = Date.now();
+  assert.match((await preview(linked.invite, 409)).error, /kickoff/);
+  game.deadline = deadline;
+  game.config.roster = { DEF: 1 };
+  assert.match((await preview(host.invite, 409)).error, /roster rules/);
+  delete game.config.roster;
+  await send('/api/join', { invite: linked.invite, name: 'Friend' });
+  assert.match((await preview(host.invite, 409)).error, /full/);
+  await send('/api/act', command(1), bearer(host.token));
+  assert.match((await preview(linked.invite, 409)).error, /started/);
+});
+
 test('signing out while loading a lobby withholds the linked invitation', async () => {
   const store = memory();
   await dispatcher(store, handlers)('/api/create', create);
@@ -249,6 +313,24 @@ async function setup(t) {
   });
   return { get, post, store, tick: () => { now += 60_000; }, calls: () => calls };
 }
+
+test('the Push font route serves the shared local Inter font as WOFF2', async t => {
+  const { get } = await setup(t);
+  const font = await get('/push-inter.woff2');
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal(Buffer.from(await font.arrayBuffer()).toString('ascii', 0, 4), 'wOF2');
+});
+
+test('invitation preview rate limits leave actual joins available', async t => {
+  const { get, post, tick } = await setup(t);
+  const { invite } = await (await post('create', create)).json();
+  assert.equal((await get('/api/invitation')).status, 405);
+  for (let i = 0; i < 300; i++) assert.equal((await post('invitation', {})).status, 404);
+  assert.equal((await post('invitation', {})).status, 429);
+  assert.equal((await post('join', { invite, name: 'Second' })).status, 200);
+  tick();
+  assert.equal((await post('invitation', {})).status, 404);
+});
 
 test('health checks stay independent of the sports provider and report database failures', async t => {
   const { get, store, calls, tick } = await setup(t);

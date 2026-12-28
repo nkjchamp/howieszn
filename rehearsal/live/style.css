@@ -1,23 +1,29 @@
-/* Mirrors the shared web palette. This pilot also runs without a build step. */
+/* The account shell and game use the same locally served typeface. */
+@font-face {
+  font-family: "Inter Variable";
+  src: url("/push-inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
-  --ink: #142b27;
-  --muted: #586961;
-  --paper: #f6f6ef;
-  --line: #dce3df;
+  --ink: #122520;
+  --muted: #556460;
+  --paper: #f5f7f6;
+  --line: #dfe5e2;
   --forest: #102e29;
   --green: #00664e;
   --green-hover: #00523e;
-  --soft: #e9f3ee;
+  --soft: #eef5f1;
   --lime: #cbf564;
   --danger: #ae302a;
   --focus: #1068ad;
   --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --display: "Barlow Semi Condensed", "Arial Narrow", var(--font);
+  --display: var(--font);
   --gutter: max(clamp(14px, 4vw, 48px), env(safe-area-inset-left), env(safe-area-inset-right));
   --gap: clamp(14px, 2vw, 24px);
   --pad: clamp(16px, 2.5vw, 26px);
-  --nav: 56px;
+  --nav: 48px;
   --offset: calc(var(--nav) + env(safe-area-inset-top));
   font: 100%/1.45 var(--font);
   font-variant-numeric: tabular-nums;
@@ -55,115 +61,70 @@ header a {
 }
 header a:focus-visible { outline-color: var(--lime) }
 header svg { color: var(--lime); flex: none }
-header > div > span { text-align: right; font-size: 13px; color: #d6e5dc; font-weight: 600 }
-main { padding-top: var(--gap) }
+header .home-link {
+  font-size: .85rem; font-weight: 600; letter-spacing: -.015em; gap: 8px;
+}
+main { padding-top: clamp(18px, 2.5vw, 32px) }
 footer {
-  padding: 24px 0 calc(32px + env(safe-area-inset-bottom));
-  color: var(--muted);
-  font-size: 13px;
-  text-align: center;
+  padding: 28px 0 calc(32px + env(safe-area-inset-bottom));
+  color: var(--muted); font-size: .75rem; text-align: center;
 }
-
-/* Landing masthead and abbreviated in-room scoreboard */
-.hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  margin-bottom: var(--gap);
-  border-radius: 20px;
-  background: radial-gradient(ellipse at 81% 36%, #256449, transparent 62%), var(--forest);
-  color: white;
-  padding: clamp(26px, 3.5vw, 40px);
-}
-.pitch {
-  position: absolute;
-  z-index: -1;
-  right: 1%;
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(44%, 430px);
-  height: auto;
-  pointer-events: none;
-}
-.eyebrow, h3 {
-  font-size: .75rem;
-  font-weight: 800;
-  letter-spacing: .105em;
-  line-height: 1.4;
-  text-transform: uppercase;
-}
-.eyebrow { color: var(--lime); margin-bottom: 10px }
-.eyebrow::before {
-  content: "";
-  display: inline-block;
-  width: 11px;
-  height: .85em;
-  margin-inline: 2px 10px;
-  border-inline: 4px solid;
-  transform: skew(-18deg);
-  vertical-align: -.02em;
-}
+.hero { margin: 6px 0 24px; position: relative }
+.pitch { display: none }
 h1 {
-  font: 860 clamp(2.625rem, 6vw, 4.5rem)/.99 var(--display);
-  letter-spacing: -.055em;
-  text-wrap: balance;
+  font: 760 clamp(1.75rem, 4vw, 2.375rem)/1.13 var(--display);
+  letter-spacing: -.043em; text-wrap: balance;
 }
-.hero:not(.compact) h1 { max-width: 57%; font-style: italic }
-.hero p {
-  margin-top: 14px;
-  color: #e4f0e8;
-  max-width: min(54%, 29rem);
-  line-height: 1.5;
-  text-wrap: pretty;
+.eyebrow, h3 { font-weight: 670; line-height: 1.4; font-size: .88rem; letter-spacing: -.01em }
+.eyebrow { color: var(--green); margin: 0 0 6px }
+.hero p { margin-top: 10px; color: var(--muted) }
+.league-head {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 14px;
 }
-.hero.compact {
-  padding: 22px var(--pad);
-  margin-bottom: 8px;
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  column-gap: var(--gap);
+.league-head h1 { font-size: clamp(1.42rem, 3.5vw, 2rem) }
+.league-head p, .member-info span {
+  display: block; font-size: .84rem; color: var(--muted); font-weight: 500; margin-top: 3px;
 }
-.compact .eyebrow { margin-bottom: 6px }
-.compact h1 { font-size: clamp(1.75rem, 3vw, 2.5rem); letter-spacing: -.04em; line-height: 1.12 }
-.compact p { grid-area: 1 / 2 / 3; text-align: right; margin: 0; max-width: none; font-size: 15px }
+.member-info { margin-left: auto; text-align: right; font-weight: 650; max-width: 32%; font-size: .94rem }
+.crest {
+  display: grid; place-items: center; position: relative; isolation: isolate; overflow: hidden;
+  flex: none; width: 54px; height: 54px; border-radius: 15px;
+  font: italic 870 1.36rem/1 var(--font); letter-spacing: -.06em;
+  color: white; background: var(--green); text-transform: uppercase;
+}
+.crest::before {
+  position: absolute; content: ""; inset: 0 1px 0 -20px;
+  background: var(--forest); border-right: 4px solid var(--lime);
+  transform: skewX(-19deg); z-index: -1;
+}
 nav {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: end;
-  gap: 4px;
-  margin-bottom: var(--gap);
-  padding-top: calc(env(safe-area-inset-top) + 5px);
-  padding-bottom: 5px;
-  background: var(--paper);
-  box-shadow: 0 1px var(--line);
+  position: sticky; z-index: 3; top: 0; display: flex; gap: 32px; align-items: stretch;
+  margin-bottom: var(--gap); background: var(--paper);
+  padding-top: env(safe-area-inset-top); box-shadow: 0 1px var(--line);
 }
-nav button {
-  padding: 8px 2px;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  min-height: calc(var(--nav) - 10px);
+nav button, nav button:enabled:hover {
+  display: block; padding: 0 2px; font-weight: 600; height: var(--nav); border: 0; border-radius: 0;
+  background: transparent; color: var(--muted); letter-spacing: -.02em;
 }
-nav button:is(.active, [aria-selected="true"], [aria-current="page"]) { background: var(--forest); color: var(--lime) }
+nav button.active, nav button.active:enabled:hover {
+  color: var(--green); box-shadow: inset 0 -3px var(--green); font-weight: 750;
+}
+nav button:hover { color: var(--ink) }
 
 /* Keep focus order and reading order together on phones. */
 .layout, .layout > :is(aside, div), .stack, form#room { display: grid; gap: var(--gap); min-width: 0; align-content: start }
 .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start }
-.layout.draft { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) }
+.layout.draft { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) }
 .layout > *, .stack > *, .grid > * { min-width: 0 }
 section, .card {
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 14px;
   background: white;
   padding: var(--pad);
-  box-shadow: 0 2px 3px #132b2405, 0 1px 1px #132b2404;
+
   min-width: 0;
 }
-h2 { margin-bottom: 16px; font: 770 clamp(1.25rem, 2vw, 1.5rem)/1.2 var(--display); letter-spacing: -.035em }
+h2 { margin-bottom: 14px; font: 720 clamp(1.125rem, 2vw, 1.3rem)/1.25 var(--display); letter-spacing: -.03em }
 h3 { margin: 22px 0 8px; color: #436455 }
 section > p, p.hint, details p { color: var(--muted); margin-block: 10px; font-size: .9rem; line-height: 1.5 }
 section > :first-child { margin-top: 0 }
@@ -178,13 +139,8 @@ section > :last-child { margin-bottom: 0 }
 h2 + .step { padding-top: 4px }
 .step + .step { border-top: 1px solid var(--line) }
 .step > b {
-  border-radius: 50%;
-  display: grid;
-  place-content: center;
-  min-height: 32px;
-  color: var(--green-hover);
-  background: #e7f6c5;
-  font-size: .9rem;
+  display: grid; place-content: center; min-height: 32px; color: var(--green);
+  box-shadow: inset 0 0 0 1px #c9d9d2; border-radius: 50%; font-size: .86rem;
 }
 .step strong { letter-spacing: -.015em }
 .step p { margin: 3px 0 0; font-size: .9rem; color: var(--muted) }
@@ -202,7 +158,7 @@ button, input, select {
   font: inherit;
   background: white;
   color: inherit;
-  border: 1px solid #9caea6;
+  border: 1px solid #b7c6bf;
   border-radius: 10px;
   padding: 10px 12px;
 }
@@ -210,10 +166,11 @@ button {
   cursor: pointer;
   touch-action: manipulation;
   color: var(--forest);
-  font-weight: 700;
+  font-weight: 650;
   font-size: .92rem;
   line-height: 1.25;
 }
+button .symbol { margin-right: 7px; vertical-align: -.24em }
 button.primary, button.mini { color: white; background: var(--green); border-color: transparent }
 button.wide { width: 100%; font-size: 1rem; margin-top: 16px; min-height: 50px }
 button.mini { font-size: .86rem; min-width: 56px; min-height: 44px }
@@ -244,6 +201,16 @@ input::placeholder { color: #63736b; opacity: 1 }
 .row:last-child, .roster .row { border: 0 }
 .row > b { text-align: right; max-width: 52% }
 .row > button { flex-shrink: 0; max-width: 42% }
+.position {
+  display: inline-grid; place-items: center; flex: none; width: 2.45rem;
+  border-radius: 6px; min-height: 1.6rem; letter-spacing: -.01em;
+  background: #eef1f0; color: #35453e; font-size: .71rem; font-weight: 760;
+}
+.position[data-pos=QB] { background: #fce9ef; color: #9a2547 }
+.position[data-pos=RB] { background: #def5ed; color: #00604b }
+.position[data-pos=WR] { background: #e5efff; color: #174f9f }
+.position[data-pos=TE] { background: #fff0da; color: #8f5100 }
+.position[data-pos=K] { background: #f3eaff; color: #6923aa }
 .identity { flex: 1; min-width: 0 }
 .identity b { font-size: .96rem; letter-spacing: -.012em }
 .row small, .identity small, .duel small {
@@ -259,7 +226,7 @@ input::placeholder { color: #63736b; opacity: 1 }
   justify-content: center;
   padding: 4px 7px;
   margin: 2px 0;
-  max-width: 102px;
+  max-width: 100%;
   color: #47594f;
   background: #edf1ef;
   border-radius: 6px;
@@ -344,7 +311,7 @@ tr.cut td {
   .draft .athlete button { scroll-margin-top: 80px }
 }
 @media (min-width: 860px) and (min-height: 540px) {
-  .layout.draft > :first-child {
+  .layout.draft > aside {
     position: sticky;
     top: calc(var(--offset) + 12px);
     max-height: calc(100vh - var(--offset) - 24px);
@@ -357,39 +324,46 @@ tr.cut td {
   header > div, main, footer { max-width: 700px }
   header > div { min-height: 56px }
   .layout, .layout.draft { grid-template-columns: minmax(0, 1fr) }
-  .layout.draft > :first-child:has(> .defer) { display: contents }
-  .layout.draft > :first-child > .defer { order: 2 }
-  .hero p { font-size: .96rem }
-}
-@media (max-width: 660px) {
-  .hero { padding: 20px; border-radius: 16px }
-  .hero:not(.compact) h1 { font-size: clamp(2.25rem, 10.5vw, 3.25rem); max-width: 4.35em }
-  .pitch { width: min(57%, 276px); right: -3%; top: clamp(72px, 18vw, 90px) }
-  .hero p { max-width: none; font-size: .92rem }
-  .hero.compact { display: block; padding: 16px var(--pad); margin-bottom: 4px }
-  .compact p { text-align: left; margin-top: 6px; font-size: .88rem }
-  header > div > span { font-size: 12px }
-  nav { gap: 2px }
-  nav button { font-size: .84rem; letter-spacing: -.02em }
+  :root { --paper: #fff; --pad: 0px; --gap: 16px; --nav: 46px }
+  body { background: white }
+  .league-head { gap: 11px; margin-bottom: 6px }
+  .league-head p { font-size: .8rem }
+  .member-info { display: none }
+  .crest { height: 43px; width: 43px; border-radius: 12px; font-size: 1.16rem }
+  .crest::before { right: 12px }
+  nav { justify-content: space-between; gap: 10px; margin-bottom: 20px }
+  nav button { font-size: .9rem }
+  .layout section, .layout .card, #settings section, form#room section {
+    border: 0; border-radius: 0; padding: 0;
+  }
+  .layout .stack > :is(section,details.card)+:is(section,details.card),
+  .layout > aside, #settings .setup-preview, .draft .board {
+    border-top: 1px solid var(--line); padding-top: 18px;
+  }
+  .layout .stack > details.card + details.card { padding-top: 0; margin-top: 0 }
+  #settings .setup-preview { padding-bottom: 8px }
+  #settings .setup-footer { margin: 0 calc(var(--gutter) * -1); padding-inline: var(--gutter) }
+  .draft .board { border-top: 0; padding-top: 0 }
   .grid { gap: 0 10px }
   .stat { font-size: clamp(1.55rem, 7vw, 2.45rem) }
+  .draft #pool .athlete button { scroll-margin-top: 144px }
+}
+@media (max-width: 480px) {
+  :root { --gutter: max(18px, env(safe-area-inset-left), env(safe-area-inset-right)) }
 }
 @media (max-width: 400px) {
   header a { font-size: 21px }
-  .hero { padding: 18px }
-  .hero:not(.compact) h1 { max-width: 55% }
   .grid { column-gap: 8px }
   input, select { padding-inline: 8px }
   .row { gap: 6px }
-  .flag { max-width: 76px }
-  nav { grid-template-columns: 1fr 1.45fr .85fr 1.05fr }
+  .row .flag { max-width: 76px }
   nav button { font-size: .8rem }
   td, th { padding-inline: 3px }
   .duel > div > b, table { font-size: .85rem }
 }
 @media (max-width: 350px) {
   .grid { grid-template-columns: minmax(0, 1fr) }
-  .pitch { width: 52%; right: -3% }
+  nav { gap: 4px }
   nav button { font-size: .75rem }
   .stat { font-size: 1.4rem }
 }
@@ -410,7 +384,7 @@ tr.cut td {
 }
 @media (min-width: 860px) {
   #room section { padding-block: 20px }
-  .hero:not(.compact) { padding-block: 28px }
+
 }
 
 .create-league {
@@ -423,10 +397,73 @@ tr.cut td {
 @media (max-width: 365px) {
   #room details .grid { grid-template-columns: minmax(0,1fr) }
 }
-.hero.compact:has(+ .layout) { margin-bottom: var(--gap) }
-
-.hero.compact:has(+ #settings) { margin-bottom: var(--gap) }
-.edit-rules { margin: 0 0 12px }
+/* Entry and league settings */
+main:is([data-screen=create],[data-screen=invite]) { max-width: 940px }
+#room { gap: 0 }
+#feed, .deadline {
+  display: flex; align-items: center; gap: 8px; margin: 10px 0 14px;
+  color: var(--muted); font-size: .83rem;
+}
+#feed .symbol, .deadline .symbol { flex: none; color: var(--green) }
+#feed b, .deadline b { color: var(--ink); font-weight: 620 }
+#room .hint { font-size: .82rem }
+#room .divider { display: flex; gap: 12px; align-items: center; font-size: .8rem }
+.divider::before,.divider::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+#invitation strong { color: var(--green); font-size: .9rem; display: block; margin-bottom: 8px }
+.section-line { display: flex; gap: 6px 12px; align-items: baseline; flex-wrap: wrap; justify-content: space-between }
+.section-line h2 { margin: 0 }
+.section-line > span { color: var(--muted); font-size: .84rem; font-weight: 540 }
+.meeting .hint { font-size: .83rem }
+.invitation .buttons { margin: 12px 0 5px }
+.edit-rules { display: flex; flex-direction: column }
+.edit-rules button, .edit-rules button:enabled:hover {
+  display: flex; text-align: left; align-items: center; gap: 8px; padding: 12px 0;
+  font-size: .91rem; min-height: 54px; border: 0; border-radius: 0; border-top: 1px solid var(--line);
+}
+.edit-rules small { margin-left: auto; color: var(--muted); font-weight: 480; text-align: right }
+.edit-rules .symbol { margin: 0; color: var(--muted); flex: none }
+.edit-rules button:last-child { padding-bottom: 4px }
+#settings { margin-top: 22px }
+@media (max-width: 859px) {
+  #settings { margin-top: 20px }
+  .edit-rules button span { flex: 1 }
+  .edit-rules button small { max-width: 34% }
+}
 .exclude { display: flex; align-items: center; gap: 8px; margin-top: 0; min-height: 44px; cursor: pointer }
 .exclude input { flex: none; margin: 0 }
 #eligibility-help { margin: 0 0 14px; font-size: .82rem }
+
+/* The cut stays visible even on a bye week. */
+.layout .race-score, .layout .winner {
+  color: white; background: var(--forest); border: 0; border-radius: 14px;
+  padding: clamp(16px, 2.2vw, 24px);
+}
+.race-score .section-line h2 { font-size: 1rem; font-weight: 650 }
+.race-score .section-line span, .totals small { color: #d5e4dd; font-size: .79rem }
+.totals { display: flex; gap: 8px; justify-content: space-between; margin-block: 18px }
+.totals > div { min-width: 0 }
+.totals strong { display: block; font-size: clamp(1.34rem, 5.7vw, 1.95rem); line-height: 1.25; letter-spacing: -.045em }
+.race-score p.qualification { margin-top: 12px }
+.race-score p { font-weight: 550; color: var(--lime); border-top: 1px solid #3d5952; padding-top: 10px; margin: 0; font-size: .85rem }
+td:nth-child(3) { font-weight: 700 }
+.roster .athlete > b { margin-left: auto }
+.roster .athlete small { margin-top: 1px }
+.roster .position { align-self: start; margin-top: 3px }
+.duel > div > b { line-height: 1.3 }
+#notice { max-width: 92% }
+@media (max-width: 859px) {
+  .layout > aside:empty { display: none }
+  .layout .stack > :is(.race-score,.winner) + section { border-top: 0; padding-top: 0 }
+}
+.draft-return, .draft-return:enabled:hover {
+  position: sticky; top: var(--offset); z-index: 2;
+  display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: var(--gap);
+  color: var(--lime); background: var(--forest); border: none;
+}
+.draft-return span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left }
+.draft-return b { flex: none; margin-left: auto }
+.draft-return .symbol { margin: 0; flex: none }
+.winner > div { display: flex; align-items: center; gap: 8px; color: var(--lime); font-size: .88rem; font-weight: 650 }
+.winner h2 { font-size: clamp(1.7rem,6vw,2.1rem); margin: 12px 0 6px; line-height: 1.15 }
+.winner p { margin: 0; font-weight: 520; color: #e2f0eb }
+.winner ~ button.wide { margin: 0 }

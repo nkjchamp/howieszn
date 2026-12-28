@@ -1,6 +1,8 @@
 # One home for product testing
 
-[Repo C58–C68](../../product/06-decisions.md#confirmed-product-requirements) · December 27, 2026
+[Repo C58–C69](../../product/06-decisions.md#confirmed-product-requirements) · December 28, 2026
+
+See the [current Playoff Push walkthrough, screenshots and risks](../playoff-push-ux/README.md). Earlier captures below document the feature checks at the time of each change.
 
 Start at **My leagues** on the combined account host listed in the private product hub. Use that address for every product review. Sign in and choose **New league** to try Playoff Push, Fantasy Bracket or Season Long. Bracket and Season Long use sample gameplay. The protected Classic football service still serves its existing leagues separately.
 

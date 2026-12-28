@@ -3,6 +3,8 @@ import { gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
 import * as live from './game.mjs';
+import { draftPlan, lobbyMembers, openingIssue } from './field.mjs';
+import { rateSummary } from './score-editor.mjs';
 import { openStore } from './store.mjs';
 
 const files = new Map([
@@ -16,9 +18,10 @@ const files = new Map([
   ['/score-editor.mjs', ['score-editor.mjs', 'text/javascript']],
   ['/setup.css', ['setup.css', 'text/css']],
   ['/pitch.svg', ['pitch.svg', 'image/svg+xml']],
+  ['/push-inter.woff2', ['../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', 'font/woff2']],
   ['/style.css', ['style.css', 'text/css']],
 ]);
-const routes = new Set(['/api/create', '/api/join', '/api/state', '/api/act']);
+const routes = new Set(['/api/create', '/api/invitation', '/api/join', '/api/state', '/api/act']);
 const maxBody = 16 * 1024;
 const secret = () => randomBytes(32).toString('base64url');
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -99,13 +102,35 @@ const accountInvite = (room, hash) => createHmac('sha256', Buffer.from(hash, 'he
   .update('push-account-invite-v1:' + room).digest('base64url');
 async function invitedRoom(store, invite) {
   if (typeof invite !== 'string' || !/^[\w-]{43}$/.test(invite)) throw new Problem(404, 'This invitation is unavailable.');
-  // At most 64 pilot rooms. Resolve once on join, never on ordinary polling.
+  // At most 64 pilot rooms. Resolve on preview or join, never on ordinary polling.
   // Both link formats must use the same room for duplicate checks and retries.
   const supplied = Buffer.from(invite);
   for (const { room, hash } of await store.commissionerSeats()) {
     if (timingSafeEqual(supplied, Buffer.from(accountInvite(room, hash)))) return room;
   }
   return roomKey(invite);
+}
+
+// Link holders can check the terms before committing a seat. Keep this
+// response separate from the authenticated game view, including on retries.
+async function invitationSummary(store, invite, now) {
+  const snapshot = await store.invitation(await invitedRoom(store, invite));
+  if (!snapshot) throw new Problem(404, 'This invitation is unavailable.');
+  const { game } = snapshot;
+  if (game.phase !== 'lobby') throw new Problem(409, 'This league has already started.');
+  if (now() >= game.deadline) throw new Problem(409, 'League entry closed at kickoff.');
+  const { week, advance, method, maxManagers = game.config.count, format, size, scoring, roster } = game.config;
+  const joined = lobbyMembers(game).length;
+  if (joined >= maxManagers) throw new Problem(409, 'This league is full.');
+  if (roster && openingIssue(roster, game.players, joined + 1)) {
+    throw new Problem(409, 'This league is full under its current roster rules. Ask the commissioner about available spots.');
+  }
+  const { scheduledAt, seconds, style } = draftPlan(game, false);
+  return {
+    label: game.label, week, advance, method, joined, maxManagers,
+    deadline: game.deadline, scheduledAt, seconds, style, format, size,
+    scoringLabel: scoring ? rateSummary(scoring) : 'Half PPR',
+  };
 }
 const unavailable = () => new Problem(404, 'This recovery code is unavailable.');
 const stale = () => new Problem(409, 'The room changed. Refresh and try again.');
@@ -196,6 +221,7 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
   // A linked seat can only come from the server's authenticated account
   // resolver. Its digest never travels in an HTTP header or request body.
   return async (path, data, authorization, linkedSeat, preparedRoom) => {
+    if (path === '/api/invitation') return invitationSummary(store, data.invite, now);
     const joinRoom = path === '/api/join' ? preparedRoom ?? await invitedRoom(store, data.invite) : undefined;
     let reserved, existing;
     if (authorization?.startsWith('Claim ') && ['/api/create', '/api/join', '/api/state'].includes(path)) {
@@ -410,14 +436,15 @@ export function createPushHandler({
   const dispatch = dispatcher(store, handlers, probe, now);
   const provider = providerStatus(handlers, now);
   // Bound work without trusting forwarded identity headers or retaining addresses.
-  let windowEnds = 0, calls = 0, creates = 0, joins = 0;
+  let windowEnds = 0, calls = 0, creates = 0, joins = 0, previews = 0;
   function limit(path) {
     const time = now();
     if (time >= windowEnds) {
       windowEnds = time + 60_000;
-      calls = creates = joins = 0;
+      calls = creates = joins = previews = 0;
     }
-    if (++calls > 6000 || (path === '/api/create' && ++creates > 24) || (path === '/api/join' && ++joins > 300)) {
+    if (++calls > 6000 || (path === '/api/create' && ++creates > 24) || (path === '/api/join' && ++joins > 300)
+        || (path === '/api/invitation' && ++previews > 300)) {
       throw new Problem(429, 'Too many requests. Try again in a minute.');
     }
   }
@@ -446,7 +473,7 @@ export function createPushHandler({
           if (combined && file[0] === 'index.html') {
             bytes = bytes.toString('utf8').replace('<html ', '<html data-push-home ');
           }
-          response.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8' });
+          response.writeHead(200, { 'Content-Type': file[1] === 'font/woff2' ? file[1] : file[1] + '; charset=utf-8' });
           response.end(bytes);
           return;
         }

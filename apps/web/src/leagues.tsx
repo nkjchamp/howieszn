@@ -24,7 +24,7 @@ function loadHistory(group: Group) {
   return platform<FriendHistory>({ action: 'history', groupId: group.id });
 }
 
-function GuestAccount({ signOut, close, personal }: { personal: boolean; signOut: boolean; close: () => void }) {
+function GuestAccount({ signOut, close, personal, invited }: { personal: boolean; signOut: boolean; close: () => void; invited?: boolean }) {
   const [replacing, setReplacing] = useState(!signOut);
   const [code, setCode] = useState('');
   const { busy, disabled, error, uncertain, run } = useAction();
@@ -41,6 +41,7 @@ function GuestAccount({ signOut, close, personal }: { personal: boolean; signOut
       } else {
         await platform({ action: 'sign-out' });
         sessionChannel?.postMessage('changed');
+        if (invited) return location.reload();
         location.replace(personal ? '/leagues.html' : '/leagues.html?recover');
       }
     });
@@ -70,6 +71,10 @@ function GuestAccount({ signOut, close, personal }: { personal: boolean; signOut
 
 function Leagues() {
   const [token, setToken] = useState(() => new URLSearchParams(location.hash.slice(1)).get('join') || '');
+  // The fixed local destination is the confirmation form. Never send an
+  // invitation through the login API, put it in storage or claim a seat here.
+  const [pushInvite] = useState(() => location.pathname === '/' && !location.search
+    ? /^#pushSignIn=([\w-]{43})$/.exec(location.hash)?.[1] : undefined);
   const [directory, setDirectory] = useState<Directory>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
@@ -82,6 +87,10 @@ function Leagues() {
     try {
       const data = await platform<Directory>(undefined, joining);
       if (current !== sequence.current) return;
+      if (data.pushEnabled && data.username && pushInvite) {
+        location.replace('/push#' + pushInvite);
+        return;
+      }
       if (data.pushEnabled && location.pathname === '/leagues.html' && !location.search && !location.hash) {
         history.replaceState(null, '', '/');
       }
@@ -95,7 +104,7 @@ function Leagues() {
     } finally {
       if (current === sequence.current) setBusy(false);
     }
-  }, []);
+  }, [pushInvite]);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (location.pathname === '/' && /^#[\w-]{43}$/.test(location.hash)) {
@@ -137,6 +146,7 @@ function Leagues() {
     };
   }, [directory]);
   const personal = !!directory?.username;
+  const returnToPush = directory?.pushEnabled && pushInvite ? () => location.replace('/push#' + pushInvite) : undefined;
   const accountLabel = directory?.username && !directory.phoneOnly ? '@' + directory.username : directory?.name;
   const commissioner = directory?.role === 'commissioner';
   const groups = directory?.groups ?? [];
@@ -182,22 +192,28 @@ function Leagues() {
       {directory?.pushUnavailable && <p role="alert" className="inline-error">Some Playoff Push leagues couldn’t load. Refresh to try again.</p>}
       <Problem error={failure} retry={() => location.reload()} />
       {!directory ? busy && <p role="status">Loading your leagues…</p>
-        : token || directory.role === 'signed-out' ? <LeagueAccess token={token} directory={directory} finish={finish} />
+        : token || directory.role === 'signed-out' ? <LeagueAccess token={token} directory={directory} finish={finish} returnToPush={returnToPush} />
         : archiveId !== null ? archivedLeague
           ? <ArchiveLive key={archivedLeague.leagueId} leagueId={archivedLeague.leagueId} leagueName={archivedLeague.name} />
           : <p role="alert">This archive isn’t available to your account. <a href="/leagues.html">Back to my leagues</a></p>
         : draftId !== null ? league && season ? <SeasonDraftLive key={season.id} groupName={league.social ? league.name : ''} season={season} />
           : <p role="alert">This draft isn’t available to your account. <a href="/leagues.html">Back to my leagues</a></p>
         : <>
+          {returnToPush && <div className="ld-invites">
+            <p>{directory.role === 'guest'
+              ? 'Create an account to keep your guest leagues, or sign out to use an existing account.'
+              : 'To use a Howie SZN account, sign out of Classic football and reopen your invitation. You can also join as a guest.'}</p>
+            <Button variant="quiet" onClick={returnToPush}>Back to invitation</Button>
+          </div>}
           <LeagueHome directory={directory} open={setDialog}
             archive={season => location.assign('/leagues.html?archive=' + encodeURIComponent(season.leagueId))}
             renew={commissioner || personal ? season => setDialog('renew-' + season.id) : undefined}
             actions={commissioner ? <>
-              <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
+              <Button variant="primary" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
               <a href={directory.pushEnabled ? '/index.html' : '/'}>Football home <ChevronRight size={15} /></a>
             </> : directory.role === 'guest' && <>
-              {personal ? <Button variant="accent" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
-                : <Button variant="accent" onClick={() => setDialog('upgrade')} aria-haspopup="dialog">Create account</Button>}
+              {personal ? <Button variant="primary" onClick={() => setDialog('create')} aria-haspopup="dialog"><Plus size={17} />New league</Button>
+                : <Button variant="primary" onClick={() => setDialog('upgrade')} aria-haspopup="dialog">Create account</Button>}
               {!personal && <button className="ld-backup" onClick={() => setDialog('backup')} aria-haspopup="dialog">
                 <KeyRound size={16} aria-hidden />Backup code
               </button>}
@@ -235,7 +251,7 @@ function Leagues() {
           {(commissioner || personal) && (dialog === 'create' || renew) &&
             <CreateSeason personal={personal} pushEnabled={directory.pushEnabled} groups={groups.filter(g => g.social && (commissioner || g.joined))} latest={renew} close={close} refresh={refresh} />}
           {directory.role === 'guest' && (dialog === 'signout' || dialog === 'backup') &&
-            <GuestAccount personal={personal} signOut={dialog === 'signout'} close={close} />}
+            <GuestAccount personal={personal} signOut={dialog === 'signout'} invited={!!returnToPush} close={close} />}
           {current && selected && <SeasonLobby key={selected.id} group={current} season={selected} commissioner={commissioner || !!selected.organizer}
             renew={selected.organizer ? () => setDialog('renew-' + selected.id) : undefined}
             close={close} refresh={refresh} />}

@@ -1,0 +1,111 @@
+# Playoff Push · UX audit before the friends game
+
+## What changed on December 28
+
+The next useful test is a short private draft with five people. Four advance, so someone gets to see what happens after missing the cut. The commissioner should try a fresh device, and a first-time manager should try to join, pick and set a lineup without instructions. Use [My leagues](../primary-home/README.md) on the existing combined host.
+
+| Before · 390 × 844 | Revised · same league, same turn |
+| --- | --- |
+| ![The original draft showed controls but no players](draft-before.png) | ![The new draft shows the clock, search and five players](draft.png) |
+
+| Moment | Revised experience | Evidence from local Chromium |
+| --- | --- | --- |
+| Get in | A compact [league list](home.png) and [game selector](new.png) keep all three modes together. The manager can review [who they are joining](invite.png) and the actual rules. | Tested invitation return after password or simulated phone sign-in, explicit join, guest access and commissioner permissions on another browser. Checked an interrupted invitation and a full or closed lobby. |
+| Set the terms | [Creation](create.png) shows the selected week's deadline. [Rules](rules.png) and [rosters](roster.png) keep the next step in reach. The lobby separates invitations from commissioner settings. | Changed weeks, scoring and the clock, checked matching rosters, reopened from another session and exercised clipboard failure. |
+| Draft | Search and the timer stay in view. A return strip follows the manager into [Picks](picks.png). [Desktop](desktop.png) keeps the board alongside the pool. | Checked keyboard search through refresh, pause, undo and resume. Cancelling Auto-pick made zero writes. Confirmation picked exactly the player shown. |
+| Compete | [Game day](live.png) shows rank, points, the rival across the cut and the next lock. [Missing](outage.png) and [partial](partial.png) data get distinct treatments. | Reviewed the points race, an odd-manager bye, a locked lineup, a missing schedule and provisional standings. Observed live data still needs reconciliation during games. |
+| Advance | The [cut](cut.png) explains zero-point keepers. The [playoff draft](second.png) leads to [team selection](wild.png), with open positions called out. [The final](champion.png) includes the title run, inherited points and a history download. | Five scripted managers used a 577-option pool and simulated results. They completed 35 opening picks, retained 28 keepers, drafted 84 additional players and resolved 15 matchups. Six of 16 teams had an open starting spot after allocation. A full roster can still include a bye or an eliminated player. |
+
+The screenshots use fictional managers. Local browser checks covered 33 game states at 320, 390 and 1280 px at normal and 125% text size. They check page errors, horizontal overflow and offscreen inputs. The [repeatable season test](../../../rehearsal/live/five-manager.test.mjs) uses a separate synthetic player pool and delays schedule and seed availability. Neither run used a real league.
+
+## What still needs proof
+
+The production build, type checks and 774 tests passed locally, including disposable PostgreSQL 18 checks. The 198 browser layout checks also passed. SMS was simulated. Real phone delivery, Safari and live game scoring remain open.
+
+1. **Before people commit to a season**, confirm uninterrupted database coverage through the Super Bowl and test recovery. The current free Push database expires January 26, 2027. Export by January 25. A history file alone cannot resume play.
+2. **Before kickoff**, test a real invitation in Messages, phone verification, backgrounding during a turn, a second device, and one guest recovery. Watch the first unassisted pick and lineup change. Leave time to correct mistakes before kickoff locks the draft.
+3. **Before posting results**, compare player and team scores against the live NFL box scores. Include a correction and any custom scoring. Wait for the schedule, confirmed seeds and Wild Card games before relying on the playoff handoff. Review every open starter slot before kickoff.
+
+## Findings on the previous build
+
+Reviewed [da32921](https://github.com/nkjchamp/howieszn/tree/da329212f814d91a9b9ac16fd191c3685a109627) on the combined account flow. This is a baseline and a set of acceptance checks. Each finding describes that revision, including where a later change may already have addressed it. It covers commissioners, invited managers, guests, returning managers and managers who miss the cut.
+
+**The most expensive screen is the draft.** At 390 × 844, a commissioner with 30 seconds left sees two dark headers, four tabs, a progress bar, two actions, four disclosures and zero player names. The one prominent green button, “Best available”, commits a pick. At 1280 pixels the manager can compare players immediately. Bring that speed to phones first.
+
+**The biggest trust issue starts before the draft.** An invitation asks someone to join without naming the league. It describes half PPR even when the commissioner changed the scoring. A friend should be able to check the league, recognize the time commitment and join under the right identity on their first try.
+
+## How to read the findings
+
+- **P0** addresses a wrong, irreversible or missed action, or an unreliable claim under time pressure. Resolve and verify before relying on the affected phase with friends.
+- **P1** addresses task friction. Include these checks in a small rehearsal, then prioritize by observed hesitation or failure.
+- **P2** adds polish and social context after the core loop works.
+- **Seen** means reviewed in a prior synthetic browser capture. **Source** means inspected in the baseline implementation. Neither label claims a new device test, live data verification or usability study. Proposed acceptance checks below remain open until separately evidenced.
+
+The [product decisions](../../product/06-decisions.md#confirmed-product-requirements) anchor this review. Repo C1 and C14 keep independent choices available. Repo C5, C18 and C56 put the current decision first. Repo C54–C55 keep friend groups optional. Repo C60–C68 define a single account home, account access on a clean device and the current setup defaults.
+
+## Design direction
+
+The repeated gradient banner, all-caps phase label, full card around each section and page of equal-weight controls make different tasks look interchangeable. Keep the Howie wordmark and pine, use the [shared typography, spacing and colors](../../product/17-web-design-system.md) and let the content shape the screen.
+
+| Inspiration | How to apply it here | How to tell it worked |
+| --- | --- | --- |
+| Sleeper | Make player rows easy to compare. Align name, position, club, lock or playing status, points and action in predictable places. Use tabular numbers. | A manager can compare two players and pick one without opening a profile. |
+| Airbnb | Give a short, specific summary before a commitment. Put league, local date, rules, identity and consequences beside the decision. | A guest can explain which game they are joining. A commissioner can explain what a reset preserves. |
+| Spotify | Keep the active task visible as the manager browses. Carry a compact turn and clock strip through search and a selected team through lineup changes. | A manager can always tell whose turn it is and what remains after navigating back. |
+| Howie SZN | Use the chase for the cut, familiar managers and the path of an absorbed player as the story. Reserve lime on pine for a moment that deserves attention. | A manager can name the rival to catch and say how a player ended up on the winning team. |
+
+Use one compact league heading with season and phase. Keep a visible path to **My leagues**. Let rows and dividers group related data. Reserve an elevated surface for an actual choice, such as reviewing a reset. Give the next action one clear verb. Show short feedback beside the item that changed. Long rules and secondary controls can open on demand.
+
+## Home, invitations and access
+
+| Priority and evidence | What the baseline asks of people | Change and acceptance check |
+| --- | --- | --- |
+| P1 · Seen · Sign in | At 320 px the brand, trophy panel, phone form, password, backup code, football access and Push recovery compete for attention. | Lead with sign-in and one alternate account method. Group recovery under a clear help link. Identify Classic access by name. Keep the existing account path obvious for people adding a phone. Test wrong code, resend delay, backup code, password and returning from help. |
+| P1 · Seen · [My leagues](../primary-home/saved.png) | An empty account repeats zero counts. A populated one gives the new-league illustration more space than the manager’s league. | On an empty home offer creation and explain joining from a friend’s link. Once populated, lead with actionable leagues by name, game, season, next action and time. Keep creation available and groups optional. Verify two similarly named leagues across games and one older season. |
+| P0 · Source · Return mid-draft | The directory computes “your pick” from the current seat even when the clock has paused or a timed turn needs resolution. | Distinguish **Paused**, **Your pick**, **Waiting** and **Updating**. Open a paused room from a second device and check the same state on both screens after resuming or timing out. |
+| P0 · Seen and source · Accept an invitation | The join form lacks league identity and a sign-in round trip. Generic scoring text can contradict custom settings. | Preview the league name, joined count and limit, week, actual scoring, qualifier rule, draft plan and local deadline. Offer account sign-in with a return to this invitation and a distinct guest path. Opening or reloading a preview must never take a seat. Reject invalid, full and closed invitations with a useful next step. Verify current and older links, blocked storage, duplicate join and a last-seat race. |
+| P1 · Source · Recovery | A guest code controls a seat. A linked manager expects the same rights on any device. Losing a connection during joining makes the distinction important. | Explain the guest code privately immediately after joining. Offer **Check seat** for uncertain saves. Keep **Link Playoff Push** available for earlier seats. Verify sign-out in another tab, account re-entry on an empty browser, a lost response and a retry without a duplicate. Keep codes out of shared messages and screenshots. |
+
+## League setup and lobby
+
+| Priority and evidence | What the baseline asks of people | Change and acceptance check |
+| --- | --- | --- |
+| P0 · Seen and source · [Create](../primary-home/create.png) | The first open week supplies the kickoff message even after a different week is selected. League creation already saves before steps 2 and 3. | Show the selected week’s verified local kickoff beside the selector, or a clear pending state. Use the account username. Explain that the league is saved and settings remain editable. Verify both weeks, a closing week while editing, Back and resuming setup after interruption. |
+| P1 · Seen and source · Commissioner settings | The manager limit, cut, qualification, draft, scoring and preview can obscure what saving one editor commits. | Summarize the outcome in plain language, e.g. “Up to 32 managers. Top 4 by total starter points advance.” Place advanced scoring and draft editors behind concise saved summaries. Preserve pending form values. Point directly to an incompatible choice and offer the smallest correction. Test 7 joined with 4 through, 2 joined with a cut of 4, and a late arrival during confirmation. |
+| P1 · Seen · [Scoring](../primary-home/scoring-phone.png) and [rosters](../primary-home/matched-roster.png) | Scoring can vary by position and playoff rosters can diverge from the regular season. Mobile users can lose the effect of a change below the fold. | Keep the active position, changed rates and worked scoring example together. Keep starter and bench totals visible with tap-sized steppers. Show when both roster tabs are linked and warn before overwriting a custom playoff roster. Test a TE premium in Flex, a bonus, K/DEF availability and return to the saved rules as a guest. |
+| P1 · Seen · [Lobby](../primary-home/commissioner-invite.png) | Joining, inviting, settings, attendance and order occupy separate blocks. The meeting time can look like automatic start. | Lead with the joined count, local meeting or on-demand start and next action for this role. Make **Invite friends** primary while alone, **I’m ready** for managers and **Start draft** for the commissioner when ready. Explain manual start, stale attendance, missing managers and the kickoff deadline. Keep the private link available on copy failure. Test a second device, long names, calendar time zones and full capacity. |
+
+## Draft, lineup and qualification
+
+| Priority and evidence | What the baseline asks of people | Change and acceptance check |
+| --- | --- | --- |
+| P0 · Seen · [Draft](../primary-home/draft-clock.png) | At phone width the list starts below the initial viewport. “Best available” sounds like sorting. Admin tools displace the pool. | Put the clock, turn, current pick and search above the rows. Name the automatic action **Auto-pick now**. Keep pause reachable. Move history and infrequent controls out of the path. At 390 × 844 aim for two complete eligible rows with actions on entry. At 320 px keep the first legal action visible. Preserve side-by-side turn and pool at desktop width. Verify manual, timed out, untimed and paused turns. |
+| P1 · Seen and source · [Find a player](../primary-home/k-def-filter.png) | Search, roster legality and the personal elimination filter can all hide a player. An empty list can look like a depleted draft. | Show active filters, a clear action to reset them and the relevant reason for no matches. Distinguish a missing standings feed from zero verified eliminations. Explain that automatic completion may use an eliminated club to fill a required spot. Check long names, K/DEF, keyboard search, a simultaneous pick and the last viable starter. |
+| P0 · Seen and source · [Corrections](../primary-home/draft-reset.png) | Undo, automatic completion and reset differ greatly in scope. A stale view can mislead the commissioner. | Keep correction actions in commissioner controls. Show the last affected pick and reason on undo. Preserve the export, phase-specific acknowledgement and a way to cancel. Refresh stale counts before confirming. Verify preserved managers and access, retained regular-season results after a playoff reset, and cutoff at kickoff. |
+| P0 · Seen and source · [Set a lineup](../push-commissioner/390-lineup.png) | A points league can lead with a head-to-head score and push editable starters down. In the 390 px outage capture, both teams appear to have 0.00 while each player has a dash. The partial feed badge breaks a word across two lines. | Lead with place, points to the cut or win percentage as appropriate, and the next player lock. Make starters and eligible replacements adjacent. Distinguish **Upcoming**, **Locked**, **Awaiting stats**, **Bye**, verified zero and a provisional total. Test a partial feed, individual kickoffs, a late change rejected by the server and a successful swap that survives refresh. |
+| P0 · Seen and source · Standings and posting | In the 390 px standings capture, a useful line marks the cut but record comes first even in points leagues. A generic irreversible confirmation gives little context for posting the week. | Put the ranking metric first. Mark the cut and tie reason in words. Show affected week, feed freshness and outstanding games before **Post week**. Explain that posted scores will stay fixed. Test an odd-manager bye, a tie at the cut, missing stats and final NFL seeds still pending after Week 18. |
+
+## Cut, playoff draft and championship
+
+| Priority and evidence | What the baseline asks of people | Change and acceptance check |
+| --- | --- | --- |
+| P1 · Seen and source · Week 18 cut | A two-finalist capture shows 49 new picks each, one keeper worth zero and a start action before the keeper list. The size of the second commitment can surprise people. | Show the math before starting. Four finalists each control four of 16 teams. At seven spots per team with seven keepers, each has 21 new picks. Separate released players from playoff-eligible players and identify each zero-point keeper. Show the next deadline and what eliminated managers can still follow. Verify an eliminated commissioner can run the draft. |
+| P0 · Seen and source · Playoff draft and allocation | The first of 84 playoff picks also opens with no player visible at 390 px. **One pool per manager** and **Draft for each team** have different assignment times. Moving players between pooled teams can replace starters on both. | State when keepers and new players can be allocated. Preview both affected lineups before a move. Keep team identity, remaining spots, byes and Wild Card kickoff visible. Exercise both formats, all spots filled by keepers, scarce defenses, pause and kickoff completion. |
+| P1 · Seen and source · [Playoff rounds](../push-commissioner/390-playoff.png) | Desktop shows the selected team alongside the round. On phones, the round follows lineups and a 320 px spectator can see a score orphaned below both opponents. Transfers are nested in prior results. | Lead with this manager’s matchups and which need action. Give each opponent a row with an aligned score. On posting, show who advanced, the tie decision, which players changed teams and why. Link directly to each next lineup. Verify an NFL bye, elimination, a tied matchup and a manager with multiple surviving teams. |
+| P1 · Seen and source · Championship and history | The four-round title recap usefully includes inherited points. The champion’s name receives less emphasis than the league banner. History export lives in League and a saved file cannot restore a running season. | Make the winner, final, decisive transfer and **Download history** easy to find. Check read-only access for eliminated managers and explain actual retention. Verify the season survives sign-out and a second device. Treat storage continuity through the title game as an operational gate. |
+| P2 · Source · Social follow-up | The standings and recap already contain the ingredients for a rivalry. | After settling results, highlight one factual change such as “Moved from fifth to fourth in Week 18”. Keep it inside the authorized league. Ask before sharing beyond it. |
+
+## Rehearsal and evidence
+
+**What was reviewed.** The linked [combined-host captures](../primary-home/README.md) and [commissioner walkthrough](../push-commissioner/README.md) show fictional leagues from earlier checks. Additional local captures reviewed included the 320 px sign-in and empty home, 390 px unscrolled timed draft and cut, and 1280 px timed draft. The linked draft-clock image shows the scrolled player list. The zero visible player names finding comes from the unscrolled capture. Screens may differ across revisions. No private link or real manager data is needed to reproduce the review.
+
+**Late-season visual checks.** A local Chromium rehearsal used the client with a simulated account and five fictional manager seats. Reviewed 390 px captures of an outage, partial scoring, standings, the commissioner and eliminated views of the cut, the playoff draft, Wild Card and the title. Also reviewed a 320 px Wild Card spectator and a 1280 px game in progress. In the five-manager scenario, seven players were released, four were eligible and each finalist had 21 picks. These fixtures exercise the presentation of controlled results. They do not validate provider uptime or a real January schedule.
+
+**Source checks.** The baseline [account directory](https://github.com/nkjchamp/howieszn/blob/da329212f814d91a9b9ac16fd191c3685a109627/apps/server/src/push-accounts.ts#L113-L130), [setup and invitation](https://github.com/nkjchamp/howieszn/blob/da329212f814d91a9b9ac16fd191c3685a109627/rehearsal/live/app.mjs#L68-L215), [draft and game screens](https://github.com/nkjchamp/howieszn/blob/da329212f814d91a9b9ac16fd191c3685a109627/rehearsal/live/app.mjs#L291-L508), [refresh behavior](https://github.com/nkjchamp/howieszn/blob/da329212f814d91a9b9ac16fd191c3685a109627/rehearsal/live/app.mjs#L509-L564) and [pilot rules](../../../rehearsal/live/README.md) underpin the state and timing findings. A source check cannot establish that someone understood a label or that an interaction works in Safari.
+
+**Repeat after changes.** Start with [My leagues](../primary-home/README.md) on the combined host. Use an untouched league and a custom league. Keep one clean second account session and a separate guest. Use disposable fixtures for resets, time jumps and feed failures.
+
+1. At 320, 390 and 1280 CSS pixels, record the first screen and the completed action for invitation, lobby, live pick, lineup and cut. Check focus, long names, text zoom, contrast, reduced motion and touch targets of about 44 px. Check keyboard-only navigation. Keep validation near the failing control and announce consequential state changes once.
+2. At 200% zoom and with a phone keyboard open, search while a poll arrives. Keep focus, typed text, current scroll, open disclosures and selected team stable. Confirm fixed controls clear the keyboard and home indicator. Check reconnect, stale actions and session expiry. Never imply a pick or swap saved until acknowledged.
+3. On physical phones, exercise a shared invitation from Messages, clipboard fallback, sign-in return, backgrounding through a turn, calendar import, a second-device commissioner and a guest recovery. Observe whether a first-time friend can join, make a legal pick, find the next lock and explain their standing without coaching.
+4. Before relying on results, compare a live NFL box score and corrections with player totals and qualification. Rehearse Week 18 release, the playoff draft, absorption and the final against controlled data. Confirm the actual database lifetime and recovery plan cover the final. Browser captures alone cannot establish these operational checks.

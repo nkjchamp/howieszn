@@ -2,7 +2,7 @@
 // Preserve the original request URL for account checks and access logging.
 import { createPushHandler } from './server.mjs';
 
-const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/roster.mjs', '/setup.mjs', '/score-editor.mjs', '/draft-room.mjs', '/setup.css', '/pitch.svg']);
+const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/roster.mjs', '/setup.mjs', '/score-editor.mjs', '/draft-room.mjs', '/setup.css', '/pitch.svg', '/push-inter.woff2']);
 
 export function createPushHome(store, handlers, origin) {
   const handle = createPushHandler({ store, handlers, origin, combined: true });

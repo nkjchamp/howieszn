@@ -175,8 +175,8 @@ export function attendance(g,me){
   const here=ready.includes(me),waitingCount=missingSeats(g).length;
   const member=plan.order.includes(me);
   const open=g.now<draftDeadline(g);
-  return '<div class="draft-meeting"><div><b>'+meetingLabel(plan)+'</b><small>'+styleName(plan)+' · '+timerLabel(plan)+'</small></div>'+
-    (open&&member?button(here?'Not ready':'I’m ready','ready',here?'':'primary'):'')+'</div>'+
+  return '<div class="draft-meeting"><div><b>'+(plan.scheduledAt?meetingLabel(plan):'Manual start')+'</b><small>'+styleName(plan)+' · '+timerLabel(plan)+'</small>'+(plan.scheduledAt?'<small>Commissioner starts the draft.</small>':'')+'</div>'+
+    (open&&member?button(here?'Not ready':'I’m ready','ready',''):'')+'</div>'+
     '<details class="attendance"><summary>Draft order · '+(plan.order.length-waitingCount)+' of '+plan.order.length+' ready</summary>'+
     plan.order.map((seat,i)=>'<div class="row"><span>'+(i+1)+'. '+seatName(g,seat)+(seat===me?' (you)':'')+'</span><b>'+(ready.includes(seat)?'Ready':'Waiting')+'</b></div>').join('')+
     '<p>Stay on this page to keep your check-in active. The commissioner starts the draft.</p></details>'+
@@ -217,7 +217,7 @@ export function draftControls(g,host){
     (last?'<p class="hint">Last pick · '+seatName(g,last.seat)+' selected '+esc(g.players[last.id].name)+'.</p>'+button('Undo last pick','undo','wide'):''):
     '<div class="buttons">'+(!plan.seconds?button('Autopick once','force-pick'):'')+
     button('Finish round','finish-round')+button('Finish draft','finish')+'</div>';
-  return '<details data-draft-controls'+(paused?' open':'')+'><summary>Commissioner controls</summary>'+options+
+  return '<details data-draft-controls'+(paused?' open':'')+'><summary aria-label="Commissioner controls"><span>Commissioner </span>controls</summary>'+options+
     (reset?'<div class="buttons">'+reset+'</div>':'')+'</details>';
 }
 export function draftActivity(g){

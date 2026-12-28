@@ -201,8 +201,6 @@
 }
 
 /* Draft planning and the live room use the same tap targets and colors. */
-.edit-rules { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
-.edit-rules button { padding-inline: 6px }
 [data-draft-summary] { color: var(--muted) }
 #settings[data-editor="draft"], #settings [data-schedule] { min-width: 0 }
 #settings [type="datetime-local"] { appearance: none; max-width: 100%; min-width: 0 }
@@ -224,26 +222,63 @@
 .draft-meeting b { font-size: .95rem }
 .draft-meeting small { display: block; color: var(--muted); margin-top: 2px; font-size: .84rem }
 .draft-meeting button { flex-shrink: 0; max-width: 48%; padding-inline: 10px }
-.turn-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-.pool-turn { display: none }
-.draft details + details { margin-top: 0 }
-@media (max-width: 859px) {
-  .pool-turn {
-    display: flex;
-    grid-column: 1/-1;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    color: var(--green-hover);
-    font-weight: 700;
-    font-size: .88rem;
-  }
-  .pool-turn b { flex-shrink: 0 }
-  .draft .athlete button { scroll-margin-top: 125px }
+.turn-heading,.pool-turn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-weight: 700; letter-spacing: -.02em;
 }
-[data-clock] { flex: none; font: 740 1.1rem/1.2 var(--font); border-radius: 8px; background: var(--forest); color: var(--lime); padding: 8px 12px; font-variant-numeric: tabular-nums }
+.draft-status,.pool-turn {
+  padding: 16px; border-radius: 12px; background: var(--forest); color: white;
+}
+.draft-status.mine,.pool-turn.mine { color: var(--lime) }
+.draft-status .draft-numbers, .pool-turn small {
+  color: #dee9e4; font-size: .8rem; display: block; font-weight: 470; letter-spacing: 0;
+}
+[data-clock], [data-mobile-clock] {
+  flex: none; font: 740 1.32rem/1.2 var(--font); color: white; font-variant-numeric: tabular-nums;
+}
+.mine :is([data-clock],[data-mobile-clock]) { color: var(--lime) }
+.draft-status progress { height: 4px; background-color: #45615b; margin-top: 14px }
+.draft-status progress::-webkit-progress-bar { background: #45615b }
+.draft-status progress::-webkit-progress-value { background: var(--lime) }
+.draft-status progress::-moz-progress-bar { background: var(--lime) }
+.pool-turn { display: none }
+.last-pick { padding-block: 12px 0 }
+.last-pick span { display: block; color: var(--muted); font-size: .77rem }
+.draft details + details { margin-top: 0 }
+.draft-options:has(> *) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 4px 0 }
+.draft .draft-options details { border-top: 0; margin: 0; flex: auto }
+.draft .draft-options details[open] { flex-basis: 100%; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.draft-options summary { min-height: 44px; font-size: .83rem; color: var(--green) }
+.draft-actions { flex: auto; margin: 0 }
+.draft-actions button { font-size: .84rem; padding-inline: 9px; min-height: 44px }
+.draft .exclude { font-weight: 530; font-size: .85rem }
+.draft #eligibility-help { margin: 0; font-size: .8rem }
+.draft .athlete { min-height: 64px; padding-block: 9px }
+.draft .athlete .mini { min-width: 65px }
+.draft #pool { border-top: 1px solid var(--line) }
+.draft .filters { box-shadow: none; border-bottom: 1px solid var(--line); margin-bottom: 0 }
+.filters .search-field { position: relative }
+.filters .search-field svg {
+  pointer-events: none; position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted);
+}
+.filters .search-field input { padding-left: 34px }
+@media (max-width: 859px) {
+  .draft .available > h2, .board .draft-status { display: none }
+  .draft .filters { padding: 4px 0 9px; margin-top: -8px }
+  .pool-turn { display: flex; grid-column: 1/-1; padding: 11px 14px; gap: 8px }
+  .pool-turn strong { display: block; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .pool-turn > div { min-width: 0 }
+  .pool-turn small { font-size: .75rem; margin-top: 2px }
+  .draft-actions { flex: 1 1 auto }
+  .draft .draft-options details:not([open]) { flex: none }
+  .draft .draft-options:not(:has(.draft-actions)) { margin: 0 }
+  .draft .draft-options summary { padding-block: 10px; font-size: .82rem }
+  .draft .draft-options details:not([open]) summary span { display: none }
+  .draft .draft-options details:not([open]) summary { text-transform: capitalize }
+  .draft .draft-options details:not([open]) summary::marker { font-size: .8rem }
+}
 button.danger { color: var(--danger) }
-.reset-draft { border: 0; border-radius: 18px; background: white; color: var(--ink); width: min(440px,94vw); padding: var(--pad); max-height: 90dvh; overflow-y: auto }
+.reset-draft { border: 0; border-radius: 18px; background: white; color: var(--ink); width: min(440px,94vw); padding: max(20px, var(--pad)); max-height: 90dvh; overflow-y: auto }
 .reset-draft::backdrop { background: #071d18a6 }
 .reset-draft p { color: var(--muted); margin: 12px 0; font-size: .93rem }
 .reset-draft label { background: #fff3ef; padding: 12px; border-radius: 10px }

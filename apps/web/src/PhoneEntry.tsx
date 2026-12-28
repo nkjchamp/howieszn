@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { Button } from './controls';
 import { platform, useAction } from './leagueDirectory';
 
@@ -9,11 +9,9 @@ type Props = {
   done: () => void;
   cancel?: () => void;
   password?: () => void;
-  recovery?: () => void;
-  push?: boolean;
 };
 
-export function PhoneEntry({ mode, invited, done, cancel, password, recovery, push }: Props) {
+export function PhoneEntry({ mode, invited, done, cancel, password }: Props) {
   const { busy, disabled, error, run, uncertain } = useAction();
   const [phone, setPhone] = useState('');
   const [challenge, setChallenge] = useState('');
@@ -58,8 +56,8 @@ export function PhoneEntry({ mode, invited, done, cancel, password, recovery, pu
   }}>
     <div className={home ? 'ld-stack' : 'modal-body ld-stack'}>
       {(home || challenge) && <div>
-        <h2>{heading}</h2>
-        {invited && !challenge && <p className="muted">You’ll return to your invitation before joining.</p>}
+        {home ? <h1>{heading}</h1> : <h2>{heading}</h2>}
+        {invited && !challenge && <p className="muted">You’ll review the invitation before joining.</p>}
       </div>}
       {signup ? <div className="me-field" key="nickname">
         <label htmlFor="phone-name">Display name</label>
@@ -87,7 +85,7 @@ export function PhoneEntry({ mode, invited, done, cancel, password, recovery, pu
         {uncertain && <Button onClick={() => location.reload()}>Reload</Button>}
       </div>}
       <Button type="submit" variant="primary" disabled={disabled}>
-        {busy ? 'Please wait…' : next} <ArrowRight size={17} aria-hidden />
+        {busy ? 'Please wait…' : next}
       </Button>
       {challenge && !signup && <div className="me-switch">
         <Button disabled={disabled} variant="quiet" onClick={() => void run(async () => {
@@ -103,17 +101,8 @@ export function PhoneEntry({ mode, invited, done, cancel, password, recovery, pu
           setSignup(''); setChallenge(''); setSeconds(0);
         })}>Start over</Button>}
       </>}
-      {password && <Button disabled={busy} variant="quiet" onClick={password}>Use a password</Button>}
-      {cancel && <Button disabled={busy} onClick={cancel}>{home ? 'Back to invitation' : 'Cancel'}</Button>}
+      {password && <Button disabled={busy} variant={home && !challenge ? 'secondary' : 'quiet'} onClick={password}><KeyRound size={17} aria-hidden />Use a password</Button>}
+      {cancel && <Button disabled={busy} onClick={cancel}>Cancel</Button>}
     </div>
-    {home && !busy && <>
-      <div className="me-help">
-        <Button variant="quiet" onClick={recovery}>Use backup code</Button>
-        <a href="/sign-in">Football sign-in</a>
-      </div>
-      {push && !invited && <div className="me-push">
-        <a href="/push">Open or recover a Playoff Push league</a>
-      </div>}
-    </>}
   </form>;
 }

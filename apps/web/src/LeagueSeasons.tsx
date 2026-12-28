@@ -1,8 +1,9 @@
 import { seasonProgress } from './leagueList';
 import { useState } from 'react';
-import { Ban, CalendarDays, GitFork, Link2, RefreshCw, Trophy, UserMinus, UsersRound } from 'lucide-react';
+import { Ban, Link2, RefreshCw, UserMinus, UsersRound } from 'lucide-react';
 import { Button, Modal } from './controls';
 import { NewFootballLeague } from './LeagueHub';
+import { LeagueMark } from './LeagueMark';
 import { CopyValue, Problem } from './LeagueAccess';
 import { games, platform, useAction, type Group, type Season } from './leagueDirectory';
 
@@ -43,22 +44,26 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
     <form onSubmit={event => { event.preventDefault(); create(); }}>
       <div className="modal-body ld-stack">
         {latest ? <div><h3>{latest.name}</h3><p>{games[latest.mode]}</p></div> : <>
+        <fieldset className="ld-games" disabled={disabled}>
+          <legend>Game mode</legend>
+          {(['playoffs', 'bracket', 'season-long'] as const).filter(value => value !== 'playoffs' || !personal || pushEnabled).map(value => {
+            const title = personal && value === 'playoffs' ? 'Playoff Push' : games[value];
+            const caption = value === 'playoffs' ? personal ? 'Live NFL · Draft twice, keep your players' : 'NFL playoffs or a rehearsal'
+              : value === 'bracket' ? 'Tournament teams · Sample games' : 'Weekly lineups · Sample games';
+            return <label key={value}>
+              <LeagueMark mode={value} />
+              <span>{title}<small id={'mode-' + value}>{caption}</small></span>
+              <input type="radio" name="mode" checked={mode === value} aria-label={title} aria-describedby={'mode-' + value}
+                onChange={() => { setMode(value); setCapacity(value === 'bracket' ? '16' : '12'); }} />
+            </label>;
+          })}
+        </fieldset>
         {(!personal || mode !== 'playoffs') && <label>League name
           <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
             onChange={e => setName(e.target.value)} placeholder={mode === 'playoffs' ? 'Winter Classic' : mode === 'bracket' ? 'Spring Invitational' : 'Sunday League'} />
         </label>}
-        <fieldset className="ld-games" disabled={disabled}>
-          <legend>Game mode</legend>
-          {(['playoffs', 'bracket', 'season-long'] as const).filter(value => value !== 'playoffs' || !personal || pushEnabled).map(value => {
-            const Icon = value === 'playoffs' ? Trophy : value === 'bracket' ? GitFork : CalendarDays;
-            return <label key={value}><input type="radio" name="mode" checked={mode === value}
-              onChange={() => { setMode(value); setCapacity(value === 'bracket' ? '16' : '12'); }} />
-              <Icon size={18} aria-hidden />{personal && value === 'playoffs' ? 'Playoff Push' : games[value]}
-            </label>;
-          })}
-        </fieldset>
         </>}
-        {mode === 'playoffs' && personal ? <p>Create your league, then set the rules and choose your roster positions. Invite up to 31 friends.</p>
+        {mode === 'playoffs' && personal ? <p className="small">2–32 managers. Choose your rules and roster after you name the league.</p>
           : mode === 'playoffs' ? <p>Choose live NFL playoffs or a four-round rehearsal on the next screen. This standalone league supports 2, 4, 8 or 16 managers, including you.</p> : <>
         {!latest && <>
         <label>Friend group (optional)

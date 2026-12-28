@@ -10,9 +10,11 @@ The isolated server below is for local engineering checks. It uses device seats 
 
 ## Invitations across devices
 
+A private link shows the league, deadline, scoring summary and cut before asking anyone to join. On the combined site, signing in or registering brings the manager back to the invitation. **Join league** confirms a seat. The preview does not reserve space or reveal managers or rosters. Guests can join directly.
+
 Open **My leagues → your league → Lobby → Copy invite** while the league has space and the opening draft is still open. The commissioner can do this on any signed-in device. **Share** is also available on supported devices. Earlier invitations continue to work. Only share the private invitation with people you want to join.
 
-The account host resolves the verified membership on each request. In the lobby the server can issue a stable join link from the commissioner's server-side credential hash, including for pre-existing rooms. Both invitation formats resolve to the same room before account and retry checks. This uses the pilot’s bounded set of commissioner rows only during joins. Revisit that lookup before raising the 64-room limit. The invitation stays outside the game, history export and league directory. No database migration or room rewrite is needed.
+The account host resolves the verified membership on each request. In the lobby the server can issue a stable join link from the commissioner's server-side credential hash, including for pre-existing rooms. Both invitation formats resolve to the same room before account and retry checks. This uses the pilot’s bounded set of commissioner rows only during invitation previews and joins. Revisit that lookup before raising the 64-room limit. The invitation stays outside the game, history export and league directory. No database migration or room rewrite is needed.
 
 New signed-in sessions use account permissions as soon as membership saves. Guests should keep a private recovery code. Anyone with that code controls the seat. Previously saved codes continue to work independently of signing out. Only unlink a seat if you have its working recovery code.
 
@@ -65,9 +67,15 @@ In **Roster settings**, add **K** for a kicker, **DEF** for an NFL team defense 
 
 ## Personal draft filter
 
-During the opening draft, turn on **Exclude eliminated teams** to hide players from your list and Best available. This preference stays with your seat. Other managers can still select those players. The pilot requires an explicit mathematical elimination in the ESPN standings. A low seed alone never hides a team. During a standings outage the pilot retains previously verified exclusions or shows the full list with the switch disabled if none were verified.
+During the opening draft, turn on **Exclude eliminated teams** to hide players from your list and Auto-pick. This preference stays with your seat. Other managers can still select those players. The pilot requires an explicit mathematical elimination in the ESPN standings. A low seed alone never hides a team. During a standings outage the pilot retains previously verified exclusions or shows the full list with the switch disabled if none were verified.
 
 The draft checks remaining positions across all managers before accepting a pick. Turn off the filter to see all legal choices. When the commissioner chooses **Finish draft** or kickoff arrives, automatic picks honor the filter where possible and can use an eliminated club if required to fill a legal slot.
+
+## Draft and game screens
+
+Auto-pick names the eligible player before confirmation. Search and position filters narrow the list only. During a draft, the other tabs keep the current pick and a return shortcut in reach. Once games begin, check Game for the projected cut and next lock. Check Standings for the full table and each posted week. A dash indicates a score is pending. Partial results can change. Review open starter slots on every playoff team, especially after the draft and each transfer.
+
+See the [design review and test checklist](../../docs/validation/playoff-push-ux/README.md).
 
 ## Existing leagues
 

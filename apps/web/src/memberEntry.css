@@ -1,35 +1,28 @@
-/* Signed-out home uses the same trophy, type and controls as My leagues. */
-.me-welcome {
-  display: grid;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
-  max-width: 940px;
-  margin: clamp(8px, 6vh, 74px) auto 18px;
-  border-radius: var(--radius-lg);
+/* One focused task for each sign-in, verification and recovery screen. */
+.me-welcome, .ld-entry {
+  width: min(100%, 26rem);
+  margin: clamp(16px, 8svh, 92px) auto 32px;
 }
-.me-hero {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: var(--white); text-align: center; padding: clamp(22px, 3vw, 44px);
-  background: radial-gradient(ellipse at 50% 20%, #215c46, transparent 64%), var(--forest);
+.me-welcome:focus, .ld-entry:focus { outline: 0; }
+.me-welcome h1, .ld-entry h1 {
+  font: 750 clamp(1.85rem, 4vw, 2.25rem)/1.15 var(--font);
+  letter-spacing: -.045em; text-wrap: balance;
 }
-.me-hero > svg { width: min(100%, 340px); height: auto; margin-bottom: 20px; }
-.me-hero h1 { font-size: clamp(42px, 5vw, 60px); }
-.me-hero p { max-width: 32ch; font-size: 1rem; color: #dbebe5; margin-top: 12px; text-wrap: balance; }
-.me-hero ul {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
-  margin: 28px 0 0; padding: 20px 0 0; list-style: none;
-  font-size: .84rem; font-weight: 630; border-top: 1px solid #ffffff35;
+.me-welcome h1 + p, .ld-entry h1 + p { margin-top: 9px; }
+.me-welcome .ld-stack { gap: 14px; }
+.me-welcome .ld-stack > div:first-child { margin-bottom: 14px; }
+.me-form .button, .me-before .button, .me-welcome .button { min-height: 44px; white-space: normal; }
+.me-form .ld-stack > .button.primary, .me-form .ld-stack > .button.secondary {
+  min-height: 50px; font-size: .97rem;
 }
-.me-hero li { display: inline-flex; align-items: center; gap: 6px; }
-.me-hero li svg { color: var(--lime); flex-shrink: 0; }
-.me-welcome .me-form { align-self: center; min-width: 0; padding: clamp(24px, 4vw, 48px); }
-.me-form h2 { font: 700 clamp(28px, 3vw, 36px)/1.1 var(--display); letter-spacing: -.018em; }
-.me-form h2 + p { margin-top: 8px; }
-.me-form .button, .me-before .button { min-height: 44px; }
-.me-form .ld-stack > .button.primary { min-height: 48px; font-size: 1rem; }
 .me-form .inline-error { margin: 0; }
-.me-field { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.me-welcome .me-invite-back { margin-bottom: 18px; }
+.me-welcome:has(form[aria-busy=true]) :is(.me-invite-back, .me-help) { visibility: hidden; }
+.me-field { display: grid; gap: 7px; grid-template-columns: minmax(0, 1fr); }
 .me-field > label { font-size: .9rem; }
-.me-field input.hz-input { height: 48px; }
+.me-field input.hz-input { height: 50px; }
+.me-field .small { margin-top: 2px; }
+.me-field input.me-code { font-variant-numeric: tabular-nums; font-size: 1.35rem; letter-spacing: .28em; }
 .me-password { min-width: 0; position: relative; }
 .me-password input { padding-right: 50px; }
 .me-password button {
@@ -38,52 +31,25 @@
   background: transparent; color: var(--green); border: 0;
 }
 .me-password button:focus-visible { outline-offset: -3px; }
-.me-switch, .me-help, .me-push {
+.me-switch {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-  gap: 0 12px; font-size: .84rem; color: var(--muted);
+  gap: 0 10px; font-size: .875rem; color: var(--muted); margin-top: 10px;
 }
-.me-switch { margin-top: 10px; gap: 0 8px; }
 .me-switch .button { font-size: inherit; }
-.me-help, .me-push {
-  border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px;
-  gap: 0 18px; font-size: .8125rem;
-}
 .me-form .me-back { width: 100%; margin-top: 8px; }
-.me-help p { text-align: center; }
-.me-push { margin-top: 8px; padding-top: 8px; gap: 0 12px; }
-.me-push strong { color: var(--ink); }
-.me-form a { font-weight: 620; text-underline-offset: 3px; }
-.me-help > a, .me-push a { min-height: 44px; display: inline-flex; align-items: center; }
-.me-before { background: var(--soft); border-radius: var(--radius-md); padding: 14px; }
-.me-before div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.me-help { margin-top: 25px; border-top: 1px solid var(--line); font-size: .875rem; }
+.me-help summary { color: var(--muted); font-weight: 550; padding: 16px 0; }
+.me-help a { font-weight: 620; text-underline-offset: 3px; }
+.me-help > a, .me-help .button {
+  min-height: 44px; display: flex; align-items: center; justify-content: flex-start; width: fit-content;
+  font-size: inherit; text-decoration: none;
+}
+.me-help > a:hover { text-decoration: underline; }
+.me-before { border-block: 1px solid var(--line); padding: 18px 0; }
+.me-before div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .me-before .button { flex: 1 1 120px; padding-inline: 8px; }
-
-@media (max-width: 760px) {
-  .me-welcome { grid-template-columns: minmax(0, 1fr); max-width: 480px; margin-top: 0; }
-  .me-hero {
-    display: grid; grid-template-columns: minmax(0, 1fr) 35%; text-align: left;
-    padding: 18px clamp(16px, 5vw, 28px) 16px; background: var(--forest);
-  }
-  .me-hero > svg { grid-area: 1 / 2; margin: 0; width: 100%; }
-  .me-hero h1 { grid-area: 1 / 1; font-size: clamp(32px, 9vw, 40px); }
-  .me-hero p { grid-column: 1 / -1; font-size: .9rem; max-width: none; margin-top: 4px; text-wrap: pretty; }
-  .me-hero ul {
-    grid-column: 1 / -1; justify-content: space-between; padding-top: 12px;
-    margin-top: 14px; font-size: .8rem; gap: 8px;
-  }
-  .me-hero li { gap: 4px; }
-  .me-hero li svg { width: 16px; }
-  .me-welcome .me-form { padding: 18px clamp(16px, 5vw, 28px) 12px; }
-  .me-welcome .ld-stack { gap: 14px; }
-  .me-switch, .me-help, .me-push { margin-top: 6px; }
-  .me-help, .me-push { padding-top: 6px; }
+@media (max-width: 530px), (max-height: 640px) {
+  .me-welcome, .ld-entry { margin-block: 20px 12px; padding-inline: 5px; }
+  .me-welcome:has(.me-invite-back) { margin-top: 0; }
+  .me-welcome .me-invite-back { margin-bottom: 12px; }
 }
-@media (max-width: 385px) {
-  .me-hero ul { justify-content: center; gap: 6px 14px; }
-  .me-hero li svg { display: none; }
-  .me-push strong { width: 100%; text-align: center; margin-top: 6px; }
-}
-.me-form .button { white-space: normal; }
-.me-form .button.primary { text-wrap: balance; }
-.me-help > a { font-weight: 620; }
-.me-field input.me-code { font-variant-numeric: tabular-nums; font-size: 1.35rem; letter-spacing: .28em; }

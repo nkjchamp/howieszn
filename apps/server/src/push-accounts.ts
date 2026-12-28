@@ -7,7 +7,8 @@ import { RequestError } from './validation.ts';
 type Snapshot = {
   room: string; seat: number;
   game: {
-    deadline?: number; phase: string; label: string; season: number; week: number; round: number;
+    deadline?: number | null; paused?: boolean; pickDeadline?: number | null;
+    phase: string; label: string; season: number; week: number; round: number;
     config: { count: number; maxManagers?: number };
     managers: { name: string; bot: boolean }[];
     turns: { seat: number }[]; picks: unknown[];
@@ -110,18 +111,29 @@ export async function changePushLink(push: PushHome | undefined, transact: Trans
   return { data: { ok: true, id } };
 }
 
+// Directory reads never advance a draft. At kickoff the next room request
+// will fill every remaining pick, even when the clock was paused.
+function directoryPhase(game: Snapshot['game'], now: number) {
+  if (game.phase === 'champion') return 'archived';
+  const kickoff = game.deadline != null && game.deadline <= now;
+  if (game.phase === 'lobby' && kickoff) return 'closed';
+  if (game.phase !== 'draft' && game.phase !== 'supplemental') return game.phase;
+  if (kickoff) return game.phase === 'draft' ? 'week' : 'playoff';
+  return game.paused ? 'paused' : game.phase;
+}
+
 function card(link: Link, snapshot: Snapshot, now: number) {
   const { game, seat } = snapshot;
   if (game.managers[seat]?.bot !== false) return;
-  const closed = game.phase === 'draft' && game.deadline !== undefined && game.deadline <= now;
-  const drafting = !closed && game.phase === 'draft' || game.phase === 'supplemental';
+  const phase = directoryPhase(game, now);
+  const drafting = phase === 'draft' || phase === 'supplemental';
   const id = link.id;
   const count = game.managers.filter(m => !m.bot).length;
   return { id, name: game.label, seasons: [{
     id, leagueId: id, mode: 'playoffs', name: 'Playoff Push', year: game.season,
     href: '/push?seat=' + id, footballType: 'push', week: game.week,
-    phase: game.phase === 'champion' ? 'archived' : closed ? 'closed' : game.phase, playoffRound: game.round + 1,
-    yourPick: drafting && game.turns[game.picks.length]?.seat === seat,
+    phase, playoffRound: game.round + 1,
+    yourPick: drafting && (game.pickDeadline == null || game.pickDeadline > now) && game.turns[game.picks.length]?.seat === seat,
     capacity: game.phase === 'lobby' ? game.config.maxManagers ?? game.config.count : count, count,
   }] };
 }
