@@ -2,7 +2,7 @@
 
 ## What changed on December 28
 
-The next useful test is a short private draft with five people. Four advance, so someone gets to see what happens after missing the cut. The commissioner should try a fresh device, and a first-time manager should try to join, pick and set a lineup without instructions. Use [My leagues](../primary-home/README.md) on the existing combined host.
+The next useful test is a short private draft with five people. Four advance, so someone gets to see what happens after missing the cut. The commissioner should try a fresh device. As a first-time manager joins, drafts and sets a lineup, note where a label is enough and where a short explanation changes their decision. Use [My leagues](../primary-home/README.md) on the existing combined host.
 
 | Before · 390 × 844 | Revised · same league, same turn |
 | --- | --- |
@@ -22,7 +22,7 @@ The screenshots use fictional managers. Local browser checks covered 33 game sta
 
 The production build, type checks and 774 tests passed locally, including disposable PostgreSQL 18 checks. The 198 browser layout checks also passed. SMS was simulated. Real phone delivery, Safari and live game scoring remain open.
 
-1. **Before people commit to a season**, confirm uninterrupted database coverage through the Super Bowl and test recovery. The current free Push database expires January 26, 2027. Export by January 25. A history file alone cannot resume play.
+1. **Recovery** · The December 28 in-place upgrade removed the free database expiry. Render reported the same database available on paid compute with 1 GB of storage. The hosted database check passed. A restore drill is still outstanding. A history file alone cannot resume play.
 2. **Before kickoff**, test a real invitation in Messages, phone verification, backgrounding during a turn, a second device, and one guest recovery. Watch the first unassisted pick and lineup change. Leave time to correct mistakes before kickoff locks the draft.
 3. **Before posting results**, compare player and team scores against the live NFL box scores. Include a correction and any custom scoring. Wait for the schedule, confirmed seeds and Wild Card games before relying on the playoff handoff. Review every open starter slot before kickoff.
 
@@ -107,5 +107,5 @@ Use one compact league heading with season and phase. Keep a visible path to **M
 
 1. At 320, 390 and 1280 CSS pixels, record the first screen and the completed action for invitation, lobby, live pick, lineup and cut. Check focus, long names, text zoom, contrast, reduced motion and touch targets of about 44 px. Check keyboard-only navigation. Keep validation near the failing control and announce consequential state changes once.
 2. At 200% zoom and with a phone keyboard open, search while a poll arrives. Keep focus, typed text, current scroll, open disclosures and selected team stable. Confirm fixed controls clear the keyboard and home indicator. Check reconnect, stale actions and session expiry. Never imply a pick or swap saved until acknowledged.
-3. On physical phones, exercise a shared invitation from Messages, clipboard fallback, sign-in return, backgrounding through a turn, calendar import, a second-device commissioner and a guest recovery. Observe whether a first-time friend can join, make a legal pick, find the next lock and explain their standing without coaching.
+3. On physical phones, exercise a shared invitation from Messages, clipboard fallback, sign-in return, backgrounding through a turn, calendar import, a second-device commissioner and a guest recovery. Check whether a first-time manager understands what happens to an eliminated player, when a lineup locks and how to qualify. Record which explanations helped, which came too late and which repeated the obvious.
 4. Before relying on results, compare a live NFL box score and corrections with player totals and qualification. Rehearse Week 18 release, the playoff draft, absorption and the final against controlled data. Confirm the actual database lifetime and recovery plan cover the final. Browser captures alone cannot establish these operational checks.

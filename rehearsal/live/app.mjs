@@ -376,10 +376,11 @@ function lobby(){
     (rosterText()===rosterText(true)?small('Same lineup for each playoff team.'):'<h3>Playoffs · per team</h3>'+small(rosterText(true))));
   return layout(main+access()+settings+draftActivity(g),format+rules()+scoring());
 }
+const eliminatedAtDraft=p=>g.phase==='draft'&&g.eliminated?.includes(p.team);
 function player(id,detail=''){
   const p=players[id], match=schedule(g,id);
   const opponentName=match?(match.home===p.team?'vs '+match.away:'at '+match.home):'';
-  const meta=[p.team,opponentName,g.phase==='draft'&&g.eliminated?.includes(p.team)?'Eliminated':'',p.average==null||!drafting(g)?'':p.average.toFixed(1)+' avg',p.inactive?'Inactive at draft':''].filter(Boolean);
+  const meta=[p.team,opponentName,eliminatedAtDraft(p)?'Eliminated · 0 playoff pts':'',p.average==null||!drafting(g)?'':p.average.toFixed(1)+' avg',p.inactive?'Inactive at draft':''].filter(Boolean);
   if(!eligible(g,id))detail=g.round===0&&g.byes?.includes(p.team)?'Wild Card bye':'Out · 0 pts';
   else if(match)detail=[detail,match.status==='scheduled'?gameTime(match.startsAt):match.status==='final'?'Final':'In progress'].filter(Boolean).join(' · ');
   return '<span class="position" data-pos="'+esc(p.position)+'">'+esc(p.position)+'</span><div class="identity"><b>'+esc(p.name)+'</b><small>'+esc(meta.join(' · '))+'</small>'+
@@ -584,7 +585,11 @@ function keepers(){
   const spec=rosterSpec(c,true);
   const eligibleCount=g.released.filter(id=>g.field.includes(players[id].team)&&allowsPosition(spec,players[id].position)).length;
   let info=summary('Players released',g.released.length)+summary('Released and eligible',eligibleCount)+summary('New picks per finalist',per);
-  if(mine)info+=small('You keep all '+c.size+' players. '+own.roster.filter(id=>!g.field.includes(players[id].team)).length+' missed the playoffs. Those players occupy a slot and score zero.');
+  if(mine){
+    const out=own.roster.filter(id=>!g.field.includes(players[id].team)).length;
+    if(out)info+=small(out===1?'One keeper missed the NFL playoffs. That player keeps a roster spot and scores zero.':
+      out+' keepers missed the NFL playoffs. They keep their roster spots and score zero.');
+  }
   const choice=g.teams.map((t,i)=>({...t,i})).filter(t=>t.seat===me);
   let body=panel(mine?'You made the cut':'Your season is complete',
     small(mine?(per?'Review your keepers before the playoff draft.':'All playoff seats are filled by keepers.'):host?'You can still run the draft and playoffs as commissioner.':'Follow the remaining teams through the Super Bowl.')+info+
@@ -661,7 +666,7 @@ function league(){
   return layout(panel('League access',settingsButtons()+summary('Playing as',manager(me))+summary('Commissioner',manager(0))+
     summary(g.field?'Playoff draft':'Opening draft',draftSummary(g))+controls+
     small(linked?'This league is saved to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
-    panel('Save league history',small('Storage runs through Jan 25, 2027. Includes nicknames, rosters, picks and results. Keep the file private. Recovery codes are excluded.')+
+    panel('Save league history',small('Includes manager names, rosters, picks and results. Keep the file private. It can’t restore a league or sign you in.')+
       button('Download league data','export','wide')),
     draftActivity(g)+rules()+scoring()+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
       (m.roster.length?m.roster.map(id=>summary(esc(players[id].name),esc(players[id].team))).join(''):small('No draft picks yet.'))+'</details>').join('')));
@@ -1031,7 +1036,8 @@ root.addEventListener('click',async e=>{
     const id=g.available.find(id=>fits(id)&&!(g.phase==='draft'&&own.excludeEliminated&&g.eliminated?.includes(players[id].team)));
     if(!id)return toast('No eligible players. Check your eliminated teams filter.',true);
     const p=players[id];
-    if(!confirm('Draft '+p.name+' ('+p.team+' · '+p.position+') now? This is the top eligible pick across all positions.'))return;
+    const note=eliminatedAtDraft(p)?p.team+' is eliminated. This pick scores zero in the playoffs.':'Top eligible pick across all positions.';
+    if(!confirm('Draft '+p.name+' ('+p.team+' · '+p.position+') now? '+note))return;
     action.type='pick';action.id=id;
   }
   if(type==='force-pick'&&!confirm('Pick the best eligible player for '+g.managers[g.turns[g.picks.length].seat].name+' now?'))return;

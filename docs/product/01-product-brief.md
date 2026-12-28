@@ -48,7 +48,7 @@ Desktop setup and desktop drafting each require their own interaction design and
 4. Make accepted, pending, rejected, stale, and locked states distinguishable.
 5. Design for accessibility and difficult real conditions: large text, keyboard use, poor connections, and interrupted sessions.
 6. Aim for coherent typography, deliberate spacing, useful density, and restrained motion. Evaluate polish through real tasks as well as visual review.
-7. Aim for the best user experience in fantasy sports on phones and desktops. Make the next decision, deadline and outcome easy to find at a glance. Keep familiar labels, simple navigation and clear information hierarchy. Put advanced rules and statistics where they support a choice. Preserve full commissioner control. Benchmark joining, drafting, setting a lineup, tracking a matchup and finding a league against Yahoo Fantasy and Sleeper. Verify that new and returning players can do those tasks without a walkthrough.
+7. Aim for the best user experience in fantasy sports on phones and desktops. Make the next decision, deadline and outcome easy to find at a glance. Use familiar labels and simple navigation. Explain a new rule or a consequential choice when it matters. Keep examples and detailed rules available on demand. Preserve full commissioner control. Benchmark joining, drafting, setting a lineup, tracking a matchup and finding a league against Yahoo Fantasy and Sleeper. Check that new and returning players understand the choices they make.
 8. Use a design system consistently as the product develops. Reuse established foundations, components, and interaction patterns; extend them deliberately for fantasy-specific needs. Preserve platform-appropriate native and desktop behavior.
 
 ## Design system approach

@@ -31,7 +31,7 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 7. Post each week when all box scores are final. The pilot does not revise posted results automatically. Week 18 also requires verified NFL seeding.
 8. Set keepers and open the **playoff draft** before Wild Card kickoff. Eliminated managers release their rosters. Only players on playoff clubs enter that draft. Kept players who miss the playoffs occupy a spot and score zero. The 16 fantasy teams are divided among 2, 4, 8 or 16 qualifiers. If every spot is taken by keepers, proceed straight to Wild Card.
 9. Post each final round to absorb defeated rosters. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. The pilot cannot backdate a missed January draft deadline.
-10. Download history from League before the database expires. The JSON file preserves a readable record. Resuming play requires an active database and your account or a guest recovery code. Check Render for actual retention. A free PostgreSQL database needs an upgrade or migration before day 30 to continue through the Super Bowl.
+10. Choose **League → Download league data** for a private record of rosters, picks and results. To resume play, sign in or use your guest recovery code. The download cannot restore the league.
 
 ## Draft controls
 
@@ -98,6 +98,8 @@ node rehearsal/live/server.mjs
 ```
 
 Use the Blueprint in this directory. Keep automatic deploys and Blueprint sync off. The public landing page allows league creation. Invite links and recovery codes are high-entropy credentials. Protect browser data and avoid capturing links or private codes in test logs. The pilot has a limit of 64 rooms. The free web service may need time to wake after inactivity.
+
+On December 28, 2026 the existing Push database moved to paid Postgres with 1 GB of storage. Render reports no scheduled expiry. The account database is separate. Before future syncs, check that the Push database keeps its identity and storage size. Monitor disk space and verify recovery on a separate instance before relying on it.
 
 - GET /healthz reports the release and a database read. It does not poll the sports provider.
 - GET /api/status checks nflverse rosters and production plus ESPN schedule coverage. During Week 16 the probe measures matched real players from ESPN box scores. Confirm provider readiness, 32 clubs, 16 Week 17 games and the correct first kickoff before opening invitations.
