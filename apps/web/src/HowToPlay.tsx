@@ -33,7 +33,7 @@ export default function HowToPlay({ state, viewerId, enter, close }: Props) {
     close();
     enter?.();
   }
-  const destination = state.phase === 'draft' ? 'Draft room' : 'League home';
+  const destination = state.phase === 'draft' ? 'Open draft' : 'Open league';
   return <Modal className="how-to-play" title="How to play" onClose={close} closeLabel={last ? 'Close' : 'Skip'}
     onKeyDown={event => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

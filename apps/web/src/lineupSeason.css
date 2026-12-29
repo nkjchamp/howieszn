@@ -58,6 +58,7 @@
   margin: 2px var(--sg-pad) 12px; font-size: .875rem;
   border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden;
 }
+.ls-side .ls-agenda { margin: 0; }
 .ls-agenda summary, .ls-agenda button {
   display: grid; gap: 8px; align-items: center; min-height: 44px; padding: 8px 10px;
 }

@@ -5,6 +5,7 @@ import {
 } from '@howieszn/domain';
 import { ArrowUpDown, Check, ChevronDown } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
+import { LeagueTabs } from './LeagueTabs';
 import { Standings } from './SampleGames';
 import { lineupSchedule } from './lineupSchedule';
 import { lineupCompare } from './lineupCompare';
@@ -94,6 +95,8 @@ function LineupReplay({ draft, team, game, roster, bench }: {
 export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) {
   const { lineups, weeks } = draft.lineupSeason!;
   const open = weeks.length + 1;
+  const [tab, setTab] = useState('league');
+  const rosterView = tab === 'team';
   const [week, setWeek] = useState(Math.min(open, SEASON_WEEKS));
   const [team, setTeam] = useState(memberId ?? draft.members[0].id);
   const [action, setAction] = useState<{ revision: number; reserve?: Player }>();
@@ -142,9 +145,25 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
     </div>;
   }
 
-  return <div className="sg-layout ls-layout">
+  return <>
+    <LeagueTabs items={[
+      { id: 'league', label: 'League' }, { id: 'standings', label: 'Standings' }, { id: 'team', label: 'Team' },
+    ]} active={tab} onSelect={id => {
+      if (id === 'team' && memberId) setTeam(memberId);
+      setTab(id);
+    }} />
+    {tab === 'standings' ? <div className="sg-layout ls-layout">
+      <Standings board={board} draft={draft} memberId={memberId} />
+      <p className="sg-note">Standings use win percentage, then points scored. Ties count as half a win. Byes are excluded.</p>
+    </div> : <div className="sg-layout ls-layout">
     <div className="panel sg-match" tabIndex={-1} ref={focus}>
-      <div className="sg-score">
+      {rosterView ? <div className="ls-actions">
+        <h2>{memberId ? 'My lineup' : 'Lineup'}</h2>
+        {!memberId && <select aria-label="Manager" value={team} onChange={e => setTeam(e.target.value)}>
+          {draft.members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>}
+        <span className="sg-note">{final ? 'Final' : active ? 'Lineups open' : 'Upcoming'} · Half PPR</span>
+      </div> : <div className="sg-score">
         <div className="sg-heading">
           <h2>Week {week}</h2>
           <span>{final ? 'Final' : active ? 'Lineups open' : 'Upcoming'} · Half PPR</span>
@@ -158,13 +177,13 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
             {final.totals[s.id].toFixed(2)}
           </b>}
         </div> : <div className="sg-team" key="bye"><span>Bye · No change to the standings</span></div>)}
-      </div>
+      </div>}
       <div className="ls-actions">
         <select aria-label="Week" value={week} disabled={busy} onChange={e => setWeek(Number(e.target.value))}>
           {Array.from({ length: SEASON_WEEKS }, (_, i) => <option key={i} value={i + 1}>Week {i + 1}
             {i < weeks.length ? ' · Final' : i + 1 === open ? ' · Open' : ''}</option>)}
         </select>
-        {simulate && <Button variant="primary" disabled={busy} onClick={() => setAction({ revision })}>
+        {simulate && !rosterView && <Button variant="primary" disabled={busy} onClick={() => setAction({ revision })}>
           Simulate week {week}
         </Button>}
         {!active && open <= SEASON_WEEKS && <Button variant="primary" disabled={busy}
@@ -189,7 +208,19 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
           : 'Managers can adjust their own lineups until this week locks.'}
         {active && !simulate && ' The commissioner simulates the week for everyone.'}
       </p>
-      {season && <details className="ls-agenda" ref={agenda}>
+      {!rosterView && <div className="sd-tabs ls-tabs" role="group" aria-label="View lineup">
+        {sides.map(s => s && <button key={s.id} type="button" aria-pressed={s.id === team} disabled={busy}
+            onClick={() => setTeam(s.id)}>{s.id === memberId ? 'My lineup' : s.name}</button>)}
+      </div>}
+      <div key={team + ':' + week}>
+        {final && <LineupReplay draft={draft} team={team} game={game} roster={roster} bench={bench} />}
+        {starters.map((player, i) => row(player, SLOTS[i]))}
+        <h3 className="ls-bench">Bench · Excluded from score</h3>
+        {bench.map(player => row(player, 'BN'))}
+      </div>
+    </div>
+    <div className="ls-side">
+      {season && <details className="ls-agenda" ref={agenda} open={rosterView}>
         <summary>
           <span>
             <b>{memberId ? 'My schedule' : draft.members.find(m => m.id === seat)!.name + '’s schedule'}</b>
@@ -212,19 +243,7 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
           <span>{row.status}{row.score && <strong>{row.score}</strong>}</span>
         </button>)}
       </details>}
-      <div className="sd-tabs ls-tabs" role="group" aria-label="View lineup">
-        {sides.map(s => s && <button key={s.id} type="button" aria-pressed={s.id === team} disabled={busy}
-            onClick={() => setTeam(s.id)}>{s.id === memberId ? 'My lineup' : s.name}</button>)}
-      </div>
-      <div key={team + ':' + week}>
-        {final && <LineupReplay draft={draft} team={team} game={game} roster={roster} bench={bench} />}
-        {starters.map((player, i) => row(player, SLOTS[i]))}
-        <h3 className="ls-bench">Bench · Excluded from score</h3>
-        {bench.map(player => row(player, 'BN'))}
-      </div>
-    </div>
-    <div className="ls-side">
-      <Panel title={'Week ' + week + ' schedule'}>
+      {!rosterView && <Panel title={'Week ' + week + ' schedule'}>
         <div className="sg-schedule" role="group" aria-label={'Week ' + week + ' games'}>
           {schedule.map(g => <button key={g.id} type="button" aria-pressed={g.id === game.id}
             disabled={busy} onClick={() => select(g.away?.id === memberId ? memberId : g.home.id)}>
@@ -235,9 +254,7 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
             <small>{g.result ? 'Final' : !g.away ? 'Bye' : active ? 'Open' : 'Upcoming'}</small>
           </button>)}
         </div>
-      </Panel>
-      <Standings board={board} draft={draft} memberId={memberId} />
-      <p className="sg-note">Standings use win percentage, then points scored. Ties count as half a win. Byes are excluded.</p>
+      </Panel>}
     </div>
 
     {action && <Modal title={reserve ? 'Week ' + week + ' · Compare reserves' : 'Simulate week ' + week + '?'} onClose={close}>
@@ -281,5 +298,6 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
         </div>
       </>}
     </Modal>}
-  </div>;
+    </div>}
+  </>;
 }

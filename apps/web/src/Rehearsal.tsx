@@ -148,7 +148,7 @@ function Controls({ state, viewerId, commissioner, dirty, writable, pending, sen
       </div>}
       {stage === 'lobby' && <>
         <h3>Play a whole season together</h3>
-        <p>Invite friends from Home, check in and draft from a fixed NFL player pool. The commissioner can finish picks and simulate each round. This league is separate from the live playoffs.</p>
+        <p>Invite friends from the League tab, check in and draft from a fixed NFL player pool. The commissioner can finish picks and simulate each round. This league is separate from the live playoffs.</p>
       </>}
       {stage === 'paused' && <p>The draft is paused. The commissioner can resume it from the draft room.</p>}
       {stage === 'running' && <>

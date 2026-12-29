@@ -14,6 +14,7 @@ Howie SZN should be the place commissioners go to build the league of their drea
 
 Aim for the best user experience in fantasy sports across all games. Use Yahoo Fantasy and Sleeper as benchmarks for common tasks and measure how easily managers and commissioners can finish them in Howie SZN. Follow [Repo C5, C18 and C56](docs/product/06-decisions.md#confirmed-product-requirements).
 
+- Keep league tabs in the order established by [Repo C74](docs/validation/league-tabs/README.md). Put League first, followed by Standings or the bracket, the manager’s Team, the available Players or teams, then Settings. Omit unavailable destinations and preserve the relative order.
 - Show the league, current matchup or decision, next action and deadline first. Keep labels and navigation stable. Reveal detailed rules, stats and secondary controls when they help someone decide.
 - Follow [Repo C70](docs/product/06-decisions.md#confirmed-product-requirements) across all games. Use a clear label for a familiar action. Explain an unfamiliar rule or an irreversible consequence beside the choice, before someone commits. Keep examples and full rules available on demand. Watch where people need an explanation and where copy gets in their way.
 - Use [Repo C69](docs/validation/playoff-push-ux/README.md) as a design check. Look to Sleeper for player comparison, Airbnb for reviewing a commitment and Spotify for keeping a live task in reach. Test the first screen with realistic data. A timed pick needs actual players in view.

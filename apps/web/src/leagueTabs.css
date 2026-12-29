@@ -1,0 +1,35 @@
+.league-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(12px, 3vw, 32px);
+  margin-block: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.league-tabs button {
+  flex: none;
+  padding: 0 2px;
+  min-height: 46px;
+  min-width: 44px;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.league-tabs button:hover { color: var(--ink); }
+.league-tabs button[aria-current] {
+  color: var(--green);
+  box-shadow: inset 0 -3px currentColor;
+  font-weight: 750;
+}
+.league-tabs button:focus-visible { outline-offset: -3px; }
+@media (max-width: 520px) {
+  .league-tabs { gap: clamp(8px, 5vw, 24px); }
+  .league-tabs button { font-size: clamp(13px, 3.5vw, 14px); }
+}
+@media (forced-colors: active) {
+  .league-tabs button[aria-current] { border-bottom: 3px solid Highlight; }
+}

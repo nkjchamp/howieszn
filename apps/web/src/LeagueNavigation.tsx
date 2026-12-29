@@ -1,6 +1,7 @@
 import { useRef } from 'react';
-import { Whistle, Fingerprint, BookOpen, ChevronDown, House, ListOrdered, LogOut, Newspaper, Shirt, SlidersHorizontal, Swords } from 'lucide-react';
+import { Whistle, Fingerprint, BookOpen, ChevronDown, LogOut, Newspaper, SlidersHorizontal } from 'lucide-react';
 import { Brand } from './Brand';
+import { classicNavigation } from './classicNavigation';
 import type { View } from './usePages';
 import './navigation.css';
 
@@ -8,13 +9,7 @@ type Navigate = (view: View | 'updates') => void;
 type NavProps = { commissioner: boolean; view: View | 'practice' | 'updates'; navigate: Navigate };
 
 function Destinations({ mobile = false, commissioner, view, navigate }: NavProps & { mobile?: boolean }) {
-  const links = [
-    { id: 'home', text: mobile ? 'Home' : 'League home', Icon: House },
-    { id: 'setup', text: commissioner ? 'Set Up' : 'Rules', Icon: commissioner ? SlidersHorizontal : BookOpen },
-    { id: 'draft', text: mobile ? 'Draft' : 'Draft room', Icon: ListOrdered },
-    { id: 'teams', text: mobile ? 'Teams' : 'My teams', Icon: Shirt },
-    { id: 'matchups', text: 'Matchups', Icon: Swords },
-  ] as const;
+  const links = classicNavigation(commissioner);
   return <nav aria-label={mobile ? 'Mobile league navigation' : 'League navigation'} className={mobile ? 'mobile-nav' : 'desktop-nav'}>
     {links.map(({ id, text, Icon }) => <button key={id} type="button" aria-current={view === id ? 'page' : undefined}
       onClick={() => navigate(id)}>

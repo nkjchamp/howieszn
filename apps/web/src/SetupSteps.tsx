@@ -207,8 +207,8 @@ export function ManagersStep({ fixed, count, savedCount, rules, layout, active, 
     <DraftOrderEditor rules={rules} layout={layout}
       onPractice={onPractice} key={count + '-' + editorRevision} seating={seating} onChange={onOrder} />
     {fixed && <p className="su-info">The manager count is fixed. Friends can fill open spots with your group link.</p>}
-    {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, review Manager access on League home.</p> :
-      !fixed && !privateRun && <p className="su-info">Save the manager count before inviting people from League home. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
+    {check === 'busy' ? <p className="su-warning" role="status">A manager has an active invitation or session. You can still change the order. To change the manager count, open League → Manager access.</p> :
+      !fixed && !privateRun && <p className="su-info">Save the manager count before inviting people from the League tab. Active links, sessions and saved queues lock the count. {check === 'unknown' && 'Access will be checked on save.'}</p>}
   </>;
 }
 

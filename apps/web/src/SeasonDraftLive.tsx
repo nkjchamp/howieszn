@@ -91,15 +91,15 @@ export function SeasonDraftLive({ groupName, season }: { groupName: string; seas
   const exit = () => location.assign('/leagues.html');
   if (!room) return <div className="ld-stack">
     <p role="status">{failure || (disconnected ? 'Reconnecting to the draft…' : 'Opening draft…')}</p>
-    <Button onClick={exit}>Back to league</Button>
+    <Button onClick={exit}>My leagues</Button>
   </div>;
   if (uncertain) return <div className="inline-error ld-stack" role="alert">
       We lost the response. Retry this same action to check the result. It can only count once.
       <Button disabled={saving} onClick={() => void sync(uncertain)}>{saving ? 'Checking…' : 'Retry safely'}</Button>
-      <a href="/leagues.html">Back to league</a>
+      <a href="/leagues.html">My leagues</a>
     </div>;
   return <>
-    {disconnected && <p className="inline-error" role="alert">Reconnecting… Showing the last saved board. <a href="/leagues.html">Back to league</a></p>}
+    {disconnected && <p className="inline-error" role="alert">Reconnecting… Showing the last saved board. <a href="/leagues.html">My leagues</a></p>}
     {season.organizer && <div className="ld-switch-view">
       <span>{managing ? 'Commissioner view' : 'Manager view'}</span>
       <Button disabled={saving || disconnected} onClick={() => location.assign('/leagues.html?draft=' + encodeURIComponent(season.id)

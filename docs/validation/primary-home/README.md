@@ -14,7 +14,7 @@ Start at **My leagues** on the combined account host listed in the private produ
 2. Enter the league name and choose the start week. The commissioner name comes from the signed-in username shown below those fields. A signed-out creation bookmark returns to the account home. Signed-in creation and joining save to that account on every device.
 3. Confirm **One pool per manager** and check [the matching playoff roster](matched-roster.png). Both tabs start with one RB, WR, TE, Flex and Superflex plus two bench spots. Increase a regular-season slot and confirm the playoff count follows. Clear **Match regular season** to try a separate playoff roster. Save and refresh the lobby, then turn matching back on and check both rosters on another device.
 4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
-5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. As commissioner, use **Lobby → Copy invite** on either device.
+5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. As commissioner, use **League → Copy invite** on either device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
 
 ## Commissioner access on another device
@@ -29,16 +29,16 @@ The [phone lobby](commissioner-invite.png) shows a fictional league on a second 
 ## Commissioner draft controls
 
 1. Start at **My leagues → New league → Playoff Push**. Change a field in Step 2 and then select **Edit draft**. Schedule a [meeting in local time](draft-time.png), choose Linear and a 30-second clock. Save and check the earlier field. Finish setup. Join with another manager.
-2. In **Lobby → Draft settings**, change the [manager order and preview](draft-order.png). Save and reopen on another device. Check the meeting in a second time zone and download the calendar event. Compare both managers’ order, ready status and access. Verify the commissioner can start early or after the meeting time.
+2. In **League → Draft settings**, change the [manager order and preview](draft-order.png). Save and reopen on another device. Check the meeting in a second time zone and download the calendar event. Compare both managers’ order, ready status and access. Verify the commissioner can start early or after the meeting time.
 3. Check that the correct manager picks first. On a phone, scroll down to [the player list and timer](draft-clock.png). Pause the draft, undo one pick with a public reason and resume. Verify an expired pick resolves exactly once across browsers. Confirm the clock can be turned off while paused.
-4. Use a disposable league to [review a reset](draft-reset.png), export picks, cancel, then repeat and confirm. Reopen the league through both original seats. Finish a draft and verify reset also works via **League** until kickoff. Check that a stale confirmation cannot clear a newer pick.
+4. Use a disposable league to [review a reset](draft-reset.png), export picks, cancel, then repeat and confirm. Reopen the league through both original seats. Finish a draft and verify reset also works via **Settings** until kickoff. Check that a stale confirmation cannot clear a newer pick.
 5. At the playoff cut, change the finalist order independently. Check the [playoff reset](../../../rehearsal/live/README.md#draft-controls) preserves keeper assignments, opening picks, Week 18 results and matchups. Verify reset is unavailable at Wild Card kickoff.
 
 ## Commissioner scoring
 
 1. Change the manager limit in Step 2. Open [Edit scoring](scoring-desktop.png), select **Full PPR** and set passing TDs to 6. Check the example total. Under **Edit rules for**, select **Tight end** and set [Receptions to 1.5](scoring-phone.png). Confirm WR still uses 1. Enable a 300–399 passing bonus of 3 under **League defaults → Game bonuses**.
-2. Save scoring. Confirm the new manager limit is still selected, finish setup and reopen via **My leagues** in a second signed-in browser. Check **League → Scoring settings**. Try restoring defaults and cancel. Check the original custom rates are still saved.
-3. Have a guest open **League → Scoring & lineup locks**. Check for the TE rate and bonus and confirm there are no edit controls. Leave the commissioner editor open in another browser and start the draft. The stale editor should close and the server must reject late changes.
+2. Save scoring. Confirm the new manager limit is still selected, finish setup and reopen via **My leagues** in a second signed-in browser. Check **Settings → Scoring settings**. Try restoring defaults and cancel. Check the original custom rates are still saved.
+3. Have a guest open **Settings → Scoring & lineup locks**. Check for the TE rate and bonus and confirm there are no edit controls. Leave the commissioner editor open in another browser and start the draft. The stale editor should close and the server must reject late changes.
 4. Verify five TE catches earn 7.5 points for receptions and five WR catches earn 5. Check bonuses, lineup totals and final results against the [scoring rules](../../../rehearsal/live/README.md#league-scoring). Use a separate untouched league to check half PPR.
 
 ## Optional K, DEF and K/DEF Flex

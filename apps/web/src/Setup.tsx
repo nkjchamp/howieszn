@@ -285,7 +285,7 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
           {step !== 1 && <button type="button" className="link-button" onClick={() => go(1)}>Edit bench size</button>}
         </p>}
         {confirmed && step === last && <div className="su-info" role="status">
-          <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League home</button> or open{' '}
+          <strong>League setup saved.</strong> Invite managers from <button className="link-button" onClick={() => navigate('home')}>League</button> or open{' '}
           <button className="link-button" onClick={openTools}>Commissioner tools</button> to {state.nfl ? 'refresh playoff teams and ' : ''}edit matchups.
         </div>}
         <fieldset className="su-content" disabled={blocked}>

@@ -1323,7 +1323,7 @@ function Matchups({ state, editBracket, feed, serverOffsetMs, active, tab, navig
   async function settle() { if (!settlement || !reason.trim() || !settlement.winnerTeamId) return; try { await send({ type: 'matchup.settle', matchupId: settlement.matchupId, ...(settlement.tied ? { winnerTeamId: settlement.winnerTeamId } : {}), reason: reason.trim() }, settlement.revision); setSettlement(null); notify('Result settled. Captured players are recorded with the winning roster.'); } catch (error) { setDialogError(errorMessage(error)); } }
   return <>
     {game ? <div className="bt-bar" data-final={round === 4}>
-      <Button variant="secondary" ref={back} onClick={closeMatchup}><ArrowLeft size={16} aria-hidden />{section ? sectionTitle(section) : fromHome ? 'Home' : scores ? 'Scores' : tab === 'nfl' ? 'NFL' : 'Bracket'}</Button>
+      <Button variant="secondary" ref={back} onClick={closeMatchup}><ArrowLeft size={16} aria-hidden />{section ? sectionTitle(section) : fromHome ? 'League' : scores ? 'Scores' : tab === 'nfl' ? 'NFL' : 'Bracket'}</Button>
       <h1 className="sr-only">{state.liveWeek ? "Week 16" : ROUNDS[round - 1]} · Matchup {game.number}</h1>
       {rounds[round - 1].length > 1 && <label className="team-select">
         <select aria-label="Choose matchup" value={game.number}

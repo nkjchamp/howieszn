@@ -5,8 +5,9 @@ import {
 } from '@howieszn/domain';
 import { Check, ChevronDown, Trophy } from 'lucide-react';
 import { Button, Panel } from './controls';
+import { LeagueTabs } from './LeagueTabs';
 import { TournamentTree } from './TournamentTree';
-import { stages } from './tournamentModel';
+import { managerSchedule, stages, tournamentModel } from './tournamentModel';
 import './sampleGames.css';
 
 type Props = {
@@ -85,7 +86,8 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
   const scoring = !bracket ? 'outright' : configurable ? choice : rules;
   const board = sampleBoard(draft, results, scoring);
   const { games, champion, playIns = [] } = board;
-  const [tree, setTree] = useState(false);
+  const [tab, setTab] = useState('league');
+  const [manager, setManager] = useState(memberId ?? draft.members[0].id);
   const [selected, setSelected] = useState(() => results.at(-1)?.gameId ?? initialGame(games, memberId).id);
   const playIn = playIns.find(p => p.id === selected);
   const main = games.find(g => g.id === (playIn?.matchupId ?? selected)) ?? initialGame(games, memberId);
@@ -116,7 +118,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     if (!list || !row) return;
     const item = row.getBoundingClientRect(), region = list.getBoundingClientRect();
     if (item.bottom > region.bottom || item.top < region.top) list.scrollTop += item.top - region.top;
-  }, [selected, tree]);
+  }, [selected, tab]);
   useEffect(() => {
     onDirty?.(dirty);
     if (!dirty) return;
@@ -137,7 +139,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
       setScores(null);
       setSelected(g.id);
     }
-    setTree(false);
+    setTab('league');
     requestAnimationFrame(() => {
       focus.current?.focus({ preventScroll: true });
       focus.current?.scrollIntoView({ block: 'nearest' });
@@ -166,14 +168,23 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
       {g.result && <strong>{i ? g.result.awayScore : g.result.homeScore}</strong>}</span>);
   const status = (g: SampleGame) => g.result ? 'Final' : !g.away ? 'Bye'
     : playIns.some(p => p.matchupId === g.id && !p.result) ? 'Play-in' : 'Pending';
+  // Bracket rosters follow the current owners. The assignment recap stays frozen.
+  const owned = bracket && tab === 'team' ? managerSchedule(tournamentModel(board).rounds, playIns, manager) : [];
   return <>
-    {bracket && <div className="sd-tabs tt-switch" role="group" aria-label="Tournament view">
-      <button type="button" aria-pressed={!tree && !playIn} onClick={() => show(main)}>Matchups</button>
-      {!!playIns.length && <button type="button" aria-pressed={!tree && !!playIn}
-        onClick={() => show(feeder ?? playIns.find(p => !p.result) ?? playIns[0])}>Play-ins</button>}
-      <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>Bracket</button>
+    <LeagueTabs items={[
+      { id: 'league', label: 'League' },
+      { id: 'standings', label: bracket ? 'Bracket' : 'Standings' },
+      { id: 'team', label: bracket ? memberId ? 'My teams' : 'Teams' : 'Team' },
+    ]} active={tab} onSelect={id => {
+      if (id === 'team' && memberId) setManager(memberId);
+      setTab(id);
+    }} />
+    {tab === 'league' && !!playIns.length && <div className="sd-tabs tt-switch" role="group" aria-label="Tournament view">
+      <button type="button" aria-pressed={!playIn} onClick={() => show(main)}>Matchups</button>
+      <button type="button" aria-pressed={!!playIn}
+        onClick={() => show(feeder ?? playIns.find(p => !p.result) ?? playIns[0])}>Play-ins</button>
     </div>}
-    <div className="sg-layout" hidden={tree}>
+    <div className="sg-layout" hidden={tab !== 'league'}>
     <div>
       {champion && <div className="sg-champion"><Trophy size={26} aria-hidden="true" />
         <div><b>{champion.name} wins the tournament</b><p>Champion · {name(champion.memberId)}</p></div></div>}
@@ -245,10 +256,30 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
         </div>
       </Panel>
     </div>
-    {!bracket && <Standings board={board} draft={draft} memberId={memberId} />}
     </div>
-    {bracket && <div hidden={!tree}>
+    {bracket ? <div hidden={tab !== 'standings'}>
       <TournamentTree board={board} draft={draft} memberId={memberId} selected={main.id} busy={busy} onOpen={show} />
+    </div> : tab === 'standings' && <div className="sg-layout">
+      <Standings board={board} draft={draft} memberId={memberId} />
+    </div>}
+    {tab === 'team' && <div className="sg-layout">
+      <Panel title={bracket ? 'Teams in play' : 'Roster'} className="sg-standings" accessory={
+        <select aria-label="Manager" value={manager} onChange={e => setManager(e.target.value)}>
+          {draft.members.map(m => <option key={m.id} value={m.id}>{m.name}{m.id === memberId && ' · You'}</option>)}
+        </select>
+      }>
+        {bracket ? <div className="sg-schedule sg-owned">
+          {!owned.length && <p className="empty-state">No teams left in the tournament.</p>}
+          {owned.map(({ number, teams, round, status, open }) =>
+            <button key={number} type="button" disabled={busy} onClick={() => show(open)}>
+              <span><b>{teams.map(t => t.name).join(' vs ')}</b><br />{stages[round - 1]}</span>
+              <small>{{ champion: 'Champion', 'play-in': 'Play-in', ready: 'View matchup', waiting: 'Last result' }[status]}</small>
+            </button>)}
+        </div> : draft.picks.filter(p => p.memberId === manager).map(p => {
+          const player = draft.assets.find(a => a.id === p.assetId)!;
+          return <div key={p.assetId} className="sg-player"><b>{player.name}</b><span>{player.detail}</span></div>;
+        })}
+      </Panel>
     </div>}
   </>;
 }

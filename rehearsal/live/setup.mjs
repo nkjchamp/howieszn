@@ -88,7 +88,7 @@ export function setupPanel(g, draft, section, wizard){
       '<p>Players who miss the NFL playoffs keep their spots and score zero in the bracket.</p>'+
       '</section>'+
       '<div class="setup-footer"><p role="alert" hidden></p><div>'+
-        '<button type="button" data-act="cancel-settings">'+(wizard?'Skip to lobby':'Cancel')+'</button>'+
+        '<button type="button" data-act="cancel-settings">'+(wizard?'Skip to league':'Cancel')+'</button>'+
         '<button type="submit" class="primary">'+action+'</button>'+
       '</div></div></aside></form>';
 }

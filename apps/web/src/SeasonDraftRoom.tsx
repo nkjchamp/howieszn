@@ -5,6 +5,7 @@ import {
 } from '@howieszn/domain';
 import { ArrowDown, ArrowUp, Check, ChevronLeft, Clock3, ListPlus, LockKeyhole, Pause, Play, Search, Shuffle, X } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
+import { LeagueTabs } from './LeagueTabs';
 import { SampleGames } from './SampleGames';
 import { LineupSeason } from './LineupSeason';
 import './seasonDraft.css';
@@ -76,12 +77,13 @@ export function SeasonDraftRoom(props: Props) {
 }
 
 function Back({ busy, onExit }: Props) {
-  return <Button variant="quiet" disabled={busy} onClick={onExit}><ChevronLeft size={16} />Back to league</Button>;
+  return <Button variant="quiet" disabled={busy} onClick={onExit}><ChevronLeft size={16} />My leagues</Button>;
 }
 
 function Setup(props: Props) {
   const { season, groupName, onCommand, memberId, now, busy } = props;
   const bracket = season.mode === 'bracket';
+  const [tab, setTab] = useState(memberId === null ? 'settings' : 'league');
   const [method, setMethod] = useState<'draft' | 'random' | 'lineup' | 'quick'>(bracket ? 'draft' : 'lineup');
   const random = method === 'random';
   const lineup = method === 'lineup';
@@ -95,7 +97,8 @@ function Setup(props: Props) {
   const deadline = end ? new Date(end).getTime() : null;
   const invalid = deadline !== null && (!Number.isFinite(deadline) || deadline <= now || deadline >= Date.UTC(10000, 0, 1));
   const members = season.members ?? [];
-  const full = members.length === season.capacity;
+  const vacancies = season.capacity - members.length;
+  const full = vacancies === 0;
   const slots = 64 / season.capacity;
   const share = slots + (slots === 1 ? ' slot' : ' slots');
   const sameSeats = full && confirmSeats?.length === members.length && confirmSeats.every((id, index) => members[index]?.id === id);
@@ -119,8 +122,18 @@ function Setup(props: Props) {
       leaving.current = true;
       props.onExit();
     }} />
+    {memberId === null && <LeagueTabs active={tab} onSelect={setTab} items={[
+      { id: 'league', label: 'League' }, { id: 'settings', label: 'Settings' },
+    ]} />}
     <div className="sd-grid">
-      <Panel title={bracket ? 'Bracket setup' : 'Draft setup'}>
+      {tab === 'league' && memberId === null ? <Panel title={bracket ? 'Tournament' : 'Season'}>
+        <div className="panel-body sd-fields">
+          <p>{full ? 'Everyone has joined.' : vacancies + (vacancies === 1 ? ' spot open.' : ' spots open.')} {random
+            ? 'Random assignment · ' + share + ' each'
+            : (style === 'snake' ? 'Snake' : 'Linear') + ' draft · ' + timeOptions.find(([s]) => s === seconds)?.[1]}</p>
+          <Button onClick={() => setTab('settings')}>Draft settings</Button>
+        </div>
+      </Panel> : <Panel title={bracket ? 'Bracket setup' : 'Draft setup'}>
         <div className="panel-body sd-fields">
           {memberId === null ? <form className="sd-fields" onChange={() => setDirty(true)} onSubmit={e => {
             e.preventDefault();
@@ -183,7 +196,7 @@ function Setup(props: Props) {
           </form> : <p>{bracket ? 'The commissioner will open the draft or assign ' + share + ' per manager at random.'
             : 'The commissioner will choose the roster format.'} Play can start once everyone has joined.</p>}
         </div>
-      </Panel>
+      </Panel>}
       <Panel title={random || memberId !== null ? 'Managers' : 'First round'} accessory={<span className="tag">{members.length} of {season.capacity}</span>}>
         {!members.length && <p className="empty-state">Waiting for managers to join.</p>}
         {members.map((m, i) => <div key={m.id} className="sd-row">
@@ -251,9 +264,13 @@ function Board(props: Props & { draft: SeasonDraft }) {
       [a.name, a.detail].join(' ').toLowerCase().includes(needle));
   const valid = review && !over && !paused && !late && turn === review.turn && revision === review.revision &&
     (review.asset ? yours && eligible?.has(review.asset.id) : admin);
-  const label = (key: Tab) => random && key === 'Picks' ? 'Assignments' : key;
-  const tabs: Tab[] = admin || over ? ['Pool','Picks','Rosters'] : ['Pool','Queue','Picks','Rosters'];
   const visible = over && (tab === 'Pool' || tab === 'Queue') ? 'Rosters' : tab;
+  const poolLabel = draft.mode === 'bracket' ? 'Teams' : 'Players';
+  const views = [
+    { id: 'Picks', label: over ? random ? 'Assignments' : 'Picks' : 'League' },
+    { id: 'Rosters', label: admin || over ? 'Rosters' : draft.mode === 'bracket' ? 'My teams' : 'Team' },
+    ...(over ? [] : [{ id: 'Pool', label: poolLabel }]),
+  ];
   const setQueue = (assetIds: string[]) => onCommand({ type: 'queue', revision, assetIds, expectedQueue: queue });
   function move(index: number, delta: number) {
     const updated = queue.slice();
@@ -298,10 +315,13 @@ function Board(props: Props & { draft: SeasonDraft }) {
     {deadline !== null && <p className="small sd-deadline">{draft.autoFinish ? 'Auto-finish' : 'Draft deadline'} · {deadlineLabel(deadline)}</p>}
     <div className="sd-grid">
       <Panel className="sd-work">
-        <div className="sd-tabs" role="group" aria-label={random ? 'Assignment views' : 'Draft views'}>
-          {tabs.filter(t => !over || t !== 'Pool').map(t => <button type="button" key={t} aria-pressed={t===visible}
-            aria-label={label(t)} onClick={() => setTab(t)}>{label(t)}{t === 'Queue' && <span>{queue.length}</span>}</button>)}
-        </div>
+        <LeagueTabs items={views} active={visible === 'Queue' ? 'Pool' : visible}
+          onSelect={id => setTab(id as Tab)} />
+        {!admin && (visible === 'Pool' || visible === 'Queue') &&
+          <div className="sd-method" role="group" aria-label="Draft pool">
+            <button type="button" aria-pressed={visible === 'Pool'} onClick={() => setTab('Pool')}>Available</button>
+            <button type="button" aria-pressed={visible === 'Queue'} onClick={() => setTab('Queue')}>Queue {queue.length}</button>
+          </div>}
         {visible === 'Pool' && <div className="sd-search">
           <Search size={18} /><input type="search" aria-label="Search draft pool" value={search}
             placeholder={draft.mode === 'bracket' ? 'Search teams or regions' : 'Search players or positions'}
@@ -313,7 +333,8 @@ function Board(props: Props & { draft: SeasonDraft }) {
           <LockKeyhole size={16} /><span>Only you can see this order. {auto && <>Autopick takes <b>{auto.name}</b> next if available. </>}
             {lineup && 'It skips players who no longer fit your lineup.'}</span>
         </div>}
-        <div className="sd-list" key={visible + ':' + needle} tabIndex={0} role="region" aria-label={label(visible)}>
+        <div className="sd-list" key={visible + ':' + needle} tabIndex={0} role="region"
+          aria-label={random && visible === 'Picks' ? 'Assignments' : visible}>
           {(visible === 'Pool' || visible === 'Queue') && <>
             {!shown.length && <p className="empty-state">{visible === 'Pool' ? 'No matches. Try a different search.' : 'Add your favorites from the pool.'}</p>}
             {shown.map((asset, index) => {
@@ -350,7 +371,7 @@ function Board(props: Props & { draft: SeasonDraft }) {
               <span className="small">{sources[p.source]}</span>
             </div>)}
           </>}
-          {visible === 'Rosters' && members.map(m => {
+          {visible === 'Rosters' && members.slice().sort((a,b) => Number(b.id === memberId) - Number(a.id === memberId)).map(m => {
             const held = picks.filter(p => p.memberId === m.id);
             return <div className="sd-roster" key={m.id}>
               <div><b>{m.name}{m.id === memberId && ' · You'}</b><span className="small">{held.length} / {draft.rounds}</span></div>

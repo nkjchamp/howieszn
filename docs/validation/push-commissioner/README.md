@@ -2,7 +2,7 @@
 
 **December 27, 2026 · Review branch** · [Repo C56, C57, C59 and C62](../../product/06-decisions.md#confirmed-product-requirements) · [Operating notes](../../../rehearsal/live/README.md)
 
-Create a league before deciding the rules. Both setup screens can be skipped or revisited from Lobby or League until the opening draft or kickoff. A guest can see the saved rules and rosters. Only the commissioner can change them.
+Create a league before deciding the rules. Both setup screens can be skipped or revisited from League or Settings until the opening draft or kickoff. A guest can see the saved rules and rosters. Only the commissioner can change them.
 
 | Task | Phone | Desktop |
 | --- | --- | --- |

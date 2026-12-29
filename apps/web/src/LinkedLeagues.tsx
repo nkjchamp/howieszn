@@ -80,7 +80,7 @@ export function LinkedLeagues({ directory, close, refresh }: {
           <input type="password" autoComplete="off" value={code} disabled={disabled} maxLength={60}
             onChange={e => setCode(e.target.value)} required />
         </label>
-        <p className="small">For a league saved on a device, open League → Save my recovery code on that device. Keep this code private.</p>
+        <p className="small">For a league saved on a device, open Settings → Save my recovery code on that device. Keep this code private.</p>
         <Button variant="primary" type="submit" disabled={disabled || !code.trim()}>Link league</Button>
       </form>
       <Problem error={error} retry={uncertain ? () => location.reload() : undefined} />

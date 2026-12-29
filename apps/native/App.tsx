@@ -29,7 +29,7 @@ import { gameStatus, lineupNotice, personalGames } from './components/personalGa
 import { initialSchedule, lobbyStart, localDraftTime, pickLabel, readSchedule, reviewUndo, undoCommand, type Schedule, type UndoReview } from './components/draftLobby';
 
 const C = tokens.colors;
-const TABS = ['Home', 'Draft', 'Team', 'Matchups'] as const;
+const TABS = ['League', 'Matchups', 'Team', 'Draft'] as const;
 type Tab = typeof TABS[number];
 type Sheet =
   | { kind: 'connection' }
@@ -139,7 +139,7 @@ function LeagueApp() {
   const [addressDraft, setAddressDraft] = useState(initialAddress);
   const { state, viewerId, status, serverOffsetMs, loading, pending, error, send, refresh,
     draftReady, setDraftReady, uncertainCommand, retryLastCommand } = useLeague(address);
-  const [tab, setTab] = useState<Tab>('Home');
+  const [tab, setTab] = useState<Tab>('League');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [sheet, setSheet] = useState<Sheet>(null);
   const [query, setQuery] = useState('');
@@ -193,7 +193,7 @@ function LeagueApp() {
     const timer = setTimeout(refreshDeadline, Math.min(86_400_000, nextChange - now));
     return () => clearTimeout(timer);
   }, [nextChange, now]);
-  const bracket = useMemo(() => state && (tab === 'Matchups' || (tab === 'Home' && state.draft.status === 'complete'))
+  const bracket = useMemo(() => state && (tab === 'Matchups' || (tab === 'League' && state.draft.status === 'complete'))
     ? playoffBracket(state) : null, [state, tab]);
   const seats = state && tab === 'Draft' ? readDraftSeats(state, viewerId) : [];
   const commissioner = state?.managers.find(manager => manager.id === viewerId)?.commissioner || false;
@@ -360,7 +360,7 @@ function LeagueApp() {
       <View style={styles.rowButtons}>{SLOTS.map(slot => <Pill key={slot}>{slot} · {remaining[slot]}</Pill>)}
         {spots > 0 && <Pill active={!!benchTurn}>Bench · {Math.min(ownTeams.length * spots, total - pool.length)}</Pill>}
       </View>
-      {tab === 'Home' && <Button secondary title="View my pool" onPress={() => setTab('Team')} />}
+      {tab === 'League' && <Button secondary title="View my pool" onPress={() => setTab('Team')} />}
     </Card>;
   }
 
@@ -1129,9 +1129,9 @@ function LeagueApp() {
     {(error || localError) && !sheet && !uncertainCommand && <View style={styles.errorBanner}><Text style={styles.errorText}>{localError || error?.message}</Text><Pressable accessibilityRole="button" onPress={() => { setLocalError(''); void refresh().catch(() => {}); }}><Text style={styles.link}>Refresh</Text></Pressable></View>}
     {loading && !state ? <View style={styles.center}><ActivityIndicator color={C.green} /><Text style={styles.bodyMuted}>Connecting to your league…</Text></View>
       : !state ? <View style={[styles.center, styles.content]}><Text style={styles.heroSmall}>Your league is a connection away.</Text><Text style={styles.bodyMuted}>Start the local API, then connect this device to its reachable address.</Text><Button title="Connection settings" onPress={() => openSheet({ kind: 'connection' })} /><Button title="Retry" secondary onPress={() => { void refresh().catch(() => {}); }} /></View>
-      : <View style={styles.flex}>{tab === 'Home' ? home() : tab === 'Draft' ? draft() : tab === 'Team' ? teamScreen() : matchups()}</View>}
+      : <View style={styles.flex}>{tab === 'League' ? home() : tab === 'Draft' ? draft() : tab === 'Team' ? teamScreen() : matchups()}</View>}
     <SafeAreaView edges={['bottom']} style={styles.tabSafe}><View style={styles.tabs}>{TABS.map(value => <Pressable key={value} accessibilityRole="tab"
-      accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)} style={[styles.tab, tab === value && styles.tabSelected]}><Text style={[styles.tabText, tab === value && { color: C.green }]}>{value === 'Team' && pooling ? 'Pool' : value}</Text></Pressable>)}</View></SafeAreaView>
+      accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)} style={[styles.tab, tab === value && styles.tabSelected]}><Text style={[styles.tabText, tab === value && { color: C.green }]}>{value}</Text></Pressable>)}</View></SafeAreaView>
     <Modal visible={Boolean(sheet)} animationType="slide" transparent onRequestClose={() => setSheet(null)}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <SafeAreaView edges={['bottom']} style={styles.modalCard}><View style={styles.modalHeader}><Text style={styles.eyebrow}>{state?.name || 'HOWIESZN PREVIEW'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close sheet" onPress={() => setSheet(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View>

@@ -41,6 +41,10 @@ const pushPath=combined?'/push':'/';
 const apiPath=combined?'/push/api/':'/api/';
 const links=combined&&location.pathname==='/push'?new URLSearchParams(location.search).getAll('seat'):[];
 let linked=links.length>0;
+// Keep action keys stable. The 'settings' action opens the commissioner editor.
+const leagueTabs=[
+  ['play','League'], ['race','Standings'], ['picks','Team'], ['players','Players'], ['league','Settings']
+];
 let viewer='', hiddenAt=-1, ended=false;
 let invite=location.hash.slice(1),current=null,credential='',view='play',filter='',search='',limit=16;
 let savedRows=[],unfinished=[],editor=null;
@@ -472,7 +476,7 @@ function draft(){
   const board='<section class="board">'+turns+
     (last?'<div class="last-pick"><span>Last pick · '+manager(last.seat)+'</span><b>'+esc(players[last.id].name)+'</b></div>':'')+
     '<details><summary>Draft rules</summary>'+small((playoff?'Per playoff team':'Roster')+' · '+rosterText(playoff))+
-    (c.scoring?small(rateSummary(c.scoring)+' · Full rules in League'):'')+
+    (c.scoring?small(rateSummary(c.scoring)+' · Full rules in Settings'):'')+
     small('Only eligible picks appear on your turn. Remaining picks fill automatically at '+esc(time(g.deadline))+', even if paused.')+'</details>'+
     '<details><summary>My picks · '+drafted.length+'</summary>'+(drafted.length?drafted.map(p=>summary(esc(players[p.id].name),esc(players[p.id].position+' · '+players[p.id].team))).join(''):small('Your first pick will appear here.'))+'</details>'+
     '<details><summary>Recent picks</summary>'+(last?g.picks.slice(-12).reverse().map(p=>summary(esc(players[p.id].name),manager(p.seat))).join(''):small('No picks yet.'))+'</details></section>';
@@ -590,6 +594,9 @@ function nextLock(t){
   return next?'<div class="deadline">'+icon('time')+'<span>Next lock · <b>'+esc(time(next))+'</b></span></div>':
     small('No unlocked players left for this '+(g.field?'round':'week')+'.');
 }
+function weeklyLineup(postResults=false){
+  return panel('My lineup',feed()+(postResults?advance('Post Week '+g.week+' results'):'')+nextLock(own)+lineup(own,me));
+}
 function week(){
   const vs=opponent(g,me,g.week);
   const side=i=>'<div><b>'+manager(i)+'</b><div class="stat">'+visibleTotal(g.managers[i])+'</div><small>'+(i===me?'You':'Opponent')+'</small></div>';
@@ -597,9 +604,7 @@ function week(){
   const theirs=vs===null?'':'<details><summary>View '+manager(vs)+'’s lineup</summary>'+lineup(g.managers[vs],vs,true)+'</details>';
   const points=c.method==='points';
   const matchup=panel('Week '+g.week+(points?' · Friendly matchup':' · Matchup'),duel+theirs);
-  const live=feed()+advance('Post Week '+g.week+' results');
-  return layout(raceSummary()+
-    (points?'':matchup)+panel('My lineup',live+nextLock(own)+lineup(own,me)),
+  return layout(raceSummary()+(points?'':matchup)+weeklyLineup(true),
     (points?matchup:'')+table()+nflGames()+scoring());
 }
 function keepers(){
@@ -612,44 +617,54 @@ function keepers(){
     if(out)info+=small(out===1?'One keeper missed the NFL playoffs. That player keeps a roster spot and scores zero.':
       out+' keepers missed the NFL playoffs. They keep their roster spots and score zero.');
   }
-  const choice=g.teams.map((t,i)=>({...t,i})).filter(t=>t.seat===me);
-  let body=panel(mine?'You made the cut':'Your season is complete',
+  const body=panel(mine?'You made the cut':'Your season is complete',
     small(mine?(per?'Review your keepers before the playoff draft.':'All playoff seats are filled by keepers.'):host?'You can still run the draft and playoffs as commissioner.':'Follow the remaining teams through the Super Bowl.')+info+
     settingsButtons()+(per?attendance(g,me):'')+advance(per?'Start playoff draft':'Open Wild Card')+practiceButton())+draftActivity(g);
-  if(mine)body+=panel('Your keepers',small(c.format==='team'?'Each keeper costs the last available pick on its team.':'Your keepers use your final '+c.size+' turns. You can rearrange teams before the first game.')+
+  return layout(body+keeperRoster(),table()+panel('Playoff field',small('Gold clubs have Wild Card byes.')+g.field.map((id,i)=>flag(esc(id),g.byes.includes(id)?'gold':'green')).join(' ')));
+}
+function keeperRoster(){
+  if(!g.finalists.includes(me))return '';
+  const size=rosterSize(rosterSpec(c,true));
+  const choice=g.teams.map((t,i)=>({...t,i})).filter(t=>t.seat===me);
+  return panel('Your keepers',small(c.format==='team'?'Each keeper costs the last available pick on its team.':'Your keepers use your final '+c.size+' turns. You can rearrange teams before the first game.')+
     choice.map(t=>'<h3>'+team(t.i)+' · '+t.keepers.length+' / '+size+'</h3>'+t.keepers.map(id=>{
       const alts=choice.filter(other=>other.i!==t.i&&other.keepers.length<size);
       return '<div class="roster"><div class="row athlete">'+player(id)+'</div>'+
       (c.format==='team'&&alts.length?'<div class="swap"><label>Destination<select>'+alts.map(o=>option(o.i,'Team '+o.number)).join('')+'</select></label>'+
       button('Move','move','mini','data-id="'+id+'" data-team="'+t.i+'"')+'</div>':'')+'</div>';
     }).join('')).join(''));
-  return layout(body,table()+panel('Playoff field',small('Gold clubs have Wild Card byes.')+g.field.map((id,i)=>flag(esc(id),g.byes.includes(id)?'gold':'green')).join(' ')));
 }
 function games(){
   return g.draw.flatMap((id,i)=>i%2?[]:['<details><summary>'+team(id)+' '+visibleTotal(g.teams[id])+' vs '+team(g.draw[i+1])+' '+visibleTotal(g.teams[g.draw[i+1]])+'</summary>'+[id,g.draw[i+1]].map(k=>'<h3>'+team(k)+'</h3>'+lineup(g.teams[k],k,true)).join('')+'</details>']).join('');
 }
-function playoffs(){
-  const seats=g.draw.filter(i=>g.teams[i].seat===me);
+function myPlayoffSeats(){
+  return g.draw.filter(i=>g.teams[i].seat===me);
+}
+function playoffLineup(seats,scoringStatus){
   if(!seats.includes(teamChoice))teamChoice=seats[0]??-1;
   const t=g.teams[teamChoice];
+  if(!t)return '';
   const needed=starters(rosterSpec(c,true));
   const incomplete=seats.filter(i=>g.teams[i].line.length<needed);
   const options=seats.map(i=>'<option value="'+i+'" '+(teamChoice===i?'selected':'')+'>'+team(i)+(incomplete.includes(i)?' · '+(needed-g.teams[i].line.length)+' open':'')+'</option>').join('');
+  const others=seats.filter(i=>i!==teamChoice);
+  const trade=c.format==='pool'&&!g.round&&g.deadline>g.now&&others.length?
+    '<details><summary>Arrange pooled players</summary><p>Swap two players between your teams and restore suggested starters on both.</p>'+
+     select('Send','send',t.roster.map(id=>option(id,players[id].name)).join(''))+
+     select('Receive','receive',others.flatMap(i=>g.teams[i].roster.map(id=>option(i+'/'+id,'Team '+g.teams[i].number+' · '+players[id].name))).join(''))+
+     button('Swap players','trade','wide')+'</details>':'';
+  const openSummary=incomplete.length?small(incomplete.length+' of '+seats.length+' teams have open starter slots.'+(trade?' Arrange pooled players before kickoff.':'')):'';
+  return panel('My teams',scoringStatus+openSummary+'<label>Team<select id="team">'+options+'</select></label>'+nextLock(t)+trade+lineup(t,teamChoice));
+}
+function playoffs(){
   const scoringStatus=feed()+advance('Post '+rounds[g.round]);
-  let body=panel(rounds[g.round],small(seats.length?seats.length+' of your teams are still alive. Set each lineup before scoring.':'You’re following the remaining teams.')+
+  const seats=myPlayoffSeats();
+  const mine=playoffLineup(seats,scoringStatus);
+  const count=seats.length;
+  const body=panel(rounds[g.round],small(count?count+' of your teams are still alive. Set each lineup before scoring.':'You’re following the remaining teams.')+
       (g.history.length?'<details><summary>Last round &amp; transfers</summary>'+results(g.round-1)+'</details>':'')+
-      (t?'':scoringStatus)+games());
-  if(t){
-    const others=seats.filter(i=>i!==teamChoice);
-    const trade=c.format==='pool'&&!g.round&&g.deadline>g.now&&others.length?
-      '<details><summary>Arrange pooled players</summary><p>Swap two players between your teams and restore suggested starters on both.</p>'+
-       select('Send','send',t.roster.map(id=>option(id,players[id].name)).join(''))+
-       select('Receive','receive',others.flatMap(i=>g.teams[i].roster.map(id=>option(i+'/'+id,'Team '+g.teams[i].number+' · '+players[id].name))).join(''))+
-       button('Swap players','trade','wide')+'</details>':'';
-    const openSummary=incomplete.length?small(incomplete.length+' of '+seats.length+' teams have open starter slots.'+(trade?' Arrange pooled players before kickoff.':'')):'';
-    body=layout(panel('My teams',scoringStatus+openSummary+'<label>Team<select id="team">'+options+'</select></label>'+nextLock(t)+trade+lineup(t,teamChoice)),body);
-  }
-  return t?body:'<div class="layout"><div class="stack">'+body+'</div></div>';
+      (mine?'':scoringStatus)+games());
+  return mine?layout(mine,body):'<div class="layout"><div class="stack">'+body+'</div></div>';
 }
 function results(round){
   return g.history[round].map(({ids,winner,loser,captured,scores,survivors})=>'<details><summary>'+team(winner)+' won · '+number(scores[ids.indexOf(winner)].total)+' – '+number(scores[ids.indexOf(loser)].total)+'</summary>'+
@@ -676,11 +691,16 @@ function recap(includeRoad=true){
   return (includeRoad&&g.phase==='champion'?roadToTitle():'')+g.history.map((pairs,i)=>panel(rounds[i],results(i))).reverse().join('')+
     (!g.history.length?small('Playoff results will appear here.'):'');
 }
-function myDraft(){
+function myTeam(){
   const list=(picks)=>picks.filter(p=>p.seat===me).map(p=>summary(esc(players[p.id].name),
     (p.team!==undefined&&c.format==='team'?'Team '+g.teams[p.team].number+' · ':'')+'Rd '+p.round)).join('')||small('No selections yet.');
   const first=panel('My opening picks',list(g.openingPicks||g.picks));
-  return g.openingPicks?layout(panel('My playoff picks',list(g.picks)+'<h3>Keepers</h3>'+list(g.reserved)),first):
+  const second=g.openingPicks?panel('My playoff picks',list(g.picks)+'<h3>Keepers</h3>'+list(g.reserved)):'';
+  const active=g.phase==='week'?weeklyLineup():g.phase==='cut'?keeperRoster():
+    g.phase==='playoff'?playoffLineup(myPlayoffSeats(),feed()):'';
+  if(active)return layout(active,second+first);
+  if(g.phase==='lobby')return layout(panel('Roster spots',small(rosterText())+practiceButton()),first);
+  return second?layout(second,first):
     '<div class="layout"><div class="stack">'+first+'</div></div>';
 }
 function league(){
@@ -751,7 +771,6 @@ function render(){
   syncPractice(g,me);
   if(view!=='players')market.close();
   const stage={lobby:'Draft room',draft:'Opening draft',week:'Week '+g.week,cut:'Playoff cut',supplemental:'Playoff draft',playoff:rounds[g.round],champion:'Season complete'}[g.phase];
-  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['players','Players'],['race','Standings'],['picks','Picks'],['league','League']];
   root.dataset.screen=editor?editor.section:view==='play'?g.phase:view;
   const initials=g.label.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
   const title='<div class="league-head"><div class="crest" aria-hidden="true">'+esc(initials)+'</div>'+
@@ -780,12 +799,12 @@ function render(){
     return;
   }
   const tab=view==='bracket'?'race':view;
-  const head=title+'<nav aria-label="League">'+nav.map(([key,label])=>button(label,key,tab===key?'active':'',tab===key?'aria-current="page"':'')).join('')+'</nav>';
+  const head=title+'<nav aria-label="League navigation">'+leagueTabs.map(([key,label])=>button(label,key,tab===key?'active':'',tab===key?'aria-current="page"':'')).join('')+'</nav>';
   const switcher=tab==='race'?'<div class="standings-switch" role="group" aria-label="Standings view">'+
     button('Rankings','rankings','','aria-pressed="'+(view==='race')+'"')+
     button('Bracket','bracket','','aria-pressed="'+(view==='bracket')+'"')+'</div>':'';
   const contents=view==='bracket'?()=>renderBracket(g,me,bracketPath,{esc,manager,icon,number,lineup,canEdit:host&&canPlanDraft(g)}):
-    view==='players'?()=>market.render(g,me):view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myDraft:
+    view==='players'?()=>market.render(g,me):view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myTeam:
     ({lobby,draft,week,cut:keepers,supplemental:draft,playoff:playoffs,champion:seasonResult})[g.phase];
   root.innerHTML=head+backToDraft()+switcher+contents();
   if(view==='players')market.bind(root,action=>request('act',{revision:current.revision,action}));
@@ -912,7 +931,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
         g.phase==='draft'&&JSON.stringify(g.eliminated)!==JSON.stringify(next.eliminated)||
         waiting(g)&&((g.now<draftDeadline(g))!==(next.now<draftDeadline(next)));
       const marketTick=view==='players'&&g.phase==='week'&&Math.floor(g.now/60000)!==Math.floor(next.now/60000);
-      if(!changed&&!marketTick&&(view==='league'||view==='picks'||!['week','playoff','cut'].includes(g.phase)||g.live?.asOf===next.live?.asOf))return;
+      if(!changed&&!marketTick&&(view==='league'||!['week','playoff','cut'].includes(g.phase)||g.live?.asOf===next.live?.asOf))return;
       if(!changed&&document.activeElement?.matches('input,select:not(#bracket-game)'))return;
       refresh(data);return;
     }
@@ -949,7 +968,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       if(linked)return;
       const stored=remember();
       if(stored)clearClaim(claim);
-      else toast('Storage is blocked. Save your recovery code in League now.',true);
+      else toast('Storage is blocked. Save your recovery code in Settings now.',true);
       if(stored&&linkStatus)toast(linkStatus,true);
     }
   }catch(error){
@@ -1044,7 +1063,11 @@ root.addEventListener('click',async e=>{
     view='race';render();window.scrollTo(0,0);
     root.querySelector('[data-act=rankings]').focus({preventScroll:true});return;
   }
-  if(['play','players','picks','race','league'].includes(type)){view=type;render();window.scrollTo(0,0);return;}
+  if(leagueTabs.some(([key])=>key===type)){
+    view=type;render();window.scrollTo(0,0);
+    root.querySelector('nav [aria-current="page"]')?.focus({preventScroll:true});
+    return;
+  }
   if(type==='check'){checkSchedule();return;}
   if(type==='retry-invite')return previewInvite(root.querySelector('#room'));
   if(type==='home'){location.assign('/');return;}

@@ -48,6 +48,7 @@
 .sg-count { padding: 12px var(--sg-pad); }
 .sg-count p { margin-top: 4px; }
 .sg-schedule { max-height: 440px; overflow-y: auto; }
+.sg-schedule.sg-owned { max-height: none; }
 .sg-schedule button {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; width: 100%; gap: 16px;
   background: white; border: none; border-top: 1px solid var(--line); text-align: left; padding: 12px var(--sg-pad);

@@ -36,6 +36,9 @@
 .sd-tabs span { font-size: 11px; min-width: 19px; padding: 2px 5px; background: var(--soft); color: var(--green); border-radius: var(--radius-sm); }
 .sd-tabs button:focus-visible, .sd-list:focus-visible { outline: 3px solid var(--focus); outline-offset: -4px; }
 .sd-help, .sd-search { padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.sd-work .league-tabs { margin: 0; padding-inline: clamp(12px, 2vw, 20px); }
+.sd-work .sd-method { margin: 10px clamp(12px, 2vw, 20px) 0; }
+.sd-work .sd-method button { min-height: 44px; }
 .sd-help { background: var(--soft); }
 .sd-search { position: relative; gap: var(--space-md); }
 .sd-search svg { position: absolute; left: 32px; color: var(--muted); pointer-events: none; }
