@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { handlers } from './game.mjs';
-import { dispatcher } from './server.mjs';
+import { dispatcher, settleDueRooms } from './server.mjs';
+import { market } from './waivers.mjs';
 import { openStore } from './store.mjs';
 
 const hash = (kind, value) => createHash('sha256').update(kind + ':' + value).digest('hex');
@@ -54,6 +55,7 @@ async function setup(store = memory()) {
     async fetchEliminated() { return []; },
     async fetchField() { return { teams: clubs.slice(0, 14), byes: clubs.slice(12, 14) }; },
     async fetchWeek(period) {
+      if (clock.offline) throw Error('Simulated NFL outage');
       const startsAt = period === 18 ? opening : playoffs;
       const complete = now() > startsAt;
       return { period, asOf: now(), complete, partial: false, points: {},
@@ -290,5 +292,115 @@ test('Postgres clock races retain one pick across independent dispatchers and co
       await second?.close();
       if (room) await db.discardProbe(room);
       await db.close();
+    }
+  });
+
+async function competingBids(run) {
+  const { command, clock, send, guest, host, state } = run;
+  clock.now = opening - 3 * 86_400_000;
+  const config = { waivers: { continuous: true, budget: 75 } };
+  await assert.rejects(send('/api/act', act(1, 'settings', { config }), bearer(guest)), { status: 400 });
+  await command(1, 'settings', { config });
+  await command(2, 'start');
+  const { game } = await command(3, 'finish');
+  const markets = [market(game, 0), market(game, 1)];
+  const id = Object.keys(game.players).find(id => markets.every(m => m.dropOptions(id).length));
+  const bid = (i, amount) => ({
+    period: 18, id, drop: markets[i].dropOptions(id)[0], bid: amount,
+  });
+  await command(4, 'claim-player', bid(0, 7));
+  const other = await state(guest);
+  assert.equal(other.game.waiverState, undefined);
+  await send('/api/act', act(5, 'claim-player', bid(1, 16)), bearer(guest));
+  const view = await state(host);
+  assert.deepEqual(view.game.waiverState.claims.map(c => c.bid), [7]);
+  return { id, at: view.game.waiverState.claims[0].at, picks: game.picks };
+}
+
+test('claims stay private during outages and settle exactly once after reconnect, before a stale edit', async () => {
+  const store = memory();
+  const run = await setup(store);
+  const { id, at, picks } = await competingBids(run);
+  const { host, guest, clock, api, state, saved, connect, command } = run;
+  const broken = dispatcher(store, { ...api, viewGame: async () => { throw Error(); } });
+  const fallback = await broken('/api/state', {}, bearer(guest));
+  assert.equal(fallback.game.providerUnavailable, true);
+  assert.deepEqual(fallback.game.waiverState.claims.map(c => c.bid), [16]);
+  assert.equal((await saved()).game.waiverState.claims.length, 2);
+  clock.now = at;
+  clock.offline = true;
+  assert.equal((await state(host)).revision, 6);
+  await assert.rejects(command(6, 'cancel-claim', { id, period: 18 }), /processing/);
+  clock.offline = false;
+  const [, winner, loser] = await Promise.all([
+    assert.rejects(command(6, 'cancel-claim', { id, period: 18 }), { status: 409 }),
+    connect()('/api/state', {}, bearer(guest)), state(host),
+  ]);
+  assert.equal(winner.revision, 7);
+  assert.equal(loser.revision, 7);
+  assert.deepEqual(winner.game.waiverState.spent, [0, 16]);
+  assert.equal(winner.game.waiverState.history.length, 1);
+  assert.equal(loser.game.waiverState.history.length, 2);
+  assert.ok(winner.game.managers[1].roster.includes(id));
+  const committed = (await saved()).game;
+  assert.equal(committed.live, undefined);
+  assert.deepEqual(committed.picks, picks);
+  clock.now = opening + 60_000;
+  const cut = await command(7, 'advance', { period: 18 });
+  assert.ok(cut.game.teams.some(team => team.seat === 1 && team.keepers.includes(id)));
+  await assert.rejects(command(8, 'add-player', { period: 19, id }), /regular season/);
+});
+
+test('a reset discards pickups, restores budgets and preserves the configured acquisition rules', async () => {
+  const run = await setup();
+  const { at } = await competingBids(run);
+  run.clock.now = at;
+  const { game, revision } = await run.state(run.host);
+  const reset = await run.command(revision, 'reset-draft', { confirm: true, pickCount: game.picks.length, period: 18 });
+  assert.equal(reset.game.waiverState, undefined);
+  assert.equal(reset.game.config.waivers.budget, 75);
+  assert.equal(market(reset.game, 1).balance, 75);
+});
+
+test('an older active room keeps pickups off until its commissioner opts in once', async () => {
+  const run = await setup();
+  await run.command(1, 'start');
+  const { game } = await run.command(2, 'finish');
+  delete game.config.waivers;
+  const choice = { type: 'enable-waivers', waivers: { mode: 'free' }, period: 18 };
+  assert.equal(market(game, 0).rules.mode, 'off');
+  await assert.rejects(run.api.applyAction(game, 1, choice), /commissioner/);
+  const enabled = await run.api.applyAction(game, 0, choice);
+  assert.equal(market(enabled, 0).rules.mode, 'free');
+  await assert.rejects(run.api.applyAction(enabled, 0, choice), /lock/);
+});
+
+test('two Postgres waiver workers and a restart persist a single payout without an open browser',
+  { skip: !process.env.PUSH_TEST_DATABASE_URL }, async () => {
+    const first = await openStore(process.env.PUSH_TEST_DATABASE_URL);
+    let second, room;
+    try {
+      const run = await setup(first);
+      room = run.room;
+      const { at, id } = await competingBids(run);
+      second = await openStore(process.env.PUSH_TEST_DATABASE_URL);
+      const pass = db => settleDueRooms({
+        waiverRooms: async now => (await db.waiverRooms(now, true)).filter(row => row.room === room),
+        save: db.save,
+      }, run.api, () => run.clock.now);
+      assert.equal(await pass(first), 0);
+      run.clock.now = at;
+      const results = await Promise.all([pass(first), pass(second)]);
+      assert.equal(results[0] + results[1], 1);
+      assert.equal(await pass(second), 0);
+      const snapshot = await second.invitation(room);
+      assert.equal(snapshot.revision, 7);
+      assert.deepEqual(snapshot.game.waiverState.spent, [0, 16]);
+      assert.ok(snapshot.game.managers[1].roster.includes(id));
+      assert.equal(snapshot.game.waiverState.claims.length, 0);
+    } finally {
+      await second?.close();
+      if (room) await first.discardProbe(room);
+      await first.close();
     }
   });

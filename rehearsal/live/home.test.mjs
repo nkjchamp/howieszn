@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { createPushHome } from './home.mjs';
 
-test('the combined host serves the bracket modules and Classic styles without league data', async t => {
+test('the combined host serves the bracket, Players and practice modules without league data', async t => {
   const push = createPushHome({}, {});
   const app = createServer(async (req, res) => {
     if (!await push.serve(req, res, req.url)) res.writeHead(404).end();
@@ -19,6 +19,12 @@ test('the combined host serves the bracket modules and Classic styles without le
     ['/bracket-view.mjs', 'text/javascript', 'function renderBracket'],
     ['/bracket.mjs', 'text/javascript', 'function playoffBracket'],
     ['/classic-bracket.css', 'text/css', '.bt-board'],
+    ['/practice.mjs', 'text/javascript', 'function openPractice'],
+    ['/practice.css', 'text/css', '.practice'],
+    ['/players.mjs', 'text/javascript', 'function createPlayers'],
+    ['/players.css', 'text/css', '.market'],
+    ['/waivers.mjs', 'text/javascript', 'function market'],
+    ['/packages/domain/src/acquisition.mjs', 'text/javascript', 'function normalizeWaivers'],
   ]) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200);

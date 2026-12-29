@@ -33,6 +33,27 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 9. Post each final round to absorb defeated rosters. A tied score goes to the side with more starters advancing in the NFL, then the earlier playoff draft seat. The pilot cannot backdate a missed January draft deadline.
 10. Choose **League → Download league data** for a private record of rosters, picks and results. To resume play, sign in or use your guest recovery code. The download cannot restore the league.
 
+## Practice drafts
+
+Choose **Lobby → Practice draft** before the opening draft. You can start alone. Pick the number of managers, your position and snake or linear order. Simulated managers fill the other spots. Search the saved pool, undo a pick or finish automatically. After qualification, managers with playoff picks can use **Practice playoff draft** before the real draft starts. This uses the current qualifiers, keepers and playoff format.
+
+Return to the same open tab to resume. Reloading, signing out, an incompatible rules change or starting the real draft ends practice. Practice never changes league picks, readiness, rosters or the draft clock.
+
+## Players and waivers
+
+Before the opening draft, choose **Commissioner settings → Edit waivers** or **Lobby → Waiver settings**. A league that already drafted before this feature shipped keeps pickups off. During a regular-season week its commissioner can use **League → Enable player pickups** to choose rules once. Review the rules before saving. Managers can read them under **Player pickups**.
+
+- **FAB** gives each manager a season budget in fantasy dollars. The highest valid blind bid wins. Only winning bids spend funds. Ties use rolling priority. New leagues start with $100 and allow $0 bids.
+- **Rolling priority** awards the player to the highest priority claimant. Priority starts in reverse opening draft order. A waiver win moves the manager to the back. Instant pickups leave priority unchanged.
+- With either system, allow instant free agency or send every pickup through waivers. Defaults allow instant pickups, unlimited weekly adds, at least 24 hours on waivers for drops and daily processing at 3 AM Eastern. Game waivers clear Wednesday by default. The commissioner can change the minimum bid, budget, hold, weekly cap, hour and game waiver day.
+- **Free agents only** allows immediate moves up to kickoff. **Pickups off** keeps rosters closed to free agency and claims.
+
+Use **Players → Browse** to search by team or player and filter by position or availability. After the opening draft, pick a player and review an eligible drop before confirming. Kickoff locks protect each week's lineup. Check the target week on a claim. A player who has already played in Week 17 can only join for Week 18 after Week 17 results post.
+
+In **My claims**, change a bid, move a backup claim or cancel before processing. Higher bids take precedence. Your list order breaks ties between your own equal bids in the same run. A successful pickup cancels alternatives using the same drop. **Activity** shows successful pickups. Other managers cannot see your pending or failed bids. A stale schedule pauses processing. Late moves never change earlier scores.
+
+Pickups end at the regular-season cut. Qualifiers take their final rosters into the playoff draft under the league's keeper rules. See the [phone and desktop walkthrough](../../docs/validation/playoff-push-players/README.md).
+
 ## Bracket
 
 Open **Standings → Bracket** to see all 16 fantasy teams. The board shows seed and team numbers before scoring begins. Once games start, it projects the current qualifiers using the same points or head-to-head standings and tiebreakers as **Rankings**. Posting Week 18 locks the field. Tap a section or the Final Four, then a matchup for the two teams, scores and feeder games. Posted results keep that round’s starters and absorbed players even when the roster changes later.

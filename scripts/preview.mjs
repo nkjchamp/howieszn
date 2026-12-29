@@ -33,6 +33,7 @@ if (process.env.PUSH_DATABASE_URL && !assets.directoryAsset('/leagues.html')) {
 }
 let store;
 let pushStore;
+let stopWaivers;
 let app;
 try {
   // The account home is optional. Verify the pilot's database identity before
@@ -59,12 +60,17 @@ try {
   }
   app = createServer({ nfl, store, push, phone, port, host: process.env.HOST || '0.0.0.0', preview });
   const address = await app.listen();
+  if (pushStore) {
+    const { startWaiverWorker } = await import('../rehearsal/live/server.mjs');
+    stopWaivers = startWaiverWorker(pushStore);
+  }
   console.log(`Howieszn protected PostgreSQL preview listening on port ${address.port}.`);
   console.log('Commissioner login and invited manager sessions protect league data.');
   let stopping = false;
   async function stop() {
     if (stopping) return;
     stopping = true;
+    await stopWaivers?.();
     await app.close();
     await pushStore?.close();
     process.exit(0);
@@ -72,6 +78,7 @@ try {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 } catch (error) {
+  await stopWaivers?.();
   try { if (app) await app.close(); else if (store) await store.close(); } catch { /* Preserve the startup failure. */ }
   try { await pushStore?.close(); } catch { /* Preserve the startup failure. */ }
   const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code) ? ` (${error.code})` : '';

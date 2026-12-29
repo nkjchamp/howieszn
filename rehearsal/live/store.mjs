@@ -89,6 +89,16 @@ export async function openStore(url) {
       const result = await pool.query(`SELECT game, revision FROM ${rooms} WHERE room = $1`, [room]);
       return result.rows[0];
     },
+    async waiverRooms(now, probe = false) {
+      // Filter on the existing JSON snapshot. Never fetch a seat credential
+      // or hold a transaction open while the NFL schedule is being checked.
+      const result = await pool.query(`SELECT room, game, revision FROM ${rooms}
+        WHERE probe = $2 AND game->>'phase' = 'week' AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(game->'waiverState'->'claims') AS claim
+          WHERE (claim->>'at')::bigint <= $1 AND (claim->>'week')::int <= (game->>'week')::int
+        )`, [now, probe]);
+      return result.rows;
+    },
     async commissionerSeats() {
       const result = await pool.query(`SELECT room, token_hash AS hash FROM ${seats} WHERE seat = 0`);
       return result.rows;

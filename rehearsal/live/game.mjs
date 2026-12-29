@@ -5,6 +5,7 @@ import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLa
 import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder,playoffDraftOrder} from './field.mjs';
 import {planDraft,planPlayoffOrder,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
 import * as nfl from './nfl.mjs';
+import {defaultWaivers, normalizeWaivers, applyWaiver, hasDueWaivers, processWaivers, redactWaivers, closeWaivers} from './waivers.mjs';
 import {defaultScoring, isDefaultScoring, normalizeScoring, scoreFeed} from './scoring.mjs';
 import {rosterSpec, normalizeRoster, rosterSize, fitLine, bestLine, createEligibility, canFill} from './roster.mjs';
 
@@ -38,6 +39,7 @@ function init(config={},name='Coach') {
   const g={label,config:{count,maxManagers,advance,week,size,method,format,style},managers,week,phase:'lobby',
     weeks:[],picks:[],turns:[],finalists:[],teams:[],round:0,draw:[],history:[],season:2026};
   g.config.scoring=config.scoring===undefined?defaultScoring():normalizeScoring(config.scoring);
+  g.config.waivers=config.waivers===undefined?defaultWaivers():normalizeWaivers(config.waivers);
   if(config.roster!==undefined) {
     g.config.roster=normalizeRoster(config.roster);
     g.config.size=rosterSize(g.config.roster);
@@ -65,7 +67,7 @@ function checkCapacity(config,players,joined) {
 
 function configure(g,patch) {
   check(patch && typeof patch==='object' && !Array.isArray(patch)
-    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster','matchRegularSeason','scoring'].includes(k)),
+    && Object.keys(patch).length && Object.keys(patch).every(k=>['maxManagers','advance','week','method','format','style','roster','playoffRoster','matchRegularSeason','scoring','waivers'].includes(k)),
     'Choose a league setting to update.');
   const members=lobbyMembers(g);
   const options={...g.config,...patch,label:g.label};
@@ -149,6 +151,8 @@ function lockEntries(g,action){
   g.managers=joined;
 }
 function start(g){
+  // A lobby saved before the waiver feature has the same rules it previews.
+  g.config.waivers??=defaultWaivers();
   g.phase='draft';
   const {count,size}=g.config;
   const {style,order}=draftPlan(g);
@@ -277,6 +281,7 @@ function timedOut(g,now){
   if(drafting(g)&&now>=g.deadline)completeTurns(g,true);
 }
 function toClient(g,live,now,seat){
+  redactWaivers(g,seat);
   // Rooms created before scoring settings keep the original half-PPR rules.
   g.config.scoring??=defaultScoring();
   if(g.phase==='lobby'){
@@ -400,6 +405,18 @@ export function handlers(source,clock=Date.now){
     if(g.phase!==game.phase)g.changedAt=now;
     return g;
   }
+  // Settlement uses the same fresh, complete schedule as lineup locks. Never
+  // persist the live feed or an individual manager's redacted view.
+  async function settleWaivers(game){
+    if(!hasDueWaivers(game,clock()))return null;
+    const feed=await slate(game.week).catch(()=>null);
+    if(!feed)return null;
+    const g=structuredClone(game);
+    g.live=feed;
+    const changed=processWaivers(g,clock());
+    delete g.live;
+    return changed?g:null;
+  }
   async function viewGame(game,seat,{persisted=false}={}){
     const g=structuredClone(game);
     if(!persisted)timedOut(g,clock());
@@ -427,11 +444,27 @@ export function handlers(source,clock=Date.now){
     check(!turnExpired(g,now),'The pick clock expired. Refresh to see the next turn.');
   };
   const stage=g.phase;
-  if(['swap','advance','start','trade','move'].includes(a.type))g.live=await slate(period(g),g);
+  if(['swap','advance','start','trade','move','add-player','claim-player'].includes(a.type))g.live=await slate(period(g),g);
   if(g.phase==='week'||g.phase==='playoff'){
     check(a.period===period(g),'The scoring week changed. Refresh your league.');
   }
   switch(a.type){
+    case 'add-player':case 'claim-player':case 'cancel-claim':case 'move-claim':{
+      check(g.phase==='week','Pickups are only available during the regular season.');
+      const now=clock();
+      check(!hasDueWaivers(g,now),'Waivers are processing. Refresh the Players tab in a moment.');
+      applyWaiver(g,seat,a,now);
+      break;
+    }
+    case 'enable-waivers':{
+      // Older, already drafted leagues retain their closed player pool unless
+      // their commissioner explicitly chooses to open it.
+      host();
+      check(g.phase==='week'&&!g.config.waivers&&!g.waiverState,'Waiver settings lock at the draft.');
+      g.config.waivers=normalizeWaivers(a.waivers);
+      check(g.config.waivers.mode!=='off','Choose a pickup method or cancel to keep pickups off.');
+      break;
+    }
     case 'settings':{
       host();
       check(g.phase==='lobby'&&clock()<g.deadline,'Settings lock when drafting starts or at kickoff.');
@@ -571,6 +604,7 @@ export function handlers(source,clock=Date.now){
           check(field,'Waiting for a confirmed NFL playoff field.');
         }
         advanceWeek(g,field);
+        if(g.phase==='cut')closeWaivers(g,clock());
       }else if(g.phase==='cut'){
         const latest=await pool(g.config.scoring).catch(()=>g.players);
         // Keep the original records for every retained player, including missed clubs.
@@ -592,6 +626,6 @@ export function handlers(source,clock=Date.now){
   if(stage!==g.phase)g.changedAt=clock();
   delete g.live;return g;
   }
-  return {createGame,joinGame,viewGame,applyAction,expireDraft,status};
+  return {createGame,joinGame,viewGame,applyAction,expireDraft,settleWaivers,status};
 }
-export const {createGame,joinGame,viewGame,applyAction,expireDraft,status}=handlers(nfl);
+export const {createGame,joinGame,viewGame,applyAction,expireDraft,settleWaivers,status}=handlers(nfl);

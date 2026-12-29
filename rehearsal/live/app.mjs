@@ -1,4 +1,7 @@
 import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, withLive, playoffCuts, lobbyMembers, draftPlan} from './field.mjs';
+import {openPractice, syncPractice, practiceLabel} from './practice.mjs';
+import {redactWaivers} from './waivers.mjs';
+import {createPlayers, waiverEditor, bindWaiverEditor, waiverReview, waiverSummary, waiverDraft} from './players.mjs';
 import {visibleScore} from './bracket.mjs';
 import {renderBracket, matchSection} from './bracket-view.mjs';
 import {allowsPosition, positions, rosterSpec, starters, rosterSize, createEligibility, fitLine} from './roster.mjs';
@@ -6,6 +9,10 @@ import {setupPanel, bindSetup, slotName, supplyNotice} from './setup.mjs';
 import {scoreEditor, bindScoreEditor, rateSummary, scoringReview} from './score-editor.mjs';
 import {drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,playoffOrderLabel,
   attendance,calendarFile,meetingText,download,reviewReset,countdown,draftControls,draftActivity} from './draft-room.mjs';
+const market=createPlayers();
+const pickupFeedback={
+  'add-player':'Player added', 'claim-player':'Claim saved', 'move-claim':'Claim order saved', 'cancel-claim':'Claim canceled',
+};
 const root=document.querySelector('main'), notice=document.querySelector('#notice');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,act,cls='',args='')=>'<button type="button" class="'+cls+'" data-act="'+act+'" '+args+'>'+label+'</button>';
@@ -284,7 +291,7 @@ function settingsDraft(config){
     roster:rosterSpec(config),playoffRoster:rosterSpec(config,true)};
 }
 function beginEdit(section,config,wizard=false){
-  const draft=section==='draft'?draftPlan(g):section==='scoring'?structuredClone(config.scoring):settingsDraft(config);
+  const draft=section==='draft'?draftPlan(g):section==='waivers'?waiverDraft(g):section==='scoring'?structuredClone(config.scoring):settingsDraft(config);
   editor={section,draft,wizard,original:JSON.stringify(draft),parent:editor};
 }
 // Nested draft and scoring editors can sit above unsaved league rules.
@@ -300,14 +307,15 @@ function submitSettings(form){
   if(!editor||form.querySelector('[type=submit]').disabled)return;
   const {section,draft,original}=editor;
   // Joins change the room revision. Only ask about a conflicting edit to the rules.
-  const saved=section==='draft'?draftPlan(g):section==='scoring'?c.scoring:settingsDraft(c);
+  const saved=section==='draft'?draftPlan(g):section==='waivers'?waiverDraft(g):section==='scoring'?c.scoring:settingsDraft(c);
   if(original!==JSON.stringify(saved)&&!confirm('Settings changed on another device. Replace the saved '+(section==='roster'?'rosters':'rules')+' with your edits?'))return;
   const {roster,playoffRoster,matchRegularSeason,...rules}=draft;
-  const config=section==='scoring'?{scoring:draft}:section==='roster'?{roster,playoffRoster,matchRegularSeason}:rules;
+  const config=section==='waivers'?{waivers:draft}:section==='scoring'?{scoring:draft}:section==='roster'?{roster,playoffRoster,matchRegularSeason}:rules;
   form.inert=true;
   const submit=form.querySelector('[type=submit]'),label=submit.textContent;
   submit.textContent='Saving…';
-  const action=section!=='draft'?{type:'settings',config}:g.phase==='week'?
+  const action=section==='waivers'&&g.phase==='week'?{type:'enable-waivers',period:period(g),waivers:draft}:
+    section!=='draft'?{type:'settings',config}:g.phase==='week'?
     {type:'playoff-order',period:period(g),playoffOrder:draft.playoffOrder??'standings'}:
     {type:'draft-plan',plan:draft};
   return request('act',{revision:current.revision,action}).finally(()=>{
@@ -319,14 +327,16 @@ function canPlanDraft(game){
   return game.phase==='week'||waiting(game)&&game.now<draftDeadline(game);
 }
 function settingsButtons(){
-  if(host&&g.phase==='week')return button('Playoff draft order','draft-settings','wide');
+  if(host&&g.phase==='week')return button('Playoff draft order','draft-settings','wide')+
+    (!c.waivers&&!g.waiverState?button('Enable player pickups','waivers','wide'):'');
   if(!host||!waiting(g)||g.now>=draftDeadline(g))return '';
   if(g.phase==='cut')return button('Playoff draft settings','draft-settings','wide');
   const item=(action,label,value)=>button('<span>'+label+'</span><small>'+value+'</small>'+icon('arrow'),action,'','aria-label="'+label+'"');
   return '<div class="edit-rules">'+item('settings','Commissioner settings','Top '+c.advance+' · '+(c.method==='points'?'Points':'Record'))+
     item('draft-settings','Draft settings',draftPlan(g).style==='snake'?'Snake':'Linear')+
     item('roster','Roster settings',starters(rosterSpec(c,false))+' starters')+
-    (c.scoring?item('scoring','Scoring settings',esc(rateSummary(c.scoring).split(' · ')[0])):'')+'</div>';
+    (c.scoring?item('scoring','Scoring settings',esc(rateSummary(c.scoring).split(' · ')[0])):'')+
+    item('waivers','Waiver settings',esc(waiverSummary(g)))+'</div>';
 }
 
 function scoring(){
@@ -366,6 +376,12 @@ function entryControls(n){
     button(missingSeats(g).length?'Start draft with '+n+' managers':'Start draft now','start','primary wide')+
     small('Starting closes invitations. Only the managers listed here will draft.');
 }
+function practiceButton(){
+  const opening=g.phase==='lobby'&&g.now<g.deadline;
+  const playoffs=g.phase==='cut'&&g.finalists.includes(me)&&g.now<draftDeadline(g)
+    &&rosterSize(rosterSpec(c,true))*16/c.advance>c.size;
+  return opening||playoffs?button(practiceLabel(g),'practice','wide'):'';
+}
 function lobby(){
   const n=g.managers.length;
   const plan=draftPlan(g), open=g.now<g.deadline;
@@ -374,7 +390,7 @@ function lobby(){
     '<div class="section-line"><h2>Opening draft</h2><span>'+n+' joined · '+c.maxManagers+' max</span></div>'+
     '<div class="deadline">'+icon('time')+'<span>Start before <b>'+esc(time(limit))+'</b></span></div>'+
     (host?supplyNotice(c.roster,players,c.maxManagers):'')+
-    (n===1?entryControls(n):'')+attendance(g,me)+(n>1?entryControls(n):'')+'</section>';
+    (n===1?entryControls(n):'')+attendance(g,me)+(n>1?entryControls(n):'')+practiceButton()+'</section>';
   const settings=host&&open?panel('Manage league',settingsButtons()):'';
   const format=panel('League format',
     summary('Start','Week '+c.week)+summary('Draft order',plan.style==='snake'?'Snake':'Linear')+
@@ -384,7 +400,7 @@ function lobby(){
     (c.scoring?summary('Scoring',rateSummary(c.scoring)):'')+
     '<h3>Regular season</h3>'+small(rosterText())+
     (rosterText()===rosterText(true)?small('Same lineup for each playoff team.'):'<h3>Playoffs · per team</h3>'+small(rosterText(true))));
-  return layout(main+access()+settings+draftActivity(g),format+rules()+scoring());
+  return layout(main+access()+settings+draftActivity(g),format+rules()+scoring()+waiverReview(g));
 }
 const eliminatedAtDraft=p=>g.phase==='draft'&&g.eliminated?.includes(p.team);
 function player(id,detail=''){
@@ -599,7 +615,7 @@ function keepers(){
   const choice=g.teams.map((t,i)=>({...t,i})).filter(t=>t.seat===me);
   let body=panel(mine?'You made the cut':'Your season is complete',
     small(mine?(per?'Review your keepers before the playoff draft.':'All playoff seats are filled by keepers.'):host?'You can still run the draft and playoffs as commissioner.':'Follow the remaining teams through the Super Bowl.')+info+
-    settingsButtons()+(per?attendance(g,me):'')+advance(per?'Start playoff draft':'Open Wild Card'))+draftActivity(g);
+    settingsButtons()+(per?attendance(g,me):'')+advance(per?'Start playoff draft':'Open Wild Card')+practiceButton())+draftActivity(g);
   if(mine)body+=panel('Your keepers',small(c.format==='team'?'Each keeper costs the last available pick on its team.':'Your keepers use your final '+c.size+' turns. You can rearrange teams before the first game.')+
     choice.map(t=>'<h3>'+team(t.i)+' · '+t.keepers.length+' / '+size+'</h3>'+t.keepers.map(id=>{
       const alts=choice.filter(other=>other.i!==t.i&&other.keepers.length<size);
@@ -670,11 +686,11 @@ function myDraft(){
 function league(){
   const controls=host&&drafting(g)?button('Go to draft controls','play','wide'):draftControls(g,host);
   return layout(panel('League access',settingsButtons()+summary('Playing as',manager(me))+summary('Commissioner',manager(0))+
-    summary(g.field?'Playoff draft':'Opening draft',draftSummary(g))+summary('Playoff draft order',esc(playoffOrderLabel(g)))+controls+
+    summary(g.field?'Playoff draft':'Opening draft',draftSummary(g))+summary('Playoff draft order',esc(playoffOrderLabel(g)))+controls+practiceButton()+
     small(linked?'This league is saved to your Howie SZN account.':'Access is saved on this browser. Save your private recovery code for a second device.')+button('My leagues','home','wide'))+access()+
     panel('Save league history',small('Includes manager names, rosters, picks and results. Keep the file private. It can’t restore a league or sign you in.')+
       button('Download league data','export','wide')),
-    draftActivity(g)+rules()+scoring()+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
+    draftActivity(g)+rules()+scoring()+waiverReview(g)+panel('Managers',g.managers.map((m,i)=>'<details><summary>'+manager(i)+(i===me?' · You':'')+'</summary>'+
       (m.roster.length?m.roster.map(id=>summary(esc(players[id].name),esc(players[id].team))).join(''):small('No draft picks yet.'))+'</details>').join('')));
 }
 // Only section and matchup indices go in history. Keep account and guest
@@ -732,8 +748,10 @@ function render(){
     g.config.count=g.managers.length;
   }
   players=g.players;c=g.config;me=current.seat;own=g.managers[me];host=me===0;
+  syncPractice(g,me);
+  if(view!=='players')market.close();
   const stage={lobby:'Draft room',draft:'Opening draft',week:'Week '+g.week,cut:'Playoff cut',supplemental:'Playoff draft',playoff:rounds[g.round],champion:'Season complete'}[g.phase];
-  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['race','Standings'],['picks','Picks'],['league','League']];
+  const nav=[['play',g.phase==='lobby'?'Lobby':g.phase==='draft'||g.phase==='supplemental'?'Draft':'Game'],['players','Players'],['race','Standings'],['picks','Picks'],['league','League']];
   root.dataset.screen=editor?editor.section:view==='play'?g.phase:view;
   const initials=g.label.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
   const title='<div class="league-head"><div class="crest" aria-hidden="true">'+esc(initials)+'</div>'+
@@ -741,6 +759,11 @@ function render(){
     '<div class="member-info">'+manager(me)+(host?'<span>Commissioner</span>':'')+'</div></div>';
   document.title=g.label+' · '+stage+' · Howie SZN';
   if(editor){
+    if(editor.section==='waivers'){
+      root.innerHTML=title+waiverEditor();
+      editor.refresh=bindWaiverEditor(root.querySelector('#settings'),editor.draft,g);
+      return;
+    }
     if(editor.section==='draft'){
       root.innerHTML=title+draftEditor(g,editor.draft);
       editor.refresh=bindDraftEditor(root.querySelector('#settings'),editor,g);
@@ -762,17 +785,18 @@ function render(){
     button('Rankings','rankings','','aria-pressed="'+(view==='race')+'"')+
     button('Bracket','bracket','','aria-pressed="'+(view==='bracket')+'"')+'</div>':'';
   const contents=view==='bracket'?()=>renderBracket(g,me,bracketPath,{esc,manager,icon,number,lineup,canEdit:host&&canPlanDraft(g)}):
-    view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myDraft:
+    view==='players'?()=>market.render(g,me):view==='league'?league:view==='race'?()=>layout(table(),recap()):view==='picks'?myDraft:
     ({lobby,draft,week,cut:keepers,supplemental:draft,playoff:playoffs,champion:seasonResult})[g.phase];
   root.innerHTML=head+backToDraft()+switcher+contents();
+  if(view==='players')market.bind(root,action=>request('act',{revision:current.revision,action}));
 }
 function refresh(data){
   const focus=document.activeElement, id=focus?.id;
   const revealing=!!document.getElementById('code')?.value;
-  const action=focus?.dataset.act, target=focus?.dataset.id;
+  const action=focus?.dataset.act??focus?.dataset.market, target=focus?.dataset.id;
   const open=[...root.querySelectorAll('details')].map(d=>d.open);
   const choices=[...root.querySelectorAll('select')].map(d=>d.value);
-  const pos=id==='search'?[focus.selectionStart,focus.selectionEnd]:null;
+  const pos=['search','market-search','market-bid'].includes(id)&&focus.selectionStart!==null?[focus.selectionStart,focus.selectionEnd]:null;
   const x=window.scrollX,y=window.scrollY;
   current=data;render();
   if(revealing&&document.getElementById('code')){
@@ -781,20 +805,22 @@ function refresh(data){
   }
   root.querySelectorAll('details').forEach((el,i)=>{if(open[i])el.open=true;});
   root.querySelectorAll('select').forEach((el,i)=>{
-    if([...el.options].some(o=>o.value===choices[i])&&el.id!=='team')el.value=choices[i];
+    if(view!=='players'&&[...el.options].some(o=>o.value===choices[i])&&el.id!=='team')el.value=choices[i];
   });
   if(id){
     const el=document.getElementById(id);
     el?.focus({preventScroll:true});
     if(pos)el?.setSelectionRange(...pos);
   }else if(action){
-    const next=[...root.querySelectorAll('[data-act]')].find(b=>b.dataset.act===action&&b.dataset.id===target);
+    const next=[...root.querySelectorAll('[data-act],[data-market]')].find(b=>
+      (b.dataset.act??b.dataset.market)===action&&b.dataset.id===target&&b.offsetWidth);
     next?.focus({preventScroll:true});
   }
   window.scrollTo(x,y);
 }
 function endLinked(message='Sign in to My leagues to open this seat again.'){
   document.querySelector('dialog.reset-draft')?.close();
+  syncPractice();market.close();
   ended=true;seq++;viewer='';credential='';
   current=g=players=c=own=null;
   document.title='Playoff Push · Howie SZN';
@@ -871,7 +897,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       toast(canReset(data.game)?'The draft changed. Review the latest picks before resetting.':'Reset is unavailable. Check the NFL schedule.',true);
     }
     const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||g.week!==data.game.week;
-    const editingAllowed=waiting(data.game)||data.game.phase==='week'&&editor?.section==='draft';
+    const editingAllowed=waiting(data.game)||data.game.phase==='week'&&['draft','waivers'].includes(editor?.section);
     if(silent&&editor&&!change&&editingAllowed){
       // Keep in-progress form values, focus and scroll intact while others join.
       current=data;g=data.game;c=g.config;players=g.players;
@@ -885,7 +911,8 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
         canReset(g)!==canReset(next)||
         g.phase==='draft'&&JSON.stringify(g.eliminated)!==JSON.stringify(next.eliminated)||
         waiting(g)&&((g.now<draftDeadline(g))!==(next.now<draftDeadline(next)));
-      if(!changed&&(view==='league'||view==='picks'||!['week','playoff','cut'].includes(g.phase)||g.live?.asOf===next.live?.asOf))return;
+      const marketTick=view==='players'&&g.phase==='week'&&Math.floor(g.now/60000)!==Math.floor(next.now/60000);
+      if(!changed&&!marketTick&&(view==='league'||view==='picks'||!['week','playoff','cut'].includes(g.phase)||g.live?.asOf===next.live?.asOf))return;
       if(!changed&&document.activeElement?.matches('input,select:not(#bracket-game)'))return;
       refresh(data);return;
     }
@@ -899,23 +926,26 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     }
     current=data;
     const planned=['draft-plan','playoff-order'].includes(body.action?.type);
-    const edited=body.action?.type==='settings'||planned;
+    const edited=['settings','enable-waivers'].includes(body.action?.type)||planned;
+    const waiverEdit=edited&&editor?.section==='waivers';
+    const pickup=pickupFeedback[body.action?.type];
+    if(pickup)market.saved(body.action);
     const scored=edited&&editor?.section==='scoring';
     if(change){if(view!=='bracket'||editor)view='play';teamChoice=-1;}
     if(change||route==='act'){search='';filter='';limit=16;}
     if(change||!editingAllowed)editor=null;
     if(route==='create')beginEdit('settings',data.game.config,true);
     else if(edited){
-      if(scored||planned)editor=editor?.parent??null;
+      if(scored||planned||waiverEdit)editor=editor?.parent??null;
       else if(editor?.section==='settings'&&editor.wizard)beginEdit('roster',data.game.config,true);
       else {editor=null;view='play';}
     }
     render();
-    if(change||edited||['pick','auto'].includes(body.action?.type))window.scrollTo(0,0);
+    if(change||edited||pickup||['pick','auto'].includes(body.action?.type))window.scrollTo(0,0);
     if(!silent){
       const feedback={'reset-draft':'Draft reset. Check in again.',pause:'Draft paused',resume:'Draft resumed',
         undo:'Pick undone. Draft is paused.',timer:'Pick clock saved','draft-plan':'Draft settings saved','playoff-order':'Playoff draft order saved',swap:'Lineup saved',trade:'Players swapped. Check both lineups.',move:'Keeper moved'};
-      toast(feedback[body.action?.type]??(scored?'Scoring saved':edited&&!editor?'Settings saved':''));
+      toast(pickup??feedback[body.action?.type]??(waiverEdit?'Waiver settings saved':scored?'Scoring saved':edited&&!editor?'Settings saved':''));
       if(linked)return;
       const stored=remember();
       if(stored)clearClaim(claim);
@@ -997,15 +1027,16 @@ root.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]'); if(!b||pending)return;
   const type=b.dataset.act;
   if(type==='bracket'||type.startsWith('bracket-'))return bracketNav(type,b.dataset.id);
+  if(type==='practice')return openPractice(g,me);
   if(type==='draft-settings'){
     beginEdit('draft',c);render();window.scrollTo(0,0);return;
   }
-  if(type==='settings'||type==='roster'||type==='scoring'){
+  if(type==='settings'||type==='roster'||type==='scoring'||type==='waivers'){
     beginEdit(type,c);render();window.scrollTo(0,0);return;
   }
   if(type==='cancel-settings'){
     if(editor&&JSON.stringify(editor.draft)!==editor.original&&!confirm('Discard the unsaved changes on this step?'))return;
-    if(editor?.section==='scoring'||editor?.section==='draft')editor=editor.parent;
+    if(['scoring','draft','waivers'].includes(editor?.section))editor=editor.parent;
     else {editor=null;view='play';}
     render();window.scrollTo(0,0);return;
   }
@@ -1013,7 +1044,7 @@ root.addEventListener('click',async e=>{
     view='race';render();window.scrollTo(0,0);
     root.querySelector('[data-act=rankings]').focus({preventScroll:true});return;
   }
-  if(['play','picks','race','league'].includes(type)){view=type;render();window.scrollTo(0,0);return;}
+  if(['play','players','picks','race','league'].includes(type)){view=type;render();window.scrollTo(0,0);return;}
   if(type==='check'){checkSchedule();return;}
   if(type==='retry-invite')return previewInvite(root.querySelector('#room'));
   if(type==='home'){location.assign('/');return;}
@@ -1047,7 +1078,11 @@ root.addEventListener('click',async e=>{
     catch{prompt('Copy your draft details',meetingText(g));}
     return;
   }
-  if(type==='export')return download('HowieSZN-Push-2026.json',JSON.stringify({revision:current.revision,game:g},null,2),'application/json');
+  if(type==='export'){
+    // A league record may be shared. Only completed moves belong in it.
+    const game=redactWaivers(structuredClone(g),null);
+    return download('HowieSZN-Push-2026.json',JSON.stringify({revision:current.revision,game},null,2),'application/json');
+  }
   if(type==='copy'||type==='share'){
     const field=document.querySelector('#invite');
     try{if(type==='share')await navigator.share({url:field.value,title:'Howie SZN · Playoff Push'});

@@ -1,0 +1,85 @@
+/* The live room keeps polling behind a private, untimed dialog. */
+body:has(dialog.practice[open]) { overflow: hidden }
+body > main[hidden] ~ dialog.practice { visibility: hidden }
+dialog.practice {
+  margin: auto;
+  padding: 0;
+  width: min(492px, 100% - 24px);
+  max-width: 100%;
+  max-height: calc(100dvh - 40px);
+  background: white;
+  color: var(--ink);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 12px 90px #081b1861;
+  overscroll-behavior: contain;
+  --pr-pad: clamp(16px, 3vw, 24px);
+  scroll-padding-top: 96px;
+}
+dialog.practice::backdrop { background: #091e1ad1 }
+dialog.practice.playing { width: min(920px, 100% - 24px); height: min(820px, 100dvh - 40px) }
+.practice .pr-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 14px var(--pr-pad);
+  background: white;
+}
+.pr-top span { font-size: .8rem; color: var(--muted); font-weight: 560 }
+.pr-top h2 { margin: 3px 0 0; letter-spacing: -.025em }
+.pr-top button { flex: none }
+.pr-content { padding: var(--pr-pad) var(--pr-pad) calc(var(--pr-pad) + env(safe-area-inset-bottom)) }
+.pr-setup > p { font-size: .94rem; color: var(--muted) }
+.pr-setup .grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+.pr-setup label:nth-child(3) { grid-column: 1 / -1 }
+.pr-setup .call { color: var(--forest) }
+.pr-preview { padding: 16px; background: var(--soft); border-radius: 12px; margin-top: 18px }
+.pr-preview h3 { font-size: .85rem; margin: 0 }
+.pr-preview strong { display: block; margin-block: 4px 10px; font-size: 1.08rem; letter-spacing: -.02em }
+.pr-preview p { font-size: .85rem; line-height: 1.55; margin-top: 4px }
+.pr-status { background: var(--forest); color: white; border-radius: 12px; padding: 14px 16px }
+.pr-status strong { color: var(--lime); font-size: 1.14rem; letter-spacing: -.02em }
+.pr-status small { display: block; margin-top: 2px; color: #e1f2ee }
+.pr-last { color: var(--muted); font-size: .82rem; margin-top: 8px }
+.pr-last b { color: var(--ink) }
+.pr-controls, .pr-tabs { display: flex; gap: 6px; margin-top: 12px }
+.pr-controls button, .pr-tabs button { flex: auto; font-size: .85rem; padding: 8px; min-height: 44px }
+.pr-tabs { border-bottom: 1px solid var(--line); gap: 0; margin: 0 0 8px }
+.pr-tabs button { color: var(--muted); border: 0; border-radius: 0 }
+.pr-tabs button[aria-pressed=true] { color: var(--green); box-shadow: inset 0 -3px var(--green) }
+.pr-desk { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; margin-top: 12px }
+.pr-desk h3 { margin: 16px 0 4px; color: var(--ink); font-size: 1rem }
+.pr-desk .pr-tag { font-size: .76rem; color: var(--green); font-weight: 630 }
+.pr-desk aside { display: none }
+@media (min-width: 760px) {
+  .pr-controls { max-width: 480px }
+  .pr-desk:has(aside) { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap: 24px }
+  .pr-desk aside { display: block; border-left: 1px solid var(--line); padding-left: 24px }
+  .pr-desk aside h3:first-child { margin-top: 10px }
+}
+@media (max-width: 600px) {
+  dialog.practice.playing {
+    height: 100dvh; width: 100%; max-height: 100dvh; border-radius: 0;
+  }
+  .practice.playing .pr-top { padding-top: calc(12px + env(safe-area-inset-top)) }
+  .pr-controls { flex-wrap: wrap }
+  .pr-controls button { font-size: .8rem; padding-inline: 6px }
+}
+@media (max-width: 360px) {
+  .pr-controls { gap: 4px }
+  .pr-controls button { padding-inline: 4px; font-size: .76rem }
+}
+@media (max-height: 700px) {
+  .pr-setup label { margin-top: 8px }
+  .pr-preview { padding: 10px; margin-top: 12px }
+  .pr-preview p { font-size: .8rem; line-height: 1.4 }
+  .pr-setup button.wide { margin-top: 10px }
+}
+@media (forced-colors: active) {
+  .pr-tabs button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px }
+}

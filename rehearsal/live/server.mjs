@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
 import * as live from './game.mjs';
+import { redactWaivers } from './waivers.mjs';
 import { draftPlan, lobbyMembers, openingIssue } from './field.mjs';
 import { rateSummary } from './score-editor.mjs';
 import { openStore } from './store.mjs';
@@ -14,6 +15,12 @@ const files = new Map([
   ['/bracket-view.mjs', ['bracket-view.mjs', 'text/javascript']],
   ['/classic-bracket.css', ['../../apps/web/src/bracket.css', 'text/css']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
+  ['/players.mjs', ['players.mjs', 'text/javascript']],
+  ['/players.css', ['players.css', 'text/css']],
+  ['/waivers.mjs', ['waivers.mjs', 'text/javascript']],
+  ['/packages/domain/src/acquisition.mjs', ['../../packages/domain/src/acquisition.mjs', 'text/javascript']],
+  ['/practice.mjs', ['practice.mjs', 'text/javascript']],
+  ['/practice.css', ['practice.css', 'text/css']],
   ['/field.mjs', ['field.mjs', 'text/javascript']],
   ['/roster.mjs', ['roster.mjs', 'text/javascript']],
   ['/setup.mjs', ['setup.mjs', 'text/javascript']],
@@ -206,7 +213,8 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
     try { view = await handlers.viewGame(game, seat, { persisted: true }); }
     catch {
       // Don't lose a newly issued code if an external feed fails after commit.
-      view = { ...game, providerUnavailable: true };
+      view = { ...structuredClone(game), now: now(), live: null, providerUnavailable: true };
+      redactWaivers(view, seat);
       if (game.managers) view.managers = game.managers.map((member, i) => {
         if (i === seat) return member;
         const { excludeEliminated, ...publicMember } = member;
@@ -291,14 +299,14 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
     async function expire() {
       let changed = false;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const next = handlers.expireDraft?.(session.game);
+        const next = handlers.expireDraft?.(session.game) ?? await handlers.settleWaivers?.(session.game);
         if (!next) return changed;
         await authorize();
         if (await store.save(session.room, session.revision, await run(() => next))) {
           session = { ...session, game: next, revision: session.revision + 1 };
           return true;
         }
-        // An unrelated edit might have won while leaving the same pick overdue.
+        // A concurrent action or the waiver worker may already have resolved the turn.
         changed = true;
         session = await read();
       }
@@ -531,6 +539,35 @@ export function createPushHandler({
   };
 }
 
+// The periodic pass processes claims even if nobody has the league open.
+// The dispatcher also catches up after a restart, sleep, or provider outage.
+// A losing writer never retries a payout against an obsolete snapshot.
+export async function settleDueRooms(store, handlers = live, now = Date.now) {
+  let saved = 0;
+  for (const { room, game, revision } of await store.waiverRooms(now())) {
+    try {
+      const next = await handlers.settleWaivers(game);
+      if (next && await store.save(room, revision, next)) saved++;
+    } catch {
+      console.error('A waiver run will retry on the next pass.');
+    }
+  }
+  return saved;
+}
+
+export function startWaiverWorker(store, handlers = live) {
+  let running;
+  const tick = () => {
+    running ??= settleDueRooms(store, handlers)
+      .catch(() => console.error('Could not check for due waiver claims. Retrying shortly.'))
+      .finally(() => { running = undefined; });
+  };
+  const timer = setInterval(tick, 30_000);
+  timer.unref();
+  tick();
+  return async () => { clearInterval(timer); await running; };
+}
+
 if (import.meta.main) {
   let store;
   try {
@@ -548,7 +585,8 @@ if (import.meta.main) {
         .catch(error=>console.warn(/^Pilot readiness check failed at [a-z]+$/.test(error?.message)
           ? error.message : 'Push readiness check unavailable.'));
     }
-    const shutdown = () => server.close(() => { void store.close(); });
+    const stopWaivers = startWaiverWorker(store);
+    const shutdown = () => server.close(async () => { await stopWaivers(); await store.close(); });
     process.once('SIGTERM', shutdown);
     process.once('SIGINT', shutdown);
   } catch {

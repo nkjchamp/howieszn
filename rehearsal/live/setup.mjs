@@ -2,6 +2,7 @@ import {managerLimit, openingIssue, playoffCapacity, playoffCuts, specialistSupp
 import {positions, rosterSize, starters} from './roster.mjs';
 import {rateSummary} from './score-editor.mjs';
 import {draftSummary} from './draft-room.mjs';
+import {waiverSummary} from './players.mjs';
 
 const slots = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -44,7 +45,9 @@ function rules(g, draft){
     '<div class="row"><div><b>Opening draft</b><br><small data-draft-summary>'+draftSummary(g)+'</small></div>'+
       '<button type="button" data-act="draft-settings">Edit draft</button></div>'+
     (g.config.scoring?'<div class="row"><div><b>Scoring</b><br><small data-rate-summary>'+rateSummary(g.config.scoring)+'</small></div>'+
-      '<button type="button" data-act="scoring">Edit scoring</button></div>':'');
+      '<button type="button" data-act="scoring">Edit scoring</button></div>':'')+
+    '<div class="row"><div><b>Waivers</b><br><small data-waiver-summary>'+waiverSummary(g)+'</small></div>'+
+      '<button type="button" data-act="waivers">Edit waivers</button></div>';
 }
 
 function slotRow(draft, phase, key){
@@ -199,6 +202,7 @@ export function bindSetup(form, draft, section, g){
   refresh();
   return fresh=>{
     if(!roster)find('[data-draft-summary]').innerHTML=draftSummary(fresh);
+    if(!roster)find('[data-waiver-summary]').textContent=waiverSummary(fresh);
     if(!roster&&fresh.config.scoring&&find('[data-rate-summary]'))find('[data-rate-summary]').textContent=rateSummary(fresh.config.scoring);
     if(g.managers.length===fresh.managers.length && g.poolVersion===fresh.poolVersion)return;
     g=fresh;

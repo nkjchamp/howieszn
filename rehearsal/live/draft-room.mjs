@@ -319,6 +319,7 @@ export function reviewReset({game:g,revision},submit){
     '<strong>'+esc(g.label)+' · '+g.picks.length+' of '+g.turns.length+' picks</strong>'+
     '<p>'+(g.field?'Remove playoff picks and lineup changes. Return to the playoff cut with the original keepers, regular-season results and bracket.':
       'Remove opening picks and lineups. Everyone returns to the lobby and invitations reopen.')+'</p>'+
+    (!g.field&&g.waiverState?'<p>All pickups and pending claims will be cleared. Waiver budgets and priority will reset.</p>':'')+
     '<p>Managers keep access. League rules, draft order and meeting time stay saved. Everyone checks in again.</p>'+
     (g.picks.length?'<button type="button" class="quiet" data-download>Download picks</button>':'')+
     '<label><input type="checkbox" name="confirmReset">I understand these picks will be permanently cleared.</label>'+

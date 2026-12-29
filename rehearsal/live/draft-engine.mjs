@@ -135,6 +135,7 @@ export function resetDraft(g,action,now,deadline,emptyManager){
     g.deadline=deadline;
     g.turns=[];g.picks=[];
     delete g.available;
+    delete g.waiverState;
     const members=lobbyMembers(g);
     const count=g.config.maxManagers??g.config.count;
     g.config.maxManagers=g.config.count=count;
