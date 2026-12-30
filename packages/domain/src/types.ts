@@ -47,7 +47,7 @@ export interface NflField {
 }
 export interface Team { id: string; name: string; managerId: string; playerIds: string[]; lineup: Partial<Record<Slot, string>>; lineups: Record<string, Partial<Record<Slot, string>>>; eliminatedRound: number | null }
 export interface DraftPick { index: number; round: number; teamId: string; playerId: string | null; source: 'manager' | 'autopick' | 'fixture' }
-export const DRAFT_CLOCK_SECONDS = [0, 30, 60, 90, 120] as const;
+export const DRAFT_CLOCK_SECONDS = [0, 30, 60, 90, 120, 3600] as const;
 export type DraftClockSeconds = typeof DRAFT_CLOCK_SECONDS[number];
 export interface DraftClock {
   seconds: Exclude<DraftClockSeconds, 0>;

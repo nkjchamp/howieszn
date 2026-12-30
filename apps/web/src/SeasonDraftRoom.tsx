@@ -26,7 +26,7 @@ type Props = {
   onExit: () => void;
 };
 
-const timeOptions = [[0, 'Untimed'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [3600, '1 hour'], [86400, '24 hours']] as const;
+const timeOptions = [[0, 'Untimed'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [3600, '1 hour (slow draft)'], [86400, '24 hours']] as const;
 const sources = { manual: 'Picked', queue: 'Queue', auto: 'Auto', commissioner: 'Commissioner', random: 'Random' };
 const lineupSlots = SLOTS.join(' · ');
 const game = (season: Props['season']) => season.mode === 'bracket' ? 'Fantasy Bracket' : 'Season Long';

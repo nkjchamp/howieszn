@@ -10,6 +10,12 @@ test('native pick time follows the server offset and rounds up until the exact d
   assert.equal(readPickTimer(draft, 150_000, 1_000)?.seconds, 0);
 });
 
+test('a slow pick shows the full hour before counting down in minutes', () => {
+  const draft = { status: 'running', clock: { seconds: 3600, deadlineAt: 3_600_000, remainingMs: null } } as const;
+  assert.equal(readPickTimer(draft, 0, 0)?.display, '1:00:00');
+  assert.equal(readPickTimer(draft, 1000, 0)?.display, '59:59');
+});
+
 test('paused pick time stays frozen and untimed drafts, the lobby and completed drafts never tick', () => {
   const clock = { seconds: 60, remainingMs: 12_345, deadlineAt: null } as const;
   const paused = { status: 'paused', clock } as const;

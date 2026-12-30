@@ -76,6 +76,25 @@ test('a pick received exactly at the deadline cannot beat a pending timer callba
   assert.ok((await app.read()).draft.picks.every(pick => pick.source !== 'manager'));
 });
 
+test('one-hour slow picks preserve the remaining time and the next manager gets a full hour', async t => {
+  let now = start;
+  const app = await fixture(() => now);
+  t.after(app.close);
+  const lobby = await app.send(0, { type: 'draft.clock', seconds: 3600 });
+  assert.equal(lobby.audit.at(-1)?.summary, 'Draft clock set to 1 hour per pick');
+  const running = await app.send(1, { type: 'draft.start' });
+  assert.equal(running.draft.clock?.deadlineAt, start + 3_600_000);
+  now += 1_800_000;
+  const paused = await app.send(2, { type: 'draft.pause' });
+  assert.equal(paused.draft.clock?.remainingMs, 1_800_000);
+  now += 3_600_000;
+  const resumed = await app.send(3, { type: 'draft.resume' });
+  assert.equal(resumed.draft.clock?.deadlineAt, now + 1_800_000);
+  now += 1_799_999;
+  const next = await app.send(4, { type: 'draft.pick', teamId: 'alex-1', playerId: 'player-1', expectedPickIndex: 0 });
+  assert.equal(next.draft.clock?.deadlineAt, now + 3_600_000);
+});
+
 test('resuming preserves the remaining clock and publishes the queued autopick over WebSocket', async t => {
   let now = start;
   const app = await fixture(() => now);

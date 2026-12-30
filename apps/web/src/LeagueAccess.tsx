@@ -43,9 +43,12 @@ function notifySession() {
 
 type Entry = 'login' | 'register' | 'recover' | 'invitation' | 'phone';
 
-function signedIn() {
+function signedIn(resumeInvite?: () => void) {
   notifySession();
-  location.reload();
+  // A Push invitation lives on another route. Other invitations already
+  // have the right URL, so reload that exact page with the new session.
+  if (resumeInvite) resumeInvite();
+  else location.reload();
 }
 
 function Credentials({ register, disabled }: { register: boolean; disabled: boolean }) {
@@ -74,8 +77,9 @@ function Credentials({ register, disabled }: { register: boolean; disabled: bool
   </>;
 }
 
-function AccountForm({ register, onCancel, invited, change, phoneEnabled }: {
+function AccountForm({ register, onCancel, invited, change, phoneEnabled, done = signedIn }: {
   phoneEnabled?: boolean;
+  done?: () => void;
   register: boolean; onCancel?: () => void; invited?: boolean; change?: (entry: Entry) => void;
 }) {
   const { busy, disabled, error, run, uncertain } = useAction();
@@ -94,8 +98,7 @@ function AccountForm({ register, onCancel, invited, change, phoneEnabled }: {
         action: register ? 'register' : 'login',
         username: String(fields.get('username')).trim(), password: String(fields.get('password')),
       });
-      // Refresh the server viewer tag and keep any invitation fragment in this tab.
-      signedIn();
+      done();
     });
   }}>
     <div className={onCancel ? 'modal-body ld-stack' : 'ld-stack'}>
@@ -134,14 +137,15 @@ function FootballSignIn({ invite }: { invite: boolean }) {
     : <a href="/sign-in">Classic football sign-in</a>;
 }
 
-function Welcome({ entry, back, change, directory }: {
+function Welcome({ entry, back, change, directory, done }: {
   entry: Entry; back?: () => void; change: (entry: Entry) => void; directory: Directory;
+  done: () => void;
 }) {
   return <section id="member-entry" className="me-welcome" tabIndex={-1}>
     {back && <Button variant="quiet" className="me-invite-back" onClick={back}><ArrowLeft size={16} />Back to invitation</Button>}
-    {entry === 'phone' ? <PhoneEntry mode="home" invited={!!back} done={signedIn}
+    {entry === 'phone' ? <PhoneEntry mode="home" invited={!!back} done={done}
       password={() => change('login')} />
-      : <AccountForm key={entry} register={entry === 'register'} invited={!!back} change={change}
+      : <AccountForm key={entry} register={entry === 'register'} invited={!!back} change={change} done={done}
         phoneEnabled={directory.phoneEnabled} />}
     <details className="me-help">
       <summary>More sign-in options</summary>
@@ -190,7 +194,9 @@ function Invitation({ token, directory, submit, disabled, change }: {
           onChange={e => setName(e.target.value)} placeholder="Your name" disabled={disabled} /></label>
         <p className="small">Join this season only. Other members can see your name. The draft uses fictional examples.</p>
         {invite.social && <p className="small">Joining the friend group is optional. If you already joined {invite.groupName}, your results against other friends and any bracket title will appear in group records.</p>}
-        <Button type="submit" variant="primary" disabled={disabled || !name.trim()}>Join season <ArrowRight size={17} /></Button>
+        <Button type="submit" variant="primary" disabled={disabled || !name.trim()}>
+          <span>Join {invite.name}</span> <ArrowRight size={17} />
+        </Button>
       </form>}
   </>;
 }
@@ -234,7 +240,8 @@ export function LeagueAccess({ directory, token, finish, returnToPush }: {
     });
   }
   if (signedOut && (entry === 'login' || entry === 'register' || entry === 'phone')) {
-    return <Welcome entry={entry} back={returnToPush ?? (token ? () => change('invitation') : undefined)} change={change} directory={directory} />;
+    return <Welcome entry={entry} back={returnToPush ?? (token ? () => change('invitation') : undefined)}
+      done={() => signedIn(returnToPush)} change={change} directory={directory} />;
   }
   return <section id="member-entry" className="ld-entry" tabIndex={-1}>
     <div className="ld-stack">

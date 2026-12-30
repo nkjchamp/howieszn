@@ -22,6 +22,21 @@ function manage(draft: SeasonDraft, type: 'auto' | 'pause' | 'resume', at: numbe
 }
 
 for (const mode of ['bracket', 'season-long'] as const) {
+  test(mode + ' · a slow draft gives each manager one hour and honors the queue at expiry', () => {
+    const hour = 3_600_000;
+    const draft = startSeasonDraft(mode, seats(2), {
+      ...start, seconds: 3600, ...(mode === 'season-long' && { seasonFormat: 'lineup' }),
+    }, now);
+    const assetId = draft.assets[1].id;
+    const saved = queue(draft, 'm0', [assetId]);
+    assert.equal(saved.turnEndsAt, now + hour);
+    assert.equal(advanceSeasonDraft(saved, now + hour - 1).picks.length, 0);
+    const next = advanceSeasonDraft(saved, now + hour);
+    assert.deepEqual(next.picks, [{ memberId: 'm0', assetId, at: now + hour, source: 'queue' }]);
+    assert.equal(seasonDraftTurn(next), 'm1');
+    assert.equal(next.turnEndsAt, now + 2 * hour);
+  });
+
   for (const style of ['snake', 'linear'] as const) {
     test(mode + ' · ' + style + ' has equal shares, deterministic order and distinct sample choices', () => {
       const counts = mode === 'bracket' ? [2, 4, 8, 16, 32, 64] : [2, 3, 12, 31, 32];

@@ -292,7 +292,7 @@ export function Setup({ state, openTools, commissioner, writable, pending, activ
           {step === 0 && <form onSubmit={event => { event.preventDefault(); go(1); }}>
             <LeagueIdentity liveWeek={state.liveWeek} deadline={deadline} name={value.name} shared={draft.rules.benchAllocation === 'manager'} onChange={name => change({ name })}>
               {!state.fixture && !isPrivate && !dirty && <div className="su-invite">
-                <div><b>{value.managerCount} managers</b><span>{value.seconds ? value.seconds + 's per pick' : 'No pick clock'}</span></div>
+                <div><b>{value.managerCount} managers</b><span>{clockText(value.seconds, true)}</span></div>
                 <Button onClick={onInvite}><UserRoundPlus size={16} aria-hidden="true" />Invite managers</Button>
               </div>}
             </LeagueIdentity>

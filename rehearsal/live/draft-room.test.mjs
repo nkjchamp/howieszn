@@ -97,6 +97,22 @@ test('draft meeting exports use UTC and contain no league credentials',()=>{
   assert.doesNotMatch(file+meetingText(g)+picksFile(g),/private|secret/);
 });
 
+test('the slow clock is readable in draft settings, meeting details and a paused room',()=>{
+  const g=league();
+  g.draftPlans.opening.seconds=3600;
+  const selected=/<option value="3600" selected>1 hour<\/option>/;
+  assert.match(draftEditor(g,draftPlan(g)),selected);
+  assert.match(attendance(g,1),/1 hour per pick/);
+  assert.match(meetingText(g),/1 hour per pick/);
+  g.phase='draft';g.pickDeadline=now+3_600_000;
+  assert.equal(countdown(g,now),'1:00:00');
+  assert.equal(countdown(g,now+1000),'59:59');
+  assert.equal(countdown(g,g.pickDeadline),'0:00');
+  g.paused=true;g.remainingMs=3_600_000;
+  assert.equal(countdown(g,now+120000),'1:00:00');
+  assert.match(draftControls(g,true),selected);
+});
+
 test('clock and reset controls distinguish paused, completed and locked drafts',()=>{
   const g=league();
   g.phase='draft';g.pickDeadline=now+60000;

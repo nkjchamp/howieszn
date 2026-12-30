@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, type ReactNode } from 'react';
 import { Armchair, ArrowRight, ChevronLeft, ChevronRight, Clock3, Fingerprint, Flag, ListOrdered, Radio, SlidersHorizontal, UsersRound } from 'lucide-react';
-import { benchSpots, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
+import { benchSpots, draftClockLabel, draftLayout, draftPickCount, draftRounds, draftSeat, isBenchRound, getCurrentDraftTeam, type LeagueState, type Team } from '@howieszn/domain';
 import { homePicks, pickLabel } from './pickScheduleModel';
 import { WeekTiming } from './WeekTiming';
 import { DraftTime } from './DraftTime';
@@ -104,7 +104,7 @@ function Details({ state, navigate, commissioner }: HomeProps) {
       <div><dt><UsersRound />Managers</dt><dd>{managers.length}</dd></div>
       <div><dt><Armchair />Bench per team</dt><dd>{count(benchSpots(state.rules), 'spot')}</dd></div>
       <div><dt><Flag />Player pool</dt><dd>{state.players.length} options</dd></div>
-      <div><dt><Clock3 />Pick clock</dt><dd>{draft.clock ? draft.clock.seconds + ' seconds' : 'Off'}</dd></div>
+      <div><dt><Clock3 />Pick clock</dt><dd>{draftClockLabel(draft.clock?.seconds ?? 0)}</dd></div>
       <div><dt><ListOrdered />Draft order</dt><dd><button type="button" onClick={() => navigate('draft')}>{state.phase === 'setup' ? 'View seats' : 'Draft room'} <ChevronRight size={14} /></button></dd></div>
     </dl> : state.liveWeek ? <dl>
       <div><dt><UsersRound />Format</dt><dd>8 matchups</dd></div>

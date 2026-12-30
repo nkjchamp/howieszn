@@ -43,6 +43,14 @@ export type Directory = {
 export type Preview = Pick<Season, 'mode' | 'name' | 'year' | 'capacity' | 'count'> & { groupName: string; joined: boolean; social?: boolean };
 export const games = { playoffs: 'Fantasy Playoff Absorption', bracket: 'Fantasy Bracket', 'season-long': 'Season Long' };
 
+// Only a complete Push invitation can redirect sign-in. Keep the secret in
+// this tab's fragment and never pass it to registration or a return URL.
+export function pushInvitationPath(path: Pick<Location, 'pathname' | 'search' | 'hash'>) {
+  if (path.pathname !== '/' || path.search) return;
+  const token = /^#pushSignIn=([\w-]{43})$/.exec(path.hash)?.[1];
+  if (token) return '/push#' + token;
+}
+
 let viewerTag = '';
 // A background check must not adopt a new session tag for an old open form.
 export async function stillSignedIn() {

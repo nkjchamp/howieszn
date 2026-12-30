@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react';
-import { DRAFT_CLOCK_SECONDS, type DraftClockSeconds } from '@howieszn/domain';
+import { DRAFT_CLOCK_SECONDS, draftClockCountdown, draftClockLabel, type DraftClockSeconds } from '@howieszn/domain';
 
 interface SettingsProps {
   seconds: DraftClockSeconds;
@@ -20,9 +20,9 @@ export function PickClockSettings({ seconds, paused, writable, pooled, onChange 
             if (next !== undefined && next !== seconds) onChange(next);
           }}>
           {DRAFT_CLOCK_SECONDS.map(value =>
-            <option key={value} value={value}>{value ? `${value} seconds` : 'Off'}</option>)}
+            <option key={value} value={value}>{draftClockLabel(value)}{value === 3600 && ' (slow draft)'}</option>)}
         </select>
-      </> : <><span>Pick clock</span><strong>{seconds ? `${seconds} seconds` : 'Off'}</strong></>}
+      </> : <><span>Pick clock</span><strong>{draftClockLabel(seconds)}</strong></>}
     </div>
     <div id="pick-clock-help">
       {paused && onChange && <p><strong>Changing the limit resets this pick.</strong> Resume without changes to keep the remaining time.</p>}
@@ -62,7 +62,7 @@ export function PickClock({ deadline, remainingMs }: { deadline: number | null; 
   return <div className="dr-clock" data-tone={paused ? 'paused' : seconds <= 10 ? 'urgent' : 'normal'}>
     <span>{label}</span>
     <strong role="timer" aria-label={`${seconds} seconds remaining${paused ? ', paused' : ''}`}>
-      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      {draftClockCountdown(seconds)}
     </strong>
   </div>;
 }

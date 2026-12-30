@@ -12,6 +12,10 @@
 .me-welcome .ld-stack { gap: 14px; }
 .me-welcome .ld-stack > div:first-child { margin-bottom: 14px; }
 .me-form .button, .me-before .button, .me-welcome .button { min-height: 44px; white-space: normal; }
+.ld-entry form .button.primary {
+  min-height: 50px; white-space: normal; overflow-wrap: anywhere; height: auto;
+}
+.ld-entry form .button.primary svg { flex-shrink: 0; }
 .me-form .ld-stack > .button.primary, .me-form .ld-stack > .button.secondary {
   min-height: 50px; font-size: .97rem;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, LockKeyhole, Minus, PencilLine, Plus, Timer } from 'lucide-react';
-import { benchSpots, draftRounds, DRAFT_CLOCK_SECONDS, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
+import { benchSpots, draftRounds, DRAFT_CLOCK_SECONDS, draftClockLabel, type Command, type LeagueRules, type ManagerCount } from '@howieszn/domain';
 import { DraftOrderEditor, DraftOrderSummary } from './DraftOrder';
 import type { ProposedPractice } from './practiceOrder';
 import type { OrderLayout, Seating } from './draftOrderModel';
@@ -9,7 +9,7 @@ import { localDraftTime } from './draftTimeModel';
 
 export type Configuration = Extract<Command, { type: 'league.configure' }> & { draftOrder: string[] };
 export const STEPS = ['League details', 'Rosters & Draft', 'Draft order', 'Timing', 'Scoring & Ties', 'See a round', 'Review'];
-export const clockText = (seconds: number) => seconds ? seconds + ' seconds per pick' : 'No pick clock';
+export const clockText = (seconds: Configuration['seconds'], compact = false) => seconds ? draftClockLabel(seconds, compact) + ' per pick' : 'No pick clock';
 export const allocation = (count: number, rounds: number) => (16 / count) + (count === 16 ? ' team' : ' teams') + ' and ' + (rounds * 16 / count) + ' picks each';
 const seats = [2, 4, 8, 16] as const;
 const slots = [
@@ -219,9 +219,9 @@ export function TimingStep({ value, change, liveWeek, rehearsal }: { liveWeek?: 
     <fieldset className="su-choices su-count su-timer">
       <legend><Timer aria-hidden="true" size={17} />Pick clock</legend>
       <div>{DRAFT_CLOCK_SECONDS.map(n => <label key={n}>
-        <input type="radio" name="seconds" aria-label={n ? n + ' seconds' : 'Off'} checked={seconds === n}
+        <input type="radio" name="seconds" aria-label={draftClockLabel(n)} checked={seconds === n}
           onChange={() => change({ seconds: n })} />
-        <strong>{n ? n + 's' : 'Off'}</strong>
+        <strong>{draftClockLabel(n, true)}</strong>
       </label>)}</div>
     </fieldset>
     <p className="su-note">{seconds ? (pooled ? 'At zero, we pick the first eligible player in the manager’s queue.' : 'At zero, we pick the first eligible player in the team’s queue.')

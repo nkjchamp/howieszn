@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Play } from 'lucide-react';
 import { draftStartIssue, everyoneReady } from '@howieszn/client';
-import { benchSpots, draftLayout, draftPickCount, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
+import { benchSpots, draftClockLabel, draftLayout, draftPickCount, draftScheduleCutoff, type LeagueState } from '@howieszn/domain';
 import { Button, Modal } from './controls';
 import { useDraftNow } from './DraftTime';
 import { localDraftTime } from './draftTimeModel';
@@ -19,7 +19,7 @@ export function ReadyStart({ state, commissioner, setupDirty, serverOffsetMs, di
     <div role="status">
       <strong><CheckCircle2 size={18} aria-hidden />Everyone’s ready</strong>
       <p>{!commissioner ? 'Waiting for the commissioner to start the draft.' : issue ||
-        <>{first?.name} picks first · {clock ? clock.seconds + 's per pick' : 'No pick clock'}</>}</p>
+        <>{first?.name} picks first · {clock ? draftClockLabel(clock.seconds, true) + ' per pick' : 'No pick clock'}</>}</p>
       {state.nfl?.projected && !state.liveWeek && !state.rehearsal && !issue &&
         <p><b>Projected field.</b> Starting now locks the pool. Refresh playoff teams after Week 18 before drafting.</p>}
     </div>
@@ -99,7 +99,7 @@ export function StartDraft({ state, disabled, start, invite, draftReady, serverO
           {managerRounds ? 'Each manager' : 'Each team'} picks once per round. {style === 'linear' ? 'The order stays the same.' : 'The order reverses each round.'}</p>
         <p>Each team gets six starters{reserves > 0 && ` and ${reserves} bench ${reserves === 1 ? 'spot' : 'spots'}`}. Only starters score.</p>
         <p><strong>{first?.name}</strong> picks first. {state.draft.clock
-          ? 'After ' + state.draft.clock.seconds + ' seconds, autopick uses the ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
+          ? 'After ' + draftClockLabel(state.draft.clock.seconds) + ', autopick uses the ' + (pooled ? 'manager’s' : 'team’s') + ' queue, then draft rank.'
           : 'There’s no timer. You can make an automatic pick for an absent manager.'}</p>
         {pooled && state.managers.length < 16 && <p>We’ll suggest a split for each manager’s pool. Managers can move players between teams until {state.liveWeek ? 'the first Week 16 kickoff' : state.rehearsal ? 'you start the Wild Card games' : 'the first playoff kickoff'}.</p>}
         <p>Starting closes group signups and locks the rules, seats, {state.liveWeek ? 'Week 16' : 'Wild Card'} matchups and {state.players.length} draft options. {field.projected && !state.rehearsal && !state.liveWeek &&

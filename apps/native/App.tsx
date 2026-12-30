@@ -9,7 +9,7 @@ import {
   draftNote, draftRates, gameLabel, gameTitle, matchLabel, sourceLabel, playoffBracket, type BracketGame,
   benchSpots, draftLayout, draftPickCount, draftRounds, isBenchRound, maxBenchSpots, SLOTS,
   canArrangePool, draftPool, draftQueueKey, poolAssignmentDeadline, remainingPoolSlots,
-  canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
+  canAssignLineup, computeMatchup, DRAFT_CLOCK_SECONDS, draftClockLabel, getCurrentDraftTeam, hasPublishedResult, scorePlayer, scoreTeam, settledLineup,
   draftCutoff, draftScheduleCutoff,
   type Command, type Draft, type DraftPick, type LeagueState, type Matchup, type Player, type Slot, type Team,
 } from '@howieszn/domain';
@@ -524,17 +524,17 @@ function LeagueApp() {
             {DRAFT_CLOCK_SECONDS.map(seconds => {
               const selected = (state.draft.clock?.seconds ?? 0) === seconds;
               return <Pressable key={seconds} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: blocked || selected }}
-                accessibilityLabel={seconds ? `${seconds} seconds per pick` : 'Turn off the pick timer'}
+                accessibilityLabel={seconds ? `${draftClockLabel(seconds)} per pick` : 'Turn off the pick timer'}
                 style={[styles.teamChip, styles.clockOption, selected && styles.teamChipActive]}
                 disabled={blocked || selected} onPress={() => { void run({ type: 'draft.clock', seconds }); }}>
-                <Text style={styles.teamChipText}>{seconds ? `${seconds}s` : 'Off'}</Text>
+                <Text style={styles.teamChipText}>{draftClockLabel(seconds, true)}</Text>
               </Pressable>;
             })}
           </View>
           {state.draft.status === 'paused' && <Text style={styles.note}>Choosing a new time gives this turn the full interval when you resume.</Text>}
         </View>}
         {state.draft.clock
-          ? <Text style={styles.note}>{state.draft.clock.seconds}s per pick, even with the app closed. At zero, the server picks the first eligible player in {pooled ? 'the manager’s pool queue' : 'this team’s queue'}. If none qualify, it takes the highest-ranked eligible player.</Text>
+          ? <Text style={styles.note}>{draftClockLabel(state.draft.clock.seconds, true)} per pick, even with the app closed. At zero, the server picks the first eligible player in {pooled ? 'the manager’s pool queue' : 'this team’s queue'}. If none qualify, it takes the highest-ranked eligible player.</Text>
           : pooled ? <Text style={styles.note}>One private queue covers all your picks.</Text>
           : <Text style={styles.note}>The pick destination follows the turn, independently of the team you are viewing.</Text>}
         {(!lobby || (commissioner && !start?.allReady)) && <View style={styles.rowButtons}>

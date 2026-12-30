@@ -196,9 +196,23 @@ export function canAssignLineup(state:LeagueState,teamId:string,lineup:Partial<R
     return {ok:true};
   }catch(error){if(error instanceof DomainError)return {ok:false,error:error.message,code:error.code};throw error;}
 }
+
+export function draftClockLabel(seconds: DraftClockSeconds, compact = false): string {
+  if (seconds === 0) return 'Off';
+  if (seconds === 3600) return '1 hour';
+  return compact ? `${seconds}s` : `${seconds} seconds`;
+}
+
+export function draftClockCountdown(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const prefix = hours ? `${hours}:${String(minutes).padStart(2, '0')}` : String(minutes);
+  return `${prefix}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 function configureClock(draft: Draft, seconds: DraftClockSeconds): boolean {
   check(draft.status === 'lobby' || draft.status === 'paused', 'CLOCK_LOCKED', 'Change the clock in the lobby or while the draft is paused.');
-  check(DRAFT_CLOCK_SECONDS.includes(seconds), 'INVALID_CLOCK', 'Choose 30, 60, 90 or 120 seconds, or turn the clock off.');
+  check(DRAFT_CLOCK_SECONDS.includes(seconds), 'INVALID_CLOCK', 'Choose a listed pick time or turn the clock off.');
   // Reapplying the same setting must not refill a paused turn.
   if ((draft.clock?.seconds ?? 0) === seconds) return false;
   if (seconds === 0) delete draft.clock;
@@ -475,7 +489,7 @@ export function applyCommand(state:LeagueState,command:Command,context:CommandCo
     case 'draft.clock':
       assertCommissioner(next, context.actorId);
       changed = configureClock(next.draft, command.seconds);
-      summary = command.seconds ? `Draft clock set to ${command.seconds} seconds per pick` : 'Draft clock turned off';
+      summary = command.seconds ? `Draft clock set to ${draftClockLabel(command.seconds)} per pick` : 'Draft clock turned off';
       break;
     case 'draft.start':
       assertCommissioner(next, context.actorId);

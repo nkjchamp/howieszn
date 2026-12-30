@@ -197,7 +197,7 @@
 }
 .su-count input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: inherit; }
 .su-count label:has(:checked) { color: var(--white); background: var(--forest); border-color: var(--forest); box-shadow: none; }
-.su-timer > div { grid-template-columns: repeat(5,minmax(0, 1fr)); }
+.su-timer > div { grid-template-columns: repeat(6,minmax(0, 1fr)); }
 .su-timer label { font-size: 18px; }
 .su-rule { padding-block: var(--space-xl) var(--space-lg); margin-top: var(--space-xl); border-top: 1px solid var(--line); }
 .su-rule h2 { margin-bottom: 8px; font: 680 14px/1.5 var(--font); }
@@ -268,6 +268,7 @@
   .su-share strong { font-size: 22px; }
   .su-layout .su-actions .button { font-size: 13px; min-width: 0; padding-inline: 15px; }
   .su-actions > span { font-size: 12px; }
+  .su-timer > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .su-timer label { font-size: 17px; }
   .su-invite { gap: 6px; }
   .su-invite b { font-size: 13px; }

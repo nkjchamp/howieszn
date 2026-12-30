@@ -410,6 +410,8 @@ main:is([data-screen=create],[data-screen=invite]) { max-width: 940px }
 #room .divider { display: flex; gap: 12px; align-items: center; font-size: .8rem }
 .divider::before,.divider::after { content: ""; flex: 1; height: 1px; background: var(--line) }
 #invitation strong { color: var(--green); font-size: .9rem; display: block; margin-bottom: 8px }
+#invite-rules:not(:empty) { margin-top: 18px; border-top: 1px solid var(--line) }
+#room [data-join] button { overflow-wrap: anywhere }
 .section-line { display: flex; gap: 6px 12px; align-items: baseline; flex-wrap: wrap; justify-content: space-between }
 .section-line h2 { margin: 0 }
 .section-line > span { color: var(--muted); font-size: .84rem; font-weight: 540 }

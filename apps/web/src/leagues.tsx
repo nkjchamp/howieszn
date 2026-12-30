@@ -12,7 +12,7 @@ import { Brand } from './Brand';
 import { LeagueHome } from './LeagueHome';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal } from './controls';
-import { message, platform, stillSignedIn, useAction, type Directory, type Group } from './leagueDirectory';
+import { message, platform, pushInvitationPath, stillSignedIn, useAction, type Directory, type Group } from './leagueDirectory';
 import { PhoneEntry } from './PhoneEntry';
 import { LinkedLeagues } from './LinkedLeagues';
 import { CopyValue, LeagueAccess, Problem, CreateLogin, sessionChannel } from './LeagueAccess';
@@ -71,10 +71,7 @@ function GuestAccount({ signOut, close, personal, invited }: { personal: boolean
 
 function Leagues() {
   const [token, setToken] = useState(() => new URLSearchParams(location.hash.slice(1)).get('join') || '');
-  // The fixed local destination is the confirmation form. Never send an
-  // invitation through the login API, put it in storage or claim a seat here.
-  const [pushInvite] = useState(() => location.pathname === '/' && !location.search
-    ? /^#pushSignIn=([\w-]{43})$/.exec(location.hash)?.[1] : undefined);
+  const [pushInvite] = useState(() => pushInvitationPath(location));
   const [directory, setDirectory] = useState<Directory>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
@@ -88,7 +85,7 @@ function Leagues() {
       const data = await platform<Directory>(undefined, joining);
       if (current !== sequence.current) return;
       if (data.pushEnabled && data.username && pushInvite) {
-        location.replace('/push#' + pushInvite);
+        location.replace(pushInvite);
         return;
       }
       if (data.pushEnabled && location.pathname === '/leagues.html' && !location.search && !location.hash) {
@@ -146,7 +143,7 @@ function Leagues() {
     };
   }, [directory]);
   const personal = !!directory?.username;
-  const returnToPush = directory?.pushEnabled && pushInvite ? () => location.replace('/push#' + pushInvite) : undefined;
+  const returnToPush = directory?.pushEnabled && pushInvite ? () => location.replace(pushInvite) : undefined;
   const accountLabel = directory?.username && !directory.phoneOnly ? '@' + directory.username : directory?.name;
   const commissioner = directory?.role === 'commissioner';
   const groups = directory?.groups ?? [];

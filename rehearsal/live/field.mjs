@@ -19,7 +19,8 @@ export function locked(g,id,now){
 export function kickoff(games){
   return games?.length ? Math.min(...games.map(s=>s.startsAt)) : null;
 }
-export const pickSeconds=Object.freeze([0,30,60,90,120]);
+export const slowPickSeconds=3_600;
+export const pickSeconds=Object.freeze([0,30,60,90,120,slowPickSeconds]);
 
 // Seats are also credentials. Reorder just the turns, never the managers.
 // Older rooms have a single style and no pick clock for either draft.

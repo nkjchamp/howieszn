@@ -8,7 +8,7 @@ import {allowsPosition, positions, rosterSpec, starters, rosterSize, createEligi
 import {setupPanel, bindSetup, slotName, supplyNotice} from './setup.mjs';
 import {scoreEditor, bindScoreEditor, rateSummary, scoringReview} from './score-editor.mjs';
 import {drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,playoffOrderLabel,
-  attendance,calendarFile,meetingText,download,reviewReset,countdown,draftControls,draftActivity} from './draft-room.mjs';
+  attendance,calendarFile,meetingText,download,reviewReset,countdown,draftControls,draftActivity,timerLabel} from './draft-room.mjs';
 const market=createPlayers();
 const pickupFeedback={
   'add-player':'Player added', 'claim-player':'Claim saved', 'move-claim':'Claim order saved', 'cancel-claim':'Claim canceled',
@@ -113,7 +113,7 @@ function setup(){
     header='<div class="hero compact"><div class="eyebrow">Playoff Push · NFL 2026</div><h1>Join a league</h1></div>';
     main='<form id="room" data-closed="true">'+panel('',
       '<div id="invitation" role="status">Checking this invitation…</div><div data-join hidden>'+nickname+
-      '<button class="primary wide" type="submit" disabled>Join league</button></div>')+'</form>'+
+      '<button class="primary wide" type="submit" disabled>Join league</button></div><div id="invite-rules"></div>')+'</form>'+
       '<details class="card"><summary>Already joined?</summary>'+back+recent+recover+'</details>';
   }else if(creating){
     header='<div class="hero compact"><div class="eyebrow">Playoff Push · Step 1 of 3</div><h1>Create a league</h1></div>';
@@ -147,6 +147,16 @@ function setup(){
   if(creating)void checkSchedule();
 }
 
+// The account and invitation requests can finish in either order. Only show
+// a join action once both the league and the identity are known.
+function showJoinAction(form){
+  if(form.dataset.closed||form.dataset.checkingAccount)return;
+  const submit=form.querySelector('[type=submit]');
+  if(!combined||formViewers.has(form))submit.textContent='Join '+form.dataset.leagueName;
+  form.querySelector('[data-join]').hidden=false;
+  submit.disabled=false;
+}
+
 // Verify the private fragment without consuming a spot or revealing the roster.
 async function previewInvite(form){
   const el=form.querySelector('#invitation');
@@ -164,13 +174,14 @@ async function previewInvite(form){
     }
     const when=info.scheduledAt?time(info.scheduledAt):'On demand';
     root.querySelector('h1').textContent=info.label;
+    form.dataset.leagueName=info.label;
     el.innerHTML='<strong>Week '+info.week+' · '+info.joined+' of '+info.maxManagers+' joined</strong>'+
-      summary('Draft',esc(when))+summary('Draft before',esc(time(info.deadline)))+
+      summary('Draft',esc(when))+summary('Pick clock',esc(timerLabel(info)));
+    form.querySelector('#invite-rules').innerHTML=summary('Draft before',esc(time(info.deadline)))+
       summary('Roster',info.size+' players')+summary('Scoring',esc(info.scoringLabel))+
       summary('Playoff cut','Top '+info.advance+' by '+(info.method==='record'?'record':'points'));
     delete form.dataset.closed;
-    form.querySelector('[data-join]').hidden=false;
-    form.querySelector('[type=submit]').disabled=!!form.dataset.checkingAccount;
+    showJoinAction(form);
   }catch{
     el.innerHTML=small('Couldn’t check the invitation. You haven’t joined yet.')+button('Retry','retry-invite');
   }
@@ -209,14 +220,15 @@ async function checkAccount(form){
       submit.insertAdjacentHTML('afterend',small('Guest access stays on this device. Keep your recovery code.'));
     }
     delete form.dataset.checkingAccount;
-    submit.disabled=!!form.dataset.closed;
+    if(invite)showJoinAction(form);
+    else submit.disabled=!!form.dataset.closed;
   }catch{
     if(!form.isConnected)return;
     const retry=document.createElement('button');
     retry.type='button';
     retry.textContent='Couldn’t check your account. Try again';
     retry.addEventListener('click',()=>{retry.remove();void checkAccount(form);});
-    submit.before(retry);
+    (form.querySelector('[data-join]')||submit).before(retry);
   }
 }
 async function saveAccountSeat(tag,data,claim){
@@ -1205,10 +1217,14 @@ if(combined){
   // Include tabs that switch to account access during creation or join.
   try{
     const sessions=new BroadcastChannel('howieszn-session');
-    sessions.onmessage=event=>{if(linked&&event.data==='changed')endLinked();};
+    sessions.onmessage=event=>{
+      if(event.data!=='changed')return;
+      if(linked)endLinked();
+      else if(invite&&!current&&!pending)location.reload();
+    };
   }catch{/* Session changes are also checked on every poll and tab return. */}
   window.addEventListener('pagehide',()=>{if(linked)root.hidden=true;});
-  window.addEventListener('pageshow',event=>{if(linked&&event.persisted)location.reload();});
+  window.addEventListener('pageshow',event=>{if((linked||invite)&&event.persisted)location.reload();});
 }
 if(linked)openLinked();
 else setup();

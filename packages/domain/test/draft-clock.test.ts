@@ -27,7 +27,7 @@ test('untimed drafts stay untimed by default and only commissioners can configur
   reject(lobby, { type: 'draft.clock', seconds: 30 }, 0, 'FORBIDDEN', 'jordan');
   // @ts-expect-error Unsupported durations must also be rejected at runtime.
   reject(lobby, { type: 'draft.clock', seconds: 45 }, 0, 'INVALID_CLOCK');
-  for (const seconds of [30, 60, 90, 120] as const) {
+  for (const seconds of [30, 60, 90, 120, 3600] as const) {
     const timed = run(lobby, { type: 'draft.clock', seconds }, 0);
     assert.deepEqual(timed.draft.clock, { seconds, deadlineAt: null, remainingMs: null });
     reject(timed, expire, 100_000, 'DRAFT_NOT_RUNNING');

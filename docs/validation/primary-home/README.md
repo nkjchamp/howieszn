@@ -13,9 +13,18 @@ Start at **My leagues** on the combined account host listed in the private produ
 1. Open the root in a clean browser. Create an account and select **New league → Playoff Push → Set up Playoff Push**.
 2. Enter the league name and choose the start week. The commissioner name comes from the signed-in username shown below those fields. A signed-out creation bookmark returns to the account home. Signed-in creation and joining save to that account on every device.
 3. Confirm **One pool per manager** and check [the matching playoff roster](matched-roster.png). Both tabs start with one RB, WR, TE, Flex and Superflex plus two bench spots. Increase a regular-season slot and confirm the playoff count follows. Clear **Match regular season** to try a separate playoff roster. Save and refresh the lobby, then turn matching back on and check both rosters on another device.
-4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee sees the new league automatically. The original invitation format still works.
+4. Open the invitation in a second browser. A guest can join directly and cannot change settings. A signed-in invitee confirms with **Join [league name]** and sees the new league in My leagues. The original invitation format still works.
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. As commissioner, use **League → Copy invite** on either device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
+
+## Signup from an invitation
+
+[Repo C75–C76](../../product/06-decisions.md#confirmed-product-requirements)
+
+1. In a disposable league, choose **1 hour** for the pick clock. For Playoff Push use **League → Draft settings** and save. Confirm the invitation shows **1 hour per pick**. Set the playoff clock separately at the cut.
+2. Open the private link signed out. Register with a password, then repeat with a different test account using simulated phone verification. Each path should return to the same invitation. Check the name, account and **Join [league name]** button on phone and desktop. Registration alone should leave the manager count unchanged.
+3. Confirm once. In Playoff Push, check **Settings → Managers** for one new name. Reopen **My leagues** with the same account on another device. Repeat signup and confirmation for Season Long and Fantasy Bracket.
+4. Check guest access, retry after a failed preview, a very long league name and a link that no longer works. Never put an invitation or recovery code in a screenshot.
 
 ## Commissioner access on another device
 

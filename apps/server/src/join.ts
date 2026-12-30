@@ -23,6 +23,7 @@ export function serveJoin(response: ServerResponse): void {
   <style nonce="${nonce}">${entryStyles}
     #return { background: var(--paper); color: var(--green); margin-top: 12px }
     #draft { font-size: 14px; color: var(--forest); margin-bottom: 12px; font-weight: 600; }
+    button { overflow-wrap: anywhere }
   </style>
 </head>
 <body>
@@ -74,6 +75,7 @@ export function serveJoin(response: ServerResponse): void {
       const form = document.querySelector('form');
       const input = document.getElementById('name');
       const button = document.querySelector('button');
+      let joinLabel = button.textContent;
       const error = document.getElementById('error');
       const footer = document.querySelector('footer');
       document.getElementById('return').href = '/sign-in' + query;
@@ -102,6 +104,8 @@ export function serveJoin(response: ServerResponse): void {
       function showLeague({ name, managerCount, openCount, draftAt, rehearsal, liveWeek }) {
         const teams = 16 / managerCount;
         title.textContent = name;
+        joinLabel = 'Join ' + name;
+        button.textContent = joinLabel;
         spots.textContent = (openCount === 1 ? '1 spot left' : openCount + ' of ' + managerCount + ' spots open') + ' · ' +
           teams + (teams === 1 ? ' team' : ' teams') + ' each';
         spots.hidden = false;
@@ -168,7 +172,7 @@ export function serveJoin(response: ServerResponse): void {
           }
           button.disabled = false;
           input.readOnly = false;
-          button.textContent = 'Join league';
+          button.textContent = joinLabel;
           if (response.ok && preview && result?.name && result.openCount > 0) {
             showLeague(result);
             return;

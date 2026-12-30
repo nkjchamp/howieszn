@@ -1,14 +1,15 @@
 // Presentation and local edits only. The server owns order, clocks and picks.
-import {draftPlan, pickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
+import {draftPlan, pickSeconds, slowPickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
 import {rosterSize, rosterSpec} from './roster.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=ms=>new Date(ms).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 const button=(label,act,cls='')=>'<button type="button" class="'+cls+'" data-act="'+act+'">'+label+'</button>';
 const option=(v,label,sel)=>'<option value="'+v+'"'+(sel?' selected':'')+'>'+label+'</option>';
-const timerOptions=n=>pickSeconds.map(s=>option(s,s?s+' seconds':'Off',s===n)).join('');
+const duration=(s,compact=false)=>s===slowPickSeconds?'1 hour':s+(compact?'s':' seconds');
+const timerOptions=n=>pickSeconds.map(s=>option(s,s?duration(s):'Off',s===n)).join('');
 const styleName=plan=>plan.style==='linear'?'Linear':'Snake';
-const timerLabel=plan=>plan.seconds?plan.seconds+'s per pick':'No timer';
+export const timerLabel=plan=>plan.seconds?duration(plan.seconds,true)+' per pick':'No timer';
 const phaseTitle=g=>g.field?'Playoff draft':'Opening draft';
 const meetingLabel=plan=>plan.scheduledAt?esc(time(plan.scheduledAt)):'On demand';
 const seatName=(g,seat)=>esc(g.managers[seat].name);
@@ -154,8 +155,9 @@ export function bindDraftEditor(form,editor,g){
     plan.style=style.value;plan.seconds=Number(seconds.value);
     const hint=scheduled?'Everyone sees the time in their own time zone. You still start the draft manually.':'You decide when to start, even if someone is missing.';
     get('[data-time-hint]').textContent=hint+(Number.isFinite(end)?' Kickoff is '+time(end)+'.':'');
-    get('[data-clock-hint]').textContent=(plan.style==='snake'?'Reverse the order each round. ':'Repeat the same order each round. ')+
-      (plan.seconds?'When time runs out, the best available eligible player is picked.':'Each turn stays open until a pick or kickoff.');
+    const clockHint=plan.seconds===slowPickSeconds?'Slow draft. Each turn lasts up to an hour before autopick. All remaining picks fill at kickoff.':
+      plan.seconds?'When time runs out, the best available eligible player is picked.':'Each turn stays open until a pick or kickoff.';
+    get('[data-clock-hint]').textContent=(plan.style==='snake'?'Reverse the order each round. ':'Repeat the same order each round. ')+clockHint;
     let issue='';
     if(g.now>=end)issue='Draft settings locked at kickoff.';
     else if(scheduled){
@@ -277,7 +279,9 @@ export function countdown(g,now){
   const remaining=g.paused?g.remainingMs:g.pickDeadline-now;
   if(!Number.isFinite(remaining))return 'Waiting';
   const seconds=Math.max(0,Math.ceil(remaining/1000));
-  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  const minutes=Math.floor(seconds/60);
+  const prefix=minutes>=60?Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0'):minutes;
+  return prefix+':'+String(seconds%60).padStart(2,'0');
 }
 export function draftControls(g,host){
   const paused=g.paused,plan=draftPlan(g);

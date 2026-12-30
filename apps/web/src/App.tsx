@@ -2,7 +2,7 @@ import { useManagerAccount } from './managerAccess';
 import { FastForward } from 'lucide-react';
 import { ShareScores } from './ShareScores';
 import { PlayoffBracket, MatchupPreview, NextMatchup, sectionTitle } from './PlayoffBracket';
-import { bracketCodes, playoffBracket, type BracketSection } from '@howieszn/domain';
+import { bracketCodes, draftClockLabel, playoffBracket, type BracketSection } from '@howieszn/domain';
 import type { GamePosition, MatchupsView, Page } from './usePages';
 import { ArrowLeft } from 'lucide-react';
 import { DraftPath, LineupChoice, LineupGuide, TeamTabs } from './LineupGuide';
@@ -445,7 +445,7 @@ function DraftRoom({ state, viewerId, commissioner, serverOffsetMs, send, writab
   const turnDisplay = turn && <div className="pr-turn"><b role="status">{turn}</b>{timer}</div>;
   const clockSettings = <PickClockSettings pooled={pooled} seconds={clock?.seconds ?? 0} paused={paused} writable={writable}
     onChange={commissioner && !(lobby && setupDirty) ? seconds => {
-      void act({ type: 'draft.clock', seconds }, seconds ? `Pick clock set to ${seconds} seconds.` : 'Pick clock turned off.');
+      void act({ type: 'draft.clock', seconds }, seconds ? `Pick clock set to ${draftClockLabel(seconds)}.` : 'Pick clock turned off.');
     } : undefined} />;
   const ownQueue = (pooled && !!mySeatId) || isOwn(viewed, viewerId);
   const yourTurn = ownTurn;
