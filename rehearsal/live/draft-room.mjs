@@ -154,7 +154,8 @@ export function bindDraftEditor(form,editor,g){
     plan.scheduledAt=scheduled&&Number.isFinite(when)?when:null;
     plan.style=style.value;plan.seconds=Number(seconds.value);
     const hint=scheduled?'Everyone sees the time in their own time zone. You still start the draft manually.':'You decide when to start, even if someone is missing.';
-    get('[data-time-hint]').textContent=hint+(Number.isFinite(end)?' Kickoff is '+time(end)+'.':'');
+    get('[data-time-hint]').textContent=g.schedulePending?'Drafting opens when the NFL confirms kickoff times.':
+      hint+(Number.isFinite(end)?' Kickoff is '+time(end)+'.':'');
     const clockHint=plan.seconds===slowPickSeconds?'Slow draft. Each turn lasts up to an hour before autopick. All remaining picks fill at kickoff.':
       plan.seconds?'When time runs out, the best available eligible player is picked.':'Each turn stays open until a pick or kickoff.';
     get('[data-clock-hint]').textContent=(plan.style==='snake'?'Reverse the order each round. ':'Repeat the same order each round. ')+clockHint;
@@ -163,7 +164,7 @@ export function bindDraftEditor(form,editor,g){
     else if(scheduled){
       if(!plan.scheduledAt||localDate(when)!==scheduledAt.value)issue='Choose a valid local date and time.';
       else if(when<=g.now)issue='Choose a future time or switch to On demand.';
-      else if(when>=end)issue='Choose a time before kickoff.';
+      else if(when>=end)issue=g.schedulePending?'Choose an earlier meeting or wait for confirmed kickoff times.':'Choose a time before kickoff.';
     }
     const warning=get('[role=alert]');
     warning.textContent=issue;warning.hidden=!issue;
@@ -247,11 +248,11 @@ export function bindDraftEditor(form,editor,g){
 }
 
 export function attendance(g,me){
-  const plan=draftPlan(g),ready=g.readySeats??[];
+  const plan=draftPlan(g),ready=g.schedulePending?[]:g.readySeats??[];
   const here=ready.includes(me),waitingCount=missingSeats(g).length;
   const member=plan.order.includes(me);
-  const open=g.now<draftDeadline(g);
-  const count=(plan.order.length-waitingCount)+' of '+plan.order.length+' ready';
+  const open=!g.schedulePending&&g.now<draftDeadline(g);
+  const count=g.schedulePending?'':(plan.order.length-waitingCount)+' of '+plan.order.length+' ready';
   const rows=plan.order.map((seat,i)=>{
     const status=ready.includes(seat)?'<b class="checked-in">Ready</b>':'<b>'+(g.phase==='lobby'?'Joined':'Waiting')+'</b>';
     return '<div class="row"><span>'+(i+1)+'. '+seatName(g,seat)+(seat===me?' · You':'')+

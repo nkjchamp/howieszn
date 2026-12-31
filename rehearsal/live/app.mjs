@@ -5,7 +5,7 @@ import {createPlayers, waiverEditor, bindWaiverEditor, waiverReview, waiverSumma
 import {visibleScore} from './bracket.mjs';
 import {renderBracket, matchSection} from './bracket-view.mjs';
 import {allowsPosition, positions, rosterSpec, starters, rosterSize, createEligibility, fitLine} from './roster.mjs';
-import {setupPanel, bindSetup, slotName, supplyNotice} from './setup.mjs';
+import {setupPanel, bindSetup, slotName, supplyNotice, weekOptions} from './setup.mjs';
 import {scoreEditor, bindScoreEditor, rateSummary, scoringReview} from './score-editor.mjs';
 import {drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,playoffOrderLabel,
   attendance,calendarFile,meetingText,download,reviewReset,countdown,draftControls,draftActivity,timerLabel} from './draft-room.mjs';
@@ -172,12 +172,13 @@ async function previewInvite(form){
       el.textContent=res.status===404?unavailable:info.error||unavailable;
       return;
     }
-    const when=info.scheduledAt?time(info.scheduledAt):'On demand';
+    const when=info.scheduledAt?time(info.scheduledAt):info.schedulePending?'Awaiting schedule':'On demand';
     root.querySelector('h1').textContent=info.label;
     form.dataset.leagueName=info.label;
     el.innerHTML='<strong>Week '+info.week+' · '+info.joined+' of '+info.maxManagers+' joined</strong>'+
       summary('Draft',esc(when))+summary('Pick clock',esc(timerLabel(info)));
-    form.querySelector('#invite-rules').innerHTML=summary('Draft before',esc(time(info.deadline)))+
+    form.querySelector('#invite-rules').innerHTML=(info.schedulePending?
+      summary('Week '+info.week,'Kickoff times pending'):summary('Draft before',esc(time(info.deadline))))+
       summary('Roster',info.size+' players')+summary('Scoring',esc(info.scoringLabel))+
       summary('Playoff cut','Top '+info.advance+' by '+(info.method==='record'?'record':'points'));
     delete form.dataset.closed;
@@ -265,34 +266,39 @@ function linkSummary(){
     '<a class="link" href="/?linkPush=1">Link this league to my account</a>';
 }
 async function checkSchedule(editWeek=null){
-  const el=root.querySelector('#feed');
-  if(!el&&!editWeek)return;
+  const week=editWeek??root.querySelector('#room [name=week]');
+  const el=editWeek?week.form.querySelector('[data-week-status]'):root.querySelector('#feed');
+  if(!week||!el)return;
   try{
     const s=await (await fetch(apiPath+'status',{cache:'no-store'})).json();
-    const p=s.provider;
-    if(!s.ok||!p?.ready)throw Error();
-    const weeks=p.weeks.filter(x=>x.kickoff>p.asOf);
-    const week=editWeek??root.querySelector('#room [name=week]');
-    if(!week?.isConnected||(!editWeek&&!el.isConnected))return;
+    if(!s.ok||!s.provider?.ready)throw Error();
+    if(!week.isConnected)return;
+    const options=weekOptions(s.provider);
+    const first=options.find(w=>w.available);
     for(const o of week.options){
-      o.disabled=!weeks.some(w=>w.week===+o.value);
-      o.textContent='Week '+o.value+(o.disabled?(p.weeks.some(w=>w.week===+o.value)?' · Closed':' · TBD'):'');
+      const choice=options.find(w=>w.week===Number(o.value));
+      o.disabled=!choice.available;
+      o.textContent=choice.label;
     }
     // Never change an existing league's saved week in response to a feed refresh.
-    if(editWeek)return;
-    if(week.selectedOptions[0]?.disabled&&weeks.length)week.value=weeks[0].week;
+    if(!editWeek&&week.selectedOptions[0]?.disabled&&first)week.value=first.week;
     function showKickoff(){
-      const chosen=weeks.find(w=>w.week===Number(week.value));
-      el.innerHTML=chosen?icon('time')+'<span>Draft before <b>'+esc(time(chosen.kickoff))+'</b></span>':'<b>Entry closed for 2026</b>';
+      const choice=options.find(w=>w.week===Number(week.value));
+      if(!choice.available)el.textContent=first?'Choose an available start week.':'No start weeks available.';
+      else if(choice.pending)el.textContent='You can invite managers now. Drafting opens when the NFL confirms kickoff times.';
+      else el.innerHTML=icon('time')+'<span>Draft before <b>'+esc(time(choice.kickoff))+'</b></span>';
     }
     week.onchange=showKickoff;
     showKickoff();
+    if(editWeek)return;
     const form=week.form;
-    if(!weeks.length)form.dataset.closed='true';
+    if(!first)form.dataset.closed='true';
     else delete form.dataset.closed;
-    form.querySelector('button[type=submit]').disabled=!weeks.length||!!form.dataset.checkingAccount;
+    form.querySelector('button[type=submit]').disabled=!first||!!form.dataset.checkingAccount;
   }catch{
-    if(el?.isConnected)el.innerHTML=small('Waiting for the NFL feed. New drafts require a verified schedule and all 32 rosters.')+button('Check again','check');
+    if(!el.isConnected)return;
+    if(editWeek)el.textContent='Schedule unavailable. We’ll check again when you save.';
+    else el.innerHTML=small('Waiting for the NFL feed. New drafts require a verified schedule and all 32 rosters.')+button('Check again','check');
   }
 }
 function rosterText(playoff=false){
@@ -307,7 +313,7 @@ function settingsDraft(config){
     roster:rosterSpec(config),playoffRoster:rosterSpec(config,true)};
 }
 function beginEdit(section,config,wizard=false){
-  const draft=section==='draft'?draftPlan(g):section==='waivers'?waiverDraft(g):section==='scoring'?structuredClone(config.scoring):settingsDraft(config);
+  const draft=section==='start-week'?{week:config.week}:section==='draft'?draftPlan(g):section==='waivers'?waiverDraft(g):section==='scoring'?structuredClone(config.scoring):settingsDraft(config);
   editor={section,draft,wizard,original:JSON.stringify(draft),parent:editor};
 }
 // Nested draft and scoring editors can sit above unsaved league rules.
@@ -323,14 +329,15 @@ function submitSettings(form){
   if(!editor||form.querySelector('[type=submit]').disabled)return;
   const {section,draft,original}=editor;
   // Joins change the room revision. Only ask about a conflicting edit to the rules.
-  const saved=section==='draft'?draftPlan(g):section==='waivers'?waiverDraft(g):section==='scoring'?c.scoring:settingsDraft(c);
+  const saved=section==='start-week'?{week:c.week}:section==='draft'?draftPlan(g):section==='waivers'?waiverDraft(g):section==='scoring'?c.scoring:settingsDraft(c);
   if(original!==JSON.stringify(saved)&&!confirm('Settings changed on another device. Replace the saved '+(section==='roster'?'rosters':'rules')+' with your edits?'))return;
   const {roster,playoffRoster,matchRegularSeason,...rules}=draft;
   const config=section==='waivers'?{waivers:draft}:section==='scoring'?{scoring:draft}:section==='roster'?{roster,playoffRoster,matchRegularSeason}:rules;
   form.inert=true;
   const submit=form.querySelector('[type=submit]'),label=submit.textContent;
   submit.textContent='Saving…';
-  const action=section==='waivers'&&g.phase==='week'?{type:'enable-waivers',period:period(g),waivers:draft}:
+  const action=section==='start-week'?{type:'start-week',week:draft.week}:
+    section==='waivers'&&g.phase==='week'?{type:'enable-waivers',period:period(g),waivers:draft}:
     section!=='draft'?{type:'settings',config}:g.phase==='week'?
     {type:'playoff-order',period:period(g),playoffOrder:draft.playoffOrder??'standings'}:
     {type:'draft-plan',plan:draft};
@@ -345,21 +352,26 @@ function canPlanDraft(game){
 function settingsButtons(){
   if(host&&g.phase==='week')return button('Playoff draft order','draft-settings','wide')+
     (!c.waivers&&!g.waiverState?button('Enable player pickups','waivers','wide'):'');
-  if(!host||!waiting(g)||g.now>=draftDeadline(g))return '';
-  if(g.phase==='cut')return button('Playoff draft settings','draft-settings','wide');
+  if(!host||!waiting(g))return '';
+  const open=g.now<draftDeadline(g);
+  if(g.phase==='cut')return open?button('Playoff draft settings','draft-settings','wide'):'';
   const item=(action,label,value)=>button('<span>'+label+'</span><small>'+value+'</small>'+icon('arrow'),action,'','aria-label="'+label+'"');
-  return '<div class="edit-rules">'+item('settings','Commissioner settings','Top '+c.advance+' · '+(c.method==='points'?'Points':'Record'))+
+  if(!open&&c.week!==17)return '';
+  const start=item('start-week','Start week','Week '+c.week);
+  const controls=open?item('settings','Commissioner settings','Top '+c.advance+' · '+(c.method==='points'?'Points':'Record'))+
     item('draft-settings','Draft settings',draftPlan(g).style==='snake'?'Snake':'Linear')+
     item('roster','Roster settings',starters(rosterSpec(c,false))+' starters')+
     (c.scoring?item('scoring','Scoring settings',esc(rateSummary(c.scoring).split(' · ')[0])):'')+
-    item('waivers','Waiver settings',esc(waiverSummary(g)))+'</div>';
+    item('waivers','Waiver settings',esc(waiverSummary(g))):'';
+  return '<div class="edit-rules">'+start+controls+'</div>';
 }
 
 function scoring(){
   return scoringReview(c?.scoring);
 }
 function rules(){
-  return '<details class="card"><summary>League rules &amp; tiebreakers</summary><p>Week '+c.week+' through 18 · '+(g.phase==='lobby'?'up to '+c.maxManagers:c.count)+' managers · '+c.style+' order.</p><p>Regular season · '+rosterText()+'. Automatic picks use season production and fill required positions. Lineups carry over to Week 18.</p>'+
+  const season=c.week===18?'Week 18 only':'Weeks 17 and 18';
+  return '<details class="card"><summary>League rules &amp; tiebreakers</summary><p>'+season+' · '+(g.phase==='lobby'?'up to '+c.maxManagers:c.count)+' managers · '+c.style+' order.</p><p>Regular season · '+rosterText()+'. Automatic picks use season production and fill required positions.'+(c.week===17?' Lineups carry over to Week 18.':'')+'</p>'+
     '<p>Top '+c.advance+' by '+(c.method==='points'?'total points. Weekly matchups are for bragging rights.':'win percentage, then total points. Ties count as half a win. Byes are excluded. Before your first game you start at .500.')+
     ' Ties go to best week, then later opening draft seat.</p><p>Keep all '+c.size+' players. Only players from the 14 qualifying clubs can be drafted in January. Players who miss the playoffs keep a slot and score zero. Two clubs have a first-round bye.</p>'+
     '<p>16 playoff teams · '+rosterText(true)+'. Keepers use the final picks '+(c.format==='pool'?'for each manager. Swap players between your teams before Wild Card kickoff.':'on each assigned team. Move keepers at the cut before the draft.')+'</p>'+
@@ -382,7 +394,8 @@ function inviteControls(n){
     '<label hidden>Private invitation<input readonly id="invite" value="'+esc(location.origin+pushPath+'#'+invitation)+'"></label></div>';
 }
 function entryControls(n){
-  if(g.now>=g.deadline)return small('Kickoff passed. This draft is closed.');
+  if(g.now>=g.deadline)return small(g.week===17&&host?'Week 17 is closed. Check Settings for a later start week.':'Entry is closed for this week.');
+  if(g.schedulePending)return small('Check-in and drafting open when the NFL confirms kickoff times.');
   if(!host)return small('Waiting for the commissioner to start. This page updates automatically.');
   if(n<2)return small('Invite one more manager to start drafting.');
   const cuts=playoffCuts.filter(v=>v<=n);
@@ -404,10 +417,10 @@ function practiceButton(){
 function lobby(){
   const n=g.managers.length;
   const plan=draftPlan(g);
-  const limit=g.deadline;
+  const deadline=g.schedulePending?'Week '+c.week+' · Kickoff times pending':'Start before <b>'+esc(time(g.deadline))+'</b>';
   const main='<section class="meeting">'+
     '<div class="section-line"><h2>Opening draft</h2><span>'+n+' joined · '+c.maxManagers+' max</span></div>'+
-    '<div class="deadline">'+icon('time')+'<span>Start before <b>'+esc(time(limit))+'</b></span></div>'+
+    '<div class="deadline">'+icon('time')+'<span>'+deadline+'</span></div>'+
     (host?supplyNotice(c.roster,players,c.maxManagers):'')+
     inviteControls(n)+attendance(g,me)+entryControls(n)+practiceButton()+'</section>';
   const format=panel('League format',
@@ -815,7 +828,7 @@ function render(){
     }
     root.innerHTML=title+setupPanel(g,editor.draft,editor.section,editor.wizard);
     editor.refresh=bindSetup(root.querySelector('#settings'),editor.draft,editor.section,g);
-    if(editor.section==='settings')void checkSchedule(root.querySelector('#setting-week'));
+    if(editor.section==='settings'||editor.section==='start-week')void checkSchedule(root.querySelector('#setting-week'));
     return;
   }
   const tab=view==='bracket'||view==='race'?'play':view;
@@ -901,7 +914,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     }
     if(route==='state'&&current){
       body.poolVersion=g.poolVersion;
-      if(waiting(g)&&checkInId&&body.checkedIn===undefined){
+      if(waiting(g)&&!g.schedulePending&&checkInId&&body.checkedIn===undefined){
         Object.assign(body,{checkedIn:true,checkInId,checkInPhase:g.phase,revision:current.revision});
       }
     }
@@ -929,19 +942,24 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       if(!current&&(invite||location.search)){invite='';history.replaceState(null,'',pushPath);}
     }
     if(!data.game.players&&data.game.poolVersion===g?.poolVersion)data.game.players=g.players;
-    if(!data.game.readySeats?.includes(data.seat))checkInId=null;
+    if(data.game.schedulePending||!data.game.readySeats?.includes(data.seat))checkInId=null;
     clockOrigin=performance.now()-data.game.now;
     const review=document.querySelector('dialog.reset-draft[open]');
     if(review&&(current.revision!==data.revision||!canReset(data.game))){
       review.close();
       toast(canReset(data.game)?'The draft changed. Review the latest picks before resetting.':'Reset is unavailable. Check the NFL schedule.',true);
     }
-    const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||g.week!==data.game.week;
+    // A lobby reschedule keeps the current editor and setup step. Advancing a
+    // scoring week still resets the selected team and returns to League.
+    const change=!current||g.phase!==data.game.phase||g.round!==data.game.round||
+      (g.phase!=='lobby'&&g.week!==data.game.week);
     const editingAllowed=waiting(data.game)||data.game.phase==='week'&&['draft','waivers'].includes(editor?.section);
     if(silent&&editor&&!change&&editingAllowed){
       // Keep in-progress form values, focus and scroll intact while others join.
+      const scheduleChanged=g.schedulePending!==data.game.schedulePending||g.deadline!==data.game.deadline;
       current=data;g=data.game;c=g.config;players=g.players;
       editor.refresh(g);
+      if(scheduleChanged&&['settings','start-week'].includes(editor.section))void checkSchedule(root.querySelector('#setting-week'));
       return;
     }
     if(silent&&!change){
@@ -950,7 +968,8 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
         JSON.stringify(g.readySeats)!==JSON.stringify(next.readySeats)||
         canReset(g)!==canReset(next)||
         g.phase==='draft'&&JSON.stringify(g.eliminated)!==JSON.stringify(next.eliminated)||
-        waiting(g)&&((g.now<draftDeadline(g))!==(next.now<draftDeadline(next)));
+        waiting(g)&&(g.schedulePending!==next.schedulePending||g.deadline!==next.deadline||
+          (g.now<draftDeadline(g))!==(next.now<draftDeadline(next)));
       const marketTick=view==='players'&&g.phase==='week'&&Math.floor(g.now/60000)!==Math.floor(next.now/60000);
       if(!changed&&!marketTick&&(view==='league'||!['week','playoff','cut'].includes(g.phase)||g.live?.asOf===next.live?.asOf))return;
       if(!changed&&document.activeElement?.matches('input,select:not(#bracket-game)'))return;
@@ -966,7 +985,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     }
     current=data;
     const planned=['draft-plan','playoff-order'].includes(body.action?.type);
-    const edited=['settings','enable-waivers'].includes(body.action?.type)||planned;
+    const edited=['settings','start-week','enable-waivers'].includes(body.action?.type)||planned;
     const waiverEdit=edited&&editor?.section==='waivers';
     const pickup=pickupFeedback[body.action?.type];
     if(pickup)market.saved(body.action);
@@ -983,7 +1002,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     render();
     if(change||edited||pickup||['pick','auto'].includes(body.action?.type))window.scrollTo(0,0);
     if(!silent){
-      const feedback={'reset-draft':'Draft reset. Check in again.',pause:'Draft paused',resume:'Draft resumed',
+      const feedback={'start-week':'Start week saved · Week '+c.week,'reset-draft':'Draft reset. Check in again.',pause:'Draft paused',resume:'Draft resumed',
         undo:'Pick undone. Draft is paused.',timer:'Pick clock saved','draft-plan':'Draft settings saved','playoff-order':'Playoff draft order saved',swap:'Lineup saved',trade:'Players swapped. Check both lineups.',move:'Keeper moved'};
       toast(pickup??feedback[body.action?.type]??(waiverEdit?'Waiver settings saved':scored?'Scoring saved':edited&&!editor?'Settings saved':''));
       if(linked)return;
@@ -1071,7 +1090,7 @@ root.addEventListener('click',async e=>{
   if(type==='draft-settings'){
     beginEdit('draft',c);render();window.scrollTo(0,0);return;
   }
-  if(type==='settings'||type==='roster'||type==='scoring'||type==='waivers'){
+  if(type==='start-week'||type==='settings'||type==='roster'||type==='scoring'||type==='waivers'){
     beginEdit(type,c);render();window.scrollTo(0,0);return;
   }
   if(type==='cancel-settings'){

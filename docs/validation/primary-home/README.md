@@ -17,6 +17,13 @@ Start at **My leagues** on the combined account host listed in the private produ
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. As commissioner, use **League → Copy invite** on either device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
 
+## Change the start week
+
+1. Join a Week 17 lobby from a second account. Confirm **Start week** appears only for the commissioner in [Settings](week-settings.png).
+2. Save [Week 18](week-change.png) while kickoff times are pending. Reopen both seats. Verify the same managers, rules and draft order, with only Week 18 counting for qualification.
+3. Open the original invitation in a clean browser. Check the [pending message](week-pending.png), join and confirm that check-in and drafting remain locked. Practice stays available.
+4. Publish a complete future test schedule, then poll from both accounts. Verify one saved deadline and a usable draft. Repeat the switch from an expired, undrafted Week 17 lobby. Confirm an active draft rejects the change.
+
 ## Signup from an invitation
 
 [Repo C75–C76](../../product/06-decisions.md#confirmed-product-requirements)

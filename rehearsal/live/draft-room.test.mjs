@@ -166,3 +166,15 @@ test('clock and reset controls distinguish paused, completed and locked drafts',
   g.now=now;g.weeks=[{}];
   assert.equal(canReset(g),false);
 });
+
+test('pending lobbies show joined managers and keep check-in closed until kickoff times are confirmed',()=>{
+  const g=league();
+  g.schedulePending=true;
+  const pending=attendance(g,0);
+  assert.doesNotMatch(pending,/data-act="ready"|class="checked-in"|of 3 ready|data-act="calendar"/);
+  assert.equal(pending.match(/>Joined</g).length,3);
+  delete g.schedulePending;
+  const open=attendance(g,0);
+  assert.match(open,/data-act="ready"/);
+  assert.match(open,/2 of 3 ready/);
+});

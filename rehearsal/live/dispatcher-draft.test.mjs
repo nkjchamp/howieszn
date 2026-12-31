@@ -12,6 +12,7 @@ const checkIn = (revision, checkInId = randomUUID(), checkInPhase = 'lobby') =>
   ({ checkedIn: true, checkInId, checkInPhase, revision });
 const act = (revision, type, options) => ({ revision, action: { type, ...options } });
 const opening = Date.UTC(2027, 0, 10, 18), playoffs = opening + 7 * 86_400_000;
+const week17 = opening - 7 * 86_400_000;
 
 // Mirror the store's revision guard and JSON snapshots without sharing any
 // live database or allowing a view to mutate a committed object by reference.
@@ -41,8 +42,8 @@ function memory() {
 }
 
 // Exercise the real expiry and draft handlers with a deterministic clock.
-async function setup(store = memory()) {
-  const clock = { now: opening - 3_600_000 };
+async function setup(store = memory(), week = 18) {
+  const clock = { now: (week === 17 ? week17 : opening) - 3_600_000 };
   const now = () => clock.now;
   const clubs = 'DEN NE JAX PIT HOU BUF LAC SEA CHI PHI CAR LAR SF WSH IND BAL MIA CIN KC CLE LV NYJ TEN GB MIN DET TB ATL DAL NO NYG ARI'.split(' ');
   const api = handlers({
@@ -56,10 +57,11 @@ async function setup(store = memory()) {
     async fetchField() { return { teams: clubs.slice(0, 14), byes: clubs.slice(12, 14) }; },
     async fetchWeek(period) {
       if (clock.offline) throw Error('Simulated NFL outage');
-      const startsAt = period === 18 ? opening : playoffs;
+      if (period === 18 && clock.pending) return { period, asOf: now(), games: [], partial: true };
+      const startsAt = period === 17 ? week17 : period === 18 ? opening : playoffs;
       const complete = now() > startsAt;
       return { period, asOf: now(), complete, partial: false, points: {},
-        games: Array.from({ length: period === 18 ? 16 : 6 }, (_, i) => ({
+        games: Array.from({ length: period <= 18 ? 16 : 6 }, (_, i) => ({
           startsAt, away: clubs[2 * i], home: clubs[2 * i + 1], complete, status: complete ? 'final' : 'scheduled',
         })) };
     },
@@ -67,7 +69,7 @@ async function setup(store = memory()) {
   const connect = () => dispatcher(store, api, true, now);
   const send = connect();
   const receipt = 'Claim ' + randomBytes(32).toString('base64url');
-  const host = await send('/api/create', { name: 'Home', config: { week: 18, maxManagers: 4, advance: 2 } }, receipt);
+  const host = await send('/api/create', { name: 'Home', config: { week, maxManagers: 4, advance: 2 } }, receipt);
   const join = name => send('/api/join', { name, invite: host.invite });
   const guest = await join('Away');
   const state = (member, data = {}) => send('/api/state', data, bearer(member));
@@ -75,6 +77,66 @@ async function setup(store = memory()) {
   const room = hash('room', host.invite);
   return { clock, api, send, host, guest, receipt, join, state, command, connect, room, saved: () => store.invitation(room) };
 }
+
+test('moving the start week keeps the original invite and seats, clears readiness and waits for kickoff times', async () => {
+  const { clock, host, guest, command, state, saved, send, join } = await setup(memory(), 17);
+  clock.pending = true;
+  const change = { week: 18 };
+  const before = checkIn(1);
+  assert.deepEqual((await state(guest, before)).game.readySeats, [1]);
+  await assert.rejects(send('/api/act', act(1, 'start-week', change), bearer(guest)), /commissioner/);
+  await assert.rejects(command(0, 'start-week', change), { status: 409 });
+  assert.equal((await saved()).game.week, 17);
+  const moved = await command(1, 'start-week', change);
+  assert.equal(moved.invite, host.invite);
+  assert.equal(moved.game.schedulePending, true);
+  assert.deepEqual(moved.game.readySeats, []);
+  assert.deepEqual((await state(guest, before)).game.readySeats, []);
+  assert.deepEqual((await state(guest, checkIn(2))).game.readySeats, []);
+  await assert.rejects(command(2, 'start', { confirmMissing: true }), /schedule/);
+  clock.now = week17 + 1;
+  const info = await send('/api/invitation', { invite: host.invite });
+  assert.equal(info.week, 18);
+  assert.equal(info.joined, 2);
+  assert.equal(info.schedulePending, true);
+  assert.equal(info.deadline, null);
+  assert.equal(info.managers, undefined);
+  const third = await join('Third');
+  assert.equal(third.seat, 2);
+  const original = await state(guest);
+  assert.equal(original.seat, 1);
+  assert.equal(original.revision, 3);
+  assert.equal(original.game.config.week, 18);
+  assert.deepEqual(original.game.managers.map(m => m.name), ['Home', 'Away', 'Third']);
+});
+
+test('the original invitation previews a confirmed kickoff and concurrent polls persist it exactly once', async () => {
+  const { clock, host, guest, command, state, saved, send, connect } = await setup(memory(), 17);
+  clock.pending = true;
+  clock.now = week17;
+  await command(1, 'start-week', { week: 18 });
+  clock.pending = false;
+  const info = await send('/api/invitation', { invite: host.invite });
+  assert.equal(info.schedulePending, undefined);
+  assert.equal(info.deadline, opening);
+  assert.equal((await saved()).revision, 2);
+  const views = await Promise.all([state(host), connect()('/api/state', {}, bearer(guest)), state(guest, checkIn(2))]);
+  for (const view of views) {
+    assert.equal(view.revision, 3);
+    assert.equal(view.game.deadline, opening);
+    assert.equal(view.game.schedulePending, undefined);
+    assert.deepEqual(view.game.readySeats, []);
+  }
+  const stored = await saved();
+  assert.equal(stored.revision, 3);
+  assert.equal(stored.game.deadline, opening);
+  assert.equal(stored.game.schedulePending, undefined);
+  assert.ok(!('live' in stored.game) && !('readySeats' in stored.game));
+  await assert.rejects(command(2, 'start'), { status: 409 });
+  await state(guest, checkIn(3));
+  await state(host, checkIn(3));
+  assert.equal((await command(3, 'start', { readyOnly: true })).game.phase, 'draft');
+});
 
 test('concurrent polls and a late action commit one opening pick and kickoff persists across restarts', async () => {
   const { state, host, guest, command, clock, saved, connect, receipt } = await setup();

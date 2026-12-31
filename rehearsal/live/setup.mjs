@@ -29,12 +29,27 @@ function setting(draft, key, label, choices, minimum = 0){
   return '<label>'+label+'<select name="'+key+'" id="setting-'+key+'">'+options.join('')+'</select></label>';
 }
 
+const startWeek = draft => setting(draft,'week','Start week',[[17,'Week 17'],[18,'Week 18']]);
+const weekStatus = '<p class="hint" data-week-status role="status"></p>';
+
+// An unconfirmed week can be selected for planning only when the server allows it.
+// Never use a temporary entry limit as a published NFL kickoff.
+export function weekOptions(provider){
+  return [17,18].map(week=>{
+    const game=provider.weeks.find(w=>w.week===week);
+    const pending=!game&&!!provider.pendingWeeks?.includes(week);
+    const available=pending||!!(game&&game.kickoff>provider.asOf);
+    const label='Week '+week+(available?'':game?' · Closed':' · Unavailable');
+    return {week,available,pending,label,kickoff:game?.kickoff};
+  });
+}
+
 function rules(g, draft){
   const joined = g.managers.filter(m => !m.bot).length;
   const limits = Array.from({length:managerLimit-1}, (_,i) => [i+2,i+2]);
   return '<div class="grid">'+
-    setting(draft,'week','Start week',[[17,'Week 17'],[18,'Week 18']])+
-    setting(draft,'maxManagers','Manager limit',limits,joined)+'</div>'+
+    startWeek(draft)+
+    setting(draft,'maxManagers','Manager limit',limits,joined)+'</div>'+weekStatus+
     '<p class="hint"><span data-joined>'+joined+'</span> joined. The limit includes you.</p>'+
     '<div class="grid">'+
     setting(draft,'advance','Playoff cut',playoffCuts.map(n => [n,'Top '+n]))+
@@ -76,6 +91,13 @@ function lineupEditor(draft){
 }
 
 export function setupPanel(g, draft, section, wizard){
+  if(section==='start-week'){
+    return '<form id="settings" class="week-editor" aria-labelledby="setup-title">'+
+      '<section><h2 id="setup-title">League start</h2>'+startWeek(draft)+weekStatus+
+      '<p class="line-stat" data-week-effect aria-live="polite"></p>'+
+      '<div class="setup-footer"><div><button type="button" data-act="cancel-settings">Cancel</button>'+
+      '<button type="submit" class="primary" disabled>Save changes</button></div></div></section></form>';
+  }
   const roster = section === 'roster';
   const label = roster ? 'Roster settings' : 'Commissioner settings';
   const action = wizard ? (roster?'Save &amp; finish':'Save &amp; continue') : 'Save changes';
@@ -129,6 +151,16 @@ export function bindSetup(form, draft, section, g){
   const roster = section === 'roster';
   const fields = form.elements;
   const find = selector => form.querySelector(selector);
+  if(section==='start-week'){
+    const update=()=>{
+      draft.week=Number(fields.week.value);
+      find('[data-week-effect]').textContent=draft.week===18?'Only Week 18 counts toward the playoffs.':'Weeks 17 and 18 count toward the playoffs.';
+      find('[type="submit"]').disabled=draft.week===g.config.week||fields.week.selectedOptions[0]?.disabled;
+    };
+    fields.week.addEventListener('change',update);
+    update();
+    return fresh=>{g=fresh;update();};
+  }
   const hint = (key, copy) => { find('[data-hint="'+key+'"]').textContent = copy; };
   function refresh(){
     if(roster){

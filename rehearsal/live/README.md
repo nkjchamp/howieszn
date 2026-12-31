@@ -13,6 +13,12 @@ At the combined root, creating or joining while signed in automatically saves th
 
 The isolated server below is for local engineering checks. It uses device seats without platform accounts. It covers the 2026 regular season from Week 17 or 18 through the playoff bracket. Classic football data stays separate.
 
+## Change the start week
+
+The commissioner can open **Settings → Manage league → Start week** and save a different available week before drafting. An undrafted Week 17 league can move to Week 18 even after Week 17 kickoff. Only Week 18 then counts toward playoff qualification. Members, invitations and draft settings stay in place. Managers need to check in again.
+
+If Week 18 shows **Kickoff times pending**, you can invite managers, configure the league and practice. The live room checks for the official schedule and enables check-in and drafting once all 16 games have confirmed future kickoffs. A feed outage cannot authorize a draft. If times are still missing at 00:00 UTC on January 9, 2027, the pilot pauses new entries until it can verify the schedule.
+
 ## Invitations across devices
 
 A private link shows the league, deadline, scoring summary and cut before asking anyone to join. On the combined site, signing in or registering brings the manager back to the invitation. Tap **Join [league name]** to confirm a seat. Check **League → Overview → Managers** for the new name. **Joined** confirms a seat. **Ready** means the manager has also checked in. Expand the list to see everyone in a league with more than six managers. The preview does not reserve space or reveal managers or rosters. Guests can join directly.

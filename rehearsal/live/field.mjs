@@ -19,6 +19,9 @@ export function locked(g,id,now){
 export function kickoff(games){
   return games?.length ? Math.min(...games.map(s=>s.startsAt)) : null;
 }
+// Stop accepting entries before the 2026 Week 18 weekend if kickoff times
+// are still unpublished. This is a safety limit, never an NFL kickoff.
+export const week18SafetyCutoff=Date.UTC(2027,0,9);
 export const slowPickSeconds=3_600;
 export const pickSeconds=Object.freeze([0,30,60,90,120,slowPickSeconds]);
 

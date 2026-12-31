@@ -5,6 +5,10 @@
   gap: var(--gap);
   align-items: start;
 }
+#settings.week-editor { grid-template-columns: minmax(0, 600px) }
+#settings [data-week-status] { display: flex; align-items: center; gap: 6px }
+#settings [data-week-status]:empty { display: none }
+#settings [data-week-status] .symbol { color: var(--green); flex: none }
 #settings .setup-progress {
   font-size: .82rem;
   font-weight: 700;

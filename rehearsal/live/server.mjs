@@ -123,10 +123,10 @@ async function invitedRoom(store, invite) {
 
 // Link holders can check the terms before committing a seat. Keep this
 // response separate from the authenticated game view, including on retries.
-async function invitationSummary(store, invite, now) {
+async function invitationSummary(store, invite, now, handlers) {
   const snapshot = await store.invitation(await invitedRoom(store, invite));
   if (!snapshot) throw new Problem(404, 'This invitation is unavailable.');
-  const { game } = snapshot;
+  const game = await handlers.resolveSchedule?.(snapshot.game) ?? snapshot.game;
   if (game.phase !== 'lobby') throw new Problem(409, 'This league has already started.');
   if (now() >= game.deadline) throw new Problem(409, 'League entry closed at kickoff.');
   const { week, advance, method, maxManagers = game.config.count, format, size, scoring, roster } = game.config;
@@ -138,7 +138,8 @@ async function invitationSummary(store, invite, now) {
   const { scheduledAt, seconds, style } = draftPlan(game, false);
   return {
     label: game.label, week, advance, method, joined, maxManagers,
-    deadline: game.deadline, scheduledAt, seconds, style, format, size,
+    ...(game.schedulePending ? { schedulePending: true, deadline: null } : { deadline: game.deadline }),
+    scheduledAt, seconds, style, format, size,
     scoringLabel: scoring ? rateSummary(scoring) : 'Half PPR',
   };
 }
@@ -157,7 +158,7 @@ async function run(operation) {
 }
 
 const waiting = phase => phase === 'lobby' || phase === 'cut';
-const participant = (game, seat) => game.managers[seat] && !game.managers[seat].bot &&
+const participant = (game, seat) => !game.schedulePending && game.managers[seat] && !game.managers[seat].bot &&
   (game.phase === 'lobby' || (game.phase === 'cut' && game.finalists.includes(seat)));
 
 function checkIn(data) {
@@ -177,22 +178,25 @@ function draftAttendance(now) {
   return ({room, game, revision, seat}, update) => {
     const time = now(), until = time + 20_000;
     let entry = rooms.get(room);
+    const window = game.phase === 'lobby' ? game.week : null;
     if (!entry) {
-      entry = { phase: game.phase, revision, seats: new Map() };
+      entry = { phase: game.phase, window, revision, seats: new Map() };
       rooms.set(room, entry);
     }
     // An old state request can complete after the draft started or reset.
-    if (revision < entry.revision && entry.phase !== game.phase) return [];
+    const changed = entry.phase !== game.phase || entry.window !== window;
+    if (revision < entry.revision && changed) return [];
     const retire = tab => { tab.ready = false; tab.until = until; };
     for (const [id, tabs] of entry.seats) {
       for (const [key, tab] of tabs) {
         if (tab.until <= time) tabs.delete(key);
-        else if (entry.phase !== game.phase) retire(tab);
+        else if (changed) retire(tab);
       }
       if (!tabs.size) entry.seats.delete(id);
     }
     entry.revision = Math.max(revision, entry.revision);
     entry.phase = game.phase;
+    entry.window = window;
     if (update && update.checkInPhase === game.phase && update.revision === revision &&
         revision === entry.revision && participant(game, seat)) {
       const tabs = entry.seats.get(seat) ?? new Map();
@@ -232,7 +236,7 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
   // A linked seat can only come from the server's authenticated account
   // resolver. Its digest never travels in an HTTP header or request body.
   return async (path, data, authorization, linkedSeat, preparedRoom) => {
-    if (path === '/api/invitation') return invitationSummary(store, data.invite, now);
+    if (path === '/api/invitation') return invitationSummary(store, data.invite, now, handlers);
     const joinRoom = path === '/api/join' ? preparedRoom ?? await invitedRoom(store, data.invite) : undefined;
     let reserved, existing;
     if (authorization?.startsWith('Claim ') && ['/api/create', '/api/join', '/api/state'].includes(path)) {
@@ -299,7 +303,8 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
     async function expire() {
       let changed = false;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const next = handlers.expireDraft?.(session.game) ?? await handlers.settleWaivers?.(session.game);
+        const next = handlers.expireDraft?.(session.game) ?? await handlers.settleWaivers?.(session.game)
+          ?? await handlers.resolveSchedule?.(session.game);
         if (!next) return changed;
         await authorize();
         if (await store.save(session.room, session.revision, await run(() => next))) {

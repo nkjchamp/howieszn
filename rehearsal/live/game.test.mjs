@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handlers } from './game.mjs';
-import { eligible, lineScore, opponent, pointValue } from './field.mjs';
+import { eligible, lineScore, opponent, pointValue, week18SafetyCutoff } from './field.mjs';
 import { fitLine, normalizeRoster, rosterSpec } from './roster.mjs';
 import { defaultScoring } from './scoring.mjs';
 
@@ -46,9 +46,10 @@ function setup() {
           complete: status === 'final' && !(i === 0 && clock.missingBox),
         };
       });
+      if (period === 18 && clock.week18Published !== undefined) games.length = clock.week18Published;
       return {
         period, asOf: clock.now - (clock.stale ? 181_000 : 0), games, points: clock.points, facts: clock.facts,
-        partial: clock.partial, complete: games.every(g => g.status === 'final'),
+        partial: clock.partial || games.length < slate.length / 2, complete: games.length > 0 && games.every(g => g.status === 'final'),
       };
     },
   };
@@ -417,6 +418,102 @@ test('invalid settings and stale schedules leave the saved lobby intact', async 
   api.clock.stale = true;
   await assert.rejects(api.applyAction(room, 0, settings({ week: 18 })), /fresh/);
   assert.equal(JSON.stringify(room), saved);
+});
+
+test('only the commissioner can move an undrafted league off a closed week, preserving seats, plans and rules', async () => {
+  const api = setup();
+  const initial = await lobby(api);
+  const room = await api.applyAction(initial, 0, { type: 'draft-plan', plan: {
+    ...initial.draftPlans.opening, order: [3, 2, 1, 0, 4, 5, 6], seconds: 3600, scheduledAt: api.clock.now + 5000,
+  } });
+  const draft = await api.applyAction(room, 0, start);
+  const move = { type: 'start-week', week: 18 };
+  await assert.rejects(api.applyAction(draft, 0, move), /locks/);
+  api.clock.now = kickoff(17);
+  await assert.rejects(api.applyAction(room, 1, move), /commissioner/);
+  await assert.rejects(api.applyAction(room, 0, { ...move, advance: 2 }), /Only the start week/);
+  await assert.rejects(api.applyAction(room, 0, { ...move, week: 19 }), /settings/);
+  await assert.rejects(api.applyAction(room, 0, settings({ week: 18 })), /kickoff/);
+  const moved = await api.applyAction(room, 0, move);
+  assert.deepEqual(moved, { ...room, config: { ...room.config, week: 18 }, week: 18, deadline: kickoff(18) });
+  await assert.rejects(api.applyAction(moved, 0, { ...move, week: 17 }), /Kickoff/);
+  const joined = await api.joinGame(moved, 'Returning');
+  assert.deepEqual(joined.draftPlans.opening.order, [3, 2, 1, 0, 4, 5, 6, 7]);
+  api.clock.now = kickoff(18);
+  await assert.rejects(api.applyAction(room, 0, move), /Kickoff/);
+});
+
+test('Week 18 accepts setup and joins before times are published but a real draft needs all 16 kickoffs', async () => {
+  const api = setup();
+  const room = await lobby(api);
+  api.clock.week18Published = 0;
+  const status = await api.status();
+  assert.deepEqual(status.pendingWeeks, [18]);
+  assert.deepEqual(status.weeks.map(w => w.week), [17]);
+  assert.equal(status.kickoff, kickoff(17));
+  const created = await api.createGame({ week: 18 }, 'Coach');
+  const edited = await api.applyAction(room, 0, settings({ week: 18 }));
+  const moved = await api.applyAction(room, 0, { type: 'start-week', week: 18 });
+  for (const pending of [created, edited, moved]) {
+    assert.equal(pending.week, 18);
+    assert.equal(pending.schedulePending, true);
+    assert.equal(pending.deadline, week18SafetyCutoff);
+    assert.equal(await api.resolveSchedule(pending), null);
+  }
+  api.clock.now = kickoff(17) + hour;
+  api.clock.week18Published = 8;
+  const underway = await api.status();
+  assert.equal(underway.ready, true);
+  assert.equal(underway.kickoff, null);
+  assert.deepEqual(underway.pendingWeeks, [18]);
+  const saved = JSON.parse(JSON.stringify(moved));
+  const joined = await api.joinGame(saved, 'Late');
+  const custom = await api.applyAction(joined, 0, settings({ method: 'record' }));
+  const planned = await api.applyAction(custom, 0, { type: 'draft-plan', plan: {
+    ...custom.draftPlans.opening, scheduledAt: api.clock.now + hour,
+  } });
+  const pendingView = await api.viewGame(planned, 1);
+  assert.equal(pendingView.schedulePending, true);
+  assert.equal(pendingView.live, null);
+  await assert.rejects(api.applyAction(planned, 0, start), /schedule/);
+  api.clock.week18Published = 16;
+  const confirmed = await api.resolveSchedule(planned);
+  assert.equal(planned.schedulePending, true);
+  assert.equal(await api.resolveSchedule(confirmed), null);
+  assert.deepEqual(confirmed.draftPlans, planned.draftPlans);
+  assert.deepEqual(confirmed.managers, planned.managers);
+  assert.deepEqual((await api.status()).pendingWeeks, []);
+  const draft = await api.applyAction(planned, 0, start);
+  assert.equal(draft.phase, 'draft');
+  for (const result of [confirmed, await api.viewGame(planned, 1), await api.joinGame(planned, 'Another'), draft]) {
+    assert.equal(result.schedulePending, undefined);
+    assert.equal(result.deadline, kickoff(18));
+    assert.equal(result.config.method, 'record');
+  }
+});
+
+test('an unpublished schedule cannot extend a confirmed deadline or reopen entry after the safety cutoff', async () => {
+  const api = setup();
+  const room = await lobby(api);
+  const move = { type: 'start-week', week: 18 };
+  const confirmed = await api.applyAction(room, 0, move);
+  api.clock.week18Published = 0;
+  await assert.rejects(api.applyAction(confirmed, 0, settings({ advance: 2 })), /schedule/);
+  api.clock.stale = true;
+  await assert.rejects(api.applyAction(room, 0, move), /schedule/);
+  api.clock.stale = false;
+  const pending = await api.applyAction(room, 0, move);
+  api.clock.now = week18SafetyCutoff - 1;
+  assert.deepEqual((await api.status()).pendingWeeks, [18]);
+  api.clock.now = week18SafetyCutoff;
+  assert.deepEqual((await api.status()).pendingWeeks, []);
+  await assert.rejects(api.joinGame(pending, 'Too late'), /closed/);
+  await assert.rejects(api.applyAction(room, 0, move), /schedule/);
+  api.clock.week18Published = 16;
+  assert.equal((await api.joinGame(pending, 'In time')).deadline, kickoff(18));
+  api.clock.now = kickoff(18);
+  await assert.rejects(api.joinGame(pending, 'Too late'), /closed/);
+  await assert.rejects(api.applyAction(pending, 0, start), /Kickoff/);
 });
 
 test('new claims and the refreshed draft pool must satisfy positional demand', async () => {

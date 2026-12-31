@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder,playoffDraftOrder} from './field.mjs';
+import {eligible,period,kickoff,week18SafetyCutoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder,playoffDraftOrder} from './field.mjs';
 import {planDraft,planPlayoffOrder,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
 import * as nfl from './nfl.mjs';
 import {defaultWaivers, normalizeWaivers, applyWaiver, hasDueWaivers, processWaivers, redactWaivers, closeWaivers} from './waivers.mjs';
@@ -324,14 +324,42 @@ export function handlers(source,clock=Date.now){
     } catch { /* A standings outage must never block the draft. */ }
     return g.eliminated;
   }
-  async function slate(p,game){
+  async function slate(p,game,allowPending=false){
     let feed;
     try {feed=await source.fetchWeek(p);}catch{}
-    check(feed && validateSlate(feed,p) && Number.isFinite(feed.asOf) && Math.abs(clock()-feed.asOf)<180000,
+    const now=clock();
+    const fresh=feed?.period===p && Array.isArray(feed.games) && Number.isFinite(feed.asOf) && Math.abs(now-feed.asOf)<180000;
+    // The provider filters out games with unconfirmed kickoff times. A
+    // partially published Week 18 can host a lobby, never a real draft.
+    if(allowPending && fresh && p===18 && now<week18SafetyCutoff && feed.partial===true && feed.games.length<16 &&
+       feed.games.every(s=>s.status==='scheduled'&&s.startsAt>=week18SafetyCutoff))return null;
+    check(fresh && validateSlate(feed,p),
       'Waiting for the NFL schedule and fresh scores. Refresh in a moment.');
     // A single public feed is shared across all leagues. Apply the saved
     // rules to this room only, both for live displays and final settlement.
     return game?scoreFeed(feed,game.players,game.config.scoring):feed;
+  }
+  async function scheduleLobby(g,allowPending){
+    const feed=await slate(g.week,null,allowPending);
+    if(feed){
+      g.deadline=getDeadline(feed,clock());
+      delete g.schedulePending;
+    }else{
+      g.deadline=week18SafetyCutoff;
+      g.schedulePending=true;
+    }
+  }
+  function confirmSchedule(game,feed){
+    const g={...game,deadline:kickoff(feed.games)};
+    delete g.schedulePending;
+    return g;
+  }
+  // Only the dispatcher can persist the promotion, under its revision check.
+  // Invitations and account views may also need the deadline before a poll.
+  async function resolveSchedule(game){
+    if(game.phase!=='lobby'||!game.schedulePending)return null;
+    const feed=await slate(game.week).catch(()=>null);
+    return feed?confirmSchedule(game,feed):null;
   }
   const custom = scoring => isDefaultScoring(scoring)?undefined:scoring;
   async function pool(scoring){
@@ -358,10 +386,11 @@ export function handlers(source,clock=Date.now){
   }
   async function status(){
     const [players,week17,week18,probe]=await Promise.all([pool().catch(()=>null),slate(17).catch(()=>null),
-      slate(18).catch(()=>null),clock()<Date.UTC(2027,0,1,1,15)?source.fetchWeek(16).catch(()=>null):null]);
+      slate(18,null,true).catch(()=>undefined),clock()<Date.UTC(2027,0,1,1,15)?source.fetchWeek(16).catch(()=>null):null]);
+    const pendingWeeks=week18===null&&clock()<week18SafetyCutoff?[18]:[];
     const weeks=[week17,week18].filter(Boolean).map(w=>({week:w.period,kickoff:kickoff(w.games),games:w.games.length}));
     const rows=Object.values(players??{});
-    return {ready:!!players&&weeks.length>0,count:rows.length,clubs:new Set(rows.map(p=>p.team)).size,
+    return {ready:!!players&&(weeks.length>0||pendingWeeks.length>0),pendingWeeks,count:rows.length,clubs:new Set(rows.map(p=>p.team)).size,
       kickers:rows.filter(p=>p.position==='K').length,defenses:rows.filter(p=>p.position==='DEF').length,
       season:2026,asOf:clock(),weeks,kickoff:weeks.find(w=>w.kickoff>clock())?.kickoff??null,
       probe:probe?{week:16,asOf:probe.asOf,games:probe.games.length,scored:Object.keys(probe.points).length,
@@ -377,13 +406,14 @@ export function handlers(source,clock=Date.now){
     const g=init(config,name);
     g.draftLog=[];
     g.draftPlans={opening:{...draftPlan(g),seconds:90},playoff:{...draftPlan(g,true),seconds:90}};
-    const [players,week]=await Promise.all([pool(g.config.scoring),slate(g.week)]);
-    g.deadline=getDeadline(week,clock());
+    const [players]=await Promise.all([pool(g.config.scoring),scheduleLobby(g,true)]);
+    check(clock()<g.deadline,'League entry closed at kickoff.');
     g.players=players;g.poolVersion=randomUUID();g.createdAt=clock();
     if(g.config.roster||g.config.playoffRoster)checkCapacity(g.config,players,2);
     return g;
   }
   async function joinGame(game,name){
+    game=await resolveSchedule(game)??game;
     check(clock()<game.deadline,'League entry closed at kickoff.');
     const joined=join(game,name);
     if(joined.config.roster)checkCapacity(joined.config,joined.players,lobbyMembers(joined).length);
@@ -428,7 +458,7 @@ export function handlers(source,clock=Date.now){
     const now=clock();
     if(!persisted)timedOut(g,now);
     if(g.phase==='draft' && out)g.eliminated=out;
-    return toClient(g,live,now,seat);
+    return toClient(g.schedulePending&&live?confirmSchedule(g,live):g,live,now,seat);
   }
   async function applyAction(game,seat,a){
   const g=structuredClone(game);
@@ -465,6 +495,21 @@ export function handlers(source,clock=Date.now){
       check(g.config.waivers.mode!=='off','Choose a pickup method or cancel to keep pickups off.');
       break;
     }
+    case 'start-week':{
+      host();
+      // Only an undrafted league may move off a closed week. This narrow
+      // action cannot change any other rules or reset a draft in progress.
+      check(g.phase==='lobby'&&!g.field&&!g.picks.length&&!g.weeks.length,
+        'The start week locks when drafting starts.');
+      check(Object.keys(a).every(k=>k==='type'||k==='week'),'Only the start week can change.');
+      const week=number(a.week,17,18);
+      check(week!==g.week,'Choose a different start week.');
+      check(week>g.week||clock()<g.deadline,'Choose a later start week.');
+      g.week=g.config.week=week;
+      await scheduleLobby(g,true);
+      checkMeeting(draftPlan(g).scheduledAt,g.deadline);
+      break;
+    }
     case 'settings':{
       host();
       check(g.phase==='lobby'&&clock()<g.deadline,'Settings lock when drafting starts or at kickoff.');
@@ -477,9 +522,8 @@ export function handlers(source,clock=Date.now){
         g.players=Object.fromEntries(Object.entries(g.players).map(([id,p])=>[id,{...p,average:null}]));
         g.poolVersion=randomUUID();
       }
-      const feed=await slate(g.week);
+      await scheduleLobby(g,g.week!==game.week||g.schedulePending===true);
       check(clock()<prior,'The original draft deadline has passed.');
-      g.deadline=getDeadline(feed,clock());
       checkMeeting(draftPlan(g).scheduledAt,g.deadline);
       break;
     }
@@ -491,13 +535,13 @@ export function handlers(source,clock=Date.now){
     case 'draft-plan':{
       host();
       check(g.phase==='lobby'||g.phase==='cut','The draft plan locks when drafting begins.');
-      const feed=await slate(period(g));
-      const now=clock(),deadline=getDeadline(feed,now);
+      let deadline;
       if(g.phase==='lobby'){
-        check(now<g.deadline,'The original draft deadline has passed.');
-        g.deadline=deadline;
-      }
-      planDraft(g,a.plan,now,deadline);
+        await scheduleLobby(g,g.schedulePending===true);
+        check(clock()<game.deadline,'The original draft deadline has passed.');
+        deadline=g.deadline;
+      }else deadline=getDeadline(await slate(period(g)),clock());
+      planDraft(g,a.plan,clock(),deadline);
       break;
     }
     case 'start':{
@@ -506,6 +550,7 @@ export function handlers(source,clock=Date.now){
       [g.players,g.eliminated]=await Promise.all([pool(g.config.scoring),latestEliminations(g)]);
       g.poolVersion=randomUUID();
       g.deadline=getDeadline(g.live,clock());
+      delete g.schedulePending;
       start(g);runClock(g,clock());break;
     }
     case 'reset-draft':{
@@ -626,6 +671,6 @@ export function handlers(source,clock=Date.now){
   if(stage!==g.phase)g.changedAt=clock();
   delete g.live;return g;
   }
-  return {createGame,joinGame,viewGame,applyAction,expireDraft,settleWaivers,status};
+  return {createGame,joinGame,viewGame,applyAction,expireDraft,settleWaivers,resolveSchedule,status};
 }
-export const {createGame,joinGame,viewGame,applyAction,expireDraft,settleWaivers,status}=handlers(nfl);
+export const {createGame,joinGame,viewGame,applyAction,expireDraft,settleWaivers,resolveSchedule,status}=handlers(nfl);
