@@ -4,11 +4,10 @@
 
 ## Open a league
 
-- **League** opens the draft room, live game or results for the current phase.
-- **Standings** shows rankings and the projected or final bracket.
+- **League** opens **Overview** with the manager list and current league activity. Choose **Standings** for rankings and weekly results or **Bracket** for the projected or final field.
 - **Team** shows your current lineup, playoff keepers and draft history. You can set starters from **Team** or **League**.
 - **Players** lists the pool, claims and pickup activity.
-- **Settings** holds league rules, access and commissioner controls.
+- **Settings** holds league rules and access. Commissioners can open **Manage league** here to edit the available settings.
 
 At the combined root, creating or joining while signed in automatically saves the new league to the account. Invited guests can join directly. Use **My account → Link Playoff Push** for an older seat. The bare `/push` path handles device recovery. Older `/?create=1` links open the same setup as `/push?create=1`.
 
@@ -16,7 +15,7 @@ The isolated server below is for local engineering checks. It uses device seats 
 
 ## Invitations across devices
 
-A private link shows the league, deadline, scoring summary and cut before asking anyone to join. On the combined site, signing in or registering brings the manager back to the invitation. Tap **Join [league name]** to confirm a seat. Check **Settings → Managers** for the new name. The preview does not reserve space or reveal managers or rosters. Guests can join directly.
+A private link shows the league, deadline, scoring summary and cut before asking anyone to join. On the combined site, signing in or registering brings the manager back to the invitation. Tap **Join [league name]** to confirm a seat. Check **League → Overview → Managers** for the new name. **Joined** confirms a seat. **Ready** means the manager has also checked in. Expand the list to see everyone in a league with more than six managers. The preview does not reserve space or reveal managers or rosters. Guests can join directly.
 
 Open **My leagues → your league → League → Copy invite** while the league has space and the opening draft is still open. The commissioner can do this on any signed-in device. **Share** is also available on supported devices. Earlier invitations continue to work. Only share the private invitation with people you want to join.
 
@@ -31,7 +30,7 @@ The [setup walkthrough](../../docs/validation/push-commissioner/README.md) cover
 1. **Create league** with your league name and start week. The server uses the signed-in username for the commissioner. Invited managers still choose how their names appear. The league is saved immediately. The default limit is 32, including you.
 2. In **Commissioner settings**, set the manager limit, qualifying cut, start week, total points or head-to-head ranking and playoff draft format. New leagues default to **One pool per manager**. Choose **Draft for each team** to assign picks separately. Use **Edit draft** for [order and timing](#draft-controls) and **Edit scoring** for [point values](#league-scoring). Each editor saves separately and returns here with other pending edits intact. Save to continue.
 3. New leagues start with one RB, WR, TE, Flex (RB/WR/TE) and Superflex (also QB), plus two bench spots. There is no dedicated QB by default. In **Roster settings**, changes to regular-season positions also apply to each playoff team. For a separate lineup, open **Playoffs** and clear **Match regular season**. Turning it back on copies the current regular-season roster and keeps future edits in sync. Review keeper and pick totals before saving. Existing leagues keep their saved rosters.
-4. Skip either screen to keep its saved values. Reopen settings from **League** or **Settings** before the opening draft or kickoff, whichever comes first. Use **League → Copy invite** to invite managers.
+4. Skip either screen to keep its saved values. Reopen **Settings → Manage league** before the opening draft or kickoff, whichever comes first. Use **League → Copy invite** to invite managers.
 5. Start with 2–32 joined managers within the limit. Invitations close and the saved order takes effect. Empty spots disappear. If fewer managers join than the cut requires, wait or confirm a smaller cut. A new arrival during confirmation requires a fresh review. A room that never started closes at kickoff.
 6. Check your starters against injury news before kickoff. The pilot locks each player at their own kickoff. Total points works well for a short season. Head-to-head ranks by win percentage, skips byes and counts ties as half a win.
 7. Post each week when all box scores are final. The pilot does not revise posted results automatically. Week 18 also requires verified NFL seeding.
@@ -47,7 +46,7 @@ Return to the same open tab to resume. Reloading, signing out, an incompatible r
 
 ## Players and waivers
 
-Before the opening draft, choose **Commissioner settings → Edit waivers** or **League → Waiver settings**. A league that already drafted before this feature shipped keeps pickups off. During a regular-season week its commissioner can use **Settings → Enable player pickups** to choose rules once. Review the rules before saving. Managers can read them under **Player pickups**.
+Before the opening draft, choose **Commissioner settings → Edit waivers** or **Settings → Waiver settings**. A league that already drafted before this feature shipped keeps pickups off. During a regular-season week its commissioner can use **Settings → Enable player pickups** to choose rules once. Review the rules before saving. Managers can read them under **Player pickups**.
 
 - **FAB** gives each manager a season budget in fantasy dollars. The highest valid blind bid wins. Only winning bids spend funds. Ties use rolling priority. New leagues start with $100 and allow $0 bids.
 - **Rolling priority** awards the player to the highest priority claimant. Priority starts in reverse opening draft order. A waiver win moves the manager to the back. Instant pickups leave priority unchanged.
@@ -62,11 +61,11 @@ Pickups end at the regular-season cut. Qualifiers take their final rosters into 
 
 ## Bracket
 
-Open **Standings → Bracket** to see all 16 fantasy teams. The board shows seed and team numbers before scoring begins. Once games start, it projects the current qualifiers using the same points or head-to-head standings and tiebreakers as **Rankings**. Posting Week 18 locks the field. Tap a section or the Final Four, then a matchup for the two teams, scores and feeder games. Posted results keep that round’s starters and absorbed players even when the roster changes later.
+Open **League → Bracket** to see all 16 fantasy teams. The board shows seed and team numbers before scoring begins. Once games start, it projects the current qualifiers using the same points or head-to-head standings and tiebreakers as **League → Standings**. Posting Week 18 locks the field. Tap a section or the Final Four, then a matchup for the two teams, scores and feeder games. Posted results keep that round’s starters and absorbed players even when the roster changes later.
 
 ## Draft controls
 
-Open **League → Draft settings** or **Settings → Draft settings** for the opening draft. Select **Playoff draft order** independently of the opening order and the snake or linear format. **Standings** gives first place priority by default. **Reverse standings** gives the last qualifier priority. **Custom** lets you move finishing positions. For example, putting seed 3 first gives priority to whoever finishes third.
+Open **Settings → Draft settings** for the opening draft. Select **Playoff draft order** independently of the opening order and the snake or linear format. **Standings** gives first place priority by default. **Reverse standings** gives the last qualifier priority. **Custom** lets you move finishing positions. For example, putting seed 3 first gives priority to whoever finishes third.
 
 During qualification, commissioners can still change that rule in **Settings → Playoff draft order**. **Bracket** shows the projected order below the field. At the cut, **Playoff draft settings** lets you reorder named finalists until the draft starts or the deadline passes. Keeper slots are skipped. Priority also decides the last playoff tiebreaker. Changing priority leaves the bracket and keeper assignments intact.
 
@@ -79,7 +78,7 @@ During qualification, commissioners can still change that rule in **Settings →
 
 ## League scoring
 
-Open **League → Scoring settings** or **Settings → Scoring settings** as commissioner. Choose **Save scoring** before the opening draft or kickoff, whichever comes first. Everyone can check **Settings → Scoring & lineup locks**. The same rules apply through the championship. Existing leagues without saved scoring retain half PPR and posted results stay intact.
+Open **Settings → Scoring settings** as commissioner. Choose **Save scoring** before the opening draft or kickoff, whichever comes first. Everyone can check **Settings → Scoring & lineup locks**. The same rules apply through the championship. Existing leagues without saved scoring retain half PPR and posted results stay intact.
 
 - **Standard**, **Half PPR** and **Full PPR** set the league rate to 0, 0.5 or 1 point per reception. Use **Receiving** for any other rate. To give tight ends a premium in a full-PPR league, choose **Edit rules for → Tight end** and set **Receptions** to 1.5. Five catches then earn 7.5 points, including when the TE starts in Flex. Use the league rate again to remove an override.
 - Set any of 15 stat rules for the whole league or for QB, RB, WR, TE, K or DEF. Turn a stat off, enter positive or negative points, or set yards per point. Turning off fractional yardage counts only complete increments for each stat in each game. For example, 318 passing yards at 25 per point earn 12.72 points with fractions and 12 without.
@@ -106,7 +105,7 @@ The draft checks remaining positions across all managers before accepting a pick
 
 ## Draft and game screens
 
-Auto-pick names the eligible player before confirmation. Search and position filters narrow the list only. During a draft, the other tabs keep the current pick and a return shortcut in reach. Once games begin, check **League** for the projected cut and next lock. Check Standings for the full table and each posted week. A dash indicates a score is pending. Partial results can change. Review open starter slots on every playoff team, especially after the draft and each transfer.
+Auto-pick names the eligible player before confirmation. Search and position filters narrow the list only. During a draft, the other tabs keep the current pick and a return shortcut in reach. Once games begin, check **League** for the projected cut and next lock. Check **League → Standings** for the full table and each posted week. A dash indicates a score is pending. Partial results can change. Review open starter slots on every playoff team, especially after the draft and each transfer.
 
 See the [design review and test checklist](../../docs/validation/playoff-push-ux/README.md).
 

@@ -2,7 +2,7 @@
 
 December 28, 2026 · [Repo C71](../../product/06-decisions.md#confirmed-product-requirements) · [Manager and commissioner guide](../../../rehearsal/live/README.md#bracket)
 
-Open a Playoff Push league and choose **Standings → Bracket**. Switch back to [Rankings](rankings.png) for the qualifying table. Four sections feed the center. Tap a section, then a game. Pick another matchup or go back to the board. The table underneath the bracket lists each qualifier's draft priority, seed and team codes.
+Open a Playoff Push league and choose **League → Bracket**. Switch to [Standings](rankings.png) for the qualifying table. Four sections feed the center. Tap a section, then a game. Pick another matchup or go back to the board. The table underneath the bracket lists each qualifier's draft priority, seed and team codes.
 
 | Screen | Check |
 | --- | --- |

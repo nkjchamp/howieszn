@@ -14,6 +14,38 @@ function league(){
     draftPlans:{opening:{order,scheduledAt:now+600000,seconds:60,style:'snake'}}};
 }
 
+test('League shows joined managers in draft order and distinguishes membership from check-in',()=>{
+  const g=league();
+  const html=attendance(g,1);
+  assert.match(html,/<h2>Managers<\/h2>/);
+  assert.doesNotMatch(html,/<details/);
+  assert.match(html,/1\. &lt;b&gt;Third&lt;\/b&gt;<\/span><b>Joined<\/b>/);
+  assert.match(html,/2\. Manager<small>Commissioner<\/small>/);
+  assert.match(html,/3\. Second · You<\/span><b class="checked-in">Ready<\/b>/);
+  assert.deepEqual(g.draftPlans.opening.order,[2,0,1]);
+
+  g.phase='cut';
+  g.field=['SEA','DEN'];
+  g.finalists=[2,1];
+  const cut=attendance(g,0);
+  assert.match(cut,/Draft order · 1 of 2 ready/);
+  assert.doesNotMatch(cut,/Commissioner|<h2>Managers|data-act="ready"/);
+});
+
+test('a large lobby keeps every joined name available and excludes empty seats',()=>{
+  const g=league();
+  delete g.draftPlans;
+  g.managers=Array.from({length:32},(_,i)=>({name:'Team '+(i+1),bot:i===31}));
+  const html=attendance(g,0);
+  const [visible,more]=html.split('<details>');
+  assert.match(visible,/2 of 31 ready/);
+  assert.match(visible,/6\. Team 6/);
+  assert.match(more,/25 more managers/);
+  assert.match(more,/31\. Team 31/);
+  assert.doesNotMatch(html,/Team 32/);
+  assert.equal(html.match(/class="row"/g).length,31);
+});
+
 test('the published draft view uses saved seats and escapes labels and undo messages',()=>{
   const g=league(),plan=draftPlan(g);
   assert.deepEqual(missingSeats(g),[2]);

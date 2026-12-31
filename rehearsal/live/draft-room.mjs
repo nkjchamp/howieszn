@@ -251,12 +251,22 @@ export function attendance(g,me){
   const here=ready.includes(me),waitingCount=missingSeats(g).length;
   const member=plan.order.includes(me);
   const open=g.now<draftDeadline(g);
+  const count=(plan.order.length-waitingCount)+' of '+plan.order.length+' ready';
+  const rows=plan.order.map((seat,i)=>{
+    const status=ready.includes(seat)?'<b class="checked-in">Ready</b>':'<b>'+(g.phase==='lobby'?'Joined':'Waiting')+'</b>';
+    return '<div class="row"><span>'+(i+1)+'. '+seatName(g,seat)+(seat===me?' · You':'')+
+      (seat===0?'<small>Commissioner</small>':'')+'</span>'+status+'</div>';
+  });
+  // Everyone in the lobby drafts. After the cut, check-in covers finalists only.
+  const list=g.phase==='lobby'?
+    '<div class="managers"><div class="section-line"><h2>Managers</h2><span>'+count+'</span></div>'+
+    '<p class="hint">Draft order</p>'+rows.slice(0,6).join('')+
+    (rows.length>6?'<details><summary>'+(rows.length-6)+' more '+(rows.length===7?'manager':'managers')+'</summary>'+rows.slice(6).join('')+'</details>':'')+'</div>':
+    '<details class="attendance"><summary>Draft order · '+count+'</summary>'+rows.join('')+'</details>';
   return '<div class="draft-meeting"><div><b>'+(plan.scheduledAt?meetingLabel(plan):'Manual start')+'</b><small>'+styleName(plan)+' · '+timerLabel(plan)+'</small>'+(plan.scheduledAt?'<small>Commissioner starts the draft.</small>':'')+'</div>'+
     (open&&member?button(here?'Not ready':'I’m ready','ready',''):'')+'</div>'+
-    '<details class="attendance"><summary>Draft order · '+(plan.order.length-waitingCount)+' of '+plan.order.length+' ready</summary>'+
-    plan.order.map((seat,i)=>'<div class="row"><span>'+(i+1)+'. '+seatName(g,seat)+(seat===me?' (you)':'')+'</span><b>'+(ready.includes(seat)?'Ready':'Waiting')+'</b></div>').join('')+
-    '<p>Stay on this page to keep your check-in active. The commissioner starts the draft.</p></details>'+
-    (plan.scheduledAt&&open?'<div class="buttons">'+button('Add to calendar','calendar')+button('Copy details','copy-meeting')+'</div>':'');
+    (here&&open?'<p class="hint">Stay on this page to keep your check-in active.</p>':'')+
+    (plan.scheduledAt&&open?'<div class="buttons">'+button('Add to calendar','calendar')+button('Copy details','copy-meeting')+'</div>':'')+list;
 }
 
 export function meetingText(g){

@@ -21,9 +21,9 @@ Start at **My leagues** on the combined account host listed in the private produ
 
 [Repo C75–C76](../../product/06-decisions.md#confirmed-product-requirements)
 
-1. In a disposable league, choose **1 hour** for the pick clock. For Playoff Push use **League → Draft settings** and save. Confirm the invitation shows **1 hour per pick**. Set the playoff clock separately at the cut.
+1. In a disposable league, choose **1 hour** for the pick clock. For Playoff Push use **Settings → Draft settings** and save. Confirm the invitation shows **1 hour per pick**. Set the playoff clock separately at the cut.
 2. Open the private link signed out. Register with a password, then repeat with a different test account using simulated phone verification. Each path should return to the same invitation. Check the name, account and **Join [league name]** button on phone and desktop. Registration alone should leave the manager count unchanged.
-3. Confirm once. In Playoff Push, check **Settings → Managers** for one new name. Reopen **My leagues** with the same account on another device. Repeat signup and confirmation for Season Long and Fantasy Bracket.
+3. Confirm once. In Playoff Push, check **League → Overview → Managers** for one new name. Reopen **My leagues** with the same account on another device. Repeat signup and confirmation for Season Long and Fantasy Bracket.
 4. Check guest access, retry after a failed preview, a very long league name and a link that no longer works. Never put an invitation or recovery code in a screenshot.
 
 ## Commissioner access on another device
@@ -38,7 +38,7 @@ The [phone lobby](commissioner-invite.png) shows a fictional league on a second 
 ## Commissioner draft controls
 
 1. Start at **My leagues → New league → Playoff Push**. Change a field in Step 2 and then select **Edit draft**. Schedule a [meeting in local time](draft-time.png), choose Linear and a 30-second clock. Save and check the earlier field. Finish setup. Join with another manager.
-2. In **League → Draft settings**, change the [manager order and preview](draft-order.png). Save and reopen on another device. Check the meeting in a second time zone and download the calendar event. Compare both managers’ order, ready status and access. Verify the commissioner can start early or after the meeting time.
+2. In **Settings → Draft settings**, change the [manager order and preview](draft-order.png). Save and reopen on another device. Check the meeting in a second time zone and download the calendar event. Compare both managers’ order, ready status and access. Verify the commissioner can start early or after the meeting time.
 3. Check that the correct manager picks first. On a phone, scroll down to [the player list and timer](draft-clock.png). Pause the draft, undo one pick with a public reason and resume. Verify an expired pick resolves exactly once across browsers. Confirm the clock can be turned off while paused.
 4. Use a disposable league to [review a reset](draft-reset.png), export picks, cancel, then repeat and confirm. Reopen the league through both original seats. Finish a draft and verify reset also works via **Settings** until kickoff. Check that a stale confirmation cannot clear a newer pick.
 5. At the playoff cut, change the finalist order independently. Check the [playoff reset](../../../rehearsal/live/README.md#draft-controls) preserves keeper assignments, opening picks, Week 18 results and matchups. Verify reset is unavailable at Wild Card kickoff.
