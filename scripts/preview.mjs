@@ -66,19 +66,6 @@ try {
   }
   console.log(`Howieszn protected PostgreSQL preview listening on port ${address.port}.`);
   console.log('Commissioner login and invited manager sessions protect league data.');
-  if (pushStore && process.env.HOWIESZN_2026_LOBBY_MOVE) {
-    // A short-lived, commit-bound operations request, never an HTTP endpoint.
-    // A failed precondition must leave both the league and site available.
-    try {
-      const { rollover } = await import('./rollover.mjs');
-      const { applyAction } = await import('../rehearsal/live/game.mjs');
-      const result = await rollover({store, pushStore, applyAction,
-        request: JSON.parse(process.env.HOWIESZN_2026_LOBBY_MOVE), commit: process.env.RENDER_GIT_COMMIT});
-      console.log('Lobby correction result ' + result);
-    } catch {
-      console.log('Lobby correction result unavailable');
-    }
-  }
   let stopping = false;
   async function stop() {
     if (stopping) return;
