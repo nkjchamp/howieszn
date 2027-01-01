@@ -435,7 +435,7 @@ function lobby(){
     (c.scoring?summary('Scoring',rateSummary(c.scoring)):'')+
     '<h3>Regular season</h3>'+small(rosterText())+
     (rosterText()===rosterText(true)?small('Same lineup for each playoff team.'):'<h3>Playoffs · per team</h3>'+small(rosterText(true))));
-  return layout(main+access()+draftActivity(g),format+howItWorks());
+  return layout(howItWorks()+main+access()+draftActivity(g),format);
 }
 const eliminatedAtDraft=p=>g.phase==='draft'&&g.eliminated?.includes(p.team);
 function player(id,detail=''){
