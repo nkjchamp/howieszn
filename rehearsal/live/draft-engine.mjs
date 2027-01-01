@@ -1,6 +1,7 @@
 // Commissioner controls shared by the two Playoff Push drafts. The server
 // checks seat access and NFL deadlines before dispatching these commands.
 import {draftPlan,lobbyMembers,pickSeconds,ranked} from './field.mjs';
+import {activeMs,clockEnd,slowSeconds,validQuietHours} from '../../packages/domain/src/draft-time.mjs';
 
 function check(ok,why){
   if(!ok)throw Object.assign(new Error(why),{public:true});
@@ -31,16 +32,21 @@ export function planPlayoffOrder(g,action){
 export function planDraft(g,input,now,deadline){
   const members=g.field?g.finalists:lobbyMembers(g).map((_,i)=>i);
   check(input && typeof input==='object' && !Array.isArray(input) &&
-    Object.keys(input).every(k=>['style','order','seconds','scheduledAt'].includes(k)||(!g.field&&k==='playoffOrder')),
+    Object.keys(input).every(k=>['style','order','seconds','scheduledAt','quietHours','autopick'].includes(k)||(!g.field&&k==='playoffOrder')),
     'Review the draft settings.');
-  const {style,order,scheduledAt,seconds}=input;
+  const {style,order,scheduledAt,seconds,autopick=false,quietHours}=input;
   check(style==='snake'||style==='linear','Choose snake or linear draft order.');
   check(Array.isArray(order) && order.length===members.length && members.every(i=>order.includes(i)),
     'Include every participating manager exactly once. Refresh if someone just joined.');
   check(pickSeconds.includes(seconds),'Choose a valid pick clock.');
+  check(typeof autopick==='boolean'&&(!autopick||seconds===0),'Autopick does not use a pick clock.');
+  check(quietHours===undefined||slowSeconds.includes(seconds)&&validQuietHours(quietHours),
+    'Choose different pause and resume times and a time zone for a slow draft.');
   check(scheduledAt===null||Number.isSafeInteger(scheduledAt)&&scheduledAt>now&&scheduledAt<deadline,
     'Choose a future draft time before the first NFL kickoff or clear the time.');
   const plan={style,order:[...order],scheduledAt,seconds};
+  if(autopick)plan.autopick=true;
+  if(quietHours)plan.quietHours={...quietHours};
   if(!g.field){
     // Older clients editing an opening draft can omit the playoff preference.
     const rule=Object.hasOwn(input,'playoffOrder')?input.playoffOrder:draftPlan(g).playoffOrder??'standings';
@@ -61,9 +67,10 @@ export function clearClock(g){
   g.remainingMs=null;
 }
 export function runClock(g,now){
-  const duration=g.remainingMs??draftPlan(g).seconds*1000;
+  const plan=draftPlan(g);
+  const duration=g.remainingMs??plan.seconds*1000;
   clearClock(g);
-  if(drafting(g)&&duration)g.pickDeadline=Math.min(now+duration,g.deadline);
+  if(drafting(g)&&plan.seconds)g.pickDeadline=Math.min(clockEnd(now,duration,plan.quietHours),g.deadline);
 }
 
 function record(g,at,message){
@@ -92,7 +99,7 @@ export function clockControl(g,action,now){
   if(action.type==='pause'){
     check(!g.paused,'The draft is already paused.');
     g.paused=true;
-    g.remainingMs=g.pickDeadline==null?null:g.pickDeadline-now;
+    g.remainingMs=g.pickDeadline==null?null:activeMs(now,g.pickDeadline,draftPlan(g).quietHours);
     g.pickDeadline=null;
     return;
   }
@@ -104,6 +111,7 @@ export function clockControl(g,action,now){
     check(pickSeconds.includes(seconds),'Choose a valid pick clock.');
     const plan=draftPlan(g);
     if(seconds===plan.seconds)return;
+    if(!slowSeconds.includes(seconds))delete plan.quietHours;
     save(g,{...plan,seconds});
     g.remainingMs=seconds*1000||null;
   }

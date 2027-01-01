@@ -175,7 +175,7 @@ for(const [method,format] of [['points','pool'],['record','team']]){
 
 test('new meetings are reminders only, order follows claims until customized and seats never move',async()=>{
   const {room,act,viewGame,joinGame,clock,expireDraft}=await setup();
-  assert.deepEqual(pickSeconds,[0,30,60,90,120,3600]);
+  assert.deepEqual(pickSeconds,[0,30,60,90,120,3600,7200,14400,28800,43200,86400]);
   assert.deepEqual(draftPlan(room),{style:'snake',order:[0,1,2,3],scheduledAt:null,seconds:90});
   const plan=draftPlan(room);
   plan.order.reverse();
@@ -538,4 +538,99 @@ test('a 16-qualifier draft with all slots reserved neither starts a clock nor lo
   const restored=await act(complete,reset(complete));
   assert.deepEqual(restored.picks,week.picks);
   assert.deepEqual(restored.teams,cut.teams);
+});
+
+const night={start:'22:00',end:'06:00',timeZone:'UTC'};
+
+test('opening and playoff clocks save the league zone, allow overnight picks and charge only active time',async()=>{
+  for(const playoff of [false,true]){
+    const {room,cut,act,clock,expireDraft,viewGame}=playoff?await toCut('pool'):await setup();
+    const lobby=playoff?cut:room;
+    const midnight=Date.UTC(2027,0,playoff?12:3);
+    clock.now=midnight-2.5*hour;
+    const plan=await act(lobby,edit(lobby,{seconds:3600,quietHours:night}));
+    assert.deepEqual(draftPlan(await viewGame(saved(plan),1)).quietHours,night);
+    assert.deepEqual(draftPlan(plan,!playoff),draftPlan(lobby,!playoff));
+    const draft=await act(plan,playoff?advance(19):start);
+    assert.equal(draft.pickDeadline,midnight+6.5*hour);
+    clock.now=midnight+hour;
+    assert.equal(expireDraft(draft),null);
+    const paused=await act(saved(draft),pause);
+    assert.equal(paused.remainingMs,hour/2);
+    await assert.rejects(act(paused,auto,paused.turns[0].seat),/Resume/);
+    const resumed=await act(paused,resume);
+    assert.equal(resumed.pickDeadline,draft.pickDeadline);
+    const next=await act(resumed,auto,resumed.turns[0].seat);
+    assert.equal(next.picks.length,1);
+    assert.equal(next.pickDeadline,midnight+7*hour);
+    const frozen=await act(next,pause);
+    const undone=await act(frozen,undo);
+    assert.equal((await act(undone,resume)).pickDeadline,next.pickDeadline);
+    const longer=await act(frozen,timer(7200));
+    assert.equal((await act(longer,resume)).pickDeadline,midnight+8*hour);
+    const quick=await act(frozen,timer(60));
+    assert.equal(draftPlan(quick).quietHours,undefined);
+    assert.equal((await act(quick,resume)).pickDeadline,clock.now+60000);
+    clock.now=next.pickDeadline-1;
+    assert.equal(expireDraft(next),null);
+    clock.now++;
+    const expired=expireDraft(saved(next));
+    assert.equal(expired.picks.length,2);
+    assert.equal(expired.pickDeadline,clock.now+hour);
+  }
+});
+
+test('a hard kickoff in quiet hours takes precedence, including after pausing and resuming with no active time',async()=>{
+  const {room,act,clock,expireDraft}=await setup();
+  const plan=await act(room,edit(room,{seconds:86400,quietHours:{...night,start:'16:00'}}));
+  clock.now=kickoff(18)-hour;
+  const draft=await act(plan,start);
+  const paused=await act(draft,pause);
+  assert.equal(paused.remainingMs,0);
+  const resumed=await act(paused,resume);
+  assert.equal(resumed.pickDeadline,kickoff(18));
+  assert.equal(expireDraft(resumed),null);
+  clock.now=kickoff(18);
+  assert.equal(expireDraft(resumed).phase,'week');
+});
+
+test('all slow durations survive JSON, invalid plans cannot change the clock and auto-pause is optional',async()=>{
+  const {room,act}=await setup();
+  for(const seconds of pickSeconds.filter(t=>t>=3600)){
+    const plan=await act(room,edit(room,{seconds,quietHours:night}));
+    assert.equal(draftPlan(saved(plan)).seconds,seconds);
+    const cleared=await act(plan,edit(room,{seconds}));
+    assert.equal(draftPlan(cleared).quietHours,undefined);
+  }
+  for(const quietHours of [false,null,{},[],{...night,timeZone:'no-zone'},{...night,end:'22:00'},{...night,start:'01:60'}]){
+    await assert.rejects(act(room,edit(room,{seconds:3600,quietHours})),/pause/);
+  }
+  await assert.rejects(act(room,edit(room,{seconds:60,quietHours:night})),/pause/);
+  await assert.rejects(act(room,edit(room,{seconds:60,autopick:true})),/Autopick/);
+  await assert.rejects(act(room,edit(room,{seconds:0,autopick:1})),/Autopick/);
+  await assert.rejects(act(room,edit(room,{seconds:3600,quietHours:night}),1),/commissioner/);
+  assert.equal(draftPlan(room).seconds,90);
+});
+
+test('Autopick is explicit for each draft, preserves legal picks, and requires a fresh start confirmation after reset',async()=>{
+  for(const playoff of [false,true]){
+    const {room,cut,act}=playoff?await toCut('pool'):await setup();
+    const lobby=playoff?cut:room;
+    const launch=playoff?advance(19):start;
+    const plan=await act(lobby,edit(lobby,{seconds:0,autopick:true}));
+    await assert.rejects(act(plan,launch),/Confirm Autopick/);
+    await assert.rejects(act(plan,{...launch,confirmAutopick:true},1),/commissioner/);
+    const done=await act(saved(plan),{...launch,confirmAutopick:true});
+    assert.equal(done.phase,playoff?'playoff':'week');
+    assert.equal(done.pickDeadline,null);
+    assert.ok(done.picks.length>0);
+    assert.equal(new Set(done.picks.map(p=>p.id)).size,done.turns.length);
+    const back=await act(done,reset(done));
+    assert.deepEqual(draftPlan(back),draftPlan(plan));
+    await assert.rejects(act(back,launch),/Confirm Autopick/);
+    const manual=await act(back,edit(back,{autopick:false}));
+    const draft=await act(manual,launch);
+    assert.equal(draft.picks.length,0);
+    assert.equal(draft.pickDeadline,null);
+  }
 });

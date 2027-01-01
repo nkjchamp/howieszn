@@ -24,6 +24,7 @@ test('the combined host serves the bracket, Players and practice modules without
     ['/players.mjs', 'text/javascript', 'function createPlayers'],
     ['/players.css', 'text/css', '.market'],
     ['/waivers.mjs', 'text/javascript', 'function market'],
+    ['/packages/domain/src/draft-time.mjs', 'text/javascript', 'function clockEnd'],
     ['/packages/domain/src/acquisition.mjs', 'text/javascript', 'function normalizeWaivers'],
   ]) {
     const response = await fetch(origin + path);

@@ -208,6 +208,45 @@
 /* Draft planning and the live room use the same tap targets and colors. */
 [data-draft-summary] { color: var(--muted) }
 #settings[data-editor="draft"], #settings [data-schedule] { min-width: 0 }
+#settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
+#settings legend { font-size: .875rem; font-weight: 660; padding: 0; margin-bottom: 6px }
+#settings .playoff-format label {
+  display: flex; align-items: center; gap: 12px; border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px; cursor: pointer; margin: 0 0 8px;
+}
+#settings .playoff-format label:has(:checked) { border-color: var(--green); background: var(--soft) }
+#settings .playoff-format input { margin: 0; min-height: 20px; width: 20px; height: 20px; flex: none; accent-color: var(--green) }
+#settings .playoff-format small { display: block; font-size: .82rem; font-weight: 450; color: var(--muted); margin-top: 3px }
+#settings .playoff-format { margin-bottom: 14px }
+#settings .draft-types .phase-switch { grid-template-columns: repeat(3,minmax(0,1fr)) }
+#settings .draft-types button { padding-inline: 1px }
+#settings [data-slow] { margin-top: 16px }
+#settings .slow-picks { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px }
+#settings .slow-picks button { padding: 6px 0; min-height: 44px; border-radius: 12px; font-size: .9rem }
+#settings .slow-picks button[aria-pressed=true] { background: var(--soft); border-color: var(--green); color: var(--green); box-shadow: inset 0 0 0 1px }
+#settings .auto-pause { display: flex; align-items: center; justify-content: space-between; cursor: pointer; min-height: 44px }
+#settings .auto-pause input {
+  appearance: none; width: 46px; height: 28px; margin: 0; padding: 3px;
+  border-radius: 20px; border: none; background: #74807d; cursor: pointer;
+}
+#settings .auto-pause input::before { content: ''; display: block; width: 22px; height: 22px; border-radius: 50%; background: white }
+#settings .auto-pause input:checked { background: var(--green) }
+#settings .auto-pause input:checked::before { margin-left: auto }
+#settings [data-pause-hours] { margin-block: 6px 10px }
+#settings [data-pause-hours] .grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+#settings [type=time] { appearance: none; max-width: 100%; min-width: 0; padding-inline: 6px }
+#settings [data-later] { display: block; margin-left: auto; padding-inline: 0 }
+#settings .finish-estimate { padding: 12px 14px; margin-bottom: 18px; background: var(--soft); color: var(--green-hover); border-radius: 10px; font-size: .83rem }
+#settings .finish-estimate b { display: block; margin-bottom: 3px; font-size: .9rem }
+#settings .finish-estimate.late { background: #fff5df; color: #754106 }
+#settings [data-risk] { color: #754106; text-align: center; font-size: .83rem; font-weight: 650; margin-bottom: 8px }
+@media (max-width: 350px) {
+  #settings .slow-picks { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (forced-colors:active) {
+  #settings .auto-pause input { appearance: auto }
+  #settings .auto-pause input::before { display: none }
+}
 #settings [type="datetime-local"] { appearance: none; max-width: 100%; min-width: 0 }
 #settings [type="datetime-local"]::-webkit-date-and-time-value { text-align: left }
 #settings .order-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
@@ -244,6 +283,9 @@
   flex: none; font: 740 1.32rem/1.2 var(--font); color: white; font-variant-numeric: tabular-nums;
 }
 .mine :is([data-clock],[data-mobile-clock]) { color: var(--lime) }
+.draft-status [data-clock-note], .pool-turn [data-clock-note], .draft-return [data-clock-note] {
+  display: block; margin-top: 4px; color: white; font-weight: 550; font-size: .77rem; white-space: normal;
+}
 .draft-status progress { height: 4px; background-color: #45615b; margin-top: 14px }
 .draft-status progress::-webkit-progress-bar { background: #45615b }
 .draft-status progress::-webkit-progress-value { background: var(--lime) }
@@ -272,7 +314,9 @@
 @media (max-width: 859px) {
   .draft .available > h2, .board .draft-status { display: none }
   .draft .filters { padding: 4px 0 9px; margin-top: -8px }
-  .pool-turn { display: flex; grid-column: 1/-1; padding: 11px 14px; gap: 8px }
+  .pool-turn { display: flex; flex-wrap: wrap; grid-column: 1/-1; padding: 11px 14px; gap: 0 8px }
+  .pool-turn [data-clock-note] { flex: 1 0 100% }
+  .pool-turn > div { flex: 1 }
   .pool-turn strong { display: block; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .pool-turn > div { min-width: 0 }
   .pool-turn small { font-size: .75rem; margin-top: 2px }

@@ -103,3 +103,18 @@ test('broken sessions and unavailable storage keep the sample playable without r
   assert.equal(saveProgress(p, { ...storage, setItem() { throw Error('quota'); } }), false);
   assert.equal(storage.getItem(progressKey), null);
 });
+
+test('solo draft settings survive refresh without changing another season or starting a clock', () => {
+  const storage = tab();
+  const p = loadProgress(storage);
+  const id = 'spring-2027';
+  p.all[id] = null;
+  p.scores[id] = undefined;
+  p.plans[id] = { revision: 1, style: 'snake', seconds: 3600, scheduledAt: 100_000, autoFinish: true,
+    deadline: 200_000, quietHours: { start: '23:00', end: '06:30', timeZone: 'America/New_York' } };
+  assert.ok(saveProgress(p, storage));
+  const reopened = loadProgress(storage, 300_000);
+  assert.deepEqual(reopened.plans[id], p.plans[id]);
+  assert.equal(reopened.all[id], null);
+  assert.deepEqual(reopened.all['fall-2027']!.picks, p.all['fall-2027']!.picks);
+});

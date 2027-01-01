@@ -25,7 +25,9 @@ function browserDraw(upperExclusive: number): number {
  * inside its start transaction, with a trusted random integer source. */
 export function assignBracket(mode: SeasonDraftMode, members: readonly SeasonDrafter[], command: Start,
   now: number, draw: (upperExclusive: number) => number = browserDraw): SeasonDraft {
-  if (mode !== 'bracket' || Object.keys(command).length !== Object.keys(randomBracketStart).length
+  const { planRevision, ...drawSettings } = command;
+  if (mode !== 'bracket' || (planRevision !== undefined && (!Number.isSafeInteger(planRevision) || planRevision < 0))
+    || Object.keys(drawSettings).length !== Object.keys(randomBracketStart).length
     || Object.entries(randomBracketStart).some(([key, value]) => command[key as keyof Start] !== value)) {
     throw new SeasonDraftError('Random assignment is only available for a bracket without a pick clock or deadline.');
   }

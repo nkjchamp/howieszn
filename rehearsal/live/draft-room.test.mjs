@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {draftPlan} from './field.mjs';
 import {attendance, calendarFile, canReset, countdown, draftActivity, draftControls, draftEditor,
-  firstRounds, localDate, meetingText, missingSeats, moveSeat, picksFile, playoffOrderLabel} from './draft-room.mjs';
+  clockNote, draftSummary, finishEstimate, firstRounds, localDate, meetingText, missingSeats, moveSeat, picksFile, playoffOrderLabel} from './draft-room.mjs';
 
 const now=Date.UTC(2026,11,27,16);
 function league(){
@@ -165,6 +165,76 @@ test('clock and reset controls distinguish paused, completed and locked drafts',
   assert.equal(canReset(g),false);
   g.now=now;g.weeks=[{}];
   assert.equal(canReset(g),false);
+});
+
+test('slow drafts publish league hours and count only the active part of a turn',()=>{
+  const g=league(), start=Date.UTC(2027,0,6,6,30);
+  const quietHours={start:'02:00',end:'10:00',timeZone:'America/New_York'};
+  Object.assign(g.draftPlans.opening,{seconds:7200,quietHours});
+  const form=draftEditor(g,draftPlan(g));
+  for(const hours of [1,2,4,8,12,24])assert.match(form,new RegExp('data-hours="'+hours+'"'));
+  assert.match(form,/name="autoPause" checked/);
+  for(const view of [draftSummary(g),meetingText(g),attendance(g,0)]){
+    assert.match(view,/2 hours per pick/);
+    assert.match(view,/2:00 AM – 10:00 AM · America\/New York/);
+  }
+  g.phase='draft';
+  g.deadline=start+86400000;
+  g.pickDeadline=start+10*3600000;
+  assert.equal(countdown(g,start),'2:00:00');
+  assert.equal(countdown(g,start+3600000),'1:30:00');
+  assert.equal(countdown(g,start+8*3600000),'1:30:00');
+  assert.equal(countdown(g,start+9*3600000),'1:00:00');
+  assert.match(clockNote(g,start+3600000),/Picks open · Clock resumes at/);
+  assert.equal(clockNote(g,start+9*3600000),'');
+  g.pickDeadline=g.deadline=start+2*3600000;
+  assert.equal(countdown(g,start+3600000),'Frozen');
+  assert.match(clockNote(g,start+3600000),/Picks open until kickoff/);
+  assert.equal(countdown(g,g.deadline),'0:00');
+  assert.equal(clockNote(g,g.deadline),'');
+  g.paused=true;
+  g.remainingMs=123000;
+  assert.equal(countdown(g,start+3600000),'2:03');
+  assert.equal(clockNote(g,start+3600000),'');
+});
+
+test('finish estimates include pauses, distinguish pending schedules and skip playoff keepers',()=>{
+  const g=league();
+  const plan={...draftPlan(g),scheduledAt:null,seconds:3600};
+  g.deadline=g.live.games[0].startsAt=now+13*3600000;
+  assert.equal(!!finishEstimate(g,plan).warning,false);
+  assert.match(finishEstimate(g,plan).title,/Estimated finish/);
+  assert.match(finishEstimate(g,plan).note,/at full time with the room open/);
+  plan.quietHours={start:'22:00',end:'06:00',timeZone:'UTC'};
+  assert.equal(finishEstimate(g,plan).warning,true);
+  g.schedulePending=true;
+  const estimate=finishEstimate(g,plan);
+  assert.equal(!!estimate.warning,false);
+  assert.match(estimate.note,/12 picks.*kickoff pending/);
+  g.phase='cut';g.field=['SEA','DEN'];g.config.playoffRoster={WR:2,BN:1};
+  assert.match(finishEstimate(g,plan).note,/36 picks/);
+  plan.scheduledAt=now+60000;
+  plan.quietHours={start:'22:00',end:'21:59',timeZone:'UTC'};
+  assert.match(finishEstimate(g,plan).title,/Over a year/);
+});
+
+test('autopick is distinct from an untimed manual draft',()=>{
+  const g=league();
+  Object.assign(g.draftPlans.opening,{autopick:true,seconds:0});
+  assert.match(draftSummary(g),/Autopick/);
+  assert.match(attendance(g,0),/Every roster fills/);
+  assert.match(finishEstimate(g,draftPlan(g)).title,/Filled at start/);
+  delete g.draftPlans.opening.autopick;
+  assert.match(draftSummary(g),/No timer/);
+});
+
+test('an unsupported league zone falls back to the server deadline',()=>{
+  const g=league();
+  Object.assign(g.draftPlans.opening,{seconds:3600,quietHours:{start:'22:00',end:'06:00',timeZone:'Example/Unsupported'}});
+  assert.match(finishEstimate(g,draftPlan(g)).title,/time zone/);
+  g.phase='draft';g.pickDeadline=now+180000;
+  assert.equal(countdown(g,now),'3:00');
+  assert.match(clockNote(g,now),/^Pick due/);
 });
 
 test('pending lobbies show joined managers and keep check-in closed until kickoff times are confirmed',()=>{

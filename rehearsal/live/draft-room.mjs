@@ -1,15 +1,25 @@
 // Presentation and local edits only. The server owns order, clocks and picks.
-import {draftPlan, pickSeconds, slowPickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
+import {draftPlan, pickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
+import {slowSeconds, activeMs, clockEnd, quietEnd, validQuietHours} from '../../packages/domain/src/draft-time.mjs';
 import {rosterSize, rosterSpec} from './roster.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=ms=>new Date(ms).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 const button=(label,act,cls='')=>'<button type="button" class="'+cls+'" data-act="'+act+'">'+label+'</button>';
 const option=(v,label,sel)=>'<option value="'+v+'"'+(sel?' selected':'')+'>'+label+'</option>';
-const duration=(s,compact=false)=>s===slowPickSeconds?'1 hour':s+(compact?'s':' seconds');
+const duration=(s,compact=false)=>slowSeconds.includes(s)?s/3600+(s===3600?' hour':' hours'):s+(compact?'s':' seconds');
 const timerOptions=n=>pickSeconds.map(s=>option(s,s?duration(s):'Off',s===n)).join('');
 const styleName=plan=>plan.style==='linear'?'Linear':'Snake';
-export const timerLabel=plan=>plan.seconds?duration(plan.seconds,true)+' per pick':'No timer';
+const slow=plan=>slowSeconds.includes(plan.seconds);
+export const timerLabel=plan=>plan.autopick?'Autopick':plan.seconds?duration(plan.seconds,true)+' per pick':'No timer';
+export const draftType=plan=>plan.autopick?'Autopick':slow(plan)?'Slow draft':'Standard';
+function shortTime(value){
+  const [hour,minute]=value.split(':');
+  return (Number(hour)%12||12)+':'+minute+(Number(hour)<12?' AM':' PM');
+}
+export const pauseLabel=({quietHours:q})=>q?.start&&q.end&&q.start!==q.end?
+  shortTime(q.start)+' – '+shortTime(q.end)+' · '+q.timeZone.replaceAll('_',' '):'';
+const pauseLine=plan=>pauseLabel(plan)?'<br>Clock pauses '+esc(pauseLabel(plan)):'';
 const phaseTitle=g=>g.field?'Playoff draft':'Opening draft';
 const meetingLabel=plan=>plan.scheduledAt?esc(time(plan.scheduledAt)):'On demand';
 const seatName=(g,seat)=>esc(g.managers[seat].name);
@@ -28,7 +38,7 @@ export const drafting=g=>g.phase==='draft'||g.phase==='supplemental';
 export const missingSeats=g=>draftPlan(g).order.filter(i=>!g.readySeats?.includes(i));
 export function draftSummary(g){
   const plan=draftPlan(g);
-  return styleName(plan)+' · '+timerLabel(plan)+'<br>'+meetingLabel(plan);
+  return styleName(plan)+' · '+timerLabel(plan)+'<br>'+meetingLabel(plan)+pauseLine(plan);
 }
 export function draftDeadline(g){
   const first=kickoff(g.live?.games);
@@ -79,22 +89,74 @@ function preview(g,plan){
   const width=turns[0]?.length??0;
   const lines=turns.map((seats,i)=>'<div><h3>Round '+(i+1)+'</h3>'+
     seats.map(({seat,number},index)=>'<div><small>'+(index+1+(i?width:0))+'</small><span>'+seatName(g,seat)+(number?' · T'+number:'')+'</span></div>').join('')+'</div>');
-  return '<strong>'+meetingLabel(plan)+'</strong><p>'+styleName(plan)+' · '+timerLabel(plan)+'</p>'+
+  return '<strong>'+meetingLabel(plan)+'</strong><p>'+styleName(plan)+' · '+timerLabel(plan)+pauseLine(plan)+'</p>'+
     (width?'<div class="round-preview">'+lines.join('')+'</div>':'<p>Keepers fill every spot.</p>')+
     (g.field?'<p>Keeper slots are skipped. The bracket stays the same.</p>':'');
 }
 
-export function draftEditor(g,plan){
+function zoneOptions(selected){
+  const common=['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix',
+    'America/Anchorage','Pacific/Honolulu','UTC',Intl.DateTimeFormat().resolvedOptions().timeZone,selected];
+  const zones=new Set([...common,...(Intl.supportedValuesOf?.('timeZone')??[])]);
+  return [...zones].filter(Boolean).map(zone=>option(esc(zone),esc(zone.replaceAll('_',' ')),zone===selected)).join('');
+}
+function timingControls(plan){
   const scheduled=!!plan.scheduledAt;
+  const q=plan.quietHours??{start:'02:00',end:'10:00',timeZone:'America/New_York'};
+  return '<fieldset class="draft-types"><legend>Draft type</legend><div class="phase-switch">'+
+    '<button type="button" data-mode="standard">Standard</button><button type="button" data-mode="slow">Slow draft</button>'+
+    '<button type="button" data-mode="auto">Autopick</button></div></fieldset>'+
+    '<label data-standard>Pick clock<select name="seconds">'+timerOptions(plan.seconds)+'</select></label>'+
+    '<div data-slow hidden><fieldset><legend>Time per pick</legend><div class="slow-picks">'+
+      slowSeconds.map(s=>'<button type="button" data-hours="'+s/3600+'" aria-label="'+duration(s)+'">'+s/3600+'h</button>').join('')+'</div></fieldset>'+
+    '<label class="auto-pause">Overnight auto-pause<input type="checkbox" role="switch" name="autoPause"'+(plan.quietHours?' checked':'')+'></label>'+
+    '<div data-pause-hours hidden><div class="grid">'+
+      '<label>Pause from<input type="time" name="quietStart" value="'+esc(q.start)+'"></label>'+
+      '<label>Resume at<input type="time" name="quietEnd" value="'+esc(q.end)+'"></label></div>'+
+      '<label>League time zone<select name="quietZone">'+zoneOptions(q.timeZone)+'</select></label></div></div>'+
+    '<p class="hint" data-clock-hint></p>'+
+    '<div class="grid"><label>Draft time<select name="meeting">'+option('now','On demand',!scheduled)+option('scheduled','Set a time',scheduled)+'</select></label>'+
+    '<label>Draft order<select name="style">'+option('snake','Snake',plan.style==='snake')+option('linear','Linear',plan.style==='linear')+'</select></label></div>'+
+    '<div data-schedule'+(scheduled?'':' hidden')+'><label>Your local date and time<input type="datetime-local" name="scheduledAt" value="'+localDate(plan.scheduledAt)+'"></label>'+
+    '<button type="button" class="quiet" data-later>Schedule later</button></div>'+
+    '<p class="hint" data-time-hint></p><div class="finish-estimate" data-finish role="status"></div>';
+}
+
+// Count only open slots. Qualifiers keep the players they drafted in the opening round.
+export function finishEstimate(g,plan){
+  const count=g.field?16*rosterSize(rosterSpec(g.config,true))-plan.order.length*g.config.size:plan.order.length*g.config.size;
+  const start=plan.scheduledAt??g.now,end=draftDeadline(g);
+  const pending=g.schedulePending||!Number.isFinite(end);
+  const deadline=pending?'NFL kickoff pending.':'Kickoff · '+time(end);
+  if(plan.quietHours&&!validQuietHours(plan.quietHours))return {title:'Check the auto-pause times and time zone',note:deadline};
+  if(!count)return {title:'Keepers fill every spot',note:'No picks needed.'};
+  if(!g.field&&plan.order.length<2)return {title:'Invite another manager for an estimate',note:deadline};
+  const picks=count+' picks';
+  if(plan.autopick)return {title:picks+' · Filled at start',note:deadline};
+  if(!plan.seconds)return {title:picks+' · No time limit per pick',note:pending?deadline:'Remaining picks fill at kickoff · '+time(end)};
+  const budget=count*plan.seconds*1000;
+  if(pending&&!plan.scheduledAt){
+    const minutes=Math.ceil(budget/60000),hours=Math.floor(minutes/60);
+    const span=(hours?hours+'h ':'')+(minutes%60?minutes%60+'m ':'');
+    return {title:span+'of pick time',note:picks+' at full time'+(plan.quietHours?', plus daily pauses':'')+'. '+deadline};
+  }
+  // Bound previews for unusually long clocks with very short active windows.
+  const year=365*86400000;
+  const finish=budget>activeMs(start,start+year,plan.quietHours)?Infinity:clockEnd(start,budget,plan.quietHours);
+  const basis=plan.scheduledAt?'scheduled start':'starting now';
+  const title=Number.isFinite(finish)?'Estimated finish · '+time(finish):'Over a year at full time';
+  const note=picks+' at full time with the room open, '+basis+'. ';
+  if(!pending&&finish>=end)return {
+    warning:true,title:'The draft could run past kickoff',
+    note:note+title+'. Remaining picks fill at kickoff · '+time(end)
+  };
+  return {title,note:note+deadline};
+}
+
+export function draftEditor(g,plan){
   const mode=playoffMode(g,plan);
   const qualifying=g.phase==='week';
-  const timing=qualifying?'':
-    '<label>Draft time<select name="meeting">'+option('now','On demand',!scheduled)+option('scheduled','Set a meeting time',scheduled)+'</select></label>'+
-    '<label data-schedule'+(scheduled?'':' hidden')+'>Your local date and time<input type="datetime-local" name="scheduledAt" value="'+localDate(plan.scheduledAt)+'"></label>'+
-    '<p class="hint" data-time-hint></p>'+
-    '<div class="grid"><label>Draft format<select name="style">'+option('snake','Snake',plan.style==='snake')+option('linear','Linear',plan.style==='linear')+'</select></label>'+
-    '<label>Pick clock<select name="seconds">'+timerOptions(plan.seconds)+'</select></label></div>'+
-    '<p class="hint" data-clock-hint></p>';
+  const timing=qualifying?'':timingControls(plan);
   const seats=qualifying?'':
     '<div class="order-header"><h3>'+(g.field?'Finalists':'Opening draft order')+'</h3><span data-seat-count></span></div>'+
     (g.field?'':'<p class="hint">New managers join at the end.</p>')+
@@ -107,14 +169,18 @@ export function draftEditor(g,plan){
     '<p class="hint" id="order-hint"></p><div data-seed-order hidden></div>'+seats+
     '<span data-announcement class="visually-hidden" role="status"></span></section>'+
     '<aside><section class="setup-preview"><h3>'+(qualifying?'Projected order':'Pick preview')+'</h3><div class="setup-summary"></div></section>'+
-    '<div class="setup-footer"><p role="alert" hidden></p><div>'+button('Cancel','cancel-settings')+
+    '<div class="setup-footer"><p role="alert" hidden></p><p data-risk hidden>Auto-picks may be needed at kickoff.</p><div>'+button('Cancel','cancel-settings')+
     '<button type="submit" class="primary">'+(qualifying?'Save playoff order':'Save draft settings')+'</button></div></div></aside></form>';
 }
 
 export function bindDraftEditor(form,editor,g){
   const plan=editor.draft;
   const get=selector=>form.querySelector(selector);
-  const {meeting,scheduledAt,style,seconds,playoffOrder}=form.elements;
+  const {meeting,scheduledAt,style,seconds,playoffOrder,autoPause,quietStart,quietEnd:resume,quietZone}=form.elements;
+  let mode=plan.autopick?'auto':slow(plan)?'slow':'standard';
+  let standardTime=mode==='standard'?plan.seconds:60,slowTime=slow(plan)?plan.seconds:3600;
+  // Keep the full list in the paused-room control. In setup, show slow durations as buttons.
+  if(seconds)for(const item of seconds.options)item.hidden=slowSeconds.includes(Number(item.value));
   const hasRule=!!plan.playoffOrder;
   const positions=()=>g.field?plan.order:playoffSeedOrder(plan.playoffOrder,g.config.advance);
   let custom=playoffOrder.value==='custom'?positions():null;
@@ -152,19 +218,44 @@ export function bindDraftEditor(form,editor,g){
     get('[data-schedule]').hidden=!scheduled;
     const when=scheduledAt.value?new Date(scheduledAt.value).valueOf():NaN;
     plan.scheduledAt=scheduled&&Number.isFinite(when)?when:null;
-    plan.style=style.value;plan.seconds=Number(seconds.value);
-    const hint=scheduled?'Everyone sees the time in their own time zone. You still start the draft manually.':'You decide when to start, even if someone is missing.';
-    get('[data-time-hint]').textContent=g.schedulePending?'Drafting opens when the NFL confirms kickoff times.':
-      hint+(Number.isFinite(end)?' Kickoff is '+time(end)+'.':'');
-    const clockHint=plan.seconds===slowPickSeconds?'Slow draft. Each turn lasts up to an hour before autopick. All remaining picks fill at kickoff.':
-      plan.seconds?'When time runs out, the best available eligible player is picked.':'Each turn stays open until a pick or kickoff.';
-    get('[data-clock-hint]').textContent=(plan.style==='snake'?'Reverse the order each round. ':'Repeat the same order each round. ')+clockHint;
+    const overnight=mode==='slow'&&autoPause.checked;
+    const hours={start:quietStart.value,end:resume.value,timeZone:quietZone.value};
+    plan.style=style.value;
+    plan.seconds=mode==='slow'?slowTime:mode==='standard'?standardTime:0;
+    seconds.value=String(plan.seconds);
+    if(mode==='auto')plan.autopick=true;
+    else delete plan.autopick;
+    if(overnight)plan.quietHours=hours;
+    else delete plan.quietHours;
+    get('[data-standard]').hidden=mode!=='standard';
+    get('[data-slow]').hidden=mode!=='slow';
+    get('[data-pause-hours]').hidden=!overnight;
+    for(const b of form.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
+    for(const b of form.querySelectorAll('[data-hours]'))b.setAttribute('aria-pressed',String(slowTime===Number(b.dataset.hours)*3600));
+    get('[data-clock-hint]').textContent=plan.autopick?'On confirmation, every roster fills immediately with the highest-ranked eligible players.':
+      overnight?'Picks stay open. If you pick during the pause, the next manager gets their full clock when it resumes.':
+      plan.seconds?'When time runs out, the highest-ranked eligible player is picked.':'Turns stay open until a pick or kickoff.';
+    const whenReady=g.schedulePending?'Drafting opens when the NFL confirms kickoff times. ':
+      scheduled?'Times display locally. You still start the draft. ':'Start manually or schedule later. ';
+    get('[data-time-hint]').textContent=whenReady+(plan.style==='snake'?'Order reverses each round.':'Order repeats each round.');
     let issue='';
     if(g.now>=end)issue='Draft settings locked at kickoff.';
+    else if(overnight&&!validQuietHours(hours))issue=!hours.start||!hours.end||hours.start===hours.end?
+      'Choose different pause and resume times.':'Choose a league time zone this device supports.';
     else if(scheduled){
       if(!plan.scheduledAt||localDate(when)!==scheduledAt.value)issue='Choose a valid local date and time.';
       else if(when<=g.now)issue='Choose a future time or switch to On demand.';
       else if(when>=end)issue=g.schedulePending?'Choose an earlier meeting or wait for confirmed kickoff times.':'Choose a time before kickoff.';
+    }
+    const finish=get('[data-finish]');
+    finish.hidden=!!issue;
+    get('[data-risk]').hidden=true;
+    if(!issue){
+      const estimate=finishEstimate(g,plan);
+      finish.classList.toggle('late',!!estimate.warning);
+      get('[data-risk]').hidden=!estimate.warning;
+      const content='<b>'+esc(estimate.title)+'</b>'+esc(estimate.note);
+      if(finish.innerHTML!==content)finish.innerHTML=content;
     }
     const warning=get('[role=alert]');
     warning.textContent=issue;warning.hidden=!issue;
@@ -202,15 +293,29 @@ export function bindDraftEditor(form,editor,g){
   }
   form.addEventListener('change',event=>{
     if(event.target===playoffOrder)setPriority();
+    if(event.target===seconds){
+      const next=Number(seconds.value);
+      if(slowSeconds.includes(next)){mode='slow';slowTime=next;}
+      else standardTime=next;
+    }
     const row=event.target.closest('.seat-row');
     if(row)move(row,Number(event.target.value),'select');
     else update();
   });
-  scheduledAt?.addEventListener('input',update);
+  for(const input of [scheduledAt,quietStart,resume])input?.addEventListener('input',update);
   form.addEventListener('click',event=>{
     const b=event.target.closest('button');
     if(!b)return;
-    if(b.matches('[data-up],[data-down]')){
+    if(b.dataset.mode){
+      mode=b.dataset.mode;
+      update();
+    }else if(b.dataset.hours){
+      slowTime=Number(b.dataset.hours)*3600;
+      update();
+    }else if(b.matches('[data-later]')){
+      meeting.value='now';
+      meeting.focus();update();
+    }else if(b.matches('[data-up],[data-down]')){
       const row=b.closest('.seat-row');
       const up=b.hasAttribute('data-up');
       move(row,row.querySelector('select').selectedIndex+(up?-1:1),up?'[data-up]':'[data-down]');
@@ -264,7 +369,8 @@ export function attendance(g,me){
     '<p class="hint">Draft order</p>'+rows.slice(0,6).join('')+
     (rows.length>6?'<details><summary>'+(rows.length-6)+' more '+(rows.length===7?'manager':'managers')+'</summary>'+rows.slice(6).join('')+'</details>':'')+'</div>':
     '<details class="attendance"><summary>Draft order · '+count+'</summary>'+rows.join('')+'</details>';
-  return '<div class="draft-meeting"><div><b>'+(plan.scheduledAt?meetingLabel(plan):'Manual start')+'</b><small>'+styleName(plan)+' · '+timerLabel(plan)+'</small>'+(plan.scheduledAt?'<small>Commissioner starts the draft.</small>':'')+'</div>'+
+  const mode=plan.autopick?'Every roster fills when the commissioner starts.':plan.scheduledAt?'Commissioner starts the draft.':'';
+  return '<div class="draft-meeting"><div><b>'+(plan.scheduledAt?meetingLabel(plan):'Manual start')+'</b><small>'+styleName(plan)+' · '+timerLabel(plan)+pauseLine(plan)+'</small>'+(mode?'<small>'+mode+'</small>':'')+'</div>'+
     (open&&member?button(here?'Not ready':'I’m ready','ready',''):'')+'</div>'+
     (here&&open?'<p class="hint">Stay on this page to keep your check-in active.</p>':'')+
     (plan.scheduledAt&&open?'<div class="buttons">'+button('Add to calendar','calendar')+button('Copy details','copy-meeting')+'</div>':'')+list;
@@ -272,7 +378,9 @@ export function attendance(g,me){
 
 export function meetingText(g){
   const plan=draftPlan(g);
-  return [g.label+' · '+phaseTitle(g),time(plan.scheduledAt),styleName(plan)+' · '+timerLabel(plan),'The commissioner starts the draft.'].join('\n');
+  return [g.label+' · '+phaseTitle(g),time(plan.scheduledAt),styleName(plan)+' · '+timerLabel(plan),
+    plan.quietHours?'Clock pauses '+pauseLabel(plan)+'. Picks stay open.':'',
+    plan.autopick?'Every roster fills when the commissioner starts.':'The commissioner starts the draft.'].filter(Boolean).join('\n');
 }
 export function calendarFile(g){
   const {scheduledAt}=draftPlan(g);
@@ -286,13 +394,28 @@ export function calendarFile(g){
 }
 
 export function countdown(g,now){
-  if(!draftPlan(g).seconds)return 'Clock off';
-  const remaining=g.paused?g.remainingMs:g.pickDeadline-now;
+  const plan=draftPlan(g);
+  if(!plan.seconds)return 'Clock off';
+  // Older browsers may not recognize a newer IANA zone. The server deadline is still authoritative.
+  const q=validQuietHours(plan.quietHours)?plan.quietHours:undefined;
+  const remaining=g.paused?g.remainingMs:g.pickDeadline==null?NaN:activeMs(now,g.pickDeadline,q);
   if(!Number.isFinite(remaining))return 'Waiting';
+  // A quiet window can consume the rest of the time before kickoff. Picks still count.
+  if(!g.paused&&remaining===0&&now<g.pickDeadline)return 'Frozen';
   const seconds=Math.max(0,Math.ceil(remaining/1000));
   const minutes=Math.floor(seconds/60);
   const prefix=minutes>=60?Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0'):minutes;
   return prefix+':'+String(seconds%60).padStart(2,'0');
+}
+export function clockNote(g,now){
+  if(g.paused||now>=g.deadline)return '';
+  const {quietHours}=draftPlan(g);
+  if(quietHours&&!validQuietHours(quietHours))return g.pickDeadline==null?'':'Pick due · '+time(g.pickDeadline);
+  const resumes=quietEnd(now,quietHours);
+  if(resumes==null)return '';
+  if(resumes>=g.deadline)return 'Clock paused · Picks open until kickoff';
+  const local=new Date(resumes).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+  return 'Picks open · Clock resumes at '+local;
 }
 export function draftControls(g,host){
   const paused=g.paused,plan=draftPlan(g);
@@ -302,7 +425,7 @@ export function draftControls(g,host){
   if(!drafting(g))return reset?'<div class="buttons">'+reset+'</div>':'';
   const options=paused?
     '<label>Pick clock<select name="pausedSeconds">'+timerOptions(plan.seconds)+'</select></label>'+
-    '<p class="hint">Changing the clock gives the next pick a full turn.</p>'+button('Save clock','timer','wide')+
+    '<p class="hint">Changing the clock gives the next pick a full turn.'+(plan.quietHours?' Choosing a clock under one hour or Off removes auto-pause.':'')+'</p>'+button('Save clock','timer','wide')+
     (last?'<p class="hint">Last pick · '+seatName(g,last.seat)+' selected '+esc(g.players[last.id].name)+'.</p>'+button('Undo last pick','undo','wide'):''):
     '<div class="buttons">'+(!plan.seconds?button('Autopick once','force-pick'):'')+
     button('Finish round','finish-round')+button('Finish draft','finish')+'</div>';

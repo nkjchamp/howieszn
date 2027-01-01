@@ -17,6 +17,23 @@ Start at **My leagues** on the combined account host listed in the private produ
 5. Return via the wordmark and open the same league. Sign in from a different browser and verify the same settings. A linked URL alone grants no membership. As commissioner, use **League → Copy invite** on either device.
 6. For an earlier seat, choose **My account → Link Playoff Push** and select a saved seat or enter its recovery code. From the signed-out page, **Open or recover a Playoff Push league** restores local access. Only link your own seats.
 
+## Slow drafts and overnight auto-pause
+
+[Repo C79](../../product/06-decisions.md#confirmed-product-requirements)
+
+[Playoff Push settings](slow-draft.png) · [Picking overnight](overnight-pick.png) · [Season Long summary](season-clock.png) · [Fantasy Bracket review](bracket-clock.png)
+
+The screenshots use test accounts and simulated schedules on the combined host. The browser checks covered 320, 390 and 1280 CSS pixels. Live NFL score changes and physical-device testing are separate checks.
+
+1. Open **New league**. Select each mode and expand **How it works**. Check that the live NFL and sample games are identified. Create a league and return to it from **My leagues**.
+2. In Playoff Push go to **Settings → Draft settings**. In Season Long and Fantasy Bracket open **Draft setup**. Try the available formats, then select **Slow draft**. Check 1, 2, 4, 8, 12 and 24 hours. Enable **Overnight auto-pause**, change both times and select the league time zone. Equal times should block saving.
+3. Review the pick count, order and expected finish. Try a deadline shorter than the draft. A pending Week 18 kickoff allows saving Playoff Push settings but prevents a live start. Scheduled times are meetings. The commissioner starts each draft.
+4. Save before the last manager joins. Refresh, open a second device in another time zone and check the same league settings. Verify an invite still works and its recipient cannot edit the plan.
+5. Start just before quiet hours. Let the turn span the pause and check the remaining time on both devices. Pick overnight and check that the next turn has the full interval when the clock resumes. A manual pause still prevents picks. Verify a hard deadline during quiet hours wins.
+6. Test **Standard** with a short clock and no timer. Review **Autopick**, cancel and verify zero picks. Confirm on a disposable league and verify all open spots fill. Check Fantasy Bracket random assignment separately. Repeat Playoff Push at the cut with a different clock, open slots and a keeper-only field.
+
+Playoff Push resolves one overdue turn when the room reopens. Season Long and Fantasy Bracket reconcile elapsed turns from their saved deadlines. The new season plan table is separate from draft results so saving a plan keeps invitations open. Previous saves without a plan remain valid.
+
 ## Change the start week
 
 1. Join a Week 17 lobby from a second account. Confirm **Start week** appears only for the commissioner in [Settings](week-settings.png).
@@ -28,7 +45,7 @@ Start at **My leagues** on the combined account host listed in the private produ
 
 [Repo C75–C76](../../product/06-decisions.md#confirmed-product-requirements)
 
-1. In a disposable league, choose **1 hour** for the pick clock. For Playoff Push use **Settings → Draft settings** and save. Confirm the invitation shows **1 hour per pick**. Set the playoff clock separately at the cut.
+1. In a disposable league, choose **Slow draft → 1h** for the pick clock. For Playoff Push use **Settings → Draft settings** and save. Confirm the invitation shows **1 hour per pick**. Set the playoff clock separately at the cut.
 2. Open the private link signed out. Register with a password, then repeat with a different test account using simulated phone verification. Each path should return to the same invitation. Check the name, account and **Join [league name]** button on phone and desktop. Registration alone should leave the manager count unchanged.
 3. Confirm once. In Playoff Push, check **League → Overview → Managers** for one new name. Reopen **My leagues** with the same account on another device. Repeat signup and confirmation for Season Long and Fantasy Bracket.
 4. Check guest access, retry after a failed preview, a very long league name and a link that no longer works. Never put an invitation or recovery code in a screenshot.

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   actSeasonDraft, advanceSeasonDraft, sampleFinalCount, assignBracket, lineupResults, changeArchive, friendHistory, type LeagueArchive, type ArchiveChange, recordSampleResult, seasonDraftView, seasonDraftTurn, startSeasonDraft,
-  type SeasonDraftCommand, type SampleResult, type SampleRules,
+  validateSeasonDraftSetup, type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
 import { RotateCcw } from 'lucide-react';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
@@ -34,6 +34,7 @@ function Preview({ reset }: { reset: () => void }) {
   const playoffs = usePlayoffRun(initial.playoffs, initial.matchup);
   const [winter, setWinter] = useState(initial.season === winterId);
   const [all, setAll] = useState(initial.all);
+  const [plans, setPlans] = useState(initial.plans);
   const [scores, setScores] = useState(initial.scores);
   const [rooms, setRooms] = useState(initial.rooms);
   const [sharing, setSharing] = useState(initial.sharing);
@@ -43,9 +44,9 @@ function Preview({ reset }: { reset: () => void }) {
   const [confirmReset, confirm] = useState(false);
   const [stored, setStored] = useState(true);
   useLayoutEffect(() => {
-    setStored(saveProgress({ role, sharing, all, scores, rooms, season: winter ? winterId : room?.id,
+    setStored(saveProgress({ role, sharing, all, plans, scores, rooms, season: winter ? winterId : room?.id,
       playoffs: playoffs.state, matchup: playoffs.selected }));
-  }, [role, sharing, all, scores, rooms, winter, room, playoffs.state, playoffs.selected]);
+  }, [role, sharing, all, plans, scores, rooms, winter, room, playoffs.state, playoffs.selected]);
   const [archive, showArchive] = useState<Season>();
   const [saved, save] = useState<Record<string, LeagueArchive>>({});
   const current = archive && saved[archive.leagueId];
@@ -83,14 +84,14 @@ function Preview({ reset }: { reset: () => void }) {
   const draft = room && all[room.id];
   const key = room?.id;
   useEffect(() => {
-    if (!Object.values(all).some(d => d && ['running','paused'].includes(d.status))) return;
+    if (!(room && !draft) && !Object.values(all).some(d => d && ['running','paused'].includes(d.status))) return;
     const timer = window.setInterval(() => {
       const now = Date.now();
       time(now);
       setAll(previous => advanceClocks(previous, now));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [all]);
+  }, [all, room, draft]);
   // Simulate the other managers while a player is in the room. Leave the
   // commissioner free to inspect or step through individual turns.
   const revision = draft?.revision;
@@ -117,6 +118,7 @@ function Preview({ reset }: { reset: () => void }) {
   function newDraft(r: Room) {
     if ((scores[r.id]?.results.length || all[r.id]?.assignment || all[r.id]?.lineupSeason || all[r.id]?.picks.some(p => p.source === 'manual')) &&
       !window.confirm('Reset all picks, assignments, lineups and scores for ' + r.name + '?')) return;
+    setPlans({ ...plans, [r.id]: undefined });
     setAll({ ...all, [r.id]: admin ? null : start(r) });
     setScores({ ...scores, [r.id]: undefined });
     change(r);
@@ -135,9 +137,16 @@ function Preview({ reset }: { reset: () => void }) {
     if (!room) return;
     try {
       const at = Date.now();
+      if (cmd.type === 'plan') {
+        const plan = validateSeasonDraftSetup(room.mode, cmd, at, true);
+        setPlans({ ...plans, [room.id]: { ...plan, revision: cmd.revision + 1 } });
+        report('');
+        return;
+      }
       const next = cmd.type === 'start'
         ? cmd.assignment ? assignBracket(room.mode, room.members, cmd, at) : startSeasonDraft(room.mode, room.members, cmd, at)
         : actSeasonDraft(all[room.id]!, cmd, cmd.type === 'simulate' ? null : member, at);
+      if (cmd.type === 'start') setPlans({ ...plans, [room.id]: undefined });
       if (cmd.type === 'simulate') setScores({ ...scores, [room.id]: { rules: 'outright', results: lineupResults(next) } });
       setAll({ ...all, [room.id]: next });
       time(at);
@@ -159,6 +168,7 @@ function Preview({ reset }: { reset: () => void }) {
       : winter ? <PlayoffRun run={playoffs} onExit={() => change()} />
       : room ? <>
         <SeasonDraftRoom key={room.id + role} groupName={room.social ? groupName : ''} season={room} memberId={member}
+          plan={plans[room.id]} savedRevision={plans[room.id]?.revision}
           draft={draft ? seasonDraftView(draft, member) : null} now={now} busy={false} error={error}
           solo results={scores[room.id]?.results} rules={scores[room.id]?.rules} onRecord={room.year < 2027 ? undefined : record}
           onCommand={command} onExit={() => change()} />

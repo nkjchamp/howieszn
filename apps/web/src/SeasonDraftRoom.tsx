@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   SEASON_WEEKS, SLOTS, autoSeasonAsset, eligibleSeasonAssets, randomBracketStart, seasonDraftMemberAt, seasonDraftTurn,
-  type DraftAsset, type SeasonDraft, type SeasonDraftCommand, type SampleResult, type SampleRules,
+  type DraftAsset, type SeasonDraft, type SeasonDraftPlan, type SeasonDraftCommand, type SampleResult, type SampleRules,
 } from '@howieszn/domain';
-import { ArrowDown, ArrowUp, Check, ChevronLeft, Clock3, ListPlus, LockKeyhole, Pause, Play, Search, Shuffle, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronLeft, Clock3, ListPlus, LockKeyhole, Moon, Pause, Play, Search, Shuffle, X } from 'lucide-react';
 import { Button, Modal, Panel } from './controls';
 import { LeagueTabs } from './LeagueTabs';
 import { SampleGames } from './SampleGames';
 import { LineupSeason } from './LineupSeason';
+import { activeMs, quietEnd, validQuietHours } from '../../../packages/domain/src/draft-time.mjs';
+import { draftSettings, initialDraftForm, pickLabel, timingErrors, type DraftForm } from './seasonDraftSettings';
+import { DraftReview, DraftTiming, Projection, deadlineLabel } from './SeasonDraftTiming';
 import './seasonDraft.css';
 
 type Props = {
   groupName: string;
   season: { id: string; name: string; mode: string; year: number | null; capacity: number; members?: { id: string; name: string }[] };
   draft: SeasonDraft | null;
+  plan?: SeasonDraftPlan;
+  savedRevision?: number;
   memberId: string | null;
   now: number;
   busy: boolean;
@@ -26,7 +31,6 @@ type Props = {
   onExit: () => void;
 };
 
-const timeOptions = [[0, 'Untimed'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [3600, '1 hour (slow draft)'], [86400, '24 hours']] as const;
 const sources = { manual: 'Picked', queue: 'Queue', auto: 'Auto', commissioner: 'Commissioner', random: 'Random' };
 const lineupSlots = SLOTS.join(' · ');
 const game = (season: Props['season']) => season.mode === 'bracket' ? 'Fantasy Bracket' : 'Season Long';
@@ -35,10 +39,6 @@ function clock(ms: number) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
 }
-function deadlineLabel(time: number) {
-  return new Date(time).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-}
-
 export function SeasonDraftRoom(props: Props) {
   const { season, draft, groupName, error, onRecord, busy } = props;
   const [history, setHistory] = useState(false);
@@ -72,7 +72,7 @@ export function SeasonDraftRoom(props: Props) {
         : <SampleGames draft={draft} memberId={props.memberId} results={props.results ?? []}
           rules={props.rules ?? (draft.mode === 'bracket' ? 'spread' : 'outright')} onDirty={setDirty}
           busy={busy} canRecord={!!onRecord} onRecord={(result, rules) => onRecord?.(result, rules)} />
-      : draft ? <Board {...props} draft={draft} /> : <Setup {...props} />}
+      : draft ? <Board {...props} draft={draft} /> : <Setup key={props.savedRevision ?? 0} {...props} />}
   </section>;
 }
 
@@ -81,30 +81,39 @@ function Back({ busy, onExit }: Props) {
 }
 
 function Setup(props: Props) {
-  const { season, groupName, onCommand, memberId, now, busy } = props;
+  const { season, onCommand, memberId, now, busy, plan, savedRevision } = props;
+  const admin = memberId === null;
   const bracket = season.mode === 'bracket';
-  const [tab, setTab] = useState(memberId === null ? 'settings' : 'league');
-  const [method, setMethod] = useState<'draft' | 'random' | 'lineup' | 'quick'>(bracket ? 'draft' : 'lineup');
-  const random = method === 'random';
-  const lineup = method === 'lineup';
-  const [confirmSeats, setConfirmSeats] = useState<string[]>();
-  const [style, setStyle] = useState<SeasonDraft['style']>('snake');
-  const [seconds, setSeconds] = useState(60);
-  const [end, setEnd] = useState('');
-  const [autoFinish, setAutoFinish] = useState(true);
-  const [dirty, setDirty] = useState(false);
+  const [tab, setTab] = useState(admin ? 'settings' : 'league');
+  const [changes, setChanges] = useState<DraftForm>();
+  const form = changes ?? initialDraftForm(bracket, plan);
+  const edit = (patch: Partial<DraftForm>) => setChanges({ ...form, ...patch });
+  const random = form.method === 'random';
+  const lineup = form.method === 'lineup';
+  const settings = draftSettings(form, plan);
+  const errors = timingErrors(settings, form.schedule, now);
+  const picks = bracket ? 64 : season.capacity * (lineup ? 8 : 3);
+  const [review, setReview] = useState<{ seats: string[]; revision: number }>();
   const leaving = useRef(false);
-  const deadline = end ? new Date(end).getTime() : null;
-  const invalid = deadline !== null && (!Number.isFinite(deadline) || deadline <= now || deadline >= Date.UTC(10000, 0, 1));
   const members = season.members ?? [];
-  const vacancies = season.capacity - members.length;
-  const full = vacancies === 0;
+  const full = season.capacity === members.length;
   const slots = 64 / season.capacity;
   const share = slots + (slots === 1 ? ' slot' : ' slots');
-  const sameSeats = full && confirmSeats?.length === members.length && confirmSeats.every((id, index) => members[index]?.id === id);
-  function choose(next: typeof method) {
-    if (next !== method) setDirty(true);
-    setMethod(next);
+  const sameSeats = full && review?.seats.length === members.length && review.seats.every((id, index) => members[index]?.id === id);
+  const outdated = form.revision !== (plan?.revision ?? 0);
+  const blocked = busy || outdated || (!random && errors.invalid);
+  const dirty = !!changes;
+  const format = bracket ? random ? 'Random assignment' : 'Draft teams' : lineup ? 'Full lineup' : 'Quick draft';
+  const about = bracket ? '64 fictional tournament slots · ' + share + ' each'
+    : lineup ? 'Eight players each · Six starters, two reserves' : 'Three players each · Enter team scores manually';
+  const canStart = full && !blocked;
+  function start() {
+    if (!review || !sameSeats || !canStart || review.revision !== form.revision) return;
+    const revision = plan ? { planRevision: plan.revision } : {};
+    setReview(undefined);
+    onCommand(random ? { ...randomBracketStart, ...revision } : {
+      type: 'start', ...settings, ...revision, ...(settings.autopick && { confirmAutopick: true }),
+    });
   }
   useEffect(() => {
     if (!dirty) return;
@@ -122,104 +131,105 @@ function Setup(props: Props) {
       leaving.current = true;
       props.onExit();
     }} />
-    {memberId === null && <LeagueTabs active={tab} onSelect={setTab} items={[
+    {admin && <LeagueTabs active={tab} onSelect={setTab} items={[
       { id: 'league', label: 'League' }, { id: 'settings', label: 'Settings' },
     ]} />}
     <div className="sd-grid">
-      {tab === 'league' && memberId === null ? <Panel title={bracket ? 'Tournament' : 'Season'}>
+      {tab === 'league' ? <Panel title={bracket ? 'Tournament' : 'Season'}>
         <div className="panel-body sd-fields">
-          <p>{full ? 'Everyone has joined.' : vacancies + (vacancies === 1 ? ' spot open.' : ' spots open.')} {random
-            ? 'Random assignment · ' + share + ' each'
-            : (style === 'snake' ? 'Snake' : 'Linear') + ' draft · ' + timeOptions.find(([s]) => s === seconds)?.[1]}</p>
-          <Button onClick={() => setTab('settings')}>Draft settings</Button>
-        </div>
-      </Panel> : <Panel title={bracket ? 'Bracket setup' : 'Draft setup'}>
-        <div className="panel-body sd-fields">
-          {memberId === null ? <form className="sd-fields" onChange={() => setDirty(true)} onSubmit={e => {
-            e.preventDefault();
-            if (!full || busy) return;
-            if (random) setConfirmSeats(members.map(m => m.id));
-            else if (!invalid) onCommand({ type: 'start', style, seconds, deadline, autoFinish,
-              ...(lineup && { seasonFormat: 'lineup' }) });
-          }}>
-            <div className="sd-method" role="group" aria-label={bracket ? 'Team allocation' : 'Roster format'}>
-              <button type="button" disabled={busy} aria-pressed={method === 'draft' || lineup}
-                onClick={() => choose(bracket ? 'draft' : 'lineup')}>{bracket ? 'Draft teams' : 'Full lineup'}</button>
-              <button type="button" disabled={busy} aria-pressed={random || method === 'quick'}
-                onClick={() => choose(bracket ? 'random' : 'quick')}>{bracket ? 'Random assignment' : 'Quick draft'}</button>
-            </div>
-            {random ? <>
-              <div className="sd-deal">
-                <Shuffle size={24} aria-hidden />
-                <div><strong>{share} per manager</strong>
-                  <p>All 64 fictional tournament slots are shuffled once. Every slot has an equal chance of going to any manager.</p>
-                </div>
-              </div>
-              <p>A play-in slot represents the team that wins its opening game. Its manager keeps that slot.</p>
-              <p className="small">Assigning teams closes invitations and locks the draw. You can choose spread or outright scoring before the first final.</p>
-            </> : <>
-              <p>{bracket ? 'Draft all 64 fictional tournament slots. Each manager gets ' + share + '.'
-                : lineup ? <>Draft eight players per manager. Set six starters and two reserves, then simulate {SEASON_WEEKS} weeks.</>
-                  : 'Draft three players per manager and enter team scores manually.'} These picks stay in this rehearsal.</p>
-              {lineup && <p className="small">Starters · {lineupSlots}</p>}
-              <div className="sd-pair">
-                <label>Draft order
-                  <select value={style} disabled={busy} onChange={e => setStyle(e.target.value === 'snake' ? 'snake' : 'linear')}>
-                    <option value="snake">Snake</option><option value="linear">Linear</option>
-                  </select>
-                </label>
-                <label>Pick clock
-                  <select value={seconds} disabled={busy} onChange={e => setSeconds(Number(e.target.value))}>
-                    {timeOptions.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
-                  </select>
-                </label>
-              </div>
-              <p className="small">Managers pick in join order. {style === 'snake' ? 'Even rounds reverse the order.' : 'Every round repeats the order.'} {seconds
-                ? lineup ? 'At zero, autopick checks each manager’s queue first, then prioritizes open starter spots.'
-                  : 'At zero, autopick checks the queue first, then uses the highest available rank.' : 'Turns have no time limit.'}</p>
-              <label>Draft deadline
-                <input type="datetime-local" disabled={busy} value={end} onChange={e => setEnd(e.target.value)} />
-              </label>
-              <p className="small">Optional, in your time zone. This stops the entire draft, even during a pause.</p>
-              {end && <>
-                {invalid ? <div role="alert" className="field-warning">Choose a future time.</div> : <strong>{deadlineLabel(deadline!)}</strong>}
-                <label className="sd-check"><input type="checkbox" checked={autoFinish} disabled={busy}
-                  onChange={e => setAutoFinish(e.target.checked)} />Finish any remaining picks automatically</label>
-                {!autoFinish && <p className="small">At the deadline the draft closes with unfilled spots.</p>}
-              </>}
-              <p className="small">Starting locks the seat order and closes invitations. You can run one draft per rehearsal.</p>
+          {plan || changes ? <>
+            <div><h3>{format}{dirty && ' · Unsaved'}</h3><p className="small">{about}</p></div>
+            {!random && <>
+              <DraftReview settings={settings} picks={picks} />
+              {errors.invalid && admin && <p role="alert">Review the draft schedule in Settings.</p>}
             </>}
-            {!full && <p className="small">All {season.capacity} spots must be filled to start.</p>}
-            <Button variant="primary" type="submit" disabled={busy || !full || (!random && invalid)}>
-              {random ? <><Shuffle size={16} />Assign teams</> : <><Play size={16} />Start draft</>}
-            </Button>
-          </form> : <p>{bracket ? 'The commissioner will open the draft or assign ' + share + ' per manager at random.'
-            : 'The commissioner will choose the roster format.'} Play can start once everyone has joined.</p>}
+          </> : <p>{bracket ? 'The commissioner can open a draft or assign ' + share + ' each at random.'
+            : 'The commissioner will choose the roster format.'}</p>}
+          <p className="small">{full ? 'Everyone has joined.' : 'Waiting for all ' + season.capacity + ' managers.'} The commissioner starts play.</p>
+          {admin && <Button onClick={() => setTab('settings')}>Draft settings</Button>}
         </div>
-      </Panel>}
-      <Panel title={random || memberId !== null ? 'Managers' : 'First round'} accessory={<span className="tag">{members.length} of {season.capacity}</span>}>
-        {!members.length && <p className="empty-state">Waiting for managers to join.</p>}
-        {members.map((m, i) => <div key={m.id} className="sd-row">
-          {!random && <span className="sd-rank">{i+1}</span>}<strong>{m.name}</strong>
-          {random && <span className="small">{share}</span>}{m.id === memberId && <span className="tag">You</span>}
-        </div>)}
-      </Panel>
+      </Panel> : <form className="sd-setup" onSubmit={e => {
+        e.preventDefault();
+        if (blocked || errors.past || random || (!changes && plan)) return;
+        onCommand({ type: 'plan', revision: form.revision, ...settings });
+      }}>
+        <Panel title={bracket ? 'Bracket setup' : 'Draft setup'} accessory={<span className="tag">{members.length} of {season.capacity} joined</span>}>
+          <div className="panel-body">
+            <div className="sd-section">
+              <h3>{bracket ? 'Team allocation' : 'Roster format'}</h3>
+              <div className="sd-method" role="group" aria-label={bracket ? 'Team allocation' : 'Roster format'}>
+                <button type="button" disabled={busy} aria-pressed={form.method === 'draft' || lineup}
+                  onClick={() => edit({ method: bracket ? 'draft' : 'lineup' })}>{bracket ? 'Draft teams' : 'Full lineup'}</button>
+                <button type="button" disabled={busy} aria-pressed={random || form.method === 'quick'}
+                  onClick={() => edit({ method: bracket ? 'random' : 'quick' })}>{bracket ? 'Random assignment' : 'Quick draft'}</button>
+              </div>
+              {random ? <>
+                <div className="sd-deal">
+                  <Shuffle size={24} aria-hidden />
+                  <div><strong>{share} per manager</strong>
+                    <p>All 64 fictional slots are shuffled once. Every manager has the same chance of receiving each team.</p>
+                  </div>
+                </div>
+                <p className="small">Play-in winners keep their slot’s owner. Choose spread or outright scoring before the first final.</p>
+              </> : <>
+                <p className="small">{about}</p>
+                {lineup && <details><summary>Lineup and schedule</summary><p className="small">{lineupSlots} · Simulate {SEASON_WEEKS} weeks.</p></details>}
+              </>}
+            </div>
+            {!random && <DraftTiming form={form} edit={edit} busy={busy} settings={settings} errors={errors} now={now} picks={picks} />}
+          </div>
+        </Panel>
+        <div className="sd-save">
+          {outdated ? <div role="alert">Settings changed elsewhere. <Button variant="quiet" disabled={busy}
+            onClick={() => setChanges(undefined)}>Load latest settings</Button></div> : <>
+            <p className="small" role="status">
+              {!dirty && savedRevision === plan?.revision && plan && <strong>Settings saved. </strong>}
+              {!full ? 'All ' + season.capacity + ' spots must be filled to start.'
+                : random ? 'Assignment locks the draw.' : errors.invalid ? 'Check the draft times.' : settings.autopick ? 'Autopick fills all rosters at once.' : pickLabel(settings)}
+            </p>
+            <div>
+              {!random && <Button type="submit" variant={full ? 'secondary' : 'primary'}
+                disabled={blocked || errors.past || (!dirty && !!plan)}>Save settings</Button>}
+              <Button variant="primary" disabled={!canStart} onClick={() => setReview({ seats: members.map(m => m.id), revision: form.revision })}>
+                {random ? <><Shuffle size={16} />Assign teams</> : 'Review & start'}
+              </Button>
+            </div>
+          </>}
+        </div>
+      </form>}
+      <aside className="sd-plan-aside">
+        {tab === 'settings' && !random && <Panel className="sd-plan-review" title="Draft summary"
+          accessory={dirty && <span className="tag">Unsaved</span>}>
+          <div className="panel-body">
+            {errors.invalid ? <p className="small">Check the draft times.</p> : <DraftReview settings={settings} picks={picks} />}
+          </div>
+        </Panel>}
+        <Panel title={random || memberId !== null ? 'Managers' : 'First round'} accessory={<span className="tag">{members.length} of {season.capacity}</span>}>
+          {!members.length && <p className="empty-state">Waiting for managers to join.</p>}
+          {members.map((m, i) => <div key={m.id} className="sd-row">
+            {!random && <span className="sd-rank">{i+1}</span>}<strong>{m.name}</strong>
+            {random && <span className="small">{share}</span>}{m.id === memberId && <span className="tag">You</span>}
+          </div>)}
+        </Panel>
+      </aside>
     </div>
-    {confirmSeats && <Modal title="Assign teams at random?" onClose={() => setConfirmSeats(undefined)}>
+    {review && <Modal title={random ? 'Assign teams at random?' : 'Review draft'} className="ld-modal" onClose={() => setReview(undefined)}>
       <div className="modal-body sd-fields">
-        <div>
-          <p className="eyebrow">{groupName && groupName + ' · '}{game(season)} {season.year}</p>
-          <h2>{season.name}</h2>
-        </div>
-        <p>Assign 64 slots to {season.capacity} managers, <b>{share} each</b>. This closes invitations. You can’t redraw or switch to drafting in this rehearsal.</p>
-        {!sameSeats && <p role="alert" className="inline-error">The managers changed. Cancel and review the new list.</p>}
+        <div><h2>{season.name}</h2><p className="small">{format} · {season.capacity} managers</p></div>
+        {random ? <p>Assign 64 slots, <b>{share} each</b>. This closes invitations. You can’t redraw or switch to drafting in this rehearsal.</p> : <>
+          <DraftReview settings={settings} picks={picks} />
+          {!errors.invalid && <Projection start={Math.ceil(now / 60_000) * 60_000} picks={picks} settings={settings} />}
+          {settings.scheduledAt != null && settings.scheduledAt > now && <p className="field-warning">You’re starting before the scheduled meeting.</p>}
+          <p>{settings.autopick && 'Autopick will draft for everyone immediately. '}Starting locks the order and closes invitations. You can run one draft per rehearsal.</p>
+        </>}
+        {!sameSeats || outdated || review.revision !== form.revision ? <p role="alert" className="inline-error">Managers or settings changed. Cancel and review them again.</p>
+          : !random && errors.invalid && <p role="alert" className="inline-error">Check the deadline before starting.</p>}
       </div>
       <div className="modal-actions">
-        <Button onClick={() => setConfirmSeats(undefined)}>Cancel</Button>
-        <Button variant="primary" disabled={busy || !sameSeats} onClick={() => {
-          setConfirmSeats(undefined);
-          onCommand(randomBracketStart);
-        }}>Confirm assignment</Button>
+        <Button onClick={() => setReview(undefined)}>Cancel</Button>
+        <Button variant="primary" disabled={!canStart || !sameSeats || review.revision !== form.revision} onClick={start}>
+          {random ? 'Confirm assignment' : settings.autopick ? 'Confirm autopick' : 'Start draft'}
+        </Button>
       </div>
     </Modal>}
   </>;
@@ -243,7 +253,12 @@ function Board(props: Props & { draft: SeasonDraft }) {
   const blocked = busy || late;
   const turn = seasonDraftTurn(draft);
   const yours = !!turn && memberId === turn;
-  const left = paused ? draft.remainingMs : turnEndsAt === null ? null : turnEndsAt - now;
+  // An older browser may lack a league zone in the server’s time-zone database.
+  // Keep the absolute due time and allow picks rather than guessing the pause window.
+  const hours = validQuietHours(draft.quietHours) ? draft.quietHours : undefined;
+  const showDue = !over && !paused && !late && !!draft.quietHours && !hours && turnEndsAt !== null;
+  const left = paused ? draft.remainingMs : turnEndsAt === null || showDue ? null : activeMs(now, turnEndsAt, hours);
+  const resumes = over || paused || late ? null : quietEnd(now, hours);
   const name = (id: string | null) => members.find(m => m.id === id)?.name;
   const count = picks.length;
   const total = draft.rounds * members.length;
@@ -303,7 +318,7 @@ function Board(props: Props & { draft: SeasonDraft }) {
             late ? 'Updating turn…' : paused ? 'Paused · ' + name(turn) : yours ? 'Your pick' : name(turn) + ' is up'}</h2>
         </div>
         {over ? <Check size={30} /> : <div className="sd-clock" role="timer" aria-label="Pick clock">
-          <Clock3 size={19} aria-hidden="true" />{left === null ? 'Untimed' : clock(left)}
+          {resumes === null ? <Clock3 size={19} aria-hidden /> : <Moon size={19} aria-hidden />}{showDue ? <span className="sd-due">Pick due {deadlineLabel(turnEndsAt)}</span> : left === null ? 'Untimed' : clock(left)}
         </div>}
       </div>
       <div className="sd-progress"><span style={{ width: (100*count/total) + '%' }} /></div>
@@ -312,6 +327,9 @@ function Board(props: Props & { draft: SeasonDraft }) {
         {slots[1] && <span>Next · <b>{name(slots[1])}</b></span>}
       </div>
     </div>
+    {resumes !== null && <p className="sd-assigned" role="status">
+      <Moon size={17} aria-hidden /><span>Clock paused until <b>{deadlineLabel(resumes)}</b>. You can still pick on your turn.</span>
+    </p>}
     {deadline !== null && <p className="small sd-deadline">{draft.autoFinish ? 'Auto-finish' : 'Draft deadline'} · {deadlineLabel(deadline)}</p>}
     <div className="sd-grid">
       <Panel className="sd-work">
@@ -407,7 +425,8 @@ function Board(props: Props & { draft: SeasonDraft }) {
         {review.asset ? <div className="sd-choice"><strong>{review.asset.name}</strong><p>{review.asset.detail}</p></div>
           : <p>Use this manager’s first eligible queued choice or {lineup ? 'an available player who fits the roster' : 'the highest available rank'}.</p>}
         {!valid ? <div role="alert" className="inline-error">This turn changed or expired. Close and review the current pick.</div>
-          : left !== null && <span className="small">Time left · {clock(left)}</span>}
+          : showDue ? <span className="small">Pick due {deadlineLabel(turnEndsAt)}</span>
+          : left !== null && <span className="small">{resumes !== null ? 'Clock paused · ' : 'Time left · '}{clock(left)}</span>}
       </div>
       <div className="modal-actions">
         <Button onClick={() => setReview(undefined)}>Cancel</Button>

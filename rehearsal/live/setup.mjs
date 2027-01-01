@@ -55,8 +55,12 @@ function rules(g, draft){
     setting(draft,'advance','Playoff cut',playoffCuts.map(n => [n,'Top '+n]))+
     setting(draft,'method','Qualify by',[['points','Total points'],['record','Head-to-head']])+'</div>'+
     '<p class="hint" data-hint="method"></p>'+
-    setting(draft,'format','Playoff draft',[['team','Draft for each team'],['pool','One pool per manager']])+
-    '<p class="hint" data-hint="format"></p>'+
+    '<fieldset class="playoff-format"><legend>Playoff draft</legend>'+
+      [['pool','One pool per manager','Split your players across teams before kickoff.'],
+       ['team','Draft for each team','Assign keepers first, then pick for each team.']].map(([id,label,note])=>
+        '<label><input type="radio" name="format" value="'+id+'"'+(draft.format===id?' checked':'')+'>'+
+          '<span>'+label+'<small>'+note+'</small></span></label>').join('')+
+      '<p class="hint" data-hint="format"></p></fieldset>'+
     '<div class="row"><div><b>Opening draft</b><br><small data-draft-summary>'+draftSummary(g)+'</small></div>'+
       '<button type="button" data-act="draft-settings">Edit draft</button></div>'+
     (g.config.scoring?'<div class="row"><div><b>Scoring</b><br><small data-rate-summary>'+rateSummary(g.config.scoring)+'</small></div>'+
@@ -188,8 +192,8 @@ export function bindSetup(form, draft, section, g){
       hint('method',draft.method==='points' ?
         (draft.week===17 ? 'Rank by total starter points in Weeks 17 and 18.' : 'Rank by Week 18 starter points.') :
         'Rank by win percentage, then points. Total points alone works well for a short season.');
-      hint('format',draft.format==='team' ? 'Assign keepers and draft for each playoff team separately.' :
-        'Draft together for all your teams, then divide your players before kickoff.');
+      const teams=16/draft.advance,spots=rosterSize(draft.playoffRoster);
+      hint('format',count(teams,'team')+' per finalist · '+count(spots,'spot')+' per team');
     }
     const {summary,problem} = preview(draft,roster,g);
     find('[data-supply]').innerHTML = problem?'':supplyNotice(draft.roster,g.players,draft.maxManagers);
@@ -201,7 +205,7 @@ export function bindSetup(form, draft, section, g){
   }
   function update(event){
     const field = event.target;
-    if(field.matches('select')){
+    if(field.matches('select')||field.name==='format'){
       draft[field.name] = ['maxManagers','week','advance'].includes(field.name) ? Number(field.value) : field.value;
     }else if(field.name==='matchRegularSeason'){
       draft.matchRegularSeason = field.checked;

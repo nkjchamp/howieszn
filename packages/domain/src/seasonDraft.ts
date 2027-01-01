@@ -1,4 +1,5 @@
 import { draftSeatIndex } from './draftLayout.ts';
+import { activeMs, clockEnd, quietEnd, slowSeconds, validQuietHours, type QuietHours } from './draft-time.mjs';
 import type { DraftStyle, Player } from './types.ts';
 import {
   initialLineups, lineupChoices, SEASON_WEEKS, simulateWeek, swappedLineup, type LineupSeasonState,
@@ -12,16 +13,23 @@ export type SeasonPick = {
   memberId: string; assetId: string; at: number;
   source: 'manual' | 'queue' | 'auto' | 'commissioner' | 'random';
 };
-type Setup = { seconds: number; deadline: number | null; autoFinish: boolean; style: DraftStyle; assignment?: 'random'; seasonFormat?: 'lineup' };
+export type SeasonDraftSetup = {
+  seconds: number; deadline: number | null; autoFinish: boolean; style: DraftStyle;
+  assignment?: 'random'; seasonFormat?: 'lineup'; autopick?: true; quietHours?: QuietHours;
+  /** Meeting time only. A commissioner starts the draft explicitly. */
+  scheduledAt?: number | null;
+};
+export type SeasonDraftPlan = SeasonDraftSetup & { revision: number };
 export type SeasonDraftCommand =
-  | ({ type: 'start' } & Setup)
+  | ({ type: 'plan' } & SeasonDraftPlan)
+  | ({ type: 'start'; planRevision?: number; confirmAutopick?: true } & SeasonDraftSetup)
   | { type: 'pick'; revision: number; assetId: string }
   | { type: 'queue'; revision: number; expectedQueue: string[]; assetIds: string[] }
   | { type: 'swap'; revision: number; week: number; starterId: string; reserveId: string }
   | { type: 'simulate'; revision: number; week: number }
   | { type: 'pause' | 'resume' | 'auto'; revision: number };
 
-export type SeasonDraft = Setup & {
+export type SeasonDraft = SeasonDraftSetup & {
   mode: SeasonDraftMode;
   members: SeasonDrafter[];
   assets: DraftAsset[];
@@ -43,37 +51,51 @@ function requireDraft(ok: unknown, message: string): asserts ok {
   if (!ok) throw new SeasonDraftError(message);
 }
 
-function turnEnd(seconds: number, now: number) {
-  return seconds ? now + seconds * 1000 : null;
+function turnEnd({ seconds, quietHours }: SeasonDraftSetup, now: number) {
+  return seconds ? clockEnd(now, seconds * 1000, quietHours) : null;
+}
+
+/** Plans do not lock seats, freeze pools or start a timer. */
+export function validateSeasonDraftSetup(mode: SeasonDraftMode, command: SeasonDraftSetup, now: number,
+  planning = false): SeasonDraftSetup {
+  const { seconds, deadline, autoFinish, style, seasonFormat, scheduledAt, quietHours, autopick } = command;
+  requireDraft(mode === 'bracket' || mode === 'season-long', 'Choose a supported game.');
+  requireDraft(style === 'snake' || style === 'linear', 'Choose a snake or linear draft.');
+  requireDraft([0, 30, 60, 120, ...slowSeconds].includes(seconds), 'Choose a supported pick clock.');
+  requireDraft(quietHours === undefined || (slowSeconds.includes(seconds) && validQuietHours(quietHours)),
+    'Choose different pause and resume times and a time zone for a slow draft.');
+  requireDraft(autopick === undefined || (autopick === true && seconds === 0), 'Autopick does not use a pick clock.');
+  requireDraft(typeof autoFinish === 'boolean', 'Choose how to handle an unfinished draft.');
+  requireDraft(deadline === null || (Number.isSafeInteger(deadline) && deadline > now && deadline < Date.UTC(10000, 0, 1)),
+    'Choose a future competition deadline.');
+  requireDraft(scheduledAt == null || (Number.isSafeInteger(scheduledAt) && scheduledAt > (planning ? now : 0)
+    && scheduledAt < (deadline ?? Date.UTC(10000, 0, 1))), 'Choose a future meeting time before the competition deadline.');
+  requireDraft(command.assignment === undefined, 'Use random assignment for this draw.');
+  requireDraft(seasonFormat === undefined || (mode === 'season-long' && seasonFormat === 'lineup'),
+    'Use weekly lineups only for Season Long.');
+  return { seconds, deadline, autoFinish, style, ...(seasonFormat && { seasonFormat }), ...(autopick && { autopick }),
+    ...(scheduledAt !== undefined && { scheduledAt }), ...(quietHours && { quietHours: { ...quietHours } }) };
 }
 
 /** Freeze the join order and ranked sample pool for this rehearsal. */
 export function startSeasonDraft(mode: SeasonDraftMode, members: readonly SeasonDrafter[],
   command: Extract<SeasonDraftCommand, { type: 'start' }>, now: number): SeasonDraft {
-  const { seconds, deadline, autoFinish, style } = command;
-  requireDraft(mode === 'bracket' || mode === 'season-long', 'Choose a supported game.');
+  const setup = validateSeasonDraftSetup(mode, command, now);
+  requireDraft(command.confirmAutopick === setup.autopick, 'Confirm that Autopick will draft for every manager.');
   requireDraft(mode === 'bracket' ? [2, 4, 8, 16, 32, 64].includes(members.length)
     : members.length >= 2 && members.length <= 32, 'Check the manager count for this game.');
   requireDraft(members.every(m => typeof m.id === 'string' && m.id && typeof m.name === 'string' && m.name.trim())
     && new Set(members.map(m => m.id)).size === members.length, 'Each seat needs a distinct member.');
-  requireDraft(style === 'snake' || style === 'linear', 'Choose a snake or linear draft.');
-  requireDraft([0, 30, 60, 120, 3600, 86400].includes(seconds), 'Choose a supported pick clock.');
-  requireDraft(typeof autoFinish === 'boolean', 'Choose how to handle an unfinished draft.');
-  requireDraft(deadline === null || (Number.isSafeInteger(deadline) && deadline > now && deadline < Date.UTC(10000, 0, 1)),
-    'Choose a future competition deadline.');
-
-  requireDraft(command.assignment === undefined, 'Use random assignment for this draw.');
-  const { seasonFormat } = command;
-  requireDraft(seasonFormat === undefined || (mode === 'season-long' && seasonFormat === 'lineup'),
-    'Use weekly lineups only for Season Long.');
-
-  const { assets, rounds } = rehearsalPool(mode, members.length, seasonFormat);
-  return {
-    ...(seasonFormat && { seasonFormat }), mode, members: members.map(({ id, name }) => ({ id, name })), assets, rounds,
+  const { assets, rounds } = rehearsalPool(mode, members.length, setup.seasonFormat);
+  let draft: SeasonDraft = {
+    ...setup, mode, members: members.map(({ id, name }) => ({ id, name })), assets, rounds,
     picks: [], queues: Object.fromEntries(members.map(m => [m.id, []])),
-    revision: 1, status: 'running', seconds, deadline, autoFinish, style,
-    turnEndsAt: turnEnd(seconds, now), remainingMs: null,
+    revision: 1, status: 'running', turnEndsAt: turnEnd(setup, now), remainingMs: null,
   };
+  if (setup.autopick) {
+    do { draft = autoPick(draft, now, 'auto'); } while (draft.status !== 'complete');
+  }
+  return draft;
 }
 
 /** Scheduled member for a zero-based pick, including past and upcoming rounds. */
@@ -130,7 +152,7 @@ function pick(draft: SeasonDraft, at: number, source: SeasonPick['source'], asse
   const queues = Object.fromEntries(Object.entries(draft.queues).map(([id, ids]) => [id, ids.filter(a => a !== assetId)]));
   const next: SeasonDraft = {
     ...draft, picks, queues, revision: draft.revision + 1, remainingMs: null,
-    status: done ? 'complete' : 'running', turnEndsAt: done ? null : turnEnd(draft.seconds, at),
+    status: done ? 'complete' : 'running', turnEndsAt: done ? null : turnEnd(draft, at),
   };
   if (done && draft.seasonFormat === 'lineup') {
     const lineups = initialLineups(next);
@@ -168,7 +190,7 @@ export function advanceSeasonDraft(draft: SeasonDraft, now: number): SeasonDraft
 }
 
 /** null denotes the organizer. Active season membership is verified by the caller. */
-export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftCommand, { type: 'start' }>,
+export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftCommand, { type: 'start' | 'plan' }>,
   actor: string | null, now: number): SeasonDraft {
   const current = advanceSeasonDraft(draft, now);
   if (command.type === 'swap' || command.type === 'simulate') {
@@ -222,11 +244,12 @@ export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftC
     case 'pause':
       requireDraft(running, 'The draft is already paused.');
       return { ...current, status: 'paused', revision, turnEndsAt: null,
-        remainingMs: current.turnEndsAt === null ? null : current.turnEndsAt - now };
+        remainingMs: current.turnEndsAt === null ? null : activeMs(now, current.turnEndsAt, current.quietHours) };
     case 'resume':
       requireDraft(!running, 'The draft is already running.');
       return { ...current, status: 'running', revision, remainingMs: null,
-        turnEndsAt: current.remainingMs === null ? null : now + current.remainingMs };
+        turnEndsAt: current.remainingMs === null ? null : current.remainingMs === 0
+          ? quietEnd(now, current.quietHours) ?? now : clockEnd(now, current.remainingMs, current.quietHours) };
     case 'auto':
       requireDraft(running, 'Resume the draft before making an automatic pick.');
       return autoPick(current, now, 'commissioner');

@@ -10,7 +10,7 @@ import type { CommandRequest } from './validation.ts';
 import type { CommandResult, GroupInfo, LeagueSummary, ManagerAccess } from './storage.ts';
 import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInviteRow } from './group-invites.ts';
 import { memberSchema } from './member-login.ts';
-import { homeSchema, platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { homeSchema, platformSchema, seasonDraftSchema, seasonPlanSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
 export const VIEWER_ID = 'alex';
 
@@ -256,6 +256,7 @@ export class LeagueStore {
       if (version.user_version < 12) {
         for (const statement of [...memberSchema, ...homeSchema]) this.db.exec(statement);
       }
+      this.db.exec(seasonPlanSchema);
       this.db.exec('PRAGMA user_version = 12; COMMIT;');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
   }

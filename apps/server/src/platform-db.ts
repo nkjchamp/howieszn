@@ -50,6 +50,15 @@ export const seasonDraftSchema = [
   )`,
 ];
 
+// Plan revisions are their own receipts. A season_drafts row would freeze
+// invitations. This auxiliary table is safe to install on every v12 boot,
+// leaving the existing schema version readable by the previous release.
+export const seasonPlanSchema = `CREATE TABLE IF NOT EXISTS season_draft_plans (
+  season_id TEXT NOT NULL REFERENCES platform_seasons(id), revision INTEGER NOT NULL,
+  plan_json TEXT NOT NULL, command_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
+  PRIMARY KEY(season_id,revision), UNIQUE(season_id,command_id)
+)`;
+
 // A legacy storage group (including any rooted in an NFL room) conveys no
 // social permissions. Only explicitly created groups acquire a row here.
 export const friendSchema = [

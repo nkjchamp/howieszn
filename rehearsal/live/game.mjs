@@ -160,7 +160,7 @@ function start(g){
   g.available=ranked(g);
   check(g.available.length>=g.turns.length,'Waiting for enough distinct NFL players to fill every roster.');
   checkCapacity(g.config,g.players,count);
-  completeTurns(g);
+  completeTurns(g,draftPlan(g).autopick===true);
 }
 
 
@@ -229,7 +229,7 @@ function supplemental(g,latest) {
   // Retained players occupy real spots, including players who missed the field.
   // A previously valid keeper can leave a slot unfillable in a new format.
   g.shortHanded=!canFill(spec,g.teams.map(t=>t.roster),g.available,g.players);
-  g.phase='supplemental';completeTurns(g);
+  g.phase='supplemental';completeTurns(g,draftPlan(g).autopick===true);
 }
 function advanceRound(g){
   const pairs=[], winners=[];
@@ -469,6 +469,8 @@ export function handlers(source,clock=Date.now){
   const m=g.managers[seat];
   const owns=i=>Number.isInteger(i)&&g.teams[i]?.seat===seat&&!g.teams[i].out;
   const host=()=>check(seat===0,'Only the commissioner can run this step.');
+  const confirmDraft=()=>check(!draftPlan(g).autopick||a.confirmAutopick===true,
+    'Confirm Autopick to draft all remaining players immediately.');
   const checkTurn=now=>{
     check(drafting(g)&&now<g.deadline,'The draft has ended. Refresh your league.');
     check(!turnExpired(g,now),'The pick clock expired. Refresh to see the next turn.');
@@ -546,6 +548,7 @@ export function handlers(source,clock=Date.now){
     }
     case 'start':{
       host();check(g.phase==='lobby');
+      confirmDraft();
       lockEntries(g,a);
       [g.players,g.eliminated]=await Promise.all([pool(g.config.scoring),latestEliminations(g)]);
       g.poolVersion=randomUUID();
@@ -651,6 +654,7 @@ export function handlers(source,clock=Date.now){
         advanceWeek(g,field);
         if(g.phase==='cut')closeWaivers(g,clock());
       }else if(g.phase==='cut'){
+        confirmDraft();
         const latest=await pool(g.config.scoring).catch(()=>g.players);
         // Keep the original records for every retained player, including missed clubs.
         const retained=new Set(g.teams.flatMap(t=>t.keepers));

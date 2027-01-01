@@ -18,6 +18,7 @@ const files = new Map([
   ['/players.mjs', ['players.mjs', 'text/javascript']],
   ['/players.css', ['players.css', 'text/css']],
   ['/waivers.mjs', ['waivers.mjs', 'text/javascript']],
+  ['/packages/domain/src/draft-time.mjs', ['../../packages/domain/src/draft-time.mjs', 'text/javascript']],
   ['/packages/domain/src/acquisition.mjs', ['../../packages/domain/src/acquisition.mjs', 'text/javascript']],
   ['/practice.mjs', ['practice.mjs', 'text/javascript']],
   ['/practice.css', ['practice.css', 'text/css']],
@@ -135,11 +136,12 @@ async function invitationSummary(store, invite, now, handlers) {
   if (roster && openingIssue(roster, game.players, joined + 1)) {
     throw new Problem(409, 'This league is full under its current roster rules. Ask the commissioner about available spots.');
   }
-  const { scheduledAt, seconds, style } = draftPlan(game, false);
+  const { scheduledAt, seconds, style, quietHours, autopick } = draftPlan(game, false);
   return {
     label: game.label, week, advance, method, joined, maxManagers,
     ...(game.schedulePending ? { schedulePending: true, deadline: null } : { deadline: game.deadline }),
     scheduledAt, seconds, style, format, size,
+    ...(quietHours ? { quietHours } : {}), ...(autopick ? { autopick } : {}),
     scoringLabel: scoring ? rateSummary(scoring) : 'Half PPR',
   };
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   actSeasonDraft, advanceSeasonDraft, seasonDraftMemberAt, seasonDraftTurn,
-  SeasonDraftError, startSeasonDraft, type SeasonDraftCommand, type SeasonDraft,
+  SeasonDraftError, startSeasonDraft, validateSeasonDraftSetup, type SeasonDraftCommand, type SeasonDraft,
 } from '../src/public.ts';
 
 const now = Date.UTC(2026, 11, 24);
@@ -11,6 +11,8 @@ const seats = (n: number) => Array.from({ length: n }, (_, i) => ({ id: 'm' + i,
 const start = { type: 'start', style: 'snake', seconds: 30, deadline: null, autoFinish: true } as const;
 type Setup = Extract<SeasonDraftCommand, { type: 'start' }>;
 const room = (options: Partial<Setup> = {}) => startSeasonDraft('bracket', seats(2), { ...start, ...options }, now);
+const night = { start: '02:00', end: '10:00', timeZone: 'America/New_York' };
+const hour = 3_600_000;
 
 function queue(draft: SeasonDraft, actor: string, ids: string[]) {
   return actSeasonDraft(draft, {
@@ -23,7 +25,6 @@ function manage(draft: SeasonDraft, type: 'auto' | 'pause' | 'resume', at: numbe
 
 for (const mode of ['bracket', 'season-long'] as const) {
   test(mode + ' · a slow draft gives each manager one hour and honors the queue at expiry', () => {
-    const hour = 3_600_000;
     const draft = startSeasonDraft(mode, seats(2), {
       ...start, seconds: 3600, ...(mode === 'season-long' && { seasonFormat: 'lineup' }),
     }, now);
@@ -35,6 +36,39 @@ for (const mode of ['bracket', 'season-long'] as const) {
     assert.deepEqual(next.picks, [{ memberId: 'm0', assetId, at: now + hour, source: 'queue' }]);
     assert.equal(seasonDraftTurn(next), 'm1');
     assert.equal(next.turnEndsAt, now + 2 * hour);
+  });
+
+  test(mode + ' · auto-pause permits voluntary picks and keeps full time for a new manager', () => {
+    // January 3 at 01:30 ET. Half the hour is used before 02:00, the rest after 10:00.
+    const at = Date.UTC(2027, 0, 3, 6, 30);
+    const reopen = Date.UTC(2027, 0, 3, 15);
+    const draft = startSeasonDraft(mode, seats(2), { ...start, seconds: 3600, quietHours: night }, at);
+    assert.equal(draft.turnEndsAt, reopen + hour / 2);
+    assert.equal(advanceSeasonDraft(draft, reopen).picks.length, 0);
+    const chosen = actSeasonDraft(draft, { type: 'pick', revision: 1, assetId: draft.assets[0].id }, 'm0', at + hour);
+    assert.equal(chosen.turnEndsAt, reopen + hour);
+    const next = advanceSeasonDraft(chosen, reopen + hour);
+    assert.deepEqual(next.picks.map(p => p.at), [at + hour, reopen + hour]);
+
+    const paused = manage(draft, 'pause', at + hour);
+    assert.equal(paused.remainingMs, hour / 2);
+    assert.throws(() => actSeasonDraft(paused, { type: 'pick', revision: 2, assetId: draft.assets[0].id },
+      'm0', at + 2 * hour), /resume/);
+    assert.equal(manage(paused, 'resume', at + 3 * hour).turnEndsAt, reopen + hour / 2);
+    assert.equal(manage(paused, 'resume', reopen + hour).turnEndsAt, reopen + 1.5 * hour);
+  });
+
+  test(mode + ' · confirmed Autopick drafts one complete ranked board', () => {
+    const options: Setup = { ...start, seconds: 0, autopick: true, ...(mode === 'season-long' && { seasonFormat: 'lineup' }) };
+    assert.throws(() => startSeasonDraft(mode, seats(4), options, now), /Confirm/);
+    const finished = startSeasonDraft(mode, seats(4), { ...options, confirmAutopick: true }, now);
+    assert.equal(finished.status, 'complete');
+    assert.equal(finished.turnEndsAt, null);
+    assert.equal(finished.picks.length, 4 * finished.rounds);
+    assert.equal(new Set(finished.picks.map(p => p.assetId)).size, finished.picks.length);
+    assert.ok(finished.picks.every(p => p.at === now && p.source === 'auto'));
+    if (mode === 'season-long') assert.equal(Object.keys(finished.lineupSeason!.lineups).length, 4);
+    else assert.deepEqual(finished.picks.map(p => p.assetId), finished.assets.map(a => a.id));
   });
 
   for (const style of ['snake', 'linear'] as const) {
@@ -81,9 +115,36 @@ test('setup rejects bad counts, repeated identities, invalid clock options and e
   assert.throws(() => startSeasonDraft('bracket', [...seats(1), ...seats(1)], start, now), SeasonDraftError);
   for (const deadline of [now - 1, now, now + 0.5, Infinity, NaN]) assert.throws(() => room({ deadline }), SeasonDraftError);
   for (const seconds of [-1, 1.5, 45, Infinity]) assert.throws(() => room({ seconds }), SeasonDraftError);
-  for (const seconds of [0, 30, 60, 120, 3600, 86400]) {
+  for (const seconds of [0, 30, 60, 120, 3600, 7200, 14400, 28800, 43200, 86400]) {
     assert.equal(room({ seconds }).turnEndsAt, seconds ? now + 1000 * seconds : null);
   }
+  assert.throws(() => room({ quietHours: night }), SeasonDraftError);
+  assert.throws(() => room({ seconds: 3600, quietHours: { ...night, end: night.start } }), SeasonDraftError);
+  assert.throws(() => room({ seconds: 3600, quietHours: { ...night, timeZone: 'Nowhere' } }), SeasonDraftError);
+  assert.throws(() => room({ seconds: 3600, autopick: true, confirmAutopick: true }), SeasonDraftError);
+  assert.throws(() => room({ confirmAutopick: true }), SeasonDraftError);
+  assert.throws(() => validateSeasonDraftSetup('bracket', { ...start, scheduledAt: now }, now, true), /future meeting/);
+  assert.throws(() => room({ scheduledAt: now + hour, deadline: now + hour }), /meeting/);
+});
+
+test('a 24-hour slow draft follows local hours across two nights and spring daylight saving', () => {
+  // Start 22:00 ET on March 13. Four hours before 02:00, sixteen on March 14, four on March 15.
+  const draft = startSeasonDraft('bracket', seats(2), { ...start, seconds: 86400, quietHours: night },
+    Date.UTC(2027, 2, 14, 3));
+  assert.equal(draft.turnEndsAt, Date.UTC(2027, 2, 15, 18));
+});
+
+test('an exact boundary waits through a quiet window, including after manual pause, unless a hard deadline wins', () => {
+  const quietHours = { ...night, start: '01:00', timeZone: 'UTC' };
+  const draft = room({ seconds: 3600, quietHours });
+  assert.equal(draft.turnEndsAt, now + 10 * hour);
+  const held = manage(draft, 'pause', now + 3 * hour);
+  assert.equal(held.remainingMs, 0);
+  assert.equal(manage(held, 'resume', now + 4 * hour).turnEndsAt, now + 10 * hour);
+  const deadline = now + 2 * hour;
+  const early = room({ seconds: 3600, deadline, quietHours });
+  assert.equal(advanceSeasonDraft(early, deadline).status, 'complete');
+  assert.equal(advanceSeasonDraft({ ...early, autoFinish: false }, deadline).status, 'closed');
 });
 
 test('queue edits preserve the pending pick revision and prune taken choices for every seat', () => {

@@ -4,7 +4,7 @@ import { createPushHandler } from './server.mjs';
 
 const assets = new Set(['/app.mjs', '/style.css', '/field.mjs', '/roster.mjs', '/setup.mjs', '/score-editor.mjs', '/draft-room.mjs', '/setup.css', '/pitch.svg', '/push-inter.woff2',
   '/bracket.mjs', '/bracket-view.mjs', '/classic-bracket.css',
-  '/players.mjs', '/players.css', '/waivers.mjs', '/packages/domain/src/acquisition.mjs', '/practice.mjs', '/practice.css']);
+  '/players.mjs', '/players.css', '/waivers.mjs', '/packages/domain/src/acquisition.mjs', '/packages/domain/src/draft-time.mjs', '/practice.mjs', '/practice.css']);
 
 export function createPushHome(store, handlers, origin) {
   const handle = createPushHandler({ store, handlers, origin, combined: true });

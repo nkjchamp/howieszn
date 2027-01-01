@@ -228,3 +228,14 @@ body:has(.ld-main) { background: var(--white); }
   .ld-status { justify-self: start; max-width: none; text-align: left; }
   .ld-games label { padding: 10px; }
 }
+
+.ld-games label:has(:checked) { background: var(--soft); }
+.ld-format-guide { margin-top: -10px; font-size: .85rem; color: var(--muted); }
+.ld-format-guide summary {
+  display: flex; align-items: center; gap: 6px; list-style: none;
+  min-height: 44px; color: var(--green); font-weight: 640;
+}
+.ld-format-guide summary::-webkit-details-marker { display: none; }
+.ld-format-guide[open] svg { transform: rotate(180deg); }
+.ld-format-guide p + p { margin-top: 6px; }
+.ld-modal .modal-actions { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }

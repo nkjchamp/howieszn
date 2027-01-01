@@ -1,11 +1,25 @@
 import { seasonProgress } from './leagueList';
 import { useState } from 'react';
-import { Ban, Link2, RefreshCw, UserMinus, UsersRound } from 'lucide-react';
+import { Ban, ChevronDown, Link2, RefreshCw, UserMinus, UsersRound } from 'lucide-react';
 import { Button, Modal } from './controls';
 import { NewFootballLeague } from './LeagueHub';
 import { LeagueMark } from './LeagueMark';
 import { CopyValue, Problem } from './LeagueAccess';
 import { games, platform, useAction, type Group, type Season } from './leagueDirectory';
+
+function FormatGuide({ mode, push }: { mode: Season['mode']; push: boolean }) {
+  const guide = mode === 'bracket'
+    ? ['Draft teams or split 64 tournament slots at random.', 'Record the results. Track who owns each team as the bracket narrows.']
+    : mode === 'season-long'
+      ? ['Draft eight players each. Set six starters and simulate weekly matchups.', 'For a shorter game, pick three players and enter team scores yourself.']
+      : push
+        ? ['Draft before the NFL playoffs. Earn a place above your league’s cutoff.', 'Qualifiers keep their players and draft again for the playoffs. Players on eliminated NFL teams score zero.']
+        : ['Draft NFL playoff players and set a lineup for each round.', 'Win a matchup to take over your opponent’s players. The last team standing wins.'];
+  return <details className="ld-format-guide">
+    <summary>How it works <ChevronDown size={18} aria-hidden /></summary>
+    {guide.map(step => <p key={step}>{step}</p>)}
+  </details>;
+}
 
 type Changes = { close: () => void; refresh: (seasonId?: string) => Promise<void> };
 
@@ -48,8 +62,8 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
           <legend>Game mode</legend>
           {(['playoffs', 'bracket', 'season-long'] as const).filter(value => value !== 'playoffs' || !personal || pushEnabled).map(value => {
             const title = personal && value === 'playoffs' ? 'Playoff Push' : games[value];
-            const caption = value === 'playoffs' ? personal ? 'Live NFL · Draft twice, keep your players' : 'NFL playoffs or a rehearsal'
-              : value === 'bracket' ? 'Tournament teams · Sample games' : 'Weekly lineups · Sample games';
+            const caption = value === 'playoffs' ? personal ? 'Live NFL · Two drafts, one playoff race' : 'NFL playoffs · Live or rehearsal'
+              : value === 'bracket' ? 'Draft or random draw · Sample games' : 'Weekly lineups or quick draft · Sample games';
             return <label key={value}>
               <LeagueMark mode={value} />
               <span>{title}<small id={'mode-' + value}>{caption}</small></span>
@@ -58,6 +72,7 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
             </label>;
           })}
         </fieldset>
+        <FormatGuide mode={mode} push={!!personal} />
         {(!personal || mode !== 'playoffs') && <label>League name
           <input className="hz-input" maxLength={64} value={name} disabled={disabled} required
             onChange={e => setName(e.target.value)} placeholder={mode === 'playoffs' ? 'Winter Classic' : mode === 'bracket' ? 'Spring Invitational' : 'Sunday League'} />
@@ -88,7 +103,7 @@ export function CreateSeason({ groups, latest, close, refresh, personal, pushEna
             </select>
             : <input required type="number" min={2} max={32} value={capacity} disabled={disabled} onChange={e => setCapacity(e.target.value)} />}</label>
         </div>
-        <p className="small">Members join each season separately. Once all spots are filled, you can run a draft with fictional examples.</p>
+        <p className="small">Choose a draft time after creation or start on demand. All spots must be filled to start.</p>
         </>}
         <Problem error={error} retry={uncertain ? () => refresh() : undefined} />
       </div>

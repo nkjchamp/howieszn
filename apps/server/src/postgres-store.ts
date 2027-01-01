@@ -10,7 +10,7 @@ import { checkMembership, claimSpot, groupStatus, requireOpening, type GroupInvi
 import { RequestError } from './validation.ts';
 import type { CommandRequest } from './validation.ts';
 import { memberSchema } from './member-login.ts';
-import { homeSchema, platformSchema, seasonDraftSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
+import { homeSchema, platformSchema, seasonDraftSchema, seasonPlanSchema, friendSchema, archiveSchema, progressSchema, type Steps, type PlatformRows } from './platform-db.ts';
 
 const SCHEMA_VERSION = 12;
 
@@ -196,6 +196,8 @@ export class PostgresLeagueStore {
         for (const statement of [...memberSchema, ...homeSchema]) await client.query(statement);
         await client.query(`INSERT INTO ${this.namespace}.schema_migrations (version, applied_at) VALUES ($1, $2)`, [12, this.now()]);
       }
+      await client.query(`SET LOCAL search_path TO ${this.namespace}, pg_catalog`);
+      await client.query(seasonPlanSchema);
       await client.query('COMMIT');
     } catch (error) {
       await rollback(client);

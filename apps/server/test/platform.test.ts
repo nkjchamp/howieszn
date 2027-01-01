@@ -12,6 +12,7 @@ import { fallbackField } from '../src/nfl-field.ts';
 import { query, type Steps } from '../src/platform-db.ts';
 import { PostgresLeagueStore } from '../src/postgres-store.ts';
 import type { SampleScoreCommand } from '../src/season-draft.ts';
+import type { SeasonDraftPlan } from '@howieszn/domain';
 import { createServer, type ServerApplication } from '../src/server.ts';
 import { LeagueStore, type LeagueEnvelope } from '../src/store.ts';
 
@@ -28,6 +29,7 @@ function queue(revision: number, assetIds: string[], expectedQueue: string[] = [
 type RoomCommand = SeasonDraftCommand | SampleScoreCommand;
 type DraftView = {
   draft: SeasonDraft | null; memberId: string | null; now: number; duplicate?: boolean;
+  plan?: SeasonDraftPlan;
   results?: SampleResult[]; rules?: SampleRules;
 };
 type Link = { token: string; expiresAt: number };
@@ -183,6 +185,14 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
   return {
     admin, signIn, request, post, view, create, invite, enroll, guest, football, noFootball, room,
     restart: async () => { await app.close(); await open(); },
+    upgradeFromV12: async () => {
+      // Reproduce a pre-plan installation in this disposable test database.
+      await app.store.platformTransaction!((function* (): Steps<void> {
+        yield query('DROP TABLE season_draft_plans');
+      })());
+      await app.close();
+      await open();
+    },
     upgradeFromV10: async () => {
       await app.store.platformTransaction!((function* (): Steps<void> {
         yield query('DROP TABLE season_progress');
@@ -222,6 +232,79 @@ async function fixture(t: TestContext, { postgres = false, local = false, assets
 for (const postgres of [false, true]) {
   const engine = postgres ? 'PostgreSQL' : 'SQLite';
   const options = { skip: postgres && !databaseUrl ? 'Set TEST_DATABASE_URL for PostgreSQL.' : false };
+
+  test(engine + ' an editable slow draft plan survives restart without locking invitations or auto-starting', options, async t => {
+    const { admin, create, invite, guest, room, upgradeFromV12, restart, advance, view } = await fixture(t, { postgres });
+    const seasonId = await create({ ...season, groupName: 'Friends', capacity: 2 });
+    const other = await create(tournament);
+    const { token } = await invite(seasonId);
+    const lee = room(seasonId, (await guest(token, 'Lee', seasonId)).cookie);
+    const host = room(seasonId, admin);
+    await upgradeFromV12();
+    const settings = { style: 'snake', seconds: 7200, deadline: null, autoFinish: true, seasonFormat: 'lineup',
+      scheduledAt: start + 60_000, quietHours: { start: '23:00', end: '02:00', timeZone: 'UTC' } } as const;
+    const plan = { type: 'plan', revision: 0, ...settings } as const;
+    await denied(await lee.send('save', plan), 403);
+    await denied(await host.send('bad', { ...plan, quietHours: { ...settings.quietHours, end: '25:00' } }), 400);
+    await denied(await host.send('past', { ...plan, scheduledAt: start }), 409);
+    await denied(await host.send('fast', { ...plan, seconds: 30 }), 409);
+    const copies = await Promise.all([host.submit('save', plan), host.submit('save', plan)]);
+    assert.deepEqual(copies.map(r => r.duplicate).sort(), [false, true]);
+    assert.deepEqual(copies[0].plan, { revision: 1, ...settings });
+    assert.equal(copies[0].draft, null);
+    assert.equal((await room(other, admin).view()).plan, undefined);
+    await denied(await room(other, (await guest(token, 'Kim', seasonId)).cookie).read(), 403);
+    await denied(await host.send('save', { ...plan, seconds: 3600 }), 409);
+    await denied(await host.send('stale', plan), 409);
+    const updated = await host.submit('edit', { ...plan, revision: 1, seconds: 3600 });
+    assert.deepEqual(updated.plan, { ...settings, seconds: 3600, revision: 2 });
+    await restart();
+    advance(120_000);
+    assert.equal(games(await view(admin)).find(g => g.id === seasonId)?.phase, 'lobby');
+    assert.deepEqual((await lee.view()).plan, updated.plan);
+    assert.deepEqual((await host.submit('save', plan)).plan, updated.plan);
+    const kickoff = { type: 'start', ...settings, seconds: 3600, planRevision: 2 } as const;
+    await denied(await host.send('start', begin), 409);
+    await denied(await host.send('start', { ...kickoff, planRevision: 1 }), 409);
+    await denied(await host.send('save', kickoff), 409);
+    const live = await host.submit('start', kickoff);
+    assert.equal(live.plan, undefined);
+    assert.equal(live.draft!.scheduledAt, settings.scheduledAt);
+    assert.deepEqual(live.draft!.quietHours, settings.quietHours);
+    assert.equal(live.draft!.turnEndsAt, start + 3 * 3_600_000);
+    await denied(await host.send('late', { ...plan, revision: 2, scheduledAt: null }), 409);
+    assert.equal((await host.submit('save', plan)).duplicate, true);
+    await restart();
+    advance(3_600_000);
+    assert.deepEqual((await host.view()).draft, live.draft);
+    advance(2 * 3_600_000);
+    assert.deepEqual((await lee.view()).draft!.picks.map(p => p.at), [start + 3 * 3_600_000]);
+  });
+
+  test(engine + ' bracket plans require a confirmed commissioner start to Autopick and leave random deals instant', options, async t => {
+    const { admin, create, invite, guest, room, restart } = await fixture(t, { postgres });
+    for (const random of [false, true]) {
+      const id = await create({ ...tournament, capacity: 2, name: random ? 'Random' : 'Ranked' });
+      const host = room(id, admin);
+      const { token } = await invite(id);
+      const lee = room(id, (await guest(token, 'Lee', id)).cookie);
+      const auto = { ...begin, seconds: 0, autopick: true } as const;
+      const plan = { ...auto, type: 'plan', revision: 0 } as const;
+      assert.equal((await host.submit('plan', plan)).draft, null);
+      const confirm = { ...auto, planRevision: 1, confirmAutopick: true } as const;
+      await denied(await host.send('start', confirm), 409);
+      await guest(token, 'Kim', id);
+      await denied(await lee.send('start', confirm), 403);
+      await denied(await host.send('start', { ...auto, planRevision: 1 }), 409);
+      const command = random ? { ...randomBracketStart, planRevision: 1 } : confirm;
+      const { draft } = await host.submit('start', command);
+      assert.equal(draft!.status, 'complete');
+      assert.equal(draft!.picks.length, 64);
+      assert.ok(draft!.picks.every(p => p.source === (random ? 'random' : 'auto')));
+      await restart();
+      assert.deepEqual((await host.submit('start', command)).draft, draft);
+    }
+  });
 
   test(engine + ' bracket play-ins are commissioner-only, keep the original slots and survive a retry after restart', options, async t => {
     const { admin, create, invite, guest, view, room, restart } = await fixture(t, { postgres });

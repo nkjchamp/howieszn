@@ -2,7 +2,8 @@ import { createHash, randomInt } from 'node:crypto';
 import {
   actSeasonDraft, advanceSeasonDraft, assignBracket, lineupResults, SeasonDraftError, seasonDraftTurn, seasonDraftView, startSeasonDraft,
   recordSampleResult, sampleFinalCount, SampleResultError, type SampleRules, type SampleResult,
-  type SeasonDraft, type SeasonDraftCommand, type SeasonDraftMode,
+  slowSeconds, validQuietHours, validateSeasonDraftSetup,
+  type SeasonDraft, type SeasonDraftCommand, type SeasonDraftMode, type SeasonDraftPlan, type SeasonDraftSetup,
 } from '@howieszn/domain';
 import { query, type Steps } from './platform-db.ts';
 import { canonical, RequestError } from './validation.ts';
@@ -27,16 +28,29 @@ function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
   const raw = value as Record<string, unknown>;
   const { type, revision, assetId, assetIds, expectedQueue, seconds, deadline, style, autoFinish } = raw;
   const fields = Object.keys(raw).length;
-  if (type === 'start') {
-    const { assignment, seasonFormat } = raw;
-    if ((assignment !== undefined && assignment !== 'random') || (seasonFormat !== undefined && seasonFormat !== 'lineup') ||
-      (assignment && seasonFormat) || fields !== 5 + Number(!!(assignment || seasonFormat)) || typeof seconds !== 'number' || ![0,30,60,120,3600,86400].includes(seconds) ||
-      !(deadline === null || (typeof deadline === 'number' && Number.isSafeInteger(deadline) && deadline > 0 && deadline < Date.UTC(10000, 0, 1))) ||
+  if (type === 'start' || type === 'plan') {
+    const { assignment, seasonFormat, quietHours, autopick, confirmAutopick, scheduledAt, planRevision } = raw;
+    const allowed = ['type', 'seconds', 'deadline', 'style', 'autoFinish', 'seasonFormat', 'quietHours', 'autopick',
+      'scheduledAt', ...(type === 'plan' ? ['revision'] : ['planRevision', 'confirmAutopick', 'assignment'])];
+    const instant = (v: unknown): v is number | null => v === null ||
+      (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v < Date.UTC(10000, 0, 1));
+    const version = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+    if (Object.keys(raw).some(key => !allowed.includes(key)) ||
+      (assignment !== undefined && assignment !== 'random') || (seasonFormat !== undefined && seasonFormat !== 'lineup') ||
+      (assignment && seasonFormat) || typeof seconds !== 'number' || ![0, 30, 60, 120, ...slowSeconds].includes(seconds) ||
+      !instant(deadline) || (scheduledAt !== undefined && !instant(scheduledAt)) ||
+      (quietHours !== undefined && !validQuietHours(quietHours)) ||
+      (autopick !== undefined && autopick !== true) || (confirmAutopick !== undefined && confirmAutopick !== true) ||
       (style !== 'linear' && style !== 'snake') || typeof autoFinish !== 'boolean') invalid();
-    const setup = { type, seconds, deadline, style, autoFinish } as const;
-    if (assignment === 'random') return { ...setup, assignment };
-    if (seasonFormat === 'lineup') return { ...setup, seasonFormat };
-    return setup;
+    const setup: SeasonDraftSetup = { seconds, deadline, style, autoFinish, ...(seasonFormat && { seasonFormat }),
+      ...(autopick && { autopick }), ...(quietHours && { quietHours }), ...(scheduledAt !== undefined && { scheduledAt }) };
+    if (type === 'plan') {
+      if (!version(revision)) invalid();
+      return { type, revision, ...setup };
+    }
+    if (planRevision !== undefined && !version(planRevision)) invalid();
+    return { type, ...setup, ...(planRevision !== undefined && { planRevision }),
+      ...(confirmAutopick && { confirmAutopick }), ...(assignment && { assignment }) };
   }
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) invalid();
   if (type === 'result') {
@@ -137,6 +151,9 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
   const seats = !draft ? yield query(`SELECT id,name FROM platform_memberships
     WHERE season_id=$1 AND removed_at IS NULL ORDER BY joined_at,id`, id) : [];
   const members = seats.map(seat => ({ id: String(seat.id), name: String(seat.name) }));
+  const [latest] = !draft ? yield query(`SELECT plan_json FROM season_draft_plans
+    WHERE season_id=$1 ORDER BY revision DESC LIMIT 1`, id) : [];
+  const plan: SeasonDraftPlan | undefined = latest && JSON.parse(String(latest.plan_json));
   const writing = Object.keys(body).length !== 2;
   let duplicate = false;
   if (writing) {
@@ -146,17 +163,27 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
     if (admin === (cmd.type === 'pick' || cmd.type === 'queue' || cmd.type === 'swap')) denied();
     const hash = createHash('sha256').update(canonical(cmd)).digest('hex');
     const [receipt] = yield query(`SELECT payload_hash FROM season_draft_receipts
-      WHERE season_id=$1 AND actor_id=$2 AND command_id=$3`, id, actor, commandId);
+      WHERE season_id=$1 AND actor_id=$2 AND command_id=$3
+      UNION ALL SELECT payload_hash FROM season_draft_plans
+      WHERE season_id=$1 AND $2='commissioner' AND command_id=$3`, id, actor, commandId);
     if (receipt) {
       if (receipt.payload_hash !== hash) conflict('That request was already used for another action.');
       duplicate = true;
     } else {
       try {
-        if (cmd.type === 'start') {
+        if (cmd.type === 'start' || cmd.type === 'plan') {
           if (draft) conflict('The draft has already started.');
-          if (seats.length !== Number(row.capacity)) conflict('Fill all manager spots before starting.');
+          const revision = cmd.type === 'plan' ? cmd.revision : cmd.planRevision ?? 0;
+          if (revision !== (plan?.revision ?? 0)) conflict('Draft settings changed. Refresh and check the latest settings.');
           const mode = row.mode as SeasonDraftMode;
           if (cmd.seasonFormat && mode !== 'season-long' || cmd.assignment && mode !== 'bracket') invalid();
+          if (cmd.type === 'plan') {
+            const updated = { ...validateSeasonDraftSetup(mode, cmd, now, true), revision: revision + 1 };
+            yield query(`INSERT INTO season_draft_plans(season_id,revision,plan_json,command_id,payload_hash)
+              VALUES($1,$2,$3,$4,$5)`, id, updated.revision, JSON.stringify(updated), commandId, hash);
+            return { now, memberId, draft: null, members, plan: updated, duplicate: false };
+          }
+          if (seats.length !== Number(row.capacity)) conflict('Fill all manager spots before starting.');
           draft = cmd.assignment === 'random'
             ? assignBracket(mode, members, cmd, now, randomInt)
             : startSeasonDraft(mode, members, cmd, now);
@@ -187,7 +214,7 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
   // Advance the clock on reads/replays too, even after a server restart. No
   // browser can set the timestamp or unilaterally award itself a late pick.
   if ((!writing || duplicate) && draft && draft.revision !== saved?.revision) yield* save(id, draft);
-  if (!draft) return { now, memberId, draft: null, members };
+  if (!draft) return { now, memberId, draft: null, members, ...(plan && { plan }), ...(writing && { duplicate }) };
   const { scorebook, ...board } = draft;
   const scoring = board.status === 'complete' ? scorebook ??
     { results: [], rules: board.mode === 'bracket' ? 'spread' : 'outright' } : {};

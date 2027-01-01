@@ -212,6 +212,15 @@ test('either invitation previews only league terms, without a claim, account or 
   assert.deepEqual(store.rooms, snapshot);
   assert.equal(store.seats.size, 1);
 
+  const quietHours = { start:'22:30', end:'08:30', timeZone:'America/Chicago' };
+  Object.assign(game.draftPlans.opening, { seconds:7200, quietHours });
+  const slow = await preview(linked.invite);
+  assert.equal(slow.seconds,7200);
+  assert.deepEqual(slow.quietHours,quietHours);
+  assert.equal('order' in slow,false);
+  game.draftPlans.opening = { ...game.draftPlans.opening, seconds:0, autopick:true };
+  delete game.draftPlans.opening.quietHours;
+  assert.equal((await preview(host.invite)).autopick,true);
   delete game.config.scoring;
   delete game.config.maxManagers;
   delete game.draftPlans;

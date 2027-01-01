@@ -1,5 +1,6 @@
 // The same schedule and lineup rules run on both sides of the draft room.
 import {allowsPosition, canFill, rosterSize, rosterSpec} from './roster.mjs';
+import {slowSeconds} from '../../packages/domain/src/draft-time.mjs';
 export const rounds=['Wild Card','Divisional','Conference','Super Bowl'];
 export function eligible(g,id){
   const p=g.players[id];
@@ -23,7 +24,7 @@ export function kickoff(games){
 // are still unpublished. This is a safety limit, never an NFL kickoff.
 export const week18SafetyCutoff=Date.UTC(2027,0,9);
 export const slowPickSeconds=3_600;
-export const pickSeconds=Object.freeze([0,30,60,90,120,slowPickSeconds]);
+export const pickSeconds=Object.freeze([0,30,60,90,120,...slowSeconds]);
 
 // Seats are also credentials. Reorder just the turns, never the managers.
 // Older rooms have a single style and no pick clock for either draft.
@@ -31,6 +32,8 @@ export function draftPlan(g,playoff=!!g.field){
   const saved=g.draftPlans?.[playoff?'playoff':'opening'];
   const order=saved?.order??(playoff?g.finalists:lobbyMembers(g).map((_,i)=>i));
   const plan={style:saved?.style??g.config.style,order:[...order],scheduledAt:saved?.scheduledAt??null,seconds:saved?.seconds??0};
+  if(saved?.quietHours)plan.quietHours={...saved.quietHours};
+  if(saved?.autopick)plan.autopick=true;
   if(!playoff&&saved?.playoffOrder){
     plan.playoffOrder=Array.isArray(saved.playoffOrder)?playoffSeedOrder(saved.playoffOrder,g.config.advance):saved.playoffOrder;
   }
