@@ -227,6 +227,11 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
         return publicMember;
       });
     }
+    // Also protect the outage fallback and custom projections.
+    view = { ...view };
+    delete view.draftQueues;
+    delete view.queueWrites;
+    delete view.queue;
     if (typeof poolVersion === 'string' && poolVersion && poolVersion === view.poolVersion) {
       const { players, ...rest } = view;
       view = rest;

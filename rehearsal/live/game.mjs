@@ -281,6 +281,10 @@ function timedOut(g,now){
   if(drafting(g)&&now>=g.deadline)completeTurns(g,true);
 }
 function toClient(g,live,now,seat){
+  // Keep the pre-queue build safe while an upgrade drains or rolls back.
+  delete g.draftQueues;
+  delete g.queueWrites;
+  delete g.queue;
   redactWaivers(g,seat);
   // Rooms created before scoring settings keep the original half-PPR rules.
   g.config.scoring??=defaultScoring();
