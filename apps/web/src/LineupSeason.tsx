@@ -9,6 +9,7 @@ import { LeagueTabs } from './LeagueTabs';
 import { Standings } from './SampleGames';
 import { lineupSchedule } from './lineupSchedule';
 import { lineupCompare } from './lineupCompare';
+import { LineupPlayers } from './LineupPlayers';
 import './lineupSeason.css';
 
 type Props = {
@@ -114,7 +115,7 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
   const margin = game.result && Math.abs(game.result.homeScore - game.result.awayScore).toFixed(2);
   const final = weeks[week - 1];
   const lineup = final?.lineups[team] ?? lineups[team];
-  const roster = lineupRoster(draft, team);
+  const roster = lineupRoster(draft, team, week);
   const starters = SLOTS.map(slot => roster.find(p => p.id === lineup[slot])!);
   const bench = roster.filter(p => !starters.includes(p));
   const active = week === open;
@@ -148,11 +149,14 @@ export function LineupSeason({ draft, memberId, busy, solo, onCommand }: Props) 
   return <>
     <LeagueTabs items={[
       { id: 'league', label: 'League' }, { id: 'standings', label: 'Standings' }, { id: 'team', label: 'Team' },
+      { id: 'players', label: 'Players' },
     ]} active={tab} onSelect={id => {
       if (id === 'team' && memberId) setTeam(memberId);
       setTab(id);
     }} />
-    {tab === 'standings' ? <div className="sg-layout ls-layout">
+    {tab === 'players' ? <LineupPlayers draft={draft} memberId={memberId} busy={busy} onCommand={onCommand}
+      onTeam={() => { setTeam(seat); setWeek(Math.min(open, SEASON_WEEKS)); setTab('team'); }} />
+    : tab === 'standings' ? <div className="sg-layout ls-layout">
       <Standings board={board} draft={draft} memberId={memberId} />
       <p className="sg-note">Standings use win percentage, then points scored. Ties count as half a win. Byes are excluded.</p>
     </div> : <div className="sg-layout ls-layout">

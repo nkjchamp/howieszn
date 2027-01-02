@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actSeasonDraft, lineupResults, recordSampleResult, sampleBoard, startSeasonDraft } from '@howieszn/domain';
+import { actSeasonDraft, lineupResults, lineupRoster, recordSampleResult, sampleBoard, startSeasonDraft } from '@howieszn/domain';
 import { advanceClocks, loadProgress, progressKey, saveProgress, winterId } from '../src/rehearsalSession.ts';
 import { autoLineups, finishRound, nextRound, openPlayoffs, playHalf } from '../src/playoffRunModel.ts';
 import { championshipRun } from '../src/playoffImpactModel.ts';
@@ -117,4 +117,24 @@ test('solo draft settings survive refresh without changing another season or sta
   assert.deepEqual(reopened.plans[id], p.plans[id]);
   assert.equal(reopened.all[id], null);
   assert.deepEqual(reopened.all['fall-2027']!.picks, p.all['fall-2027']!.picks);
+});
+
+test('Fall Football permits pickups in a fresh tab and restores moves without changing a locked roster', () => {
+  const storage = tab(), p = loadProgress(storage);
+  const d = p.all['fall-2027']!;
+  assert.equal(d.pickups, 'free');
+  const memberId = d.members[0].id;
+  const starters = Object.values(d.lineupSeason!.lineups[memberId]);
+  const dropId = lineupRoster(d, memberId).find(player => !starters.includes(player.id))!.id;
+  const addId = d.assets.find(asset => !d.picks.some(pick => pick.assetId === asset.id))!.id;
+  const week = actSeasonDraft(d, { type: 'simulate', week: 1, revision: d.revision }, null, Date.now());
+  p.all['fall-2027'] = actSeasonDraft(week, {
+    type: 'pickup', week: 2, revision: week.revision, memberId, dropId, addId,
+  }, memberId, Date.now());
+  p.scores['fall-2027'] = { results: lineupResults(week), rules: 'outright' };
+  assert.ok(saveProgress(p, storage));
+  const after = loadProgress(storage).all['fall-2027']!;
+  assert.deepEqual(lineupRoster(after, memberId, 1), lineupRoster(d, memberId));
+  assert.ok(lineupRoster(after, memberId).some(player => player.id === addId));
+  assert.deepEqual(lineupResults(after), lineupResults(week));
 });

@@ -16,6 +16,8 @@ test('the combined host serves the bracket, Players and practice modules without
   const origin = 'http://127.0.0.1:' + app.address().port;
   for (const [path, type, expected] of [
     ['/push', 'text/html', 'href="/classic-bracket.css"'],
+    ['/leagueJump.mjs', 'text/javascript', 'function openSwitcher'],
+    ['/leagueJump.css', 'text/css', 'dialog.hz-jump'],
     ['/bracket-view.mjs', 'text/javascript', 'function renderBracket'],
     ['/bracket.mjs', 'text/javascript', 'function playoffBracket'],
     ['/classic-bracket.css', 'text/css', '.bt-board'],

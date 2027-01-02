@@ -2,8 +2,8 @@
 import {randomUUID} from 'node:crypto';
 import { fixtureSeats, defaultBracketOrder } from '../../packages/domain/src/fixtures.ts';
 import { draftTeamIdAt, draftSeatIndex } from '../../packages/domain/src/draftLayout.ts';
-import {eligible,period,kickoff,week18SafetyCutoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder,playoffDraftOrder} from './field.mjs';
-import {planDraft,planPlayoffOrder,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
+import {draftChoice,eligible,period,kickoff,week18SafetyCutoff,locked,ranked,standings,lineScore,tally,lobbyMembers,managerLimit,playoffCuts,playoffCapacity,openingIssue,draftPlan,playoffTeamOrder,playoffDraftOrder} from './field.mjs';
+import {redactQueues,saveQueue,trimQueues,planDraft,planPlayoffOrder,checkMeeting,drafting,turnExpired,runClock,clearClock,clockControl,resetDraft} from './draft-engine.mjs';
 import * as nfl from './nfl.mjs';
 import {defaultWaivers, normalizeWaivers, applyWaiver, hasDueWaivers, processWaivers, redactWaivers, closeWaivers} from './waivers.mjs';
 import {defaultScoring, isDefaultScoring, normalizeScoring, scoreFeed} from './scoring.mjs';
@@ -105,9 +105,7 @@ function pick(g,id,automatic=false) {
   const hide=g.phase==='draft' && g.managers[turn.seat].excludeEliminated;
   const allowed=id=>!hide||!g.eliminated?.includes(g.players[id].team);
   if(id===undefined){
-    id=g.available.find(x=>fits(x)&&allowed(x));
-    // The global deadline cannot stall the draft when only eliminated clubs remain.
-    if(!id&&automatic)id=g.available.find(fits);
+    id=draftChoice(g,g.draftQueues?.[turn.seat],fits,automatic);
     check(id,'No eligible players match. Turn off the elimination filter to see the remaining players.');
   }
   check(turn && g.available.includes(id),'This player is no longer available.');
@@ -116,6 +114,11 @@ function pick(g,id,automatic=false) {
   const holder=turn.team===undefined ? g.managers[turn.seat] : g.teams[turn.team];
   holder.roster.push(id);
   g.available.splice(g.available.indexOf(id),1);
+  // Nobody should see or auto-draft a player who is already gone.
+  for(const list of Object.values(g.draftQueues??{})){
+    const index=list.indexOf(id);
+    if(index!==-1)list.splice(index,1);
+  }
   g.picks.push({...turn,id});
 }
 function completeTurns(g,all=false) {
@@ -125,6 +128,7 @@ function completeTurns(g,all=false) {
     pick(g,undefined,true);
   }
   g.available=[];
+  delete g.draftQueues;
   clearClock(g);
   if(g.phase==='draft'){
     g.managers.forEach(m=>suggest(g,m));
@@ -158,6 +162,7 @@ function start(g){
   const {style,order}=draftPlan(g);
   g.turns=seats(count*size).map(i=>({seat:order[draftSeatIndex(i,count,style)],round:Math.floor(i/count)+1}));
   g.available=ranked(g);
+  trimQueues(g,g.available);
   check(g.available.length>=g.turns.length,'Waiting for enough distinct NFL players to fill every roster.');
   checkCapacity(g.config,g.players,count);
   completeTurns(g,draftPlan(g).autopick===true);
@@ -206,6 +211,7 @@ function supplemental(g,latest) {
   for(const t of g.teams) t.roster=t.keepers.slice();
   const held=new Set(g.teams.flatMap(t=>t.roster));
   g.available=ranked(g).filter(id=>latest[id]&&!held.has(id));
+  trimQueues(g,g.available);
   // Reserve the last turns of the chosen team or the manager's single column.
   const remaining=g.teams.map(t=>size-t.roster.length);
   const costs=g.teams.map(t=>t.keepers.slice());
@@ -281,10 +287,7 @@ function timedOut(g,now){
   if(drafting(g)&&now>=g.deadline)completeTurns(g,true);
 }
 function toClient(g,live,now,seat){
-  // Keep the pre-queue build safe while an upgrade drains or rolls back.
-  delete g.draftQueues;
-  delete g.queueWrites;
-  delete g.queue;
+  redactQueues(g,seat);
   redactWaivers(g,seat);
   // Rooms created before scoring settings keep the original half-PPR rules.
   g.config.scoring??=defaultScoring();
@@ -522,6 +525,7 @@ export function handlers(source,clock=Date.now){
       const prior=g.deadline;
       await refreshLobbyPool(g);
       configure(g,a.config);
+      trimQueues(g);
       // The draft always refreshes and ranks the pool. Never show stale
       // averages while a lobby waits for that refresh.
       if(Object.hasOwn(a.config,'scoring')){
@@ -581,6 +585,18 @@ export function handlers(source,clock=Date.now){
       if(a.type==='resume'&&g.managers[g.turns[g.picks.length].seat].bot){
         completeTurns(g);runClock(g,now);
       }
+      break;
+    }
+    case 'queue':{
+      const catalog={...g};
+      if(g.phase==='lobby'){
+        // Match the commissioner's refreshed preview without publishing a
+        // different catalog or changing other managers' views on a private edit.
+        if(seat===0)await refreshLobbyPool(catalog);
+        check(clock()<g.deadline,'The draft deadline has passed.');
+      }else if(g.phase==='cut')getDeadline(await slate(period(g)),clock());
+      else checkTurn(clock());
+      saveQueue(g,seat,a,catalog);
       break;
     }
     case 'exclude-eliminated':{

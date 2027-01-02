@@ -4,6 +4,7 @@ import { scoreFixturePerformance } from './scoring.ts';
 import type { Player, Position, Slot, StatFact } from './types.ts';
 import type { DraftAsset, SeasonDraft } from './seasonDraft.ts';
 import type { SampleResult } from './rehearsalResults.ts';
+import type { WaiverRules } from './acquisition.mjs';
 
 export const SEASON_WEEKS = 14;
 export const LINEUP_ROUNDS = SLOTS.length + 2;
@@ -12,15 +13,48 @@ type Lineups = Record<string, Lineup>;
 type LineupWeek = {
   week: number;
   lineups: Lineups;
-  /** Individual scores include the bench. Team totals only include starters. */
+  /** New simulations include the whole pool. Team totals only include starters. */
   scores: Record<string, number>;
   totals: Record<string, number>;
 };
-export type LineupSeasonState = { lineups: Lineups; weeks: LineupWeek[] };
+export type LineupPickups = Extract<WaiverRules['mode'], 'free' | 'off'>;
+export type LineupTransaction = { week: number; memberId: string; addId: string; dropId: string };
+export type LineupSeasonState = { lineups: Lineups; weeks: LineupWeek[]; transactions?: LineupTransaction[] };
 
-export function lineupRoster(draft: SeasonDraft, memberId: string): Player[] {
+/** Draft picks never change. Replay moves through the selected week to include
+ * both the six starters and that week's reserves even after a later pickup. */
+export function lineupOwners(draft: SeasonDraft, week = SEASON_WEEKS) {
+  const owners = new Map(draft.picks.map(p => [p.assetId, p.memberId]));
+  for (const move of draft.lineupSeason?.transactions ?? []) {
+    if (move.week > week) break;
+    owners.delete(move.dropId);
+    owners.set(move.addId, move.memberId);
+  }
+  return owners;
+}
+
+export function lineupRoster(draft: SeasonDraft, memberId: string, week = SEASON_WEEKS): Player[] {
   const players = new Map(draft.assets.map(a => [a.id, a.player]));
-  return draft.picks.flatMap(p => p.memberId === memberId ? players.get(p.assetId) ?? [] : []);
+  return [...lineupOwners(draft, week)].flatMap(([id, owner]) => owner === memberId ? players.get(id) ?? [] : []);
+}
+
+/** Compute the same outcome for the manager's review and the server commit.
+ * Preserve every possible starter and slot, then prefer the incoming player
+ * over a reserve in a tie. A bench drop never displaces a starter. */
+export function pickupLineup(draft: SeasonDraft, move: LineupTransaction): Lineup | null {
+  const { memberId, week, addId, dropId } = move;
+  const season = draft.lineupSeason;
+  if (!season || draft.mode !== 'season-long' || draft.seasonFormat !== 'lineup' ||
+      draft.status !== 'complete' || draft.pickups !== 'free' ||
+      week !== season.weeks.length + 1 || week > SEASON_WEEKS || !draft.members.some(m => m.id === memberId)) return null;
+  const owners = lineupOwners(draft);
+  const incoming = draft.assets.find(a => a.id === addId)?.player;
+  if (owners.has(addId) || owners.get(dropId) !== memberId || !incoming || incoming.id !== addId) return null;
+  const roster = lineupRoster(draft, memberId), current = season.lineups[memberId];
+  if (!validLineup(roster, current)) return null;
+  const after = [incoming, ...roster.filter(p => p.id !== dropId)];
+  const lineup = fitDraftRoster(after, current);
+  return lineup && validLineup(after, lineup as Lineup) ? lineup as Lineup : null;
 }
 
 // Preserve draft order. A later pick may move a starter to another slot,
@@ -124,11 +158,10 @@ export function simulateWeek(draft: SeasonDraft, lineups: Lineups, week: number)
   for (const { id } of draft.members) {
     if (!validLineup(lineupRoster(draft, id), lineups[id])) return null;
   }
-  const players = new Map(draft.assets.map(a => [a.id, a.player]));
-  const scores = Object.fromEntries(draft.picks.map(({ assetId }) => {
-    const player = players.get(assetId)!;
-    return [assetId, scoreFixturePerformance(player, weeklyStats(player, week)).total];
-  }));
+  // Save free-agent performances too. Browsing the market may use these
+  // scores only after the week locks, and never fills in missing old data.
+  const scores = Object.fromEntries(draft.assets.flatMap(({ player }) =>
+    player ? [[player.id, scoreFixturePerformance(player, weeklyStats(player, week)).total]] : []));
   const totals = Object.fromEntries(draft.members.map(({ id }) => [
     id, lineupHundredths(lineups[id], scores) / 100,
   ]));
@@ -140,7 +173,7 @@ export function lineupReplay(draft: SeasonDraft, memberId: string, week: number)
   const final = draft.lineupSeason?.weeks[week - 1];
   if (draft.seasonFormat !== 'lineup' || !final || final.week !== week) return null;
   const saved = final.lineups[memberId];
-  const roster = lineupRoster(draft, memberId);
+  const roster = lineupRoster(draft, memberId, week);
   if (!validLineup(roster, saved) || !roster.every(p => Number.isFinite(final.scores[p.id]))) return null;
   const starters = new Set(Object.values(saved));
   const actual = Math.round(final.totals[memberId] * 100);

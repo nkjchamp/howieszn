@@ -7,7 +7,9 @@ import { Check, ChevronDown, Trophy } from 'lucide-react';
 import { Button, Panel } from './controls';
 import { LeagueTabs } from './LeagueTabs';
 import { TournamentTree } from './TournamentTree';
-import { managerSchedule, stages, tournamentModel } from './tournamentModel';
+import { stages, tournamentModel } from './tournamentModel';
+import { BracketTeams } from './BracketTeams';
+import { nextOpponent } from './bracketRace';
 import './sampleGames.css';
 
 type Props = {
@@ -168,8 +170,7 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
       {g.result && <strong>{i ? g.result.awayScore : g.result.homeScore}</strong>}</span>);
   const status = (g: SampleGame) => g.result ? 'Final' : !g.away ? 'Bye'
     : playIns.some(p => p.matchupId === g.id && !p.result) ? 'Play-in' : 'Pending';
-  // Bracket rosters follow the current owners. The assignment recap stays frozen.
-  const owned = bracket && tab === 'team' ? managerSchedule(tournamentModel(board).rounds, playIns, manager) : [];
+  const path = bracket && result && !playIn ? nextOpponent(tournamentModel(board).rounds, game) : null;
   return <>
     <LeagueTabs items={[
       { id: 'league', label: 'League' },
@@ -225,8 +226,15 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
           </div>}
           {input && <p className="sg-note">{configurable && !playIn && 'The first Round of 64 result locks scoring. '}Final scores can’t be edited.</p>}
           {playIn && result && <Button variant="primary" disabled={busy} onClick={() => show(main)}>Open matchup</Button>}
-          {!input && !waiting && next && next.id !== game.id && <Button variant={playIn ? 'quiet' : 'primary'} disabled={busy}
-            onClick={() => show(next)}>{playIn ? 'Next play-in' : 'Next matchup'}</Button>}
+          {path && <div className="sg-next">
+            <small>{stages[round]} · Game {path.next.number}</small>
+            <strong>{game.winnerId === home.id ? home.name : away?.name} vs {'side' in path.opponent ? path.opponent.side.name : path.opponent.awaiting}</strong>
+            {path.open && <Button variant="quiet" disabled={busy} onClick={() => show(path.open!)}>
+              {path.next.game ? path.next.game.result ? 'View result' : 'View matchup' : 'Open game ' + path.feeder.number}
+            </Button>}
+          </div>}
+          {!input && !waiting && next && next.id !== game.id && next.id !== path?.open?.id && <Button variant={playIn ? 'quiet' : 'primary'} disabled={busy}
+            onClick={() => show(next)}>{playIn ? 'Next play-in' : path ? 'Next unscored game' : 'Next matchup'}</Button>}
           {!next && !bracket && <b>All 14 weeks complete</b>}
         </div>
       </div>
@@ -262,20 +270,15 @@ export function SampleGames({ draft, results, rules, memberId, canRecord, busy, 
     </div> : tab === 'standings' && <div className="sg-layout">
       <Standings board={board} draft={draft} memberId={memberId} />
     </div>}
-    {tab === 'team' && <div className="sg-layout">
-      <Panel title={bracket ? 'Teams in play' : 'Roster'} className="sg-standings" accessory={
+    {tab === 'team' && bracket && <BracketTeams board={board} draft={draft} results={results}
+      manager={manager} memberId={memberId} busy={busy} onOpen={show} onManager={setManager} />}
+    {tab === 'team' && !bracket && <div className="sg-layout">
+      <Panel title="Roster" className="sg-standings" accessory={
         <select aria-label="Manager" value={manager} onChange={e => setManager(e.target.value)}>
           {draft.members.map(m => <option key={m.id} value={m.id}>{m.name}{m.id === memberId && ' · You'}</option>)}
         </select>
       }>
-        {bracket ? <div className="sg-schedule sg-owned">
-          {!owned.length && <p className="empty-state">No teams left in the tournament.</p>}
-          {owned.map(({ number, teams, round, status, open }) =>
-            <button key={number} type="button" disabled={busy} onClick={() => show(open)}>
-              <span><b>{teams.map(t => t.name).join(' vs ')}</b><br />{stages[round - 1]}</span>
-              <small>{{ champion: 'Champion', 'play-in': 'Play-in', ready: 'View matchup', waiting: 'Last result' }[status]}</small>
-            </button>)}
-        </div> : draft.picks.filter(p => p.memberId === manager).map(p => {
+        {draft.picks.filter(p => p.memberId === manager).map(p => {
           const player = draft.assets.find(a => a.id === p.assetId)!;
           return <div key={p.assetId} className="sg-player"><b>{player.name}</b><span>{player.detail}</span></div>;
         })}

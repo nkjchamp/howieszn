@@ -21,6 +21,7 @@ export function DraftReview({ settings, picks }: { settings: SeasonDraftSetup; p
   return <dl className="sd-review">
     <div><dt>Draft</dt><dd>{pickLabel(settings)}</dd></div>
     <div><dt>Order</dt><dd>{settings.style === 'snake' ? 'Snake' : 'Linear'} · {picks} picks</dd></div>
+    {settings.seasonFormat === 'lineup' && <div><dt>Pickups</dt><dd>{settings.pickups === 'free' ? 'Immediate' : 'Off'}</dd></div>}
     {quietHours && <div><dt>Auto-pause</dt><dd>{quietHours.start}–{quietHours.end} · {zoneLabel(quietHours.timeZone)}</dd></div>}
     <div><dt>Draft time</dt><dd>{scheduledAt == null ? 'On demand' : deadlineLabel(scheduledAt)}</dd></div>
     {deadline != null && <div><dt>{autoFinish ? 'Auto-finish' : 'Deadline'}</dt><dd>{deadlineLabel(deadline)}</dd></div>}

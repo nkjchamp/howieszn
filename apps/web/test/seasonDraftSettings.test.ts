@@ -60,3 +60,15 @@ test('full-clock estimates count breaks, skip untimed drafts and bound extreme s
   assert.equal(finishEstimate(now, 8, 3600, { ...hours, start: '' }), null);
   assert.equal(finishEstimate(now, 256, 86400, { ...hours, end: '01:59' }), Infinity);
 });
+
+test('immediate pickups are optional for new full lineups and opt-in for existing drafts', () => {
+  const form = initialDraftForm(false);
+  const setup = draftSettings(form);
+  assert.equal(setup.pickups, 'free');
+  assert.equal(draftSettings({ ...form, method: 'quick' }).pickups, undefined);
+  assert.equal(draftSettings(initialDraftForm(true)).pickups, undefined);
+  for (const pickups of ['free', 'off', undefined] as const) {
+    const plan = { ...setup, pickups, revision: 4 };
+    assert.equal(draftSettings(initialDraftForm(false, plan), plan).pickups, pickups ?? 'off');
+  }
+});

@@ -1,6 +1,6 @@
 // Commissioner controls shared by the two Playoff Push drafts. The server
 // checks seat access and NFL deadlines before dispatching these commands.
-import {draftPlan,lobbyMembers,pickSeconds,ranked} from './field.mjs';
+import {draftPlan,lobbyMembers,pickSeconds,ranked,canQueue,queuePool,queueLimit} from './field.mjs';
 import {activeMs,clockEnd,slowSeconds,validQuietHours} from '../../packages/domain/src/draft-time.mjs';
 
 function check(ok,why){
@@ -60,6 +60,45 @@ export function planDraft(g,input,now,deadline){
 }
 export const drafting=g=>g.phase==='draft'||g.phase==='supplemental';
 export const turnExpired=(g,now)=>drafting(g)&&!g.paused&&g.pickDeadline!=null&&now>=g.pickDeadline;
+
+// A view contains at most the viewer's queue, never the storage map or a
+// count of private edits. This projection also runs on feed-failure views.
+export function redactQueues(g,seat,source=g){
+  const own=source.draftQueues?.[seat];
+  delete g.draftQueues;
+  delete g.queueWrites;
+  delete g.queue;
+  if(own?.length&&canQueue(g,seat))g.queue=[...own];
+  return g;
+}
+
+export function saveQueue(g,seat,action,catalog=g){
+  check(canQueue(g,seat),'No draft turns remain for this manager.');
+  check(Object.keys(action).every(key=>['type','assetIds','expectedQueue'].includes(key)),
+    'You can only edit your own draft queue.');
+  const {assetIds,expectedQueue}=action;
+  const saved=g.draftQueues?.[seat]??[];
+  check(Array.isArray(expectedQueue)&&saved.length===expectedQueue.length&&saved.every((id,i)=>expectedQueue[i]===id),
+    'Your queue changed. Review the latest order before editing.');
+  check(Array.isArray(assetIds)&&assetIds.length<=queueLimit,'Queue up to '+queueLimit+' players.');
+  const available=new Set(queuePool(catalog));
+  // An old lobby may be showing a refreshed preview while the stored pool
+  // remains intact. Keep missing entries editable until the real draft.
+  if(g.phase==='lobby')for(const id of saved)available.add(id);
+  check(new Set(assetIds).size===assetIds.length&&assetIds.every(id=>available.has(id)),
+    'Choose each available player only once.');
+  if(assetIds.length)(g.draftQueues??={})[seat]=[...assetIds];
+  else if(g.draftQueues)delete g.draftQueues[seat];
+}
+
+// Preserve relative priority across a roster rule change or NFL feed refresh.
+export function trimQueues(g,available){
+  if(!g.draftQueues)return;
+  const valid=new Set(available??queuePool(g));
+  for(const [seat,ids] of Object.entries(g.draftQueues)){
+    g.draftQueues[seat]=ids.filter(id=>valid.has(id));
+  }
+}
 
 export function clearClock(g){
   g.paused=false;
@@ -126,6 +165,7 @@ export function resetDraft(g,action,now,deadline,emptyManager){
   check(now<g.deadline&&now<deadline,'The draft can no longer reset after kickoff.');
   record(g,now,'Reset by the commissioner · '+g.picks.length+' picks cleared');
   clearClock(g);
+  delete g.draftQueues;
   if(playoff){
     // The opening results and each finalist's chosen keeper destinations
     // belong to the cut. Discard only post-cut picks and roster assignments.

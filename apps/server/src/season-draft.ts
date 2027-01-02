@@ -29,21 +29,22 @@ function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
   const { type, revision, assetId, assetIds, expectedQueue, seconds, deadline, style, autoFinish } = raw;
   const fields = Object.keys(raw).length;
   if (type === 'start' || type === 'plan') {
-    const { assignment, seasonFormat, quietHours, autopick, confirmAutopick, scheduledAt, planRevision } = raw;
-    const allowed = ['type', 'seconds', 'deadline', 'style', 'autoFinish', 'seasonFormat', 'quietHours', 'autopick',
+    const { assignment, seasonFormat, pickups, quietHours, autopick, confirmAutopick, scheduledAt, planRevision } = raw;
+    const allowed = ['type', 'seconds', 'deadline', 'style', 'autoFinish', 'seasonFormat', 'pickups', 'quietHours', 'autopick',
       'scheduledAt', ...(type === 'plan' ? ['revision'] : ['planRevision', 'confirmAutopick', 'assignment'])];
     const instant = (v: unknown): v is number | null => v === null ||
       (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v < Date.UTC(10000, 0, 1));
     const version = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
     if (Object.keys(raw).some(key => !allowed.includes(key)) ||
       (assignment !== undefined && assignment !== 'random') || (seasonFormat !== undefined && seasonFormat !== 'lineup') ||
+      (pickups !== undefined && (seasonFormat !== 'lineup' || pickups !== 'free' && pickups !== 'off')) ||
       (assignment && seasonFormat) || typeof seconds !== 'number' || ![0, 30, 60, 120, ...slowSeconds].includes(seconds) ||
       !instant(deadline) || (scheduledAt !== undefined && !instant(scheduledAt)) ||
       (quietHours !== undefined && !validQuietHours(quietHours)) ||
       (autopick !== undefined && autopick !== true) || (confirmAutopick !== undefined && confirmAutopick !== true) ||
       (style !== 'linear' && style !== 'snake') || typeof autoFinish !== 'boolean') invalid();
     const setup: SeasonDraftSetup = { seconds, deadline, style, autoFinish, ...(seasonFormat && { seasonFormat }),
-      ...(autopick && { autopick }), ...(quietHours && { quietHours }), ...(scheduledAt !== undefined && { scheduledAt }) };
+      ...(pickups && { pickups }), ...(autopick && { autopick }), ...(quietHours && { quietHours }), ...(scheduledAt !== undefined && { scheduledAt }) };
     if (type === 'plan') {
       if (!version(revision)) invalid();
       return { type, revision, ...setup };
@@ -61,9 +62,15 @@ function parseCommand(value: unknown): SeasonDraftCommand | SampleScoreCommand {
     return { type, revision, gameId, homeScore, awayScore, rules };
   }
   const valid = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80;
-  if (type === 'simulate' || type === 'swap') {
-    const { week, starterId, reserveId } = raw;
+  if (type === 'simulate' || type === 'swap' || type === 'pickup' || type === 'pickup-policy') {
+    const { week, starterId, reserveId, memberId, addId, dropId, pickups } = raw;
     if (typeof week !== 'number' || !Number.isInteger(week) || week < 1 || week > 14) invalid();
+    if (type === 'pickup-policy' && fields === 4 && (pickups === 'free' || pickups === 'off')) {
+      return { type, revision, week, pickups };
+    }
+    if (type === 'pickup' && fields === 6 && valid(memberId) && valid(addId) && valid(dropId)) {
+      return { type, revision, week, memberId, addId, dropId };
+    }
     if (type === 'simulate' && fields === 3) return { type, revision, week };
     if (type === 'swap' && fields === 5 && valid(starterId) && valid(reserveId)) return { type, revision, week, starterId, reserveId };
     invalid();
@@ -116,11 +123,12 @@ function* save(id: string, draft: SavedDraft): Steps<void> {
 
 // The directory only needs to read the full board if a scheduled event has
 // elapsed in a season the viewer can access.
-export function* catchUpDraft(id: string, now: number): Steps<{ phase: string; turn: string | null; summary: ReturnType<typeof progress> }> {
+export function* catchUpDraft(id: string, now: number): Steps<{ phase: string; turn: string | null; nextEventAt: number; summary: ReturnType<typeof progress> }> {
   const [row] = yield query('SELECT state_json FROM season_drafts WHERE season_id=$1', id);
   const draft = advanceSeasonDraft(JSON.parse(String(row.state_json)), now);
   yield* save(id, draft);
-  return { phase: draft.status, turn: seasonDraftTurn(draft), summary: progress(draft) };
+  return { phase: draft.status, turn: seasonDraftTurn(draft), summary: progress(draft),
+    nextEventAt: Math.min(draft.turnEndsAt ?? Infinity, draft.deadline ?? Infinity) };
 }
 
 // The draw is frozen at start. Never give a replacement player a previous
@@ -160,7 +168,7 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
     const { commandId } = body;
     if (Object.keys(body).length !== 4 || typeof commandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(commandId)) invalid();
     const cmd = parseCommand(body.command);
-    if (admin === (cmd.type === 'pick' || cmd.type === 'queue' || cmd.type === 'swap')) denied();
+    if (admin === (cmd.type === 'pick' || cmd.type === 'queue' || cmd.type === 'swap' || cmd.type === 'pickup')) denied();
     const hash = createHash('sha256').update(canonical(cmd)).digest('hex');
     const [receipt] = yield query(`SELECT payload_hash FROM season_draft_receipts
       WHERE season_id=$1 AND actor_id=$2 AND command_id=$3
@@ -196,7 +204,7 @@ export function* seasonDraftRequest(id: string, admin: boolean, account: string 
             duplicate = updated === draft;
             draft = updated;
           } else {
-            if ((cmd.type === 'swap' || cmd.type === 'simulate') && draft.seasonFormat !== 'lineup') invalid();
+            if ((cmd.type === 'swap' || cmd.type === 'simulate' || cmd.type === 'pickup' || cmd.type === 'pickup-policy') && draft.seasonFormat !== 'lineup') invalid();
             draft = actSeasonDraft(draft, cmd, memberId, now);
             // Only server-resolved weeks are eligible for cross-league history.
             if (cmd.type === 'simulate') draft.scorebook = { rules: 'outright', results: lineupResults(draft) };

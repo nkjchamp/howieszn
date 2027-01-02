@@ -38,6 +38,8 @@ body:has(.ld-main) { background: var(--white); }
 .ld-season-name { display: grid; gap: 3px; min-width: 0; }
 .ld-season-name strong { font-size: 1.08rem; font-weight: 690; line-height: 1.3; letter-spacing: -.02em; }
 .ld-season small, .ld-count { font-size: .825rem; color: var(--muted); }
+.ld-season .ld-time { display: flex; align-items: center; gap: 5px; color: var(--green); font-weight: 560; }
+.ld-time svg { flex: none; }
 .ld-count { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .ld-count span { flex-basis: 100%; }
 .ld-status { color: var(--green); font-size: .84rem; font-weight: 620; justify-self: end; text-align: right; }

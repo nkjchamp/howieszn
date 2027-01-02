@@ -147,6 +147,20 @@ test('home shows multiple turns in one mode ahead of other games without losing 
   assert.deepEqual(priorityShortcuts([]),{count:0,items:[]});
 });
 
+test('My leagues opens the earliest turn across years without reordering the picker or replacing an explicit choice', () => {
+  const leagues = leagueList([{id:'test',name:'Example',seasons:[
+    season('a',2027,{phase:'running',yourPick:true,pickDueAt:90}),
+    season('a',2026,{phase:'running',yourPick:true,pickDueAt:10}),
+    season('b',2027,{phase:'running',yourPick:true,pickDueAt:50}),
+    season('a',2028,{phase:'lobby',draftAt:2}),
+  ]}]);
+  const [row] = browseLeagues(leagues,initialLeagueView());
+  assert.equal(row.season.id,'a2026');
+  assert.deepEqual(row.options.map(s=>s.year),[2028,2027,2026]);
+  assert.equal(browseLeagues(leagues,{...initialLeagueView(),selected:{a:'a2028'}})[0].season.id,'a2028');
+  assert.deepEqual(priorityShortcuts(leagues).items.map(item=>item.season.id),['a2026','b2027','a2027']);
+});
+
 test('a finished draft with games remaining stays current even next to a newer closed season', () => {
   const leagues = leagueList([{id:'test',name:'Example',seasons:[
     season('aa',2027,{mode:'season-long',phase:'closed'}),season('aa',2026,{mode:'season-long',capacity:5,format:'lineup',finals:26}),

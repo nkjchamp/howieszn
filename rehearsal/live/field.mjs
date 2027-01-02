@@ -65,6 +65,33 @@ export function ranked(g){
     .sort((a,b)=>Number(a.inactive)-Number(b.inactive)||a.rank-b.rank||a.id.localeCompare(b.id))
     .map(p=>p.id);
 }
+// One private priority list per manager. In a team-specific draft the
+// current destination still decides which of these players can fit.
+export const queueLimit=100;
+export function canQueue(g,seat){
+  if(g.managers?.[seat]?.bot!==false)return false;
+  if(g.now!=null&&g.now>=Math.min(kickoff(g.live?.games)??Infinity,g.deadline??Infinity))return false;
+  if(g.phase==='lobby')return true;
+  if(g.phase==='cut')return g.finalists.includes(seat)&&
+    rosterSize(rosterSpec(g.config,true))*16>g.config.size*g.config.advance;
+  return ['draft','supplemental'].includes(g.phase)&&g.turns.slice(g.picks.length).some(t=>t.seat===seat);
+}
+export function queuePool(g){
+  if(g.phase==='lobby')return ranked(g);
+  if(g.phase==='cut'){
+    const held=new Set(g.teams.flatMap(team=>team.keepers));
+    return ranked(g).filter(id=>!held.has(id));
+  }
+  return g.available;
+}
+export function draftChoice(g,queue,fits,forced=false){
+  const manager=g.managers[g.turns[g.picks.length].seat];
+  const hide=g.phase==='draft'&&manager.excludeEliminated;
+  const allowed=id=>fits(id)&&(!hide||!g.eliminated?.includes(g.players[id].team));
+  return queue?.find(allowed)??g.available.find(allowed)??
+    // An enforced timeout cannot stall if only hidden clubs remain.
+    (forced?g.available.find(fits):undefined);
+}
 export function pointValue(g,id){
   if(!eligible(g,id))return 0;
   const match=schedule(g,id);

@@ -6,6 +6,7 @@ export const draftTypes = ['Standard', 'Slow draft', 'Autopick'] as const;
 export type DraftForm = {
   revision: number;
   method: 'draft' | 'random' | 'quick' | 'lineup';
+  pickups: 'free' | 'off';
   type: typeof draftTypes[number];
   style: SeasonDraftSetup['style'];
   standard: number;
@@ -32,6 +33,7 @@ export function initialDraftForm(bracket: boolean, plan?: SeasonDraftPlan): Draf
   const slow = plan && slowSeconds.includes(plan.seconds);
   return {
     revision: plan?.revision ?? 0,
+    pickups: plan?.seasonFormat ? plan.pickups ?? 'off' : 'free',
     method: bracket ? 'draft' : plan && !plan.seasonFormat ? 'quick' : 'lineup',
     type: plan?.autopick ? 'Autopick' : slow ? 'Slow draft' : 'Standard',
     style: plan?.style ?? 'snake',
@@ -59,7 +61,7 @@ export function draftSettings(form: DraftForm, plan?: SeasonDraftPlan): SeasonDr
     deadline: auto ? null : instant(form.end, plan?.deadline), autoFinish: auto || !form.end || form.autoFinish,
     scheduledAt: form.schedule ? instant(form.meeting, plan?.scheduledAt) : null,
     ...(slow && form.pause && { quietHours: form.hours }),
-    ...(form.method === 'lineup' && { seasonFormat: 'lineup' }),
+    ...(form.method === 'lineup' && { seasonFormat: 'lineup', pickups: form.pickups }),
     ...(auto && { autopick: true }),
   };
 }

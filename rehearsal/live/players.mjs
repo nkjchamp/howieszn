@@ -1,5 +1,6 @@
 import {market, waiverRules} from './waivers.mjs';
-import {ranked, period, schedule} from './field.mjs';
+import {canQueue, queuePool, ranked, period, schedule} from './field.mjs';
+import {queueList, queueToggle} from './draft-room.mjs';
 import {rosterSpec, fitLine, allowsPosition} from './roster.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -162,12 +163,14 @@ function lockedLabel(g,a){
 }
 function browserRows(g,me,m,state){
   const list=matches(g,me,m,state);
+  const draftable=canQueue(g,me)&&new Set(queuePool(g));
   if(!list.length)return hint('No players match these filters.')+actionButton('reset','Clear filters');
   const rows=list.slice(0,state.limit).map(id=>{
     const p=g.players[id],a=m.availability(id),claim=m.claims.find(c=>c.id===id);
     let command;
     if(claim)command=actionButton('select','Edit',id,'',label('Edit claim for '+p.name));
     else if(a.status==='owned')command='<span class="market-owner">'+(a.owner===me?'You':esc(g.managers[a.owner].name))+'</span>';
+    else if(draftable&&draftable.has(id))command=queueToggle(g,id);
     else if(a.status==='free'||a.status==='waiver'){
       const instant=a.status==='free',title=instant?'Add':'Claim';
       command=actionButton('select',title,id,instant?'mini':'',label(title+' '+p.name))+
@@ -177,7 +180,7 @@ function browserRows(g,me,m,state){
       '</b><div class="market-action">'+command+'</div></div>';
   });
   return '<div class="market-head"><span aria-live="polite">'+list.length+' player'+(list.length===1?'':'s')+'</span>'+
-    '<span title="Average fantasy points per game at the draft">Avg</span><span>'+(g.phase==='week'?'Status':'Roster')+'</span></div>'+
+    '<span title="Average fantasy points per game at the draft">Avg</span><span>'+(draftable?'Draft':g.phase==='week'?'Status':'Roster')+'</span></div>'+
     rows.join('')+(state.limit<list.length?actionButton('more','Show more','','wide'):'');
 }
 
@@ -231,6 +234,7 @@ function balance(m){
   return '<div class="market-balance">'+items.map(([value,text])=>'<span><b>'+value+'</b>'+text+'</span>').join('')+'</div>';
 }
 function drawer(g,me,m,state){
+  const queue=canQueue(g,me);
   const open=g.phase==='week'&&m.rules.mode!=='off';
   const wire=open&&usesClaims(m.rules);
   const notice=g.field?'Regular season pickups have closed.':m.rules.mode==='off'?'Pickups are off in this league.':'Pickups open after the draft.';
@@ -238,12 +242,14 @@ function drawer(g,me,m,state){
   const tab=(key,title)=>actionButton('page',title,key,'',pressed(state.page===key));
   const count=m.claims.length?' ('+m.claims.length+')':'';
   return '<section class="market-drawer">'+
-    (open?balance(m):hint(notice))+
+    (open?balance(m):queue?'':hint(notice))+
     (open&&!g.live?hint('NFL schedule unavailable. Pickups are paused.'):
       open&&m.rules.limit&&m.adds>=m.rules.limit?hint('Weekly limit reached for Week '+g.week+'.'):
       open&&m.rules.mode==='fab'&&m.balance<m.rules.minimum?hint('Claims require at least $'+m.rules.minimum+' in FAB.'):'')+
-    ((open||m.history.length)?'<div class="market-tabs" role="group" aria-label="Players view">'+tab('browse','Browse')+
-      (wire?tab('claims','My claims'+count):'')+tab('activity','Activity')+'</div>':'')+
+    ((open||queue||m.history.length)?'<div class="market-tabs" role="group" aria-label="Players view">'+tab('browse','Browse')+
+      (queue?tab('queue','Queue ('+(g.queue?.length??0)+')'):'')+
+      (wire?tab('claims','My claims'+count):'')+((open||m.history.length)?tab('activity','Activity'):'')+'</div>':'')+
+    (queue?'<div class="market-queue"><h2>Draft queue ('+(g.queue?.length??0)+')</h2>'+queueList(g,me)+'</div>':'')+
     (wire?'<div class="market-claims"><h2>My claims'+count+'</h2>'+latestResult(g,me,m)+claims(g,m)+'</div>':'')+
     ((open||m.history.length)?'<div class="market-activity"><h2>Activity</h2>'+history(g,me,m,state)+'</div>':'')+
     '</section>';
@@ -300,6 +306,7 @@ export function createPlayers(){
   const state={...filters(),page:'browse',receipts:10,edit:null};
   let g,me,m;
   function panels(){
+    if(state.page==='queue'&&!canQueue(g,me)||state.page==='activity'&&g.phase!=='week'&&!m.history.length)state.page='browse';
     const pane=state.edit?'review':state.page;
     return '<div class="layout" data-pane="'+pane+'">'+browser(g,me,m,state)+
       '<aside class="stack">'+(state.edit?review(g,me,m,state.edit):drawer(g,me,m,state)+waiverReview(g))+'</aside></div>';
@@ -394,5 +401,8 @@ export function createPlayers(){
     state.page='browse';
     g=m=me=null;
   }
-  return {render,bind,saved,close};
+  function prepare(game){
+    Object.assign(state,filters(),{page:game.queue?.length?'queue':'browse',edit:null});
+  }
+  return {render,bind,saved,close,prepare};
 }

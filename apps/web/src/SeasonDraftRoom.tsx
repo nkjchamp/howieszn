@@ -173,7 +173,13 @@ function Setup(props: Props) {
                 <p className="small">Play-in winners keep their slot’s owner. Choose spread or outright scoring before the first final.</p>
               </> : <>
                 <p className="small">{about}</p>
-                {lineup && <details><summary>Lineup and schedule</summary><p className="small">{lineupSlots} · Simulate {SEASON_WEEKS} weeks.</p></details>}
+                {lineup && <label className="sd-check sd-switch">Immediate free agency
+                  <input type="checkbox" role="switch" checked={form.pickups === 'free'} disabled={busy}
+                    onChange={e => edit({ pickups: e.target.checked ? 'free' : 'off' })} />
+                </label>}
+                {lineup && <details><summary>Lineup and schedule</summary><p className="small">{lineupSlots} · Simulate {SEASON_WEEKS} weeks.
+                  {form.pickups === 'free' ? ' Managers can add and drop players until the last week locks. Dropped players are immediately available.'
+                    : ' Managers can swap starters and reserves only.'} You can change pickup rules in Players.</p></details>}
               </>}
             </div>
             {!random && <DraftTiming form={form} edit={edit} busy={busy} settings={settings} errors={errors} now={now} picks={picks} />}

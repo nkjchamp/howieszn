@@ -1,4 +1,4 @@
-import {rounds, standings, opponent, eligible, period, schedule, locked, pointValue, withLive, playoffCuts, lobbyMembers, draftPlan} from './field.mjs';
+import {canQueue, draftChoice, rounds, standings, opponent, eligible, period, schedule, locked, pointValue, withLive, playoffCuts, lobbyMembers, draftPlan} from './field.mjs';
 import {openPractice, syncPractice, practiceLabel} from './practice.mjs';
 import {redactWaivers} from './waivers.mjs';
 import {createPlayers, waiverEditor, bindWaiverEditor, waiverReview, waiverSummary, waiverDraft} from './players.mjs';
@@ -7,8 +7,9 @@ import {renderBracket, matchSection} from './bracket-view.mjs';
 import {allowsPosition, positions, rosterSpec, starters, rosterSize, createEligibility, fitLine} from './roster.mjs';
 import {setupPanel, bindSetup, slotName, supplyNotice, weekOptions} from './setup.mjs';
 import {scoreEditor, bindScoreEditor, rateSummary, scoringReview} from './score-editor.mjs';
-import {drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,playoffOrderLabel,
+import {queueToggle,queueList,queueEdit,drafting,waiting,missingSeats,draftSummary,draftDeadline,canReset,draftEditor,bindDraftEditor,playoffOrderLabel,
   attendance,calendarFile,meetingText,download,reviewReset,countdown,clockNote,draftControls,draftActivity,timerLabel,draftType,pauseLabel} from './draft-room.mjs';
+import {openSwitcher,closeSwitcher} from './leagueJump.mjs';
 const market=createPlayers();
 const pickupFeedback={
   'add-player':'Player added', 'claim-player':'Claim saved', 'move-claim':'Claim order saved', 'cancel-claim':'Claim canceled',
@@ -48,6 +49,7 @@ const leagueTabs=[
 let viewer='', hiddenAt=-1, ended=false;
 let invite=location.hash.slice(1),current=null,credential='',view='play',filter='',search='',limit=16;
 let savedRows=[],unfinished=[],editor=null;
+let queueOpen=false;
 let checkInId=null,clockOrigin=0,lastExpiryCheck=0;
 let pending=false,checking=false,g,me,host,own,c,players,teamChoice=-1,flash,seq=0;
 const time = ms=>new Date(ms).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
@@ -321,13 +323,25 @@ function beginEdit(section,config,wizard=false){
   editor={section,draft,wizard,original:JSON.stringify(draft),parent:editor};
 }
 // Nested draft and scoring editors can sit above unsaved league rules.
+function canLeave(){
+  if(pending)return false;
+  for(let step=editor;step;step=step.parent){
+    if(JSON.stringify(step.draft)!==step.original)return confirm('Leave league setup and discard unsaved changes?');
+  }
+  return true;
+}
+const changeLeague=document.querySelector('.hz-jump-trigger');
+function enableSwitcher(enabled){
+  if(!changeLeague)return;
+  changeLeague.hidden=!enabled;
+  document.querySelector('.home-link').hidden=enabled;
+}
+changeLeague?.addEventListener('click',()=>{
+  if(linked&&viewer&&!ended&&!pending)openSwitcher(links[0],viewer,canLeave);
+});
 document.querySelector('header').addEventListener('click',event=>{
   if(!event.target.closest('a')||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-  for(let step=editor;step;step=step.parent){
-    if(JSON.stringify(step.draft)===step.original)continue;
-    if(!confirm('Leave league setup and discard unsaved changes?'))event.preventDefault();
-    break;
-  }
+  if(!canLeave())event.preventDefault();
 });
 function submitSettings(form){
   if(!editor||form.querySelector('[type=submit]').disabled)return;
@@ -412,11 +426,14 @@ function entryControls(n){
     button(draftPlan(g).autopick?'Start autopick draft':missingSeats(g).length?'Start draft with '+n+' managers':'Start draft now','start','primary wide')+
     small('Starting closes invitations. Only the managers listed here will draft.');
 }
-function practiceButton(){
+function practiceButton(withQueue=false){
   const opening=g.phase==='lobby'&&g.now<g.deadline;
   const playoffs=g.phase==='cut'&&g.finalists.includes(me)&&g.now<draftDeadline(g)
     &&rosterSize(rosterSpec(c,true))*16/c.advance>c.size;
-  return opening||playoffs?button(practiceLabel(g),'practice','wide'):'';
+  if(!opening&&!playoffs)return '';
+  if(!withQueue||!canQueue(g,me))return button(practiceLabel(g),'practice','wide');
+  const label=g.queue?.length?'Queue ('+g.queue.length+')':'Build queue';
+  return '<div class="buttons">'+button(label,'build-queue')+button(practiceLabel(g),'practice')+'</div>';
 }
 function lobby(){
   const n=g.managers.length;
@@ -426,7 +443,7 @@ function lobby(){
     '<div class="section-line"><h2>Opening draft</h2><span>'+n+' joined · '+c.maxManagers+' max</span></div>'+
     '<div class="deadline">'+icon('time')+'<span>'+deadline+'</span></div>'+
     (host?supplyNotice(c.roster,players,c.maxManagers):'')+
-    inviteControls(n)+attendance(g,me)+entryControls(n)+practiceButton()+'</section>';
+    inviteControls(n)+attendance(g,me)+entryControls(n)+practiceButton(true)+'</section>';
   const format=panel('League format',
     summary('Start','Week '+c.week)+summary('Draft order',plan.style==='snake'?'Snake':'Linear')+
     summary('Playoff cut','Top '+c.advance+' by '+(c.method==='points'?'points':'record'))+
@@ -459,6 +476,7 @@ function eliminationFilter(){
 function pool(){
   const mine=!g.paused&&g.turns[g.picks.length].seat===me;
   const permitted=mine&&createEligibility(g);
+  const draftable=canQueue(g,me);
   const hidden=g.phase==='draft'&&own.excludeEliminated&&Array.isArray(g.eliminated);
   const query=search.trim().toLowerCase();
   const ids=g.available.filter(id=>{
@@ -470,7 +488,8 @@ function pool(){
   const empty=hidden?'No eligible players match. Clear your search or turn off Exclude eliminated teams.':
     'No eligible players match. Try another position or name.';
   return ids.slice(0,limit).map(id=>'<div class="row athlete">'+player(id,g.released?.includes(id)?'Released at the cut':'')+
-    (mine?button('Pick','pick','mini','data-id="'+id+'" aria-label="Draft '+esc(players[id].name)+'"'):'')+'</div>').join('')+
+    (draftable?queueToggle(g,id):'')+
+    (mine?button('Pick','pick','mini','data-id="'+esc(id)+'" aria-label="Draft '+esc(players[id].name)+'"'):'')+'</div>').join('')+
     (ids.length>limit?button('Show more','more','wide'):ids.length?'':small(empty));
 }
 function turnHeading(){
@@ -515,12 +534,17 @@ function draft(){
     small('Only eligible picks appear on your turn. Remaining picks fill automatically at '+esc(time(g.deadline))+', even if paused.')+'</details>'+
     '<details><summary>My picks · '+drafted.length+'</summary>'+(drafted.length?drafted.map(p=>summary(esc(players[p.id].name),esc(players[p.id].position+' · '+players[p.id].team))).join(''):small('Your first pick will appear here.'))+'</details>'+
     '<details><summary>Recent picks</summary>'+(last?g.picks.slice(-12).reverse().map(p=>summary(esc(players[p.id].name),manager(p.seat))).join(''):small('No picks yet.'))+'</details></section>';
+  const draftable=canQueue(g,me);
+  if(!draftable)queueOpen=false;
+  const mode=(name,key,on)=>button(name,'queue-view','','data-id="'+key+'" aria-pressed="'+on+'"');
+  const tabs=draftable?'<div class="queue-tabs" role="group" aria-label="Draft view">'+
+    mode('Available','available',!queueOpen)+mode('Queue ('+(g.queue?.length??0)+')','queue',queueOpen)+'</div>':'';
   const controls='<div class="filters">'+
     '<div class="pool-turn'+(mine?' mine':'')+'"><div><strong>'+title+'</strong><small>'+pick+upNext+'</small></div><b data-mobile-clock>'+clock+'</b>'+clockMessage()+'</div>'+
-    '<label class="search-field">'+icon('search')+'<input aria-label="Filter by player or club" id="search" type="search" placeholder="Search" value="'+esc(search)+'"></label>'+
-    '<select aria-label="Filter by position" id="position">'+filters.map(p=>option(p,p==='KDEF'?'K/DEF':p||'All',p===filter)).join('')+'</select></div>';
-  const available='<section class="available"><h2>Available players</h2>'+controls+details+warning+
-    '<div class="draft-options">'+actions+tools+'</div>'+eliminationFilter()+'<div id="pool">'+pool()+'</div></section>';
+    tabs+(queueOpen?'':'<label class="search-field">'+icon('search')+'<input aria-label="Filter by player or club" id="search" type="search" placeholder="Search" value="'+esc(search)+'"></label>'+
+    '<select aria-label="Filter by position" id="position">'+filters.map(p=>option(p,p==='KDEF'?'K/DEF':p||'All',p===filter)).join('')+'</select>')+'</div>';
+  const available='<section class="available">'+(draftable?'':'<h2>Available players</h2>')+controls+details+warning+
+    '<div class="draft-options">'+actions+tools+'</div>'+eliminationFilter()+'<div id="pool">'+(queueOpen?queueList(g,me):pool())+'</div></section>';
   return '<div class="layout draft">'+available+'<aside class="stack">'+board+managers()+draftActivity(g)+'</aside></div>';
 }
 
@@ -654,7 +678,7 @@ function keepers(){
   }
   const body=panel(mine?'You made the cut':'Your season is complete',
     small(mine?(per?'Review your keepers before the playoff draft.':'All playoff seats are filled by keepers.'):host?'You can still run the draft and playoffs as commissioner.':'Follow the remaining teams through the Super Bowl.')+info+
-    (per?attendance(g,me):'')+advance(per?(draftPlan(g).autopick?'Start playoff autopick draft':'Start playoff draft'):'Open Wild Card')+practiceButton())+draftActivity(g);
+    (per?attendance(g,me):'')+advance(per?(draftPlan(g).autopick?'Start playoff autopick draft':'Start playoff draft'):'Open Wild Card')+practiceButton(true))+draftActivity(g);
   return layout(body+keeperRoster(),managers()+panel('Playoff field',small('Gold clubs have Wild Card byes.')+g.field.map((id,i)=>flag(esc(id),g.byes.includes(id)?'gold':'green')).join(' ')));
 }
 function keeperRoster(){
@@ -801,6 +825,7 @@ function bracketNav(type,id){
   }
 }
 function render(){
+  enableSwitcher(linked&&viewer&&!ended);
   g=current.game;
   // A fallback state response can include unclaimed slots when the provider is unavailable.
   if(g.phase==='lobby'){
@@ -859,7 +884,9 @@ function refresh(data){
   const choices=[...root.querySelectorAll('select')].map(d=>d.value);
   const pos=['search','market-search','market-bid'].includes(id)&&focus.selectionStart!==null?[focus.selectionStart,focus.selectionEnd]:null;
   const x=window.scrollX,y=window.scrollY;
+  const sidebar='.market .layout > aside',scroll=root.querySelector(sidebar)?.scrollTop;
   current=data;render();
+  if(scroll)root.querySelector(sidebar)?.scrollTo(0,scroll);
   if(revealing&&document.getElementById('code')){
     const field=document.getElementById('code');field.hidden=false;field.value=credential;
     root.querySelector('[data-act=reveal]').textContent='Hide code';
@@ -880,6 +907,8 @@ function refresh(data){
   window.scrollTo(x,y);
 }
 function endLinked(message='Sign in to My leagues to open this seat again.'){
+  closeSwitcher();
+  enableSwitcher(false);
   document.querySelector('dialog.reset-draft')?.close();
   syncPractice();market.close();
   ended=true;seq++;viewer='';credential='';
@@ -932,7 +961,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     if(stamp!==seq)return;
     if(!r.ok){
       if(linked&&(!current||root.hidden))return endLinked('Could not reopen this seat. Reload the page to try again.');
-      if(r.status===409&&route==='act')setTimeout(()=>request('state',{},true),50);
+      if((r.status===409||body.action?.type==='queue')&&route==='act')setTimeout(()=>request('state',{},true),50);
       if(claim&&route!=='state'){
         if(r.status<500&&r.status!==401)clearClaim(claim);
         else showInterrupted(claim);
@@ -972,7 +1001,8 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     }
     if(silent&&!change){
       const next=data.game;
-      const changed=current.revision!==data.revision||
+      const changed=current.revision!==data.revision||g.poolVersion!==next.poolVersion||
+        JSON.stringify(g.queue)!==JSON.stringify(next.queue)||
         JSON.stringify(g.readySeats)!==JSON.stringify(next.readySeats)||
         canReset(g)!==canReset(next)||
         g.phase==='draft'&&JSON.stringify(g.eliminated)!==JSON.stringify(next.eliminated)||
@@ -988,6 +1018,15 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
       if(body.checkedIn!==!!g.readySeats?.includes(me))toast('The room changed. Check in again.',true);
       return;
     }
+    if(body.action?.type==='queue'&&!change){
+      // The checked button, rank and count already confirm each save. Announce
+      // it without covering the clock or the league switcher on a short screen.
+      refresh(data);
+      const count=g.queue?.length??0;
+      toast('Queue saved. '+count+(count===1?' player.':' players.'));
+      notice.className='visually-hidden';
+      return;
+    }
     if(body.action?.type==='exclude-eliminated'&&!change){
       refresh(data);toast('Draft filter saved');return;
     }
@@ -998,7 +1037,7 @@ async function request(route,body={},silent=false,claim=null,linkTag=null){
     const pickup=pickupFeedback[body.action?.type];
     if(pickup)market.saved(body.action);
     const scored=edited&&editor?.section==='scoring';
-    if(change){if(view!=='bracket'||editor)view='play';teamChoice=-1;}
+    if(change){if(view!=='bracket'||editor)view='play';teamChoice=-1;queueOpen=false;}
     if(change||route==='act'){search='';filter='';limit=16;}
     if(change||!editingAllowed)editor=null;
     if(route==='create')beginEdit('settings',data.game.config,true);
@@ -1095,6 +1134,25 @@ root.addEventListener('click',async e=>{
   const type=b.dataset.act;
   if(type==='bracket'||type.startsWith('bracket-'))return bracketNav(type,b.dataset.id);
   if(type==='practice')return openPractice(g,me);
+  if(type==='build-queue'){
+    view='players';
+    market.prepare(g);
+    render();window.scrollTo(0,0);
+    const tab=root.querySelector('.market-tabs [aria-pressed="true"]');
+    (tab?.offsetWidth?tab:root.querySelector('nav [aria-current="page"]'))?.focus({preventScroll:true});
+    return;
+  }
+  if(type==='queue-view'){
+    queueOpen=b.dataset.id==='queue';
+    render();window.scrollTo(0,0);
+    root.querySelector('.queue-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+    return;
+  }
+  if(['queue-toggle','queue-up','queue-down'].includes(type)){
+    const action=queueEdit(g,type,b.dataset.id);
+    if(action)await request('act',{revision:current.revision,action});
+    return;
+  }
   if(type==='draft-settings'){
     beginEdit('draft',c);render();window.scrollTo(0,0);return;
   }
@@ -1152,6 +1210,7 @@ root.addEventListener('click',async e=>{
   if(type==='export'){
     // A league record may be shared. Only completed moves belong in it.
     const game=redactWaivers(structuredClone(g),null);
+    delete game.queue;
     return download('HowieSZN-Push-2026.json',JSON.stringify({revision:current.revision,game},null,2),'application/json');
   }
   if(type==='copy'||type==='share'){
@@ -1190,7 +1249,7 @@ root.addEventListener('click',async e=>{
       const message=playoff?(keepersOnly?'Lock keepers and open Wild Card?':'Lock keepers and start the playoff draft now?'):
         (cut?'Change the playoff cut from Top '+c.advance+' to Top '+field+' and start now? ':'Start the draft now? ')+
         'Invitations close with '+count+' managers. '+(count===field?'Everyone advances.':'The top '+field+' advance.');
-      const autofill=autopick?' Autopick will fill every open roster spot immediately with the highest-ranked eligible players.':'';
+      const autofill=autopick?' Autopick fills every open spot immediately using each manager’s queue, then league rank.':'';
       if(!confirm(absences+message+autofill))return;
       if(!action.readyOnly)action.confirmMissing=true;
       if(draftPlan(g).autopick)action.confirmAutopick=true;
@@ -1206,14 +1265,14 @@ root.addEventListener('click',async e=>{
   }
   if(type==='auto'){
     const fits=createEligibility(g);
-    const id=g.available.find(id=>fits(id)&&!(g.phase==='draft'&&own.excludeEliminated&&g.eliminated?.includes(players[id].team)));
+    const id=draftChoice(g,g.queue,fits);
     if(!id)return toast('No eligible players. Check your eliminated teams filter.',true);
     const p=players[id];
-    const note=eliminatedAtDraft(p)?p.team+' is eliminated. This pick scores zero in the playoffs.':'Top eligible pick across all positions.';
+    const note=eliminatedAtDraft(p)?p.team+' is eliminated. This pick scores zero in the playoffs.':g.queue?.includes(id)?'First eligible pick from your queue.':'Top eligible pick by league rank.';
     if(!confirm('Draft '+p.name+' ('+p.team+' · '+p.position+') now? '+note))return;
     action.type='pick';action.id=id;
   }
-  if(type==='force-pick'&&!confirm('Pick the best eligible player for '+g.managers[g.turns[g.picks.length].seat].name+' now?'))return;
+  if(type==='force-pick'&&!confirm('Autopick for '+g.managers[g.turns[g.picks.length].seat].name+' now? Their queue is used first, then league rank.'))return;
   if(type==='finish-round'&&!confirm('Automatically make the rest of this round’s picks?'))return;
   if(type==='finish'&&!confirm('Autopick every remaining turn for all managers in this draft?'))return;
   if(type==='advance'&&g.phase!=='cut'){

@@ -7,6 +7,8 @@ import { RequestError } from './validation.ts';
 type Snapshot = {
   room: string; seat: number;
   game: {
+    schedulePending?: boolean;
+    draftPlans?: { opening?: { scheduledAt?: number | null }; playoff?: { scheduledAt?: number | null } };
     deadline?: number | null; paused?: boolean; pickDeadline?: number | null;
     phase: string; label: string; season: number; week: number; round: number;
     config: { count: number; maxManagers?: number };
@@ -127,13 +129,21 @@ function card(link: Link, snapshot: Snapshot, now: number) {
   if (game.managers[seat]?.bot !== false) return;
   const phase = directoryPhase(game, now);
   const drafting = phase === 'draft' || phase === 'supplemental';
+  const yourPick = drafting && (game.pickDeadline == null || game.pickDeadline > now) && game.turns[game.picks.length]?.seat === seat;
+  const pickDueAt = yourPick ? Math.min(game.deadline ?? Infinity, game.pickDeadline ?? Infinity) : Infinity;
+  const draftAt = phase === 'lobby' ? game.draftPlans?.opening?.scheduledAt
+    : phase === 'cut' ? game.draftPlans?.playoff?.scheduledAt : null;
   const id = link.id;
   const count = game.managers.filter(m => !m.bot).length;
   return { id, name: game.label, seasons: [{
     id, leagueId: id, mode: 'playoffs', name: 'Playoff Push', year: game.season,
     href: '/push?seat=' + id, footballType: 'push', week: game.week,
     phase, playoffRound: game.round + 1,
-    yourPick: drafting && (game.pickDeadline == null || game.pickDeadline > now) && game.turns[game.picks.length]?.seat === seat,
+    yourPick, ...(Number.isFinite(pickDueAt) && { pickDueAt }),
+    ...(draftAt && { draftAt }),
+    // The provisional Week 18 safety cutoff is never a published NFL kickoff.
+    ...(phase === 'lobby' && (game.schedulePending ? { pendingKickoff: true } :
+      game.deadline != null && { kickoffAt: game.deadline })),
     capacity: game.phase === 'lobby' ? game.config.maxManagers ?? game.config.count : count, count,
   }] };
 }

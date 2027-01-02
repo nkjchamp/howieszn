@@ -2,7 +2,8 @@ import { draftSeatIndex } from './draftLayout.ts';
 import { activeMs, clockEnd, quietEnd, slowSeconds, validQuietHours, type QuietHours } from './draft-time.mjs';
 import type { DraftStyle, Player } from './types.ts';
 import {
-  initialLineups, lineupChoices, SEASON_WEEKS, simulateWeek, swappedLineup, type LineupSeasonState,
+  initialLineups, lineupChoices, pickupLineup, SEASON_WEEKS, simulateWeek, swappedLineup,
+  type LineupPickups, type LineupSeasonState, type LineupTransaction,
 } from './lineupSeason.ts';
 import { rehearsalPool } from './seasonDraftPools.ts';
 
@@ -16,6 +17,7 @@ export type SeasonPick = {
 export type SeasonDraftSetup = {
   seconds: number; deadline: number | null; autoFinish: boolean; style: DraftStyle;
   assignment?: 'random'; seasonFormat?: 'lineup'; autopick?: true; quietHours?: QuietHours;
+  pickups?: LineupPickups;
   /** Meeting time only. A commissioner starts the draft explicitly. */
   scheduledAt?: number | null;
 };
@@ -26,6 +28,8 @@ export type SeasonDraftCommand =
   | { type: 'pick'; revision: number; assetId: string }
   | { type: 'queue'; revision: number; expectedQueue: string[]; assetIds: string[] }
   | { type: 'swap'; revision: number; week: number; starterId: string; reserveId: string }
+  | ({ type: 'pickup'; revision: number } & LineupTransaction)
+  | { type: 'pickup-policy'; revision: number; week: number; pickups: LineupPickups }
   | { type: 'simulate'; revision: number; week: number }
   | { type: 'pause' | 'resume' | 'auto'; revision: number };
 
@@ -58,7 +62,7 @@ function turnEnd({ seconds, quietHours }: SeasonDraftSetup, now: number) {
 /** Plans do not lock seats, freeze pools or start a timer. */
 export function validateSeasonDraftSetup(mode: SeasonDraftMode, command: SeasonDraftSetup, now: number,
   planning = false): SeasonDraftSetup {
-  const { seconds, deadline, autoFinish, style, seasonFormat, scheduledAt, quietHours, autopick } = command;
+  const { seconds, deadline, autoFinish, style, seasonFormat, scheduledAt, quietHours, autopick, pickups } = command;
   requireDraft(mode === 'bracket' || mode === 'season-long', 'Choose a supported game.');
   requireDraft(style === 'snake' || style === 'linear', 'Choose a snake or linear draft.');
   requireDraft([0, 30, 60, 120, ...slowSeconds].includes(seconds), 'Choose a supported pick clock.');
@@ -73,7 +77,10 @@ export function validateSeasonDraftSetup(mode: SeasonDraftMode, command: SeasonD
   requireDraft(command.assignment === undefined, 'Use random assignment for this draw.');
   requireDraft(seasonFormat === undefined || (mode === 'season-long' && seasonFormat === 'lineup'),
     'Use weekly lineups only for Season Long.');
+  requireDraft(pickups === undefined || (seasonFormat === 'lineup' && (pickups === 'free' || pickups === 'off')),
+    'Choose free agency or turn pickups off for Season Long lineups.');
   return { seconds, deadline, autoFinish, style, ...(seasonFormat && { seasonFormat }), ...(autopick && { autopick }),
+    ...(pickups && { pickups }),
     ...(scheduledAt !== undefined && { scheduledAt }), ...(quietHours && { quietHours: { ...quietHours } }) };
 }
 
@@ -193,7 +200,8 @@ export function advanceSeasonDraft(draft: SeasonDraft, now: number): SeasonDraft
 export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftCommand, { type: 'start' | 'plan' }>,
   actor: string | null, now: number): SeasonDraft {
   const current = advanceSeasonDraft(draft, now);
-  if (command.type === 'swap' || command.type === 'simulate') {
+  if (command.type === 'swap' || command.type === 'simulate' ||
+      command.type === 'pickup' || command.type === 'pickup-policy') {
     const season = current.lineupSeason;
     requireDraft(current.mode === 'season-long' && current.seasonFormat === 'lineup' && current.status === 'complete'
       && season, 'Finish a Season Long lineup draft first.');
@@ -201,6 +209,11 @@ export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftC
     requireDraft(command.week === season.weeks.length + 1 && command.week <= SEASON_WEEKS,
       'Choose the current open week.');
     const revision = current.revision + 1;
+    if (command.type === 'pickup-policy') {
+      requireDraft(actor === null, 'Only the commissioner can change pickup rules.');
+      requireDraft(command.pickups === 'free' || command.pickups === 'off', 'Choose free agency or turn pickups off.');
+      return { ...current, revision, pickups: command.pickups };
+    }
     if (command.type === 'simulate') {
       requireDraft(actor === null, 'Only the commissioner can simulate a week.');
       const week = simulateWeek(current, season.lineups, command.week);
@@ -208,6 +221,15 @@ export function actSeasonDraft(draft: SeasonDraft, command: Exclude<SeasonDraftC
       return { ...current, revision, lineupSeason: { ...season, weeks: [...season.weeks, week] } };
     }
     requireDraft(actor !== null && current.members.some(m => m.id === actor), 'Only a player can change their lineup.');
+    if (command.type === 'pickup') {
+      requireDraft(command.memberId === actor, 'Reopen your team for this season.');
+      requireDraft(current.pickups === 'free', 'The commissioner has turned off pickups.');
+      const move = { memberId: actor, week: command.week, addId: command.addId, dropId: command.dropId };
+      const lineup = pickupLineup(current, move);
+      requireDraft(lineup, 'Choose an available player and a drop that keeps six eligible starters.');
+      return { ...current, revision, lineupSeason: { ...season,
+        lineups: { ...season.lineups, [actor]: lineup }, transactions: [...(season.transactions ?? []), move] } };
+    }
     const lineup = swappedLineup(current, actor, command.starterId, command.reserveId);
     requireDraft(lineup, 'Choose one of your starters and a reserve who fits the lineup.');
     return { ...current, revision, lineupSeason: { ...season, lineups: { ...season.lineups, [actor]: lineup } } };

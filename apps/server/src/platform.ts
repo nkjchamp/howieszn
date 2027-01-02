@@ -75,7 +75,7 @@ export function* authenticate(identity: Identity, now: number, linking: boolean)
 }
 
 type Season = {
-  organizer?: boolean; mySeat?: string;
+  organizer?: boolean; mySeat?: string; draftAt?: number; pickDueAt?: number;
   leagueId: string; playoffRound?: number; footballType?: 'postseason' | 'rehearsal' | 'week'; yourPick?: boolean; open?: boolean; friendName?: string;
   id: string; name: string; mode: string; year: number | null; phase: string; href?: string;
   capacity: number; count: number; members?: { id: string; name: string }[]; inviteExpiresAt?: number;
@@ -87,6 +87,8 @@ interface Group { id: string; name: string; seasons: Season[]; social?: boolean;
 const games = `SELECT s.id, s.competition_id, s.season_year, s.capacity, s.invite_expires,
   f.group_id AS social, o.season_id AS opening,
   d.status AS draft_status,d.turn_id,d.next_event_at,p.format,p.picks,p.rounds,p.finals,
+  CASE WHEN d.season_id IS NULL THEN (SELECT sp.plan_json FROM season_draft_plans sp
+    WHERE sp.season_id=s.id ORDER BY sp.revision DESC LIMIT 1) END AS draft_plan,
   c.group_id, c.name, c.mode, COALESCE(l.state_json->>'name',g.name) AS group_name
   FROM platform_seasons s JOIN platform_competitions c ON s.competition_id=c.id
   JOIN platform_groups g ON g.id=c.group_id LEFT JOIN leagues l ON g.football_id=l.id
@@ -149,17 +151,21 @@ function* directory(actor: Actor, identity: Identity, now: number): Steps<object
         group.joined = aliases.has(groupId);
         group.friendName = aliases.get(groupId);
       }
-      const { phase, turn, summary } = row.next_event_at != null && Number(row.next_event_at) <= now
+      const { phase, turn, summary, nextEventAt } = row.next_event_at != null && Number(row.next_event_at) <= now
         ? yield* catchUpDraft(id, now) : {
           phase: String(row.draft_status ?? 'lobby'), turn: row.turn_id,
+          nextEventAt: row.next_event_at == null ? Infinity : Number(row.next_event_at),
           summary: row.format ? { format: String(row.format), picks: Number(row.picks),
             rounds: Number(row.rounds), finals: Number(row.finals) } : undefined,
         };
+      const draftAt = row.draft_plan && JSON.parse(String(row.draft_plan)).scheduledAt;
       group.seasons.push({ id, leagueId: String(row.competition_id), name: String(row.name), year: Number(row.season_year), mode: String(row.mode),
         ...summary, ...(organizer && { organizer: true, mySeat: members.find(m => mine.has(m.id))?.id }),
         ...(row.social && (admin || organizer) && { open: !!row.opening }),
         ...(row.social && !admin && !group.joined && { friendName: members.find(member => mine.has(member.id))?.name }),
-        phase, ...(phase === 'running' && mine.has(turn) && { yourPick: true }), capacity: Number(row.capacity), members, count: members.length,
+        phase, ...(phase === 'lobby' && Number.isSafeInteger(draftAt) && { draftAt }),
+        ...(phase === 'running' && mine.has(turn) && { yourPick: true, ...(Number.isFinite(nextEventAt) && { pickDueAt: nextEventAt }) }),
+        capacity: Number(row.capacity), members, count: members.length,
         ...((admin || organizer) && Number(row.invite_expires) > now && { inviteExpiresAt: Number(row.invite_expires) }) });
       groups.set(groupId, group);
     }

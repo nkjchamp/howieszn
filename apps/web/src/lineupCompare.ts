@@ -1,27 +1,38 @@
-import { SEASON_WEEKS, SLOTS, lineupRoster, swappedLineup, type SeasonDraft } from '@howieszn/domain';
+import { SEASON_WEEKS, SLOTS, lineupRoster, swappedLineup, type SeasonDraft, type Player } from '@howieszn/domain';
 
-/** Individual points include the bench. A missing score is unknown, never a zero. */
+/** Use locked scores only, including bench and unrostered performances.
+ * Older seasons can have missing values. Never count those as zero. */
+export function recentPoints(draft: SeasonDraft) {
+  const recent = draft.lineupSeason!.weeks.slice(-3);
+  const span = !recent.length ? 'Draft rank' : recent.length === 1 ? 'Week 1 points'
+    : 'Weeks ' + recent[0].week + '–' + recent.at(-1)!.week + ' average';
+  const average = (p: Player) => {
+    if (!recent.length) return null;
+    const scores = recent.map(w => w.scores[p.id]);
+    if (!scores.every(Number.isFinite)) return null;
+    const sum = scores.reduce((n, pts) => n + Math.round(pts * 100), 0);
+    return Math.sign(sum) * Math.round(Math.abs(sum) / scores.length) / 100;
+  };
+  const label = (p: Player) => {
+    if (!recent.length) return 'Rank #' + p.rank;
+    const value = average(p);
+    return value === null ? 'No data' : value.toFixed(2) + (recent.length === 1 ? ' pts' : ' avg');
+  };
+  return { span, average, label };
+}
+
 export function lineupCompare(draft: SeasonDraft, memberId: string, week: number) {
   const season = draft.lineupSeason;
   const current = season?.lineups[memberId];
   if (draft.seasonFormat !== 'lineup' || draft.status !== 'complete' || !season || !current ||
       week !== season.weeks.length + 1 || week > SEASON_WEEKS) return null;
 
-  const recent = season.weeks.slice(-3);
-  const span = !recent.length ? 'Draft rank' : recent.length === 1 ? 'Week 1 points'
-    : 'Weeks ' + recent[0].week + '–' + (week - 1) + ' average';
+  const { span, label } = recentPoints(draft);
   const roster = lineupRoster(draft, memberId);
   const players = new Map(roster.map(p => [p.id, p]));
   if (!SLOTS.every(slot => players.has(current[slot]))) return null;
   const starters = new Set(Object.values(current));
-  const metrics = new Map(roster.map(p => {
-    if (!recent.length) return [p.id, 'Rank #' + p.rank] as const;
-    const scores = recent.map(w => w.scores[p.id]);
-    if (!scores.every(Number.isFinite)) return [p.id, 'No data'] as const;
-    const sum = scores.reduce((n, pts) => n + Math.round(pts * 100), 0);
-    const average = Math.sign(sum) * Math.round(Math.abs(sum) / scores.length) / 100;
-    return [p.id, average.toFixed(2) + (recent.length === 1 ? ' pts' : ' avg')] as const;
-  }));
+  const metrics = new Map(roster.map(p => [p.id, label(p)]));
 
   const reserves = roster.filter(p => !starters.has(p.id)).map(reserve => {
     const options = SLOTS.flatMap(slot => {

@@ -8,11 +8,13 @@ import './system.css';
 import './foundation.css';
 import './navigation.css';
 import './leagues.css';
+import './leagueJump.css';
+import { openSwitcher } from './leagueJump.mjs';
 import { Brand } from './Brand';
 import { LeagueHome } from './LeagueHome';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal } from './controls';
-import { message, platform, pushInvitationPath, stillSignedIn, useAction, type Directory, type Group } from './leagueDirectory';
+import { currentViewer, message, platform, pushInvitationPath, viewerDirectory, useAction, type Directory, type Group } from './leagueDirectory';
 import { PhoneEntry } from './PhoneEntry';
 import { LinkedLeagues } from './LinkedLeagues';
 import { CopyValue, LeagueAccess, Problem, CreateLogin, sessionChannel } from './LeagueAccess';
@@ -76,6 +78,7 @@ function Leagues() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const [dialog, setDialog] = useState('');
+  const [stale, setStale] = useState(false);
   const sequence = useRef(0);
   const load = useCallback(async (joining: boolean, next?: string) => {
     const current = ++sequence.current;
@@ -92,7 +95,15 @@ function Leagues() {
         history.replaceState(null, '', '/');
       }
       setDirectory(data);
+      setStale(false);
       if (next !== undefined) setDialog(next);
+      else if (data.username && !joining) {
+        const requested = new URLSearchParams(location.search).get('season');
+        if (requested && data.groups.some(group => group.seasons.some(s => s.id === requested && s.mode !== 'playoffs'))) {
+          history.replaceState(null, '', data.pushEnabled ? '/' : '/leagues.html');
+          setDialog(requested);
+        }
+      }
     } catch (error) {
       if (current !== sequence.current) return;
       setFailure(message(error, 'Couldn’t load your leagues. Check your connection and reload.'));
@@ -122,26 +133,45 @@ function Leagues() {
     };
   }, [load]);
 
-  // Revalidate on return, even on browsers without BroadcastChannel support.
-  // Keep open forms intact for the same viewer. Never show them to another one.
+  // Refresh the signed-in home while it's visible. Do not replace an open
+  // decision or adopt a new session tag from a poll.
   useEffect(() => {
     if (directory?.role !== 'guest') return;
+    const params = new URLSearchParams(location.search);
+    const atHome = !!directory.username && !token && !params.has('draft') && !params.has('archive') && !pushInvite;
+    const live = directory.groups.some(group => group.seasons.some(s => ['draft','supplemental','running'].includes(s.phase)));
     let check = 0;
-    const verify = async () => {
+    const verify = async (returning: boolean) => {
+      if (document.hidden || (!returning && (busy || dialog || document.querySelector('dialog[open]')))) return;
       const current = ++check;
-      if (document.hidden) return;
-      const valid = await stillSignedIn().catch(() => false);
-      if (current !== check || valid) return;
+      const request = sequence.current;
+      let fresh: Directory | undefined;
+      try { fresh = await viewerDirectory(); }
+      catch {
+        if (current !== check || request !== sequence.current) return;
+        if (!returning) { setStale(true); return; }
+      }
+      if (current !== check || request !== sequence.current || document.hidden) return;
+      if (fresh) {
+        if (atHome && !busy && !dialog && !document.querySelector('dialog[open]')) {
+          setStale(false);
+          if (JSON.stringify(fresh) !== JSON.stringify(directory)) setDirectory(fresh);
+        }
+        return;
+      }
       setDialog('');
       setDirectory(undefined);
       location.reload();
     };
-    document.addEventListener('visibilitychange', verify);
+    const returning = () => { void verify(true); };
+    const timer = atHome ? window.setInterval(() => void verify(false), live ? 12_000 : 45_000) : undefined;
+    document.addEventListener('visibilitychange', returning);
     return () => {
       check++;
-      document.removeEventListener('visibilitychange', verify);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', returning);
     };
-  }, [directory]);
+  }, [directory, token, busy, dialog, pushInvite]);
   const personal = !!directory?.username;
   const returnToPush = directory?.pushEnabled && pushInvite ? () => location.replace(pushInvite) : undefined;
   const accountLabel = directory?.username && !directory.phoneOnly ? '@' + directory.username : directory?.name;
@@ -175,7 +205,10 @@ function Leagues() {
       <div className="header-content ld-head">
         <a className="wordmark on-dark" href={directory?.pushEnabled ? '/' : '/leagues.html'} aria-label="My leagues"><Brand /></a>
         {directory && directory.role !== 'signed-out' && <>
-          {personal && !token && draftId === null && archiveId === null
+          {personal && !token && season && draftId
+            ? <button className="hz-jump-trigger" type="button" aria-haspopup="dialog"
+                onClick={() => openSwitcher(draftId, currentViewer())}>Switch league<ChevronDown size={16} aria-hidden /></button>
+            : personal && !token && draftId === null && archiveId === null
             ? <button className="ld-account" type="button" aria-label="My account" aria-haspopup="dialog" onClick={() => setDialog('account')}>
               <span className="ld-user">{accountLabel}</span><ChevronDown size={16} aria-hidden />
             </button>
@@ -186,6 +219,7 @@ function Leagues() {
     </header>
     <main className="ld-main" style={draftId ? { maxWidth: 1100 } : undefined}>
       {notice && <p role="status" className="callout">{notice}</p>}
+      {stale && <p role="status" className="inline-error">Reconnecting. League activity may be out of date.</p>}
       {directory?.pushUnavailable && <p role="alert" className="inline-error">Some Playoff Push leagues couldn’t load. Refresh to try again.</p>}
       <Problem error={failure} retry={() => location.reload()} />
       {!directory ? busy && <p role="status">Loading your leagues…</p>

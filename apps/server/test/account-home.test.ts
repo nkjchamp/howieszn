@@ -12,6 +12,7 @@ type Directory = {
   pushEnabled?: boolean; pushUnavailable?: boolean;
   groups: { id: string; name: string; seasons: {
     id: string; mode: string; phase: string; href?: string; capacity: number; count: number; yourPick?: boolean;
+    draftAt?: number; pickDueAt?: number; pendingKickoff?: boolean; kickoffAt?: number;
     members?: { id: string; name: string }[];
   }[] }[];
 };
@@ -173,6 +174,15 @@ test('My leagues only offers a pick while the manager can act in either draft', 
   const manager = await account('devon')();
   const { game, codes } = room('Five friends');
   await link(manager, codes[1]);
+  game.schedulePending = true;
+  game.deadline = now() + 200_000;
+  game.draftPlans = { opening: { scheduledAt: now() + 1_000 } };
+  const lobby = (await home(manager)).groups[0].seasons[0];
+  assert.equal(lobby.draftAt, now() + 1_000);
+  assert.equal(lobby.pendingKickoff, true);
+  assert.equal(lobby.kickoffAt, undefined);
+  delete game.schedulePending;
+  assert.equal((await home(manager)).groups[0].seasons[0].kickoffAt, game.deadline);
   game.turns = [{ seat: 0 }, { seat: 1 }];
   game.picks = [{ seat: 0 }];
   const check = async (phase: string, yourPick: boolean) => {
@@ -180,6 +190,8 @@ test('My leagues only offers a pick while the manager can act in either draft', 
     const season = (await home(manager)).groups[0].seasons[0];
     assert.equal(season.phase, phase);
     assert.equal(season.yourPick, yourPick);
+    assert.equal(season.pickDueAt, yourPick ? game.pickDeadline ?? game.deadline : undefined);
+    assert.equal(season.draftAt, undefined);
     assert.deepEqual(game, before);
   };
   game.deadline = now();

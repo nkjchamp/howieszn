@@ -634,3 +634,127 @@ test('Autopick is explicit for each draft, preserves legal picks, and requires a
     assert.equal(draft.pickDeadline,null);
   }
 });
+
+const queue=(assetIds,expectedQueue=[])=>({type:'queue',assetIds,expectedQueue});
+
+test('a lobby queue belongs to its seat and is revalidated on roster changes and the real draft refresh',async()=>{
+  const {room,act,viewGame}=await setup();
+  room.config.roster.K=1;
+  room.players['espn-38'].position='K';
+  const first=['espn-18','espn-38','espn-92'];
+  const prepared=await act(room,queue(first),1);
+  assert.deepEqual((await viewGame(prepared,1)).queue,first);
+  assert.equal((await viewGame(prepared,0)).queue,undefined);
+  assert.equal((await viewGame(prepared,0)).draftQueues,undefined);
+  await assert.rejects(act(room,{...queue(first),seat:1}),/only edit your own/);
+  await assert.rejects(act(prepared,queue([]),1),/queue changed/);
+  await assert.rejects(act(room,queue(['espn-1','espn-1'])),/only once/);
+  await assert.rejects(act(room,queue(['ghost'])),/only once/);
+  await assert.rejects(act(room,queue(Object.keys(room.players).slice(0,101))),/100 players/);
+  assert.equal((await act(prepared,queue([],first),1)).draftQueues[1],undefined);
+  const changed=await act(prepared,{type:'settings',config:{roster:{WR:1,TE:1}}});
+  assert.deepEqual(changed.draftQueues[1],['espn-18','espn-92']);
+  changed.players.gone={...changed.players['espn-18'],id:'gone'};
+  const revised=await act(changed,queue(['gone','espn-92','espn-18'],changed.draftQueues[1]),1);
+  const live=await act(saved(revised),start);
+  assert.deepEqual(live.draftQueues[1],['espn-92','espn-18']);
+  assert.equal(live.picks.length,0);
+  assert.equal(live.pickDeadline,live.changedAt+90000);
+});
+
+test('timeouts honor private priority, skip taken and hidden clubs, and keep the next manager’s entire clock',async()=>{
+  const {room,act,clock,expireDraft,viewGame}=await setup();
+  const first=await act(room,queue(['espn-33','espn-27','espn-43']));
+  const second=await act(first,queue(['espn-27','espn-13']),1);
+  clock.out=()=>['DEN'];
+  const live=await act(await act(second,start),{type:'exclude-eliminated',enabled:true});
+  assert.equal(live.picks.length,0);
+  assert.equal((await act(live,auto)).picks[0].id,'espn-27');
+  clock.now=live.pickDeadline;
+  await assert.rejects(act(live,queue([],first.draftQueues[0])),/expired/);
+  const next=expireDraft(saved(live));
+  assert.equal(next.pickDeadline,clock.now+90000);
+  assert.deepEqual(next.picks.map(p=>p.id),['espn-27']);
+  assert.deepEqual((await viewGame(next,1)).queue,['espn-13']);
+  assert.deepEqual((await viewGame(next,0)).queue,['espn-33','espn-43']);
+  await assert.rejects(act(next,queue(['espn-27'],['espn-13']),1),/only once/);
+  const picked=await act(next,auto,1);
+  assert.equal(picked.picks[1].id,'espn-13');
+  const fallback=await act(picked,auto,2);
+  assert.equal(fallback.picks[2].id,'espn-1');
+  const done=await act(fallback,finish);
+  assert.equal(done.draftQueues,undefined);
+  assert.doesNotMatch(JSON.stringify(done.picks),/queue/i);
+});
+
+test('queue eligibility honors remaining positions and protects every roster, including at kickoff',async()=>{
+  const {room,act,clock,expireDraft}=await setup({roster:{WR:1,QB:1}});
+  const prepared=await act(room,queue(['espn-14','espn-15','espn-40']));
+  const live=await act(prepared,start);
+  const manual=await act(live,{type:'pick',id:'espn-2'});
+  assert.equal(manual.picks[0].id,'espn-2');
+  clock.now=manual.deadline;
+  const done=expireDraft(manual);
+  assert.deepEqual(done.managers[0].roster,['espn-2','espn-40']);
+  assert.ok(done.managers.every(m=>m.roster.some(id=>done.players[id].position==='QB')));
+  assert.equal(done.phase,'week');
+  const allQb=await setup({roster:{QB:1}});
+  const autoPlan=await allQb.act(allQb.room,edit(allQb.room,{seconds:0,autopick:true}));
+  const savedQueue=await allQb.act(autoPlan,queue(['espn-57']));
+  const immediate=await allQb.act(savedQueue,{...start,confirmAutopick:true});
+  assert.equal(immediate.picks[0].id,'espn-57');
+  assert.equal(immediate.draftQueues,undefined);
+});
+
+test('queue edits never advance a paused draft and undo keeps the latest order without resurrecting old preferences',async()=>{
+  const {room,act}=await setup();
+  const live=await act(room,start);
+  const prepared=await act(live,queue(['espn-40','espn-21']));
+  const paused=await act(await act(prepared,auto),pause);
+  const edited=await act(paused,queue(['espn-3','espn-21'],['espn-21']));
+  assert.equal(edited.picks.length,1);
+  assert.equal(edited.remainingMs,paused.remainingMs);
+  assert.equal(edited.pickDeadline,null);
+  const back=await act(edited,undo);
+  assert.ok(back.available.includes('espn-40'));
+  assert.deepEqual(back.draftQueues[0],['espn-3','espn-21']);
+  const running=await act(back,resume);
+  assert.equal((await act(running,auto)).picks[0].id,'espn-3');
+  assert.equal((await act(running,reset(running))).draftQueues,undefined);
+});
+
+for(const format of ['team','pool']){
+  test(format+' playoff draft respects private priority at the cut and timeout, excluding keepers',async()=>{
+    const {cut,act,viewGame,expireDraft,clock}=await toCut(format);
+    const seat=draftPlan(cut).order[0],held=cut.teams.flatMap(t=>t.keepers)[0];
+    await assert.rejects(act(cut,queue([held]),seat),/only once/);
+    await assert.rejects(act(cut,queue(['espn-128']),seat),/only once/);
+    const waiting=await act(cut,queue(['espn-199','espn-106']),seat);
+    const live=await act(waiting,advance(19));
+    assert.equal(live.turns[0].seat,seat);
+    assert.deepEqual((await viewGame(live,seat)).queue,['espn-199','espn-106']);
+    const reordered=await act(live,queue(['espn-106','espn-199'],live.draftQueues[seat]),seat);
+    assert.equal(reordered.pickDeadline,live.pickDeadline);
+    clock.now=live.pickDeadline;
+    const next=expireDraft(reordered);
+    assert.equal(next.picks[0].id,'espn-106');
+    assert.equal(next.teams[next.picks[0].team].roster.at(-1),'espn-106');
+    assert.deepEqual(next.draftQueues[seat],['espn-199']);
+    assert.equal((await act(next,reset(next))).draftQueues,undefined);
+    const done=await act(next,finish);
+    assert.equal(done.draftQueues,undefined);
+    assert.equal(done.phase,'playoff');
+  });
+}
+
+test('a manager outside the playoff cut cannot prepare a queue even from an old tab',async()=>{
+  const {room,act,clock}=await setup({},5);
+  const week=await act(await act(room,start),finish);
+  clock.now=kickoff(18)+5*hour;
+  const cut=await act(week,advance(18));
+  const out=cut.managers.findIndex((_,seat)=>!cut.finalists.includes(seat));
+  assert.ok(out>=0);
+  await assert.rejects(act(cut,queue(['espn-106']),out),/No draft turns/);
+  const live=await act(cut,advance(19));
+  await assert.rejects(act(live,queue(['espn-106']),out),/No draft turns/);
+});

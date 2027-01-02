@@ -466,3 +466,95 @@ test('two Postgres waiver workers and a restart persist a single payout without 
       await first.close();
     }
   });
+
+const priorities = (assetIds, expectedQueue = []) => ({ assetIds, expectedQueue });
+const personal = (response, queue) => {
+  assert.doesNotMatch(JSON.stringify(response), /draftQueues|queueWrites/);
+  assert.deepEqual(response.game.queue, queue);
+  if (!queue) assert.ok(!Object.hasOwn(response.game, 'queue'));
+};
+
+test('private priorities survive a reconnect and provider outage without appearing in invites, history, or another seat', async () => {
+  const { host, guest, receipt, clock, api, command, connect, send, saved, state, join } = await setup();
+  const first = ['espn-14','espn-12'], second = ['espn-7'];
+  const prepared = await command(1, 'queue', priorities(first));
+  personal(prepared, first);
+  assert.equal(prepared.revision, 1);
+  const before = await state(guest, checkIn(1));
+  personal(before);
+  assert.deepEqual(before.game.readySeats, [1]);
+  assert.equal(before.revision, 1);
+  const invite = await send('/api/invitation', { invite: host.invite });
+  assert.doesNotMatch(JSON.stringify(invite), /queue|espn/i);
+  const added = await send('/api/act', act(1, 'queue', priorities(second)), bearer(guest));
+  personal(added, second);
+  assert.equal(added.revision, 1);
+  await assert.rejects(command(1, 'queue', priorities([])), /queue changed/);
+  await assert.rejects(command(1, 'queue', { ...priorities([], first), seat: 1 }), /only edit your own/);
+  const recovered = await connect()('/api/state', {}, receipt);
+  personal(recovered, first);
+  assert.equal(recovered.revision, 1);
+  const account = await connect()('/api/state', {}, undefined, async () => hash('seat', guest.token));
+  personal(account, second);
+  assert.ok(!account.token);
+  const viewGame = api.viewGame;
+  api.viewGame = async () => { throw Error('Provider offline'); };
+  clock.offline = true;
+  const fallback = await connect()('/api/state', {}, receipt);
+  assert.equal(fallback.game.providerUnavailable, true);
+  personal(fallback, first);
+  const partial = await state(guest, { poolVersion: prepared.game.poolVersion });
+  assert.equal(partial.game.players, undefined);
+  personal(partial, second);
+  const fresh = await join('Third');
+  personal(fresh);
+  assert.equal(fresh.revision, 2);
+  const retry = await command(2, 'queue', priorities([...first].reverse(), first));
+  personal(retry, [...first].reverse());
+  assert.deepEqual((await saved()).game.draftQueues[1], second);
+  api.viewGame = viewGame;
+  clock.offline = false;
+  const live = await command(2, 'start');
+  personal(live, [...first].reverse());
+  const after = await command(3, 'pick', { id: 'espn-5' });
+  personal(after, [...first].reverse());
+  assert.equal(after.revision, 4);
+  const complete = await command(4, 'finish');
+  personal(complete);
+  assert.doesNotMatch(JSON.stringify(complete), /queue/i);
+  assert.equal(complete.game.picks[1].id, second[0]);
+  assert.equal((await saved()).game.draftQueues, undefined);
+});
+
+test('simultaneous private edits merge without staling a live pick and stale devices cannot overwrite a newer order', async () => {
+  const { host, guest, send, saved, state, command, clock } = await setup();
+  const other = (ids, expected) => send('/api/act', act(2, 'queue', priorities(ids, expected)), bearer(guest));
+  const live = await command(1, 'start');
+  const a = ['espn-3'], b = ['espn-22'];
+  const [hostList, guestList] = await Promise.all([command(2, 'queue', priorities(a)), other(b)]);
+  personal(hostList, a);
+  personal(guestList, b);
+  const before = await state(host);
+  assert.equal(before.revision, 2);
+  assert.equal(before.game.pickDeadline, live.game.pickDeadline);
+  const edits = await Promise.allSettled([other(['espn-8'], b), other(['espn-9'], b)]);
+  assert.equal(edits.filter(x=>x.status==='fulfilled').length, 1);
+  assert.match(edits.find(x=>x.status==='rejected').reason.message, /queue changed/);
+  const latest = (await state(guest)).game.queue;
+  const [updated, picked] = await Promise.all([
+    other(['espn-23'], latest),
+    command(2, 'pick', { id:'espn-4' }),
+  ]);
+  personal(updated, ['espn-23']);
+  personal(picked, a);
+  assert.equal(picked.revision, 3);
+  assert.equal((await saved()).game.picks.length, 1);
+  await assert.rejects(other([], ['espn-23']), { status: 409 });
+  clock.now = picked.game.pickDeadline;
+  await assert.rejects(send('/api/act', act(3,'queue',priorities([], ['espn-23'])), bearer(guest)), { status: 409 });
+  const resolved = await state(host);
+  personal(resolved, a);
+  assert.equal(resolved.game.picks[1].id, 'espn-23');
+  assert.equal(resolved.revision, 4);
+  assert.equal(resolved.game.pickDeadline, clock.now + 90000);
+});

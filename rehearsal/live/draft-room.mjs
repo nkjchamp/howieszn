@@ -1,7 +1,7 @@
 // Presentation and local edits only. The server owns order, clocks and picks.
-import {draftPlan, pickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
+import {draftChoice, queueLimit, draftPlan, pickSeconds, kickoff, period, playoffSeedOrder, standings, withLive} from './field.mjs';
 import {slowSeconds, activeMs, clockEnd, quietEnd, validQuietHours} from '../../packages/domain/src/draft-time.mjs';
-import {rosterSize, rosterSpec} from './roster.mjs';
+import {createEligibility, rosterSize, rosterSpec} from './roster.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=ms=>new Date(ms).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
@@ -232,9 +232,9 @@ export function bindDraftEditor(form,editor,g){
     get('[data-pause-hours]').hidden=!overnight;
     for(const b of form.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
     for(const b of form.querySelectorAll('[data-hours]'))b.setAttribute('aria-pressed',String(slowTime===Number(b.dataset.hours)*3600));
-    get('[data-clock-hint]').textContent=plan.autopick?'On confirmation, every roster fills immediately with the highest-ranked eligible players.':
+    get('[data-clock-hint]').textContent=plan.autopick?'Every roster fills immediately, using private queues first, then league rank.':
       overnight?'Picks stay open. If you pick during the pause, the next manager gets their full clock when it resumes.':
-      plan.seconds?'When time runs out, the highest-ranked eligible player is picked.':'Turns stay open until a pick or kickoff.';
+      plan.seconds?'When time runs out, the first eligible player in your queue is picked, then league rank applies.':'Turns stay open until a pick or kickoff.';
     const whenReady=g.schedulePending?'Drafting opens when the NFL confirms kickoff times. ':
       scheduled?'Times display locally. You still start the draft. ':'Start manually or schedule later. ';
     get('[data-time-hint]').textContent=whenReady+(plan.style==='snake'?'Order reverses each round.':'Order repeats each round.');
@@ -458,7 +458,7 @@ export function reviewReset({game:g,revision},submit){
     '<p>'+(g.field?'Remove playoff picks and lineup changes. Return to the playoff cut with the original keepers, regular-season results and bracket.':
       'Remove opening picks and lineups. Everyone returns to the League tab and invitations reopen.')+'</p>'+
     (!g.field&&g.waiverState?'<p>All pickups and pending claims will be cleared. Waiver budgets and priority will reset.</p>':'')+
-    '<p>Managers keep access. League rules, draft order and meeting time stay saved. Everyone checks in again.</p>'+
+    '<p>Draft queues clear. Managers keep access. League rules, draft order and meeting time stay saved. Everyone checks in again.</p>'+
     (g.picks.length?'<button type="button" class="quiet" data-download>Download picks</button>':'')+
     '<label><input type="checkbox" name="confirmReset">I understand these picks will be permanently cleared.</label>'+
     '<div class="buttons"><button type="button" data-back>Cancel</button><button type="button" data-act="reset-draft" disabled>Reset draft</button></div>';
@@ -475,4 +475,53 @@ export function reviewReset({game:g,revision},submit){
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();
   return dialog;
+}
+
+// Edits describe a single viewer's priorities. Send the starting order too,
+// so an outdated phone tab can never overwrite newer changes on the desktop.
+export function queueEdit(g,command,id){
+  const expectedQueue=g.queue??[],assetIds=[...expectedQueue];
+  const i=assetIds.indexOf(id);
+  if(command==='queue-toggle'){
+    if(i===-1)assetIds.push(id);
+    else assetIds.splice(i,1);
+  }else{
+    const next=i+(command==='queue-up'?-1:1);
+    if(i===-1||next<0||next>=assetIds.length)return null;
+    [assetIds[i],assetIds[next]]=[assetIds[next],assetIds[i]];
+  }
+  return {type:'queue',assetIds,expectedQueue};
+}
+
+export function queueToggle(g,id){
+  const rank=(g.queue??[]).indexOf(id)+1,name=esc(g.players[id].name);
+  const label=rank?'Remove '+name+' from queue':'Queue '+name;
+  return '<button type="button" class="queue-toggle" data-act="queue-toggle" data-id="'+esc(id)+
+    '" aria-label="'+label+'" aria-pressed="'+!!rank+'">'+(rank?'✓ '+rank:'Queue')+'</button>';
+}
+
+export function queueList(g,seat){
+  const queue=g.queue??[],turn=drafting(g)&&g.turns[g.picks.length];
+  const mine=turn&&turn.seat===seat&&!g.paused;
+  const fits=mine&&createEligibility(g);
+  const next=mine&&draftChoice(g,queue,fits,true);
+  const hidden=g.phase==='draft'&&g.managers[seat].excludeEliminated;
+  const intro='Only you can see this queue. Autopick takes the first eligible player, then falls back to league rank.';
+  const note=mine&&next?'<div class="queue-next">Next autopick · <strong>'+esc(g.players[next].name)+'</strong>'+
+    (queue.includes(next)?'':' · League rank')+'</div>':'';
+  const empty='<p class="hint">Tap Queue beside a player to add them here.</p>';
+  const list=queue.map((id,i)=>{
+    const p=g.players[id],name=p?esc(p.name):'Unavailable player';
+    const skipped=!p?'Missing from the current pool':hidden&&g.eliminated?.includes(p.team)?'Excluded team':mine&&!fits(id)?'Doesn’t fit this pick':'';
+    const control=(cmd,icon,title,disabled=false)=>
+      '<button type="button" data-act="'+cmd+'" data-id="'+esc(id)+'" aria-label="'+title+'"'+(disabled?' disabled':'')+'>'+icon+'</button>';
+    const info=[p?.position,p?.team,p?.inactive?'Inactive':'',skipped].filter(Boolean).join(' · ');
+    return '<li><span class="queue-rank">'+(i+1)+'</span><div class="identity"><b>'+name+'</b><small>'+esc(info)+'</small></div>'+
+      (mine&&!skipped?'<button type="button" class="mini" data-act="pick" data-id="'+esc(id)+'" aria-label="Draft '+name+'">Pick</button>':'')+
+      '<div class="queue-edit">'+control('queue-up','↑','Move '+name+' up',i===0)+control('queue-down','↓','Move '+name+' down',i===queue.length-1)+
+      control('queue-toggle','×','Remove '+name+' from queue')+'</div></li>';
+  }).join('');
+  return '<div class="draft-queue">'+note+'<p class="hint">'+intro+'</p>'+
+    (queue.length===queueLimit?'<p class="hint">Queue full. Remove a player to add another.</p>':'')+
+    (list?'<ol aria-label="Draft queue">'+list+'</ol>':empty)+'</div>';
 }

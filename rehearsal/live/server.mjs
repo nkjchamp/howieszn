@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
 import * as live from './game.mjs';
 import { redactWaivers } from './waivers.mjs';
+import { redactQueues } from './draft-engine.mjs';
 import { draftPlan, lobbyMembers, openingIssue } from './field.mjs';
 import { rateSummary } from './score-editor.mjs';
 import { openStore } from './store.mjs';
@@ -15,6 +16,8 @@ const files = new Map([
   ['/bracket-view.mjs', ['bracket-view.mjs', 'text/javascript']],
   ['/classic-bracket.css', ['../../apps/web/src/bracket.css', 'text/css']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
+  ['/leagueJump.mjs', ['../../apps/web/src/leagueJump.mjs', 'text/javascript']],
+  ['/leagueJump.css', ['../../apps/web/src/leagueJump.css', 'text/css']],
   ['/players.mjs', ['players.mjs', 'text/javascript']],
   ['/players.css', ['players.css', 'text/css']],
   ['/waivers.mjs', ['waivers.mjs', 'text/javascript']],
@@ -173,6 +176,10 @@ function checkIn(data) {
   return data;
 }
 
+// PostgreSQL serializes all room writes. Private edits must neither reveal
+// activity to the league nor invalidate another manager's pending pick.
+const boardRevision = ({ game, revision }) => revision - (game.queueWrites ?? 0);
+
 // Readiness belongs to a tab, never to the persisted league. An explicit
 // opt-out on any device retires all that seat's heartbeats for this window.
 function draftAttendance(now) {
@@ -199,7 +206,7 @@ function draftAttendance(now) {
     entry.revision = Math.max(revision, entry.revision);
     entry.phase = game.phase;
     entry.window = window;
-    if (update && update.checkInPhase === game.phase && update.revision === revision &&
+    if (update && update.checkInPhase === game.phase && update.revision === boardRevision({ game, revision }) &&
         revision === entry.revision && participant(game, seat)) {
       const tabs = entry.seats.get(seat) ?? new Map();
       if (!update.checkedIn) tabs.forEach(retire);
@@ -214,7 +221,7 @@ function draftAttendance(now) {
 export function dispatcher(store, handlers, probe = false, now = Date.now) {
   const attendance = draftAttendance(now);
   async function state(session, token, claim, poolVersion) {
-    const { game, revision, seat } = session;
+    const { game, seat } = session;
     let view;
     try { view = await handlers.viewGame(game, seat, { persisted: true }); }
     catch {
@@ -227,17 +234,15 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
         return publicMember;
       });
     }
-    // Also protect the outage fallback and custom projections.
-    view = { ...view };
-    delete view.draftQueues;
-    delete view.queueWrites;
-    delete view.queue;
+    // Guard recovery, provider outages and alternate handlers as well as
+    // the ordinary game projection. Never mutate the stored snapshot.
+    view = redactQueues({ ...view }, seat, game);
     if (typeof poolVersion === 'string' && poolVersion && poolVersion === view.poolVersion) {
       const { players, ...rest } = view;
       view = rest;
     }
     if (waiting(game.phase)) view = { ...view, readySeats: attendance(session) };
-    return { game: view, revision, seat, ...(seat === 0 && token && { invite: inviteFor(token) }), ...(claim && { token }) };
+    return { game: view, revision: boardRevision(session), seat, ...(seat === 0 && token && { invite: inviteFor(token) }), ...(claim && { token }) };
   }
 
   // A linked seat can only come from the server's authenticated account
@@ -325,31 +330,41 @@ export function dispatcher(store, handlers, probe = false, now = Date.now) {
       throw stale();
     }
     if (path === '/api/act') {
-      const { game, room, seat, revision } = session;
-      if (await expire()) throw stale();
-      if (!Number.isSafeInteger(data.revision) || !object(data.action)) throw new Problem(400, 'Choose a valid action and revision.');
-      if (data.revision !== revision) throw stale();
-      const requireReady = () => {
-        const { type, readyOnly, confirmMissing } = data.action;
-        if (readyOnly !== true || confirmMissing === true ||
-            !(game.phase === 'lobby' && type === 'start' || game.phase === 'cut' && type === 'advance')) return;
-        const ready = attendance(session);
-        if (game.managers.some((_, id) => participant(game, id) && !ready.includes(id))) {
-          throw new Problem(409, 'Some managers are not ready. Review attendance before starting.');
-        }
-      };
-      requireReady();
-      let next;
-      try { next = await run(() => handlers.applyAction(game, seat, data.action)); }
-      finally {
-        // A slow feed may cross the pick deadline even on a rejected action.
-        await authorize();
+      for (let attempt = 0; ; attempt++) {
+        const { game, room, seat, revision } = session;
         if (await expire()) throw stale();
+        if (!Number.isSafeInteger(data.revision) || !object(data.action)) throw new Problem(400, 'Choose a valid action and revision.');
+        if (data.revision !== boardRevision(session)) throw stale();
+        const requireReady = () => {
+          const { type, readyOnly, confirmMissing } = data.action;
+          if (readyOnly !== true || confirmMissing === true ||
+              !(game.phase === 'lobby' && type === 'start' || game.phase === 'cut' && type === 'advance')) return;
+          const ready = attendance(session);
+          if (game.managers.some((_, id) => participant(game, id) && !ready.includes(id))) {
+            throw new Problem(409, 'Some managers are not ready. Review attendance before starting.');
+          }
+        };
+        requireReady();
+        let next;
+        try { next = await run(() => handlers.applyAction(game, seat, data.action)); }
+        finally {
+          // A slow feed may cross the pick deadline even on a rejected action.
+          await authorize();
+          if (await expire()) throw stale();
+        }
+        requireReady();
+        if (data.action.type === 'queue') next.queueWrites = (game.queueWrites ?? 0) + 1;
+        if (await store.save(room, revision, next)) {
+          session = { room, game: next, seat, revision: revision + 1 };
+          if (game.phase !== next.phase) attendance(session);
+          break;
+        }
+        // An intervening private edit is invisible to the board. Re-evaluate
+        // permissions, queue priority, eligibility and deadlines on the winner.
+        if (attempt >= 4) throw stale();
+        session = await read();
+        if (session.revision <= revision || boardRevision(session) !== data.revision) throw stale();
       }
-      requireReady();
-      if (!await store.save(room, revision, next)) throw stale();
-      session = { room, game: next, seat, revision: revision + 1 };
-      if (game.phase !== next.phase) attendance(session);
     } else if (path !== '/api/state' && !existing) throw new Problem(404, 'Not found.');
 
     const update = path === '/api/state' && checkIn(data);

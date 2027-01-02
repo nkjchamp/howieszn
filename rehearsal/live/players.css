@@ -134,3 +134,59 @@
 @media (forced-colors:active) {
   .market-tabs button[aria-pressed=true] { outline: 2px solid Highlight }
 }
+
+/* The same private list lives in Players and the active draft. */
+.queue-tabs {
+  display: flex;
+  grid-column: 1 / -1;
+  padding: 4px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.queue-tabs button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font-size: .87rem;
+  padding-inline: 6px;
+}
+.queue-tabs button[aria-pressed=true] { background: var(--forest); color: var(--lime) }
+.queue-toggle { min-width: 62px; min-height: 44px; padding-inline: 7px; font-size: .84rem }
+.queue-toggle[aria-pressed=true] { color: var(--green); border-color: var(--green); background: var(--soft) }
+.draft-queue { container-type: inline-size }
+.draft-queue ol { list-style: none; margin: 0; padding: 0 }
+.draft-queue li {
+  display: grid;
+  grid-template-columns: 2ch 1fr auto auto;
+  align-items: center;
+  gap: 4px 9px;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.draft-queue li:not(:has(.mini)) .identity { grid-column: span 2 }
+.queue-rank { font-size: .82rem; font-weight: 700; text-align: center; color: var(--muted) }
+.queue-next { padding: 12px; background: var(--soft); color: var(--forest); font-size: .9rem; margin-top: 12px; border-radius: 10px }
+.queue-edit { display: flex; gap: 1px }
+.queue-edit button {
+  min-width: 44px; min-height: 44px;
+  padding: 0; font-size: 1.15rem;
+  color: var(--green); background: transparent; border: 0;
+}
+.queue-edit button[data-act=queue-toggle] { color: var(--muted) }
+@container (max-width: 360px) {
+  .draft-queue li { grid-template-columns: 2ch 1fr auto }
+  .draft-queue li:not(:has(.mini)) .identity { grid-column: auto }
+  .draft-queue li:has(.mini) .queue-edit { grid-column: 2 / -1; justify-self: end }
+}
+@media (max-width: 859px) {
+  .market [data-pane]:not([data-pane=queue]) .market-queue { display: none }
+  .draft #pool .athlete button { scroll-margin-top: 206px }
+}
+@media (max-width: 410px) {
+  .draft .athlete { gap: 6px }
+  .draft .athlete .mini { min-width: 50px; padding-inline: 6px }
+  .draft .athlete .position { width: 2.1rem }
+  .draft .athlete .identity b { font-size: .9rem }
+  .draft .athlete .identity small { font-size: .76rem }
+}

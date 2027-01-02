@@ -85,3 +85,51 @@
   .sg-schedule { max-height: 300px; }
   .sg-stats { grid-template-columns: minmax(0, 1fr) 4.8em 3.5em; }
 }
+
+/* Follow the actual winner and the manager who controls it. */
+.sg-next {
+  display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0;
+}
+.sg-next small, .sg-rank > :nth-child(2), .sg-race > .sg-expand span { color: var(--muted); }
+.sg-next .button { justify-self: start; padding-inline: 0; }
+.sg-tracker .panel-heading select { flex: 0 1 auto; min-width: 0; }
+.sg-views { padding-inline: var(--sg-pad); gap: 12px; }
+.sg-views button { min-height: 44px; padding-inline: 0; gap: 5px; }
+.sg-owned button > span { display: grid; gap: 4px; min-width: 0; }
+.sg-owned button { gap: 8px; }
+.sg-owned button b { font-size: 1rem; line-height: 1.35; font-weight: 670; }
+.sg-owned button small { text-align: start; font-size: .8rem; }
+.sg-owned button span span { display: block; font-size: .875rem; }
+.sg-owned em { font-size: .83rem; color: var(--green); font-weight: 570; font-style: normal; }
+.sg-owned svg, .sg-tracker h2 svg { vertical-align: middle; color: var(--green); }
+.sg-expand { display: none; }
+.sg-race { position: sticky; top: 76px; }
+.sg-rankings { max-height: calc(100dvh - 166px); overflow-y: auto; }
+.sg-rank {
+  display: grid; width: 100%; align-items: center; gap: 8px;
+  grid-template-columns: minmax(0,1fr) 5.4em 2.1em;
+  border: none; background: white; text-align: right; font-size: .875rem;
+  padding: 10px var(--sg-pad); min-height: 46px;
+}
+.sg-rank > :first-child { text-align: left; font-weight: 600; }
+.sg-rankings > div { color: var(--muted); min-height: auto; position: sticky; top: 0; }
+.sg-rankings button { border-top: 1px solid var(--line); }
+.sg-rankings button:hover { background: var(--paper); }
+.sg-rankings button[aria-pressed=true] { color: var(--green); background: var(--soft); box-shadow: inset 3px 0 var(--green); }
+.sg-race button:focus-visible { outline-offset: -3px; }
+@media (max-width: 760px) {
+  .sg-field { gap: 10px; }
+  .sg-race { grid-row: 1; position: static; }
+  .sg-race > .panel-heading, .sg-rankings[data-expanded=false] { display: none; }
+  .sg-rankings { max-height: 42dvh; }
+  .sg-expand {
+    display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px var(--sg-pad);
+    gap: 8px; min-height: 46px; border: none; background: white; font-size: .9rem;
+  }
+  .sg-expand span { margin-left: auto; }
+  .sg-expand[aria-expanded=true] svg { transform: rotate(180deg); }
+}
+@media (max-width: 380px) {
+  .sg-views { gap: 6px; padding-inline: 6px; }
+  .sg-views button { flex: auto; gap: 3px; }
+}

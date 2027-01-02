@@ -1,5 +1,6 @@
 import { SEASON_WEEKS } from '@howieszn/domain';
 import type { Group, Season } from './leagueDirectory.ts';
+import { priority } from './leagueJump.mjs';
 
 export type League = { id: string; name: string; group?: Group; seasons: Season[] };
 
@@ -22,7 +23,7 @@ export function leagueList(groups: readonly Group[]): League[] {
     league.seasons.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
     if (league.seasons[0].mode !== 'playoffs') league.name = league.seasons[0].name;
   }
-  return [...list.values()].sort((a, b) => Number(b.seasons.some(s => s.yourPick)) - Number(a.seasons.some(s => s.yourPick))
+  return [...list.values()].sort((a, b) => priority(defaultSeason(a.seasons), defaultSeason(b.seasons))
     || (b.seasons[0].year ?? 0) - (a.seasons[0].year ?? 0) || a.name.localeCompare(b.name));
 }
 
@@ -130,9 +131,14 @@ export function isPastSeason(season: Season) {
   return season.phase === 'closed' || resultsReady(season);
 }
 
-// Filter seasons inside each league, rather than displaying the latest year
-// when a manager searched for a previous one. Retain the unfiltered source for
-// commissioner actions (renewal must always use the newest season).
+// Keep the season picker chronological. Focus the row on the nearest turn,
+// including when a commissioner has already set up a future season.
+function defaultSeason(options: Season[]) {
+  const current = options.filter(s => !isPastSeason(s));
+  return current.sort(priority)[0] ?? options[0];
+}
+
+// Filter inside each league and retain the unfiltered source for renewal.
 export function browseLeagues(leagues: readonly League[], view: LeagueView) {
   const words = view.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return leagues.flatMap(league => {
@@ -142,13 +148,13 @@ export function browseLeagues(leagues: readonly League[], view: LeagueView) {
       const past = isPastSeason(season);
       if (view.scope === 'past' && !past || view.scope === 'current' && past ||
           view.scope === 'picks' && (!season.yourPick || past)) return false;
-      const terms = [league.name, league.group?.name, season.name, season.year].join(' ').toLowerCase();
+      const mode = season.mode === 'season-long' ? 'Season Long' : season.mode === 'bracket' ? 'Fantasy Bracket' : 'Playoffs';
+      const terms = [league.name, league.group?.name, season.name, season.year, mode].join(' ').toLowerCase();
       return words.every(word => terms.includes(word));
     });
     if (!options.length) return [];
     const selected = options.find(s => s.id === view.selected[league.id]);
-    const pick = options.find(s => s.yourPick && !isPastSeason(s));
-    const season = selected ?? pick ?? options.find(s => !isPastSeason(s)) ?? options[0];
+    const season = selected ?? defaultSeason(options);
     return [{ league, options, season }];
   });
 }
@@ -159,7 +165,8 @@ export function priorityShortcuts(leagues: League[]) {
   const shortcuts = gameShortcuts(leagues);
   const turns = leagues.flatMap(league => league.seasons
     .filter(s => s.yourPick && !isPastSeason(s))
-    .map(season => gameShortcuts([{...league, seasons:[season]}])[0]));
+    .map(season => gameShortcuts([{...league, seasons:[season]}])[0]))
+    .sort((a,b) => priority(a.season, b.season));
   return {
     count: turns.length,
     items: [...turns, ...shortcuts.filter(item => !item.season.yourPick)].slice(0, 3),

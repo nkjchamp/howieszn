@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Archive, CalendarDays, ChevronRight, GitFork, Layers, Plus, SlidersHorizontal, Trophy, UsersRound } from 'lucide-react';
+import { Archive, CalendarDays, ChevronRight, Clock3, GitFork, Layers, Plus, SlidersHorizontal, Trophy, UsersRound } from 'lucide-react';
 import type { FriendHistory } from '@howieszn/domain';
 import { Button, Modal, Panel } from './controls';
 import { LeagueMark } from './LeagueMark';
+import { timingLabel } from './leagueJump.mjs';
 import { games, message, useAction, type Directory, type Group, type Opening, type Season } from './leagueDirectory';
 import { browseLeagues, initialLeagueView, isPastSeason, leagueList, priorityShortcuts, seasonProgress, type League, type LeagueView, type SeasonScope } from './leagueList';
 import { FriendRecords } from './FriendRecords';
@@ -33,12 +34,17 @@ function LeagueRow({ league, options, season, select, open, renew, archive, extr
   const { name, seasons, group } = league;
   const football = season.mode === 'playoffs';
   const { status, detail, action } = seasonProgress(season);
+  const when = timingLabel(season);
+  const game = season.footballType === 'push' ? 'Playoff Push' : games[season.mode];
+  const week = season.footballType === 'push' && season.week && ['lobby', 'draft'].includes(season.phase)
+    ? ' · Week ' + season.week : '';
   const direct = !extra && !season.href && !!action;
   const href = season.href || (direct ? '/leagues.html?draft=' + encodeURIComponent(season.id) : '');
   const label = <>
     <LeagueMark mode={season.mode} />
     <span className="ld-season-name"><strong>{name}</strong>
-      <small>{season.footballType === 'push' ? 'Playoff Push' : games[season.mode]}{football && season.footballType !== 'push' && season.name !== games.playoffs && ' · ' + season.name}{season.year && options.length === 1 ? ' · ' + season.year : ''}</small>
+      <small>{game}{football && season.footballType !== 'push' && season.name !== games.playoffs && ' · ' + season.name}{season.year && options.length === 1 ? ' · ' + season.year : ''}{week}</small>
+      {when && <small className="ld-time"><Clock3 size={14} aria-hidden />{when}</small>}
     </span>
     <span className="ld-count"><UsersRound size={15} aria-hidden />
       {season.footballType === 'push' || season.count === season.capacity ? quantity(season.count, 'manager') : season.count + ' of ' + season.capacity + ' joined'}
@@ -48,7 +54,7 @@ function LeagueRow({ league, options, season, select, open, renew, archive, extr
     <ChevronRight size={19} aria-hidden />
   </>;
   const title = 'Open ' + name + (season.year ? ' ' + season.year : '') + ' · '
-    + (season.footballType === 'push' ? 'Playoff Push' : games[season.mode]) + ' · ' + status + (detail ? ' · ' + detail : '')
+    + game + week + ' · ' + status + (when ? ' · ' + when : '') + (detail ? ' · ' + detail : '')
     + ' · ' + quantity(season.count, 'manager') + (direct ? ' · ' + action : '');
   return <article className="ld-league">
     {href ? <a className="ld-season" href={href} aria-label={title}>{label}</a>

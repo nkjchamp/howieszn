@@ -8,6 +8,20 @@ Start at **My leagues** on the combined account host listed in the private produ
 
 [Phone home](home.png) · [Create a league](create.png) · [Reopen from home](saved.png) · [Rules, rosters and draft](../push-commissioner/README.md)
 
+## Draft preparation and manager tools · January 2, 2027
+
+These checks use disposable accounts and simulated games on the combined host. The NFL pilot uses real player data. Season Long and Fantasy Bracket continue to use sample players, teams and results.
+
+| Where | What to try | What to check |
+| --- | --- | --- |
+| [My leagues](pick-timing.png) | Schedule a slow draft, then put the same manager on the clock in another league. | Upcoming turns appear first, with the earliest deadline at the top. Times use the viewer's time zone. A pending NFL week has no published kickoff. |
+| [Switch league](switch-league.png) | From a signed-in game, open another league, switch back and sign in on a second device. Try the search with five or more seasons. | Each destination uses its own permissions. A guest gets no account switcher. Changing accounts in another tab cannot load the new account's leagues into an old switcher. |
+| [Playoff Push](push-queue.png) | Select **League → Build queue** before kickoff times are confirmed. Add two players, reorder them under **Players → Queue** and reload on another device. | Only that seat sees its list. An automatic pick uses the first eligible player, then league rank. Once the opening draft ends, finalists can prepare a new list for the playoff draft. |
+| [Season Long](season-pickup.png) | Use a full lineup. Finish Week 1, open **Players**, choose a free agent and review the drop. Have two managers try to add the same player. | Only one pickup succeeds. The prior week's starters, bench and points remain intact. Immediate pickups default to on for new full lineups. Existing saves require the commissioner to enable them. There is no waiver bidding in this rehearsal. |
+| [Fantasy Bracket](transfer-history.png) | Under **My teams** or **Teams**, choose a manager and follow a winner through two changes of control. | **In play** shows opponents and what it takes to keep a team. **Results** and **Transfers** explain each change. Check both managers after a reload. |
+
+The browser pass used Chromium at 320, 390 and 1280 CSS pixels, with separate manager sessions. Automated checks exercised SQLite and disposable PostgreSQL databases, including a simulated clock expiry, stale edits, restarts and an unavailable NFL feed. The [queue rollback notes](../../../rehearsal/live/README.md#queue-storage-and-safe-rollback) explain the required privacy guard. The next live check is a full draft after the NFL confirms the Week 18 slate.
+
 ## Check the full flow
 
 1. Open the root in a clean browser. Create an account and select **New league → Playoff Push → Set up Playoff Push**.

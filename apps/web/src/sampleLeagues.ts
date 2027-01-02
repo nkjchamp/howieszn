@@ -37,7 +37,7 @@ export type Scores = Partial<Record<string, { results: SampleResult[]; rules: Sa
 export function start(r: Room) {
   return startSeasonDraft(r.mode, r.members.map(({id, name}) => ({id, name})),
     { type: 'start', style: 'snake', seconds: 0, deadline: null, autoFinish: true,
-      ...(r.leagueId === 'fall' && r.year === 2027 ? { seasonFormat: 'lineup' as const } : {}) }, Date.now());
+      ...(r.leagueId === 'fall' && r.year === 2027 ? { seasonFormat: 'lineup' as const, pickups: 'free' as const } : {}) }, Date.now());
 }
 export function finish(draft: SeasonDraft) {
   let next = advanceSeasonDraft(draft, Date.now());

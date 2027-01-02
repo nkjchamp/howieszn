@@ -19,6 +19,10 @@ export type Season = {
   year: number | null;
   phase: string;
   yourPick?: boolean;
+  draftAt?: number;
+  pickDueAt?: number;
+  kickoffAt?: number;
+  pendingKickoff?: boolean;
   href?: string;
   capacity: number;
   count: number;
@@ -52,13 +56,17 @@ export function pushInvitationPath(path: Pick<Location, 'pathname' | 'search' | 
 }
 
 let viewerTag = '';
+export const currentViewer = () => viewerTag;
 // A background check must not adopt a new session tag for an old open form.
-export async function stillSignedIn() {
+export async function viewerDirectory(): Promise<Directory | undefined> {
   const expected = viewerTag;
   const response = await fetch('/api/platform', {
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
   });
-  return !!expected && response.ok && expected === viewerTag && response.headers.get('X-Howieszn-Viewer') === expected;
+  if (!response.ok) throw new Error('Could not refresh leagues');
+  if (!expected || response.headers.get('X-Howieszn-Viewer') !== expected) return;
+  const data = await response.json() as Directory;
+  return expected === viewerTag ? data : undefined;
 }
 
 export async function platform<T>(body?: { action: string; [key: string]: unknown }, joining = false): Promise<T> {

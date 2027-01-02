@@ -1030,3 +1030,35 @@ test('tied scores favor surviving starters, then the earlier playoff draft seat'
   assert.deepEqual(posted.history[0][1].survivors, [1,1]);
   assert.equal(posted.history[0][1].winner, Math.min(a,b));
 });
+
+test('a legacy lobby queue follows the viewer’s preview and missing rows can be removed even during an outage', async () => {
+  const { createPlayers } = await import('./players.mjs');
+  const api = setup();
+  const old = await api.joinGame(await api.createGame({ maxManagers: 2 }), 'Guest');
+  const save = (g, seat, assetIds, expectedQueue = []) => api.applyAction(g, seat, { type:'queue', assetIds, expectedQueue });
+  const first = await save(old, 0, ['espn-1000']);
+  addSpecialists(api);
+  api.clock.players = api.clock.players.map(p => p.id === 'espn-1000' ? { ...p, id:'espn-1777', name:'New player' } : p);
+  const preview = await api.viewGame(first, 0);
+  assert.ok(preview.players['espn-1777']);
+  assert.equal(preview.players['espn-1000'], undefined);
+  const render = g => createPlayers().render(g, 0);
+  assert.match(render(preview), /Unavailable player.*Remove Unavailable player from queue/);
+  const both = await save(first, 0, ['espn-1000','espn-1777'], preview.queue);
+  assert.deepEqual(both.players, old.players);
+  assert.equal(both.poolVersion, old.poolVersion);
+  const edited = await save(both, 0, ['espn-1777'], both.draftQueues[0]);
+  await assert.rejects(save(edited, 0, ['espn-1000'], edited.draftQueues[0]), /only once/);
+  const guest = await api.viewGame(edited, 1);
+  assert.equal(guest.queue, undefined);
+  assert.ok(guest.players['espn-1000']);
+  const joined = await save(edited, 1, ['espn-1000']);
+  const live = await api.applyAction(joined, 0, start);
+  assert.deepEqual(live.draftQueues[0], ['espn-1777']);
+  assert.deepEqual(live.draftQueues[1], []);
+  api.clock.rank = () => { throw Error('Preview unavailable'); };
+  const fallback = await api.viewGame(joined, 0);
+  assert.match(render(fallback), /Unavailable player.*Remove Unavailable player from queue/);
+  const cleared = await save(joined, 0, [], fallback.queue);
+  assert.equal(cleared.draftQueues[0], undefined);
+});
